@@ -9193,7 +9193,7 @@ fun HomeScreenContent(
                                         Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.5.sp, color = Color.Gray)
                                     }
                                 }
-                                Text("30,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("33,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
@@ -9221,7 +9221,7 @@ fun HomeScreenContent(
                                         Text("당일 즉시 픽업 & 현장 수속 접수 대행", fontSize = 10.5.sp, color = Color.Gray)
                                     }
                                 }
-                                Text("35,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("38,500원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
@@ -9249,7 +9249,7 @@ fun HomeScreenContent(
                                         Text("연중무휴 09:00~19:00 운영 | 응급실 연계 최우선 즉시 배차", fontSize = 10.sp, color = Color(0xFF7F1D1D))
                                     }
                                 }
-                                Text("50,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
+                                Text("55,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
                             }
                         }
                     }
@@ -9923,9 +9923,9 @@ fun HomeScreenContent(
                                 HorizontalDivider()
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text("🏥 발자국동행 3가지 서비스 트림 정찰 요금", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-                                    Text("• 🚨 긴급출동 (운영시간 내): 50,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                                    Text("• 🚗 미예약 당일 이동: 35,000원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
-                                    Text("• 📅 예약 진료 (예약 O): 30,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                    Text("• 🚨 긴급출동 (운영시간 내): 55,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                                    Text("• 🚗 미예약 당일 이동: 38,500원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                    Text("• 📅 예약 진료 (예약 O): 33,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                 }
                                 HorizontalDivider()
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -10257,7 +10257,7 @@ fun HomeScreenContent(
                                     Text("지정 일시 1:1 수석가드 안심 동행", fontSize = 10.sp, color = Color.Gray)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("30,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("33,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
 
                             Row(
@@ -10270,7 +10270,7 @@ fun HomeScreenContent(
                                     Text("당일 즉시 픽업 & 현장 수속 접수", fontSize = 10.sp, color = Color.Gray)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("35,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("38,500원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
 
                             Row(
@@ -10283,7 +10283,7 @@ fun HomeScreenContent(
                                     Text("09:00~19:00 운영시간 내 최우선 즉시 출동", fontSize = 10.sp, color = Color.Gray)
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("50,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("55,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
                     }
@@ -11142,9 +11142,9 @@ fun HomeScreenContent(
                     // 8-2. 💰 보유 포인트 차감 사용 (계정별 보유 포인트 실시간 사용 및 사용처 내역 기록)
                     item {
                         val basePriceForPoint = when {
-                            selectedServiceTrim.contains("긴급") -> 50000
-                            selectedServiceTrim.contains("미예약") -> 35000
-                            else -> 30000
+                            selectedServiceTrim.contains("긴급") -> 55000
+                            selectedServiceTrim.contains("미예약") -> 38500
+                            else -> 33000
                         }
                         val calcPriceForPoint = basePriceForPoint + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                         val maxUsablePoints = kotlin.math.min(userPoints, calcPriceForPoint)
@@ -11362,9 +11362,9 @@ fun HomeScreenContent(
                     // 9. 예상 금액 미리보기 카드
                     item {
                         val singleBasePrice = when {
-                            selectedServiceTrim.contains("긴급") -> 50000
-                            selectedServiceTrim.contains("미예약") -> 35000
-                            else -> 30000
+                            selectedServiceTrim.contains("긴급") -> 55000
+                            selectedServiceTrim.contains("미예약") -> 38500
+                            else -> 33000
                         }
                         val multiPetAddOn = if (isMultiPetSelected && multiPetCount >= 2) {
                             val perPetAddOn = if (selectedServiceTrim.contains("긴급")) 25000 else 15000
@@ -11444,9 +11444,9 @@ fun HomeScreenContent(
                 val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
 
                 val basePrice = when {
-                    selectedServiceTrim.contains("긴급") -> 50000
-                    selectedServiceTrim.contains("미예약") -> 35000
-                    else -> 30000
+                    selectedServiceTrim.contains("긴급") -> 55000
+                    selectedServiceTrim.contains("미예약") -> 38500
+                    else -> 33000
                 }
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                 val calculatedPriceValue = basePrice + addOptionsPrice
@@ -11752,9 +11752,9 @@ fun HomeScreenContent(
                     }
                 } else {
                     val singleBasePrice = when {
-                        selectedServiceTrim.contains("긴급") -> 50000
-                        selectedServiceTrim.contains("미예약") -> 35000
-                        else -> 30000
+                        selectedServiceTrim.contains("긴급") -> 55000
+                        selectedServiceTrim.contains("미예약") -> 38500
+                        else -> 33000
                     }
                     val multiPetAddOn = if (isMultiPetSelected && multiPetCount >= 2) {
                         val perPetAddOn = if (selectedServiceTrim.contains("긴급")) 25000 else 15000
@@ -12494,7 +12494,7 @@ fun HomeScreenContent(
                                         verticalAlignment = Alignment.Bottom,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text("50,000", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = Color(0xFFE11D48), softWrap = false, maxLines = 1)
+                                        Text("55,000", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = Color(0xFFE11D48), softWrap = false, maxLines = 1)
                                         Text("원", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF9F1239), modifier = Modifier.padding(bottom = 2.dp), softWrap = false, maxLines = 1)
                                     }
                                 }
@@ -12535,7 +12535,7 @@ fun HomeScreenContent(
                             status = "🚨 긴급 배차 중 (최단거리 속응차)",
                             vehicleInfo = "발자국동행 케어카 (운영시간 내 최우선 속응 차량 배차)",
                             symptomNote = combinedEmergencyNote,
-                            estimatedPrice = "[$selectedEmergencyPaymentMethod] 50,000원"
+                            estimatedPrice = "[$selectedEmergencyPaymentMethod] 55,000원"
                         )
                         Toast.makeText(context, "⚡ $selectedEmergencyPaymentMethod 긴급 가결제 승인이 완료되었습니다!", Toast.LENGTH_SHORT).show()
                         onAddBooking(newEmergencyBooking)
@@ -13827,7 +13827,7 @@ fun EmergencyHotlineGuideDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("🚨 긴급출동 예약하기 (50,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("🚨 긴급출동 예약하기 (55,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         },
