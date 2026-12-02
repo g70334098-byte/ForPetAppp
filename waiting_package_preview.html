@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>발자국동행 - 대기시간 패키지 어플 화면 시안</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+        body { background-color: #0f172a; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+
+        /* 갤럭시 스마트폰 프레임 디자인 */
+        .phone-frame {
+            width: 390px;
+            height: 800px;
+            background: #ffffff;
+            border-radius: 44px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6), 0 0 0 12px #1e293b;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* 스마트폰 상단 펀치홀 카메라 & 상태바 */
+        .status-bar {
+            height: 40px;
+            background: #ffffff;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 24px;
+            font-size: 12px;
+            font-weight: bold;
+            color: #0f172a;
+        }
+        .punch-hole {
+            width: 12px;
+            height: 12px;
+            background: #000000;
+            border-radius: 50%;
+            position: absolute;
+            top: 14px;
+            left: 50%;
+            transform: translateX(-50%);
+        }
+
+        /* 어플 타이틀 헤더 */
+        .app-header {
+            padding: 12px 16px;
+            background: #ffffff;
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .app-title { font-size: 16px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 6px; }
+        .app-subtitle { font-size: 11px; color: #0284c7; margin-top: 2px; }
+
+        /* 어플 스크롤 영역 */
+        .app-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+            background: #f8fafc;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        /* 카드 공통 스타일 */
+        .card {
+            background: #ffffff;
+            border-radius: 14px;
+            padding: 14px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        }
+        .card-title { font-size: 13px; font-weight: bold; color: #0f172a; margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+
+        /* 신규 기획: 대기시간 패키지 선택 카드 */
+        .package-card {
+            background: #ffffff;
+            border: 2px solid #0284c7;
+            border-radius: 16px;
+            padding: 14px;
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.12);
+        }
+
+        .package-option {
+            border: 1.5px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 12px;
+            margin-bottom: 8px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            background: #ffffff;
+        }
+        .package-option.selected {
+            border-color: #0284c7;
+            background: #f0f9ff;
+        }
+        .package-option-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .package-name { font-size: 13px; font-weight: 800; color: #0f172a; }
+        .package-price { font-size: 14px; font-weight: 900; color: #0284c7; }
+        .package-desc { font-size: 11px; color: #64748b; margin-top: 4px; }
+        .badge-discount {
+            background: #d97706;
+            color: #ffffff;
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 6px;
+            border-radius: 6px;
+            margin-left: 6px;
+        }
+
+        /* ⚠️ 경고 및 환불 불가 유의사항 박스 */
+        .disclaimer-box {
+            background: #fffbeb;
+            border: 1px solid #fde68a;
+            border-radius: 10px;
+            padding: 10px 12px;
+            margin-top: 6px;
+        }
+        .disclaimer-title { font-size: 11px; font-weight: 800; color: #b45309; display: flex; align-items: center; gap: 4px; }
+        .disclaimer-text { font-size: 10.5px; color: #78350f; line-height: 1.4; margin-top: 3px; }
+
+        /* 하단 가결제 버튼 */
+        .btn-submit {
+            background: #0284c7;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 800;
+            text-align: center;
+            padding: 14px;
+            border-radius: 12px;
+            margin-top: auto;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 갤럭시 스마트폰 화면 목업 -->
+    <div class="phone-frame">
+        <div class="punch-hole"></div>
+        <div class="status-bar">
+            <span>09:41</span>
+            <span>5G 🔋 100%</span>
+        </div>
+
+        <div class="app-header">
+            <div class="app-title">🏥 사전 예약 진료 (1/2단계)</div>
+            <div class="app-subtitle">1:1 수석 가드 전담 안심 동행 서비스</div>
+        </div>
+
+        <div class="app-content">
+            <!-- 1. 기존 아이 선택 카드 -->
+            <div class="card">
+                <div class="card-title">🐾 동행할 아이 선택</div>
+                <div style="font-size: 12px; font-weight: bold; color: #0284c7; background: #e0f2fe; padding: 8px 12px; border-radius: 8px; display: inline-block;">
+                    🐶 초코 (말티즈 4.5kg) ✓
+                </div>
+            </div>
+
+            <!-- ★ 신규 추가: 대기시간 할인 패키지 선택 카드 시안 ★ -->
+            <div class="package-card">
+                <div class="card-title" style="color: #0284c7;">
+                    <span>⏱️</span> 병원 대기시간 안심 패키지 (선택)
+                </div>
+                <div style="font-size: 11px; color: #475569; margin-bottom: 10px;">
+                    정밀 검사/수술 대기로 병원 대기시간이 길어질 때 대폭 할인을 받으세요!
+                </div>
+
+                <!-- 옵션 1: 선택 안 함 -->
+                <div class="package-option" onclick="selectPkg(0)" id="opt-0">
+                    <div class="package-option-header">
+                        <span class="package-name">1. 선택 안 함 (기본 사후 정산)</span>
+                        <span class="package-price" style="color:#64748b; font-size:12px;">30분 7,000원 / 10분 2,800원</span>
+                    </div>
+                    <div class="package-desc">• 진료가 끝난 후 가드가 대기한 실제 시간만큼만 사후 자동 정산</div>
+                </div>
+
+                <!-- 옵션 2: 2시간 패키지 (선택됨) -->
+                <div class="package-option selected" onclick="selectPkg(2)" id="opt-2">
+                    <div class="package-option-header">
+                        <span class="package-name">
+                            2. ⏱️ 2시간 대기 안심 패키지
+                            <span class="badge-discount">🎉 4,200원 절약</span>
+                        </span>
+                        <span class="package-price">28,000원</span>
+                    </div>
+                    <div class="package-desc">• 정밀 검사/대기 긴 병원 추천 (표준 32,200원 ➔ 28,000원 적용)</div>
+                </div>
+
+                <!-- 옵션 3: 3시간 패키지 -->
+                <div class="package-option" onclick="selectPkg(3)" id="opt-3">
+                    <div class="package-option-header">
+                        <span class="package-name">
+                            3. ⏱️ 3시간 대기 안심 패키지
+                            <span class="badge-discount" style="background:#e11d48;">🎉 9,000원 절약</span>
+                        </span>
+                        <span class="package-price">40,000원</span>
+                    </div>
+                    <div class="package-desc">• 수술/중증 내과 케어 추천 (표준 49,000원 ➔ 40,000원 적용)</div>
+                </div>
+
+                <!-- ⚠️ 필수 환불 불가 경고 안내 박스 -->
+                <div class="disclaimer-box">
+                    <div class="disclaimer-title">
+                        <span>⚠️</span> 필수 유의사항 (미사용 차액 환불 불가)
+                    </div>
+                    <div class="disclaimer-text">
+                        대기시간 패키지는 사전 대량 할인 적용 선결제 상품입니다. <b>실제 진료가 패키지 시간보다 일찍 완료되더라도 미사용 잔여 시간 차액은 환불되지 않습니다.</b>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 하단 금액 요약 카드 -->
+            <div class="card" style="background: #fffbeb; border-color: #fde68a;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 12px; font-weight: bold; color: #92400E;">기본 케어 + 2시간 패키지 가결제액:</span>
+                    <span style="font-size: 16px; font-weight: 900; color: #d97706;" id="total-preview">61,000원</span>
+                </div>
+            </div>
+
+            <div class="btn-submit">
+                다음: 주문 확인 및 가결제 ➔
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function selectPkg(num) {
+            document.getElementById('opt-0').classList.remove('selected');
+            document.getElementById('opt-2').classList.remove('selected');
+            document.getElementById('opt-3').classList.remove('selected');
+
+            document.getElementById('opt-' + num).classList.add('selected');
+
+            var base = 33000;
+            var pkgPrice = (num === 2) ? 28000 : ((num === 3) ? 40000 : 0);
+            var total = base + pkgPrice;
+            document.getElementById('total-preview').innerText = total.toLocaleString() + "원";
+        }
+    </script>
+</body>
+</html>
