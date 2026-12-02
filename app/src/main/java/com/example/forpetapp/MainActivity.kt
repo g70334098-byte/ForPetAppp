@@ -56,7 +56,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.kakao.sdk.common.KakaoSdk
-import com.kakao.sdk.user.UserApiClient
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -2258,7 +2257,6 @@ object PersistentStorageManager {
 
     fun loadUserEmail(context: android.content.Context, defaultVal: String = ""): String =
         getPrefs(context).getString("user_email", defaultVal) ?: defaultVal
-
     fun isUserIdentityVerified(context: android.content.Context, userId: String? = null): Boolean {
         val uid = if (!userId.isNullOrBlank()) userId else loadUserId(context)
         val sanitized = uid.replace("[^a-zA-Z0-9_]".toRegex(), "_")
