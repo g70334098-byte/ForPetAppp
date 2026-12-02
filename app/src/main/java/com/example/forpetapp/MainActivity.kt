@@ -9239,14 +9239,14 @@ fun HomeScreenContent(
                             }
                         }
 
-                        // 3번 박스: 긴급출동 (55,000원)
+                        // 3번 박스: 긴급출동 (55,000원 - 95% 와이드 풀스크린 예약창으로 100% 동일 연동)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(56.dp)
                                 .clickable {
                                     selectedTrimType = "🚨 긴급 출동 (응급)"
-                                    showEmergencyDialog = true
+                                    showBookingDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
                             color = Color(0xFFFEF2F2),
