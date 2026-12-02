@@ -10545,6 +10545,61 @@ fun HomeScreenContent(
                         .height(580.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // 0. 케어 서비스 트림 선택 (순서: 1. 예약 진료 동행 -> 2. 당일 미예약 -> 3. 긴급출동)
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("0. 서비스 트림 구분 선택 🏥", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val isTrim1 = selectedServiceTrim.contains("예약 진료") || selectedServiceTrim.contains("사전")
+                                FilterChip(
+                                    selected = isTrim1,
+                                    onClick = {
+                                        selectedServiceTrim = "📅 예약 진료 (예약 O)"
+                                        selectedTrimType = "📅 예약 진료 (예약 O)"
+                                    },
+                                    label = { Text("📅 예약 진료 (33,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim1) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFF0284C7),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+
+                                val isTrim2 = selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일")
+                                FilterChip(
+                                    selected = isTrim2,
+                                    onClick = {
+                                        selectedServiceTrim = "🚗 당일 이동 (미예약)"
+                                        selectedTrimType = "🚗 당일 이동 (미예약)"
+                                    },
+                                    label = { Text("🚗 당일 미예약 (38,500원)", fontSize = 11.5.sp, fontWeight = if (isTrim2) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFD97706),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+
+                                val isTrim3 = selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급")
+                                FilterChip(
+                                    selected = isTrim3,
+                                    onClick = {
+                                        selectedServiceTrim = "🚨 긴급 출동 (응급)"
+                                        selectedTrimType = "🚨 긴급 출동 (응급)"
+                                    },
+                                    label = { Text("🚨 긴급 출동 (55,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim3) FontWeight.Bold else FontWeight.Medium) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFDC2626),
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+
                     // 1-0. 🐾 등록된 우리 아이 원터치 선택 및 2~3마리 다견·다묘 콤보 선택
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
