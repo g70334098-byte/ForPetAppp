@@ -9170,7 +9170,12 @@ fun HomeScreenContent(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedTrimType = "📅 예약 진료 (예약 O)"
+                                    showBookingDialog = true
+                                },
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFF8FAFC),
                             border = BorderStroke(1.dp, Color(0xFFE2E8F0))
@@ -9189,7 +9194,7 @@ fun HomeScreenContent(
                                 ) {
                                     Text("📅", fontSize = 16.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("예약 진료 동행", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        Text("예약 진료 동행 (터치 시 예약 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                         Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.5.sp, color = Color.Gray)
                                     }
                                 }
@@ -9198,7 +9203,12 @@ fun HomeScreenContent(
                         }
 
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedTrimType = "🚗 당일 이동 (미예약)"
+                                    showBookingDialog = true
+                                },
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFFFFBEB),
                             border = BorderStroke(1.dp, Color(0xFFFDE68A))
@@ -9217,7 +9227,7 @@ fun HomeScreenContent(
                                 ) {
                                     Text("🚗", fontSize = 16.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("당일 미예약 이동", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                        Text("당일 미예약 이동 (터치 시 예약 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                         Text("당일 즉시 픽업 & 현장 수속 접수 대행", fontSize = 10.5.sp, color = Color.Gray)
                                     }
                                 }
@@ -9226,7 +9236,12 @@ fun HomeScreenContent(
                         }
 
                         Surface(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedTrimType = "🚨 긴급 출동 (응급)"
+                                    showEmergencyDialog = true
+                                },
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFFEF2F2),
                             border = BorderStroke(1.dp, Color(0xFFFECDD3))
@@ -9245,7 +9260,7 @@ fun HomeScreenContent(
                                 ) {
                                     Text("🚨", fontSize = 16.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("긴급출동 (운영시간 내)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                        Text("긴급출동 (터치 시 즉시 출동 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                                         Text("연중무휴 09:00~19:00 운영 | 응급실 연계 최우선 즉시 배차", fontSize = 10.sp, color = Color(0xFF7F1D1D))
                                     }
                                 }
@@ -9272,8 +9287,8 @@ fun HomeScreenContent(
                         ) {
                             Text("⏱️", fontSize = 11.sp)
                             Text(
-                                text = "대기시간 30분당 5,000원 (응급 10,000원)",
-                                fontSize = 10.5.sp,
+                                text = "대기시간 30분당 7,000원 (10분당 2,800원) | 📏 기본 10km 무료 (초과 1km당 400원)",
+                                fontSize = 10.sp,
                                 color = Color(0xFF92400E),
                                 fontWeight = FontWeight.Bold
                             )
@@ -10193,7 +10208,7 @@ fun HomeScreenContent(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // 1. ⏱️ 병원 대기시간 요금 규정 (핵심 안내)
+                    // 1. ⏱️ 병원 대기시간 요금 규정 (30분당 7,000원 / 10분당 2,800원)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFFFFFBEB),
@@ -10215,15 +10230,8 @@ fun HomeScreenContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("• 일반 예약 / 당일 이동 대기:", fontSize = 12.sp, color = Color(0xFF78350F))
-                                Text("30분당 5,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text("• 🚨 긴급(응급) 출동 대기:", fontSize = 12.sp, color = Color(0xFF991B1B))
-                                Text("30분당 10,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626))
+                                Text("• 병원 대기시간 표준 요금:", fontSize = 12.sp, color = Color(0xFF78350F))
+                                Text("30분당 7,000원 (10분당 2,800원)", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
                             }
                             Text(
                                 "※ 병원 도착 후 접수부터 진료/처방 수납 완료 시점까지의 실제 가드 대기시간을 기준으로 투명하게 정산됩니다.",
@@ -10234,7 +10242,7 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 2. 🚗 기본 서비스 운임 (3대 트림)
+                    // 2. 🚗 기본 서비스 운임 (3대 트림 & 기본 10km 무료 / 1km당 400원 추가)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFFF8FAFC),
@@ -10285,6 +10293,9 @@ fun HomeScreenContent(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text("55,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
+
+                            HorizontalDivider()
+                            Text("📏 이동 거리 요금: 기본 10km 무료 (초과 시 1km당 400원 추가)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -10301,7 +10312,6 @@ fun HomeScreenContent(
                             Text("✨ 전 요금 기본 포함 안심 케어", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
                             Text("• 1:1 수석 가드 전담 안심 동행 (보호자 부재 케어 가능)", fontSize = 11.sp, color = Color(0xFF15803D))
                             Text("• 실시간 안심 바디캠 모니터링 시청", fontSize = 11.sp, color = Color(0xFF15803D))
-                            Text("• 레이 전용 펫시트 & 안전 펜스 & 차내 공기케어", fontSize = 11.sp, color = Color(0xFF15803D))
                             Text("• 수의사 진료 소견 리포트 & 영수증/처방전 사진 전송", fontSize = 11.sp, color = Color(0xFF15803D))
                         }
                     }
