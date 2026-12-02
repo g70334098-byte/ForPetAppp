@@ -10345,29 +10345,7 @@ fun HomeScreenContent(
                 ) {
                     Text("보호자님, 원하시는 서비스 유형(트림)을 선택해 주세요.", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
 
-                    // 1. 🚨 긴급출동 (운영시간 내)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                isHospitalReserved = true
-                                selectedTrimType = "🚨 긴급출동 (운영시간 내)"
-                                showBookingNoticeDialog = false
-                                showBookingDialog = true
-                            },
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                        border = BorderStroke(1.5.dp, Color(0xFFEF4444))
-                    ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("🚨", fontSize = 18.sp)
-                                Text("긴급출동 (운영시간 내 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFDC2626))
-                            }
-                            Text("운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)", fontSize = 11.sp, color = Color(0xFF991B1B))
-                        }
-                    }
-
-                    // 2. 📅 예약 진료 (예약 O)
+                    // 1. 📅 예약 진료 동행 (33,000원)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -10383,13 +10361,13 @@ fun HomeScreenContent(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("📅", fontSize = 18.sp)
-                                Text("예약 진료 (병원 예약 완료자)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                                Text("예약 진료 동행 (33,000원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                             }
                             Text("지정 일시 자택 픽업 & 수석 가드 1:1 진료 대행 동행", fontSize = 11.sp, color = Color(0xFF0369A1))
                         }
                     }
 
-                    // 3. 🚗 미예약 이동 (당일)
+                    // 2. 🚗 당일 미예약 이동 (38,500원)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -10405,9 +10383,31 @@ fun HomeScreenContent(
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("🚗", fontSize = 18.sp)
-                                Text("미예약 당일 이동 (당일 접수)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
+                                Text("당일 미예약 이동 (38,500원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
                             }
                             Text("당일 현장 접수, 인근 추천 병원 동행 및 이동 대행", fontSize = 11.sp, color = Color(0xFFB45309))
+                        }
+                    }
+
+                    // 3. 🚨 긴급출동 (55,000원)
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                isHospitalReserved = true
+                                selectedTrimType = "🚨 긴급출동 (운영시간 내)"
+                                showBookingNoticeDialog = false
+                                showBookingDialog = true
+                            },
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                        border = BorderStroke(1.5.dp, Color(0xFFEF4444))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("🚨", fontSize = 18.sp)
+                                Text("긴급출동 (55,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFDC2626))
+                            }
+                            Text("운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)", fontSize = 11.sp, color = Color(0xFF991B1B))
                         }
                     }
                 }
