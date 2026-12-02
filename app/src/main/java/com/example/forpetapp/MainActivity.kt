@@ -11348,93 +11348,6 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 8-3. 🎟️ 보유 할인 쿠폰 선택 (친구 추천 5,000원 / 웰컴 3,000원 쿠폰)
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0FDF4)),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("🎟️", fontSize = 16.sp)
-                                        Text("보유 쿠폰 할인 (${userCoupons.size}장 보유)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
-                                    }
-                                    val currentSelectedCoupon = selectedCoupon
-                                    if (currentSelectedCoupon != null) {
-                                        Surface(
-                                            shape = RoundedCornerShape(4.dp),
-                                            color = Color(0xFF22C55E)
-                                        ) {
-                                            Text("-${currentSelectedCoupon.discountAmount}원 적용", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                        }
-                                    }
-                                }
-
-                                if (userCoupons.isEmpty()) {
-                                    Text("사용 가능한 쿠폰이 없습니다.", fontSize = 10.sp, color = Color.Gray)
-                                } else {
-                                    androidx.compose.foundation.lazy.LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        item {
-                                            FilterChip(
-                                                selected = (selectedCoupon == null),
-                                                onClick = { selectedCoupon = null },
-                                                label = { Text("선택 안 함", fontSize = 11.sp) }
-                                            )
-                                        }
-                                        items(userCoupons.size) { cIdx ->
-                                            val coupon = userCoupons[cIdx]
-                                            val isSelected = (selectedCoupon?.id == coupon.id)
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    selectedCoupon = if (isSelected) null else coupon
-                                                    if (!isSelected) {
-                                                        Toast.makeText(context, "🎉 [${coupon.title}] ${coupon.discountAmount}원 할인이 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                                    }
-                                                },
-                                                label = { Text("${coupon.title} (-${coupon.discountAmount}원)", fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // 8. 차량 배차 안내
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF0F9FF)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("🚙", fontSize = 20.sp)
-                                Column {
-                                    Text("발자국동행 기아 레이(RAY) 펫 전용차 배차", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0369A1))
-                                    Text("슬라이딩 도어 승하차 & 실시간 바디캠 라이브 연동", fontSize = 10.sp, color = Color(0xFF0284C7))
-                                }
-                            }
-                        }
-                    }
-
                     // 9. 예상 금액 미리보기 카드
                     item {
                         val singleBasePrice = when {
@@ -11448,8 +11361,8 @@ fun HomeScreenContent(
                         } else 0
                         val basePrice = singleBasePrice + multiPetAddOn
                         val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
-                        val couponDiscount = selectedCoupon?.discountAmount ?: 0
-                        val finalPrice = (calculatedPriceValue - couponDiscount - usePointsAmount).coerceAtLeast(0)
+                        val couponDiscount = 0
+                        val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
 
                         Surface(
@@ -11526,10 +11439,10 @@ fun HomeScreenContent(
                 }
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                 val calculatedPriceValue = basePrice + addOptionsPrice
-                val couponDiscount = selectedCoupon?.discountAmount ?: 0
-                val finalPrice = (calculatedPriceValue - couponDiscount - usePointsAmount).coerceAtLeast(0)
+                val couponDiscount = 0
+                val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
-                val maxUsablePoints = kotlin.math.min(userPoints, (calculatedPriceValue - couponDiscount).coerceAtLeast(0))
+                val maxUsablePoints = kotlin.math.min(userPoints, calculatedPriceValue)
 
                 LazyColumn(
                     modifier = Modifier
@@ -11594,12 +11507,6 @@ fun HomeScreenContent(
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("추가 서비스 (약수령/수술검사)", fontSize = 12.sp, color = Color(0xFF78350F))
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(addOptionsPrice)}원", fontSize = 12.sp)
-                                    }
-                                }
-                                if (couponDiscount > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("쿠폰 할인 (${selectedCoupon?.title})", fontSize = 12.sp, color = Color(0xFFDC2626))
-                                        Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                                     }
                                 }
                                 if (usePointsAmount > 0) {
