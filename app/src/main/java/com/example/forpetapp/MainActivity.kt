@@ -9164,26 +9164,28 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 3개 핵심 요금 트림 (예약 진료 / 당일 이동 / 긴급 응급) - 가로형 카드 리스트
+                    // 4개 요금 박스 카드 (통일된 56dp 높이 & 라운드 디자인)
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // 1번 박스: 예약 진료 동행 (33,000원)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(56.dp)
                                 .clickable {
                                     selectedTrimType = "📅 예약 진료 (예약 O)"
                                     showBookingDialog = true
                                 },
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF0F9FF),
+                            border = BorderStroke(1.dp, Color(0xFFBAE6FD))
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -9193,30 +9195,32 @@ fun HomeScreenContent(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("📅", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("예약 진료 동행 (터치 시 예약 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                        Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.5.sp, color = Color.Gray)
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("예약 진료 동행 (터치 시 예약 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.sp, color = Color.Gray)
                                     }
                                 }
-                                Text("33,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("33,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
+                        // 2번 박스: 당일 미예약 이동 (38,500원)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(56.dp)
                                 .clickable {
                                     selectedTrimType = "🚗 당일 이동 (미예약)"
                                     showBookingDialog = true
                                 },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = Color(0xFFFFFBEB),
                             border = BorderStroke(1.dp, Color(0xFFFDE68A))
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -9226,30 +9230,32 @@ fun HomeScreenContent(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("🚗", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("당일 미예약 이동 (터치 시 예약 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                                        Text("당일 즉시 픽업 & 현장 수속 접수 대행", fontSize = 10.5.sp, color = Color.Gray)
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("당일 미예약 이동 (터치 시 예약 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                        Text("당일 즉시 픽업 & 현장 수속 접수 대행", fontSize = 10.sp, color = Color.Gray)
                                     }
                                 }
-                                Text("38,500원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("38,500원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
+                        // 3번 박스: 긴급출동 (55,000원)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(56.dp)
                                 .clickable {
                                     selectedTrimType = "🚨 긴급 출동 (응급)"
                                     showEmergencyDialog = true
                                 },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             color = Color(0xFFFEF2F2),
                             border = BorderStroke(1.dp, Color(0xFFFECDD3))
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -9259,46 +9265,51 @@ fun HomeScreenContent(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text("🚨", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text("긴급출동 (터치 시 즉시 출동 ➔)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                                        Text("연중무휴 09:00~19:00 운영 | 응급실 연계 최우선 즉시 배차", fontSize = 10.sp, color = Color(0xFF7F1D1D))
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("긴급출동 (터치 시 즉시 출동 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                        Text("09:00~19:00 운영 | 응급실 연계 최우선 배차", fontSize = 10.sp, color = Color(0xFF7F1D1D))
                                     }
                                 }
-                                Text("55,000원", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
+                                Text("55,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
                             }
                         }
-                    }
 
-                    // 하단 대기요금 안내 & 상세 보기 버튼 (클릭 시 상세 요금 및 대기요금 팝업 노출)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFFFFFBEB))
-                            .border(BorderStroke(1.dp, Color(0xFFFDE68A)), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
-                            .clickable { showPricingDetailDialog = true },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        // 4번 박스: 대기시간 & 상세보기 (앞의 3개 박스와 100% 동일한 56dp 높이 & 12dp 라운드)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .clickable { showPricingDetailDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF1F5F9),
+                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
                         ) {
-                            Text("⏱️", fontSize = 11.sp)
-                            Text(
-                                text = "대기시간 30분당 7,000원 (10분당 2,800원) | 📏 기본 10km 무료 (초과 1km당 400원)",
-                                fontSize = 10.sp,
-                                color = Color(0xFF92400E),
-                                fontWeight = FontWeight.Bold
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("⏱️", fontSize = 16.sp)
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("대기시간 30분당 7,000원 (10분당 2,800원)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                        Text("📏 이동 거리 기본 10km 무료 (초과 1km당 400원)", fontSize = 10.sp, color = Color(0xFF0284C7))
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFE2E8F0)
+                                ) {
+                                    Text("상세보기 ➔", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF334155), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), softWrap = false, maxLines = 1)
+                                }
+                            }
                         }
-                        Text(
-                            text = "상세보기 ➔",
-                            fontSize = 10.5.sp,
-                            color = Color(0xFFB45309),
-                            fontWeight = FontWeight.ExtraBold
-                        )
                     }
                 }
             }
