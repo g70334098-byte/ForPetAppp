@@ -2307,6 +2307,7 @@ object PersistentStorageManager {
                 put("vehicleInfo", item.vehicleInfo)
                 put("symptomNote", item.symptomNote)
                 put("estimatedPrice", item.estimatedPrice)
+                put("waitingPackageHours", item.waitingPackageHours)
                 put("isCompleted", item.isCompleted)
                 put("doctorNote", item.doctorNote)
                 put("prescription", item.prescription)
@@ -2357,6 +2358,7 @@ object PersistentStorageManager {
                         vehicleInfo = obj.optString("vehicleInfo"),
                         symptomNote = obj.optString("symptomNote"),
                         estimatedPrice = obj.optString("estimatedPrice"),
+                        waitingPackageHours = obj.optInt("waitingPackageHours", 0),
                         isCompleted = obj.optBoolean("isCompleted"),
                         doctorNote = obj.optString("doctorNote"),
                         prescription = obj.optString("prescription"),
@@ -10446,6 +10448,7 @@ fun HomeScreenContent(
 
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
+        var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
 
         // 1. 진료 목적 다중 선택 (중복 체크 가능)
         var isCareSelected by remember { mutableStateOf(true) }
@@ -11105,6 +11108,76 @@ fun HomeScreenContent(
                         }
                     }
 
+                    // 7.5. ⏱️ 병원 대기시간 안심 패키지 선택 (선택 안 함 / 2시간 패키지 28,000원 / 3시간 패키지 40,000원)
+                    item {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F9FF)),
+                            border = BorderStroke(1.5.dp, Color(0xFFBAE6FD))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("⏱️", fontSize = 16.sp)
+                                        Text("병원 대기시간 안심 패키지 (선택)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0369A1))
+                                    }
+                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF0284C7)) {
+                                        Text("할인 혜택", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    }
+                                }
+                                Text("정밀 검사 및 대기 긴 병원 진료 시 대폭 할인을 받을 수 있는 인기 플랜입니다.", fontSize = 11.sp, color = Color(0xFF0284C7))
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val isPkg0 = (selectedWaitingPackage == 0)
+                                    FilterChip(
+                                        selected = isPkg0,
+                                        onClick = { selectedWaitingPackage = 0 },
+                                        label = { Text("1. 선택 안 함 (30분 7,000원 / 10분당 2,800원 사후 정산)", fontSize = 11.sp, fontWeight = if (isPkg0) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF475569), selectedLabelColor = Color.White)
+                                    )
+
+                                    val isPkg2 = (selectedWaitingPackage == 2)
+                                    FilterChip(
+                                        selected = isPkg2,
+                                        onClick = { selectedWaitingPackage = 2 },
+                                        label = { Text("2. ⏱️ 2시간 패키지 (28,000원) - 🎉 4,200원 절약!", fontSize = 11.5.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
+                                    )
+
+                                    val isPkg3 = (selectedWaitingPackage == 3)
+                                    FilterChip(
+                                        selected = isPkg3,
+                                        onClick = { selectedWaitingPackage = 3 },
+                                        label = { Text("3. ⏱️ 3시간 패키지 (40,000원) - 🎉 9,000원 절약!", fontSize = 11.5.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE11D48), selectedLabelColor = Color.White)
+                                    )
+                                }
+
+                                if (selectedWaitingPackage > 0) {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = Color(0xFFFFFBEB),
+                                        border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                    ) {
+                                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("⚠️ [필수 환불 불가 고지]", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFFB45309))
+                                            Text("대기시간 패키지는 사전 대량 할인 적용 선결제 상품으로, 진료가 패키지 시간보다 일찍 완료되더라도 미사용 잔여 시간 차액은 환불되지 않습니다.", fontSize = 10.sp, color = Color(0xFF78350F), lineHeight = 13.5.sp)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     // 8. 자택 안심 출입 & 도어락 보안 설정 (부재 시 대책)
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -11360,7 +11433,8 @@ fun HomeScreenContent(
                             perPetAddOn * (multiPetCount - 1)
                         } else 0
                         val basePrice = singleBasePrice + multiPetAddOn
-                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
+                        val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
+                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice
                         val couponDiscount = 0
                         val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11438,7 +11512,8 @@ fun HomeScreenContent(
                     else -> 33000
                 }
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
-                val calculatedPriceValue = basePrice + addOptionsPrice
+                val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
+                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice
                 val couponDiscount = 0
                 val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11507,6 +11582,12 @@ fun HomeScreenContent(
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("추가 서비스 (약수령/수술검사)", fontSize = 12.sp, color = Color(0xFF78350F))
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(addOptionsPrice)}원", fontSize = 12.sp)
+                                    }
+                                }
+                                if (waitingPackagePrice > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                     }
                                 }
                                 if (usePointsAmount > 0) {
@@ -11800,6 +11881,7 @@ fun HomeScreenContent(
                                     vehicleInfo = "발자국동행 기아 레이(RAY) 펫전용차",
                                     symptomNote = combinedNote,
                                     estimatedPrice = "[$selectedPaymentMethod] ${formattedPriceStr}원",
+                                    waitingPackageHours = selectedWaitingPackage,
                                     doorlockPhotoUri = doorlockPhotoUri?.toString(),
                                     encryptedDoorlock = encryptedDoorlock,
                                     doorlockPurged = false,

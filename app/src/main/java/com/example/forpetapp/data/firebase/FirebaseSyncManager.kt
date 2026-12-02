@@ -120,6 +120,7 @@ object FirebaseSyncManager {
                 put("vehicleInfo", booking.vehicleInfo)
                 put("symptomNote", booking.symptomNote)
                 put("estimatedPrice", booking.estimatedPrice)
+                put("waitingPackageHours", booking.waitingPackageHours)
                 put("isCompleted", booking.isCompleted)
                 put("doctorNote", booking.doctorNote)
                 put("prescription", booking.prescription)
@@ -189,7 +190,8 @@ object FirebaseSyncManager {
                         status = obj.optString("status", "예약 확정 (배차 완료)"),
                         vehicleInfo = obj.optString("vehicleInfo", "발자국동행 레이"),
                         symptomNote = obj.optString("symptomNote", ""),
-                        estimatedPrice = obj.optString("estimatedPrice", "30,000원"),
+                        estimatedPrice = obj.optString("estimatedPrice", "33,000원"),
+                        waitingPackageHours = obj.optInt("waitingPackageHours", 0),
                         isCompleted = obj.optBoolean("isCompleted", false),
                         doctorNote = obj.optString("doctorNote", ""),
                         prescription = obj.optString("prescription", ""),
@@ -265,6 +267,7 @@ object FirebaseSyncManager {
                 "vehicleInfo" to booking.vehicleInfo,
                 "symptomNote" to booking.symptomNote,
                 "estimatedPrice" to booking.estimatedPrice,
+                "waitingPackageHours" to booking.waitingPackageHours,
                 "isCompleted" to booking.isCompleted,
                 "doctorNote" to booking.doctorNote,
                 "prescription" to booking.prescription,
@@ -448,7 +451,8 @@ object FirebaseSyncManager {
                                     status = doc.getString("status") ?: "예약 확정",
                                     vehicleInfo = doc.getString("vehicleInfo") ?: "발자국동행 레이 케어카",
                                     symptomNote = doc.getString("symptomNote") ?: "",
-                                    estimatedPrice = doc.getString("estimatedPrice") ?: "30,000원",
+                                    estimatedPrice = doc.getString("estimatedPrice") ?: "33,000원",
+                                    waitingPackageHours = (doc.getLong("waitingPackageHours") ?: 0L).toInt(),
                                     isCompleted = doc.getBoolean("isCompleted") ?: false,
                                     doctorNote = doc.getString("doctorNote") ?: "",
                                     prescription = doc.getString("prescription") ?: "",
