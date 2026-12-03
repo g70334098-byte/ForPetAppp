@@ -8979,6 +8979,13 @@ fun HomeScreenContent(
     val activePet = petList.find { it.id == activePetId } ?: petList.firstOrNull() ?: PetProfile(name = "초코")
     var showAddPetModal by remember { mutableStateOf(false) }
 
+    // 🐾 내 반려동물 탭에서 아이 추가/수정/삭제 시 메인 화면 '우리 아이 선택' 리스트 100% 실시간 자동 연동
+    LaunchedEffect(Unit) {
+        petList.clear()
+        petList.addAll(PersistentStorageManager.loadMultiPetList(context))
+        activePetId = PersistentStorageManager.loadActivePetId(context)
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -9037,7 +9044,7 @@ fun HomeScreenContent(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("🐾", fontSize = 16.sp)
-                            Text("우리 아이 선택 (다견·다묘 케어)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
+                            Text("우리 아이 선택", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
                         }
                         Surface(
                             shape = RoundedCornerShape(4.dp),
@@ -9079,23 +9086,6 @@ fun HomeScreenContent(
                                         color = if (isSelected) Color.White else Color(0xFF334155)
                                     )
                                 }
-                            }
-                        }
-
-                        // ➕ 아이 추가 등록 버튼
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                            modifier = Modifier.clickable { showAddPetModal = true }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text("➕", fontSize = 11.sp, color = Color(0xFF64748B))
-                                Text("아이 추가", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
                             }
                         }
                     }
@@ -14691,6 +14681,7 @@ fun savePetImageToInternalStorage(context: android.content.Context, uri: Uri): S
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
