@@ -10473,7 +10473,7 @@ fun HomeScreenContent(
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
         var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
-        val guardList = listOf("✨ 최단거리 자동 배차", "👨‍✈️ 박찬헌 수석가드 (1호차)", "👩‍✈️ 이선하 가드 (2호차)", "👨‍✈️ 이진우 가드 (3호차)")
+        val guardList = listOf("✨ 최단거리 자동 배차 (무료)", "👨‍✈️ 박찬헌 수석가드 (+5,000원)", "👩‍✈️ 이선하 가드 (+5,000원)", "👨‍✈️ 이진우 가드 (+5,000원)")
         var selectedPreferredGuard by remember { mutableStateOf(guardList.first()) }
 
         // 1. 진료 목적 다중 선택 (중복 체크 가능)
@@ -11543,7 +11543,8 @@ fun HomeScreenContent(
                         } else 0
                         val basePrice = singleBasePrice + multiPetAddOn
                         val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice
+                        val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
+                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + guardNominationFee
                         val couponDiscount = 0
                         val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11622,7 +11623,8 @@ fun HomeScreenContent(
                 }
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                 val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice
+                val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
+                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + guardNominationFee
                 val couponDiscount = 0
                 val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11697,6 +11699,12 @@ fun HomeScreenContent(
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                    }
+                                }
+                                if (guardNominationFee > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("👨‍✈️ 단골 가드 지명 수수료 ($selectedPreferredGuard)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                        Text("+5,000원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                     }
                                 }
                                 if (usePointsAmount > 0) {
