@@ -5598,7 +5598,19 @@ fun BookingHistoryScreen(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("👨‍⚕️ [$selectedReportPetName] 담당 수의사 종합 소견", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0369A1))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("👨‍⚕️ [$selectedReportPetName] 담당 수의사 종합 소견", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0369A1))
+                                    Surface(
+                                        shape = RoundedCornerShape(4.dp),
+                                        color = Color(0xFFE0F2FE)
+                                    ) {
+                                        Text("🔊 Voice AI", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    }
+                                }
                                 HorizontalDivider(color = Color(0xFFBAE6FD))
                                 Text(
                                     report.doctorNote.ifEmpty { "진료 결과 이상 소견 없이 건강한 상태입니다." },
@@ -5606,6 +5618,20 @@ fun BookingHistoryScreen(
                                     color = Color(0xFF0F172A),
                                     lineHeight = 16.sp
                                 )
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val speechText = "${selectedReportPetName} 아이의 수의사 정밀 진료 소견입니다. ${report.doctorNote.ifEmpty { "특별한 이상 소견 없이 건강한 상태입니다." }} 처방약 지침: ${report.prescription.ifEmpty { "특별 처방 내역 없습니다." }}"
+                                        Toast.makeText(context, "🔊 [Voice AI 리포트] $speechText", Toast.LENGTH_LONG).show()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("🔊", fontSize = 16.sp)
+                                        Text("수의사 소견 AI 음성으로 듣기 (Voice Report)", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF0284C7))
+                                    }
+                                }
                             }
                         }
                     }

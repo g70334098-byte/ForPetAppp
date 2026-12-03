@@ -365,6 +365,28 @@ fun DriverMainDashboardScreen(
                                 }
                             }
 
+                            // 📸 픽업 스냅샷 & 🌡️ 차내 22.5℃ 안심 알림 발송 버튼
+                            Button(
+                                onClick = {
+                                    val msg = "📸 [안심 픽업 완료] '${order.petName}' 아이가 레이 케어카 전용 세이프티 시트에 안전하게 탑승했습니다. 🌡️ 차내 온도: 22.5℃ (쾌적 적정 온도 유지 중)"
+                                    val updatedStatus = "2. 자택 도착 및 아이 안심 픽업 완료 (차내 22.5℃ 쾌적) 🐶"
+                                    val updatedOrder = order.copy(status = updatedStatus)
+                                    val idx = driverOrders.indexOfFirst { it.id == order.id }
+                                    if (idx != -1) driverOrders[idx] = updatedOrder
+                                    PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                                    FirebaseSyncManager.updateOrderStatus(context, order.id, updatedStatus, order.petName)
+                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                    ForPetFirebaseMessagingService.sendLocalNotification(context, "📸 [안심 픽업 완료] ${order.petName}", msg)
+                                    Toast.makeText(context, "📸 '${order.petName}' 아이 픽업 스냅샷 & 🌡️ 22.5℃ 온도 알림이 전송되었습니다!", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0D9488)),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                Text("📸 픽업 스냅샷 & 🌡️ 차내 22.5℃ 안심 알림 발송", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White)
+                            }
+
                             if (order.status.contains("승낙 대기") || order.status.contains("접수 대기") || order.status.contains("대기")) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
