@@ -332,6 +332,26 @@ fun DriverMainDashboardScreen(
                                 )
                             }
 
+                            // 🐾 아이 품종 / 나이 / 몸무게 및 13kg+ 중대형견 경고 배지 (가드 사전 확인용)
+                            val isHeavyPet = order.symptomNote.contains("13kg") || order.species.contains("13kg") || order.species.contains("20kg") || order.species.contains("30kg")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text("🐾 아이 정보: ${order.species} / ${order.petName}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                    if (isHeavyPet) {
+                                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFFEF2F2), border = BorderStroke(1.dp, Color(0xFFFECDD3))) {
+                                            Text("⚠️ 13kg+ 대형견 (중량 가드)", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                                        }
+                                    }
+                                }
+                                Text("보호자: ${order.ownerName} (${order.ownerPhone})", fontSize = 12.sp, color = Color(0xFF475569))
+                                Text("📍 픽업지: ${order.pickupAddress}", fontSize = 12.sp, color = Color(0xFF475569))
+                                Text("🏥 병원: ${order.hospitalName} | ⏰ 시각: ${order.time}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                Text("💬 상세 정보 & 메모: ${order.symptomNote}", fontSize = 11.sp, color = Color(0xFF334155), lineHeight = 15.sp)
+                            }
+
                             HorizontalDivider()
 
                             // 📹 실시간 바디캠 캡처 전송 버튼 (가드 전용)

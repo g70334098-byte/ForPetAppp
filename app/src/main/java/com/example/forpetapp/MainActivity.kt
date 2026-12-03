@@ -10326,6 +10326,25 @@ fun HomeScreenContent(
                         }
                     }
 
+                    // 2.5 ⚖️ 반려동물 몸무게별 구간 추가 요금 규정
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFFFBEB),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("⚖️ 반려동물 몸무게별 구간 추가 요금 규정", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF92400E))
+                            HorizontalDivider(color = Color(0xFFFDE68A))
+                            Text("• 5.0kg 이하: 기본 정찰 요금 포함 (+0원)", fontSize = 11.sp, color = Color(0xFF78350F))
+                            Text("• 5.1kg ~ 8.0kg: +3,000원 추가", fontSize = 11.sp, color = Color(0xFF78350F))
+                            Text("• 8.1kg ~ 12.0kg: +5,000원 추가", fontSize = 11.sp, color = Color(0xFF78350F))
+                            Text("• 13.0kg 이상: +10,000원 추가 (중·대형견 세이프티 가드 배차)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                        }
+                    }
+
                     // 3. ✨ 기본 무료 제공 혜택
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -11534,7 +11553,14 @@ fun HomeScreenContent(
                         val basePrice = singleBasePrice + multiPetAddOn
                         val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
                         val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
-                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + guardNominationFee
+                        val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
+                        val weightSurcharge = when {
+                            activePetWeightNum <= 5.0 -> 0
+                            activePetWeightNum in 5.01..8.0 -> 3000
+                            activePetWeightNum in 8.01..12.0 -> 5000
+                            else -> 10000
+                        }
+                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + guardNominationFee + weightSurcharge
                         val couponDiscount = 0
                         val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11614,7 +11640,14 @@ fun HomeScreenContent(
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                 val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
                 val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
-                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + guardNominationFee
+                val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
+                val weightSurcharge = when {
+                    activePetWeightNum <= 5.0 -> 0
+                    activePetWeightNum in 5.01..8.0 -> 3000
+                    activePetWeightNum in 8.01..12.0 -> 5000
+                    else -> 10000
+                }
+                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + guardNominationFee + weightSurcharge
                 val couponDiscount = 0
                 val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11695,6 +11728,13 @@ fun HomeScreenContent(
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("👨‍✈️ 단골 가드 지명 수수료 ($selectedPreferredGuard)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                         Text("+5,000원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                    }
+                                }
+                                if (weightSurcharge > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        val weightTag = if (activePetWeightNum >= 13.0) "13kg 이상 (+10,000원 대형견)" else if (activePetWeightNum > 8.0) "9~12kg (+5,000원)" else "6~8kg (+3,000원)"
+                                        Text("⚖️ 몸무게 구간 추가금 ($weightTag)", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                     }
                                 }
                                 if (usePointsAmount > 0) {
