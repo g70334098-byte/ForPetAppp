@@ -1462,6 +1462,10 @@
                         <span class="badge ${guard.statusBadge || 'badge-active'}" style="font-size:10px;">${guard.status}</span>
                         <span style="font-size:11px; color:${guard.color || '#0284c7'}; font-weight:700;">📍 ${guard.locationName.split(' ')[1] || '위치'}</span>
                     </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:10.5px; color:#475569; font-weight:bold; background:#ffffff; padding:4px 8px; border-radius:6px; border:1px solid #e2e8f0;">
+                        <span>📊 이번 달 출동: ${guard.monthlyTrips || (guard.id === 'guard_1' ? '18건' : (guard.id === 'guard_2' ? '14건' : '11건'))}</span>
+                        <span style="color:#d97706;">⭐ ${guard.rating || (guard.id === 'guard_2' ? '5.00' : '4.98')} / 5.0</span>
+                    </div>
                 `;
                 container.appendChild(card);
             });
