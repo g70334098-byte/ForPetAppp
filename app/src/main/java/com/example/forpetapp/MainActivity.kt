@@ -10473,6 +10473,8 @@ fun HomeScreenContent(
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
         var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
+        val guardList = listOf("✨ 최단거리 자동 배차", "👨‍✈️ 박찬헌 수석가드 (1호차)", "👩‍✈️ 이선하 가드 (2호차)", "👨‍✈️ 이진우 가드 (3호차)")
+        var selectedPreferredGuard by remember { mutableStateOf(guardList.first()) }
 
         // 1. 진료 목적 다중 선택 (중복 체크 가능)
         var isCareSelected by remember { mutableStateOf(true) }
@@ -10634,6 +10636,40 @@ fun HomeScreenContent(
                                         selectedLabelColor = Color.White
                                     )
                                 )
+                            }
+                        }
+                    }
+
+                    // 0.8. 👨‍✈️ 단골 가드 지명(지정 배차) 옵션
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("👨‍✈️ 단골 가드 지명(지정 배차) 옵션", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFE0F2FE)) {
+                                    Text("지명 가능", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+                            androidx.compose.foundation.lazy.LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(guardList.size) { gIdx ->
+                                    val gName = guardList[gIdx]
+                                    val isGSel = (selectedPreferredGuard == gName)
+                                    FilterChip(
+                                        selected = isGSel,
+                                        onClick = { selectedPreferredGuard = gName },
+                                        label = { Text(gName, fontSize = 11.5.sp, fontWeight = if (isGSel) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFF0284C7),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
                             }
                         }
                     }
@@ -11032,6 +11068,55 @@ fun HomeScreenContent(
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 2
                             )
+                        }
+                    }
+
+                    // 6.5. 📊 AI 예상 병원비 & 펫보험 환급액 정밀 계산기
+                    item {
+                        val estimatedVetFeeMin = when {
+                            isSurgerySelected || selectedDepartment.contains("수술") || selectedDepartment.contains("암센터") -> 350000
+                            isMedicineSelected || selectedDepartment.contains("치과") || selectedDepartment.contains("정형") -> 80000
+                            else -> 30000
+                        }
+                        val estimatedVetFeeMax = when {
+                            isSurgerySelected || selectedDepartment.contains("수술") || selectedDepartment.contains("암센터") -> 850000
+                            isMedicineSelected || selectedDepartment.contains("치과") || selectedDepartment.contains("정형") -> 180000
+                            else -> 70000
+                        }
+                        val estReimburseMin = (estimatedVetFeeMin * 0.7).toInt()
+                        val estReimburseMax = (estimatedVetFeeMax * 0.7).toInt()
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF0FDF4),
+                            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+                        ) {
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("📊", fontSize = 16.sp)
+                                        Text("AI 예상 병원비 & 펫보험 환급액 계산기", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF166534))
+                                    }
+                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF22C55E)) {
+                                        Text("70% 환급", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                    }
+                                }
+                                HorizontalDivider(color = Color(0xFFBBF7D0))
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("• 과목/증상 기반 예상 병원비:", fontSize = 11.5.sp, color = Color(0xFF15803D))
+                                    Text("${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estimatedVetFeeMin)}원 ~ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estimatedVetFeeMax)}원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("• 펫보험(메리츠/DB/KB) 70% 환급 예상:", fontSize = 11.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
+                                    Text("🎉 약 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estReimburseMin)}원 ~ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estReimburseMax)}원", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
+                                }
+                                Text("※ 위 금액은 증상 및 과목 데이터 기반 AI 추정치이며, 수의사 진단에 따라 실제 수납 금액은 차이가 있을 수 있습니다.", fontSize = 9.5.sp, color = Color(0xFF166534), lineHeight = 13.sp)
+                            }
                         }
                     }
 
