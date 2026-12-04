@@ -6978,8 +6978,7 @@ fun MyPageScreen(
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFB08968))
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFB08968))
             ) {
                 Column(
                     modifier = Modifier
@@ -6988,96 +6987,39 @@ fun MyPageScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("👤 프로필 및 회원 정보 설정", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                    
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFE0F2FE))
-                                    .border(2.dp, Color(0xFF0284C7), CircleShape)
-                                    .clickable { profilePhotoPickerLauncher.launch("image/*") },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val bmp = remember(profileImageState) {
-                                    com.example.forpetapp.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, profileImageState)
-                                }
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "보호자 프로필 사진",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Text("🐶", fontSize = 30.sp)
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color(0xFF0284C7),
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .align(Alignment.BottomEnd)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("📷", fontSize = 11.sp)
-                                    }
-                                }
-                            }
-                            Text(
-                                text = "사진 변경",
-                                fontSize = 11.sp,
-                                color = Color(0xFF0284C7),
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable { profilePhotoPickerLauncher.launch("image/*") }
-                            )
-                        }
 
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = nickname,
-                                onValueChange = { nickname = it },
-                                label = { Text("보호자 닉네임") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    OutlinedTextField(
+                        value = nickname,
+                        onValueChange = { nickname = it },
+                        label = { Text("보호자 닉네임") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                            OutlinedTextField(
-                                value = userPhoneState,
-                                onValueChange = { userPhoneState = it },
-                                label = { Text("보호자 휴대폰 번호") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    OutlinedTextField(
+                        value = userPhoneState,
+                        onValueChange = { userPhoneState = it },
+                        label = { Text("보호자 휴대폰 번호") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                            OutlinedTextField(
-                                value = addressState,
-                                onValueChange = { addressState = it },
-                                label = { Text("📍 보호자 자택 주소 (도로명)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                    OutlinedTextField(
+                        value = addressState,
+                        onValueChange = { addressState = it },
+                        label = { Text("📍 보호자 자택 주소 (도로명)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
-                            OutlinedTextField(
-                                value = detailAddressState,
-                                onValueChange = { detailAddressState = it },
-                                label = { Text("🏢 자택 상세 주소 (동/호수)") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
+                    OutlinedTextField(
+                        value = detailAddressState,
+                        onValueChange = { detailAddressState = it },
+                        label = { Text("🏢 자택 상세 주소 (동/호수)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -7087,7 +7029,7 @@ fun MyPageScreen(
                         Button(
                             onClick = {
                                 onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, profileImageState)
-                                Toast.makeText(context, "💾 보호자 프로필 정보 및 사진이 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "💾 보호자 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
                             },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
