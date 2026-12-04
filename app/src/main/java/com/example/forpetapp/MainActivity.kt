@@ -11043,55 +11043,6 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 6.5. 📊 AI 예상 병원비 & 펫보험 환급액 정밀 계산기
-                    item {
-                        val estimatedVetFeeMin = when {
-                            isSurgerySelected || selectedDepartment.contains("수술") || selectedDepartment.contains("암센터") -> 350000
-                            isMedicineSelected || selectedDepartment.contains("치과") || selectedDepartment.contains("정형") -> 80000
-                            else -> 30000
-                        }
-                        val estimatedVetFeeMax = when {
-                            isSurgerySelected || selectedDepartment.contains("수술") || selectedDepartment.contains("암센터") -> 850000
-                            isMedicineSelected || selectedDepartment.contains("치과") || selectedDepartment.contains("정형") -> 180000
-                            else -> 70000
-                        }
-                        val estReimburseMin = (estimatedVetFeeMin * 0.7).toInt()
-                        val estReimburseMax = (estimatedVetFeeMax * 0.7).toInt()
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("📊", fontSize = 16.sp)
-                                        Text("AI 예상 병원비 & 펫보험 환급액 계산기", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF166534))
-                                    }
-                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF22C55E)) {
-                                        Text("70% 환급", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                    }
-                                }
-                                HorizontalDivider(color = Color(0xFFBBF7D0))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("• 과목/증상 기반 예상 병원비:", fontSize = 11.5.sp, color = Color(0xFF15803D))
-                                    Text("${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estimatedVetFeeMin)}원 ~ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estimatedVetFeeMax)}원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("• 펫보험(메리츠/DB/KB) 70% 환급 예상:", fontSize = 11.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
-                                    Text("🎉 약 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estReimburseMin)}원 ~ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(estReimburseMax)}원", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
-                                }
-                                Text("※ 위 금액은 증상 및 과목 데이터 기반 AI 추정치이며, 수의사 진단에 따라 실제 수납 금액은 차이가 있을 수 있습니다.", fontSize = 9.5.sp, color = Color(0xFF166534), lineHeight = 13.sp)
-                            }
-                        }
-                    }
-
                     // 7. 예약 완료하신 동물병원 명칭 작성 & 병원 예약 시각 & 픽업 시각 선택
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
