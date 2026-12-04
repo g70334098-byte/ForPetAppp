@@ -3478,6 +3478,13 @@ fun ForPetMainScreen(
                 1 -> BookingHistoryScreen(
                     bookingList = bookingList,
                     onNavigateToHome = { selectedTab = 0 },
+                    onRebookTwoWeeksLater = { booking ->
+                        selectedTab = 0
+                        val cal = java.util.Calendar.getInstance()
+                        cal.add(java.util.Calendar.DAY_OF_YEAR, 14)
+                        val twoWeeksLaterStr = java.text.SimpleDateFormat("yyyy년 MM월 dd일", java.util.Locale.KOREAN).format(cal.time)
+                        Toast.makeText(context, "📅 2주 뒤($twoWeeksLaterStr) [${booking.petName} - ${booking.hospitalName}] 재진 예약을 진행해 주세요!", Toast.LENGTH_LONG).show()
+                    },
                     onDeleteBooking = { targetBooking ->
                         bookingList.removeAll { it.id == targetBooking.id }
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
@@ -5117,6 +5124,7 @@ fun PetHandOffSignatureDialog(
 fun BookingHistoryScreen(
     bookingList: List<BookingItem>,
     onNavigateToHome: () -> Unit,
+    onRebookTwoWeeksLater: (BookingItem) -> Unit = {},
     onDeleteBooking: (BookingItem) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -5547,6 +5555,15 @@ fun BookingHistoryScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                                 ) {
                                     Text("📄 수의사 진료 리포트 보기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+
+                                Button(
+                                    onClick = { onRebookTwoWeeksLater(booking) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                ) {
+                                    Text("📅 2주 뒤 같은 시각 재진 예약 ➔", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 }
                             }
                         }
@@ -11110,6 +11127,7 @@ fun HomeScreenContent(
 
         val selectedSymptoms = remember { mutableStateListOf<String>() }
         var customSymptomNote by remember { mutableStateOf("") }
+        var familyPhone by remember { mutableStateOf("") }
 
         // 6. 펫보험 가입 유무 및 진단서 수령 선택
         var hasPetInsurance by remember { mutableStateOf(false) }
@@ -11361,7 +11379,7 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 2. 기본 정보 (반려동물 이름 & 보호자 실명)
+                    // 2. 기본 정보 (반려동물 이름 & 보호자 실명 & 가족 소식 알림)
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("2. 기본 정보 📝", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
@@ -11384,6 +11402,16 @@ fun HomeScreenContent(
                                     singleLine = true
                                 )
                             }
+
+                            OutlinedTextField(
+                                value = familyPhone,
+                                onValueChange = { familyPhone = it },
+                                label = { Text("👨‍👩‍👧‍👦 가족 소식 알림 연락처 (선택)") },
+                                placeholder = { Text("예: 010-1234-5678 (부모님/가족)") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
 
