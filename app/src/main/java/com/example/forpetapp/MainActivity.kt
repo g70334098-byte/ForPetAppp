@@ -69,7 +69,11 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import android.content.ClipboardManager
+import android.content.ClipData
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -4413,7 +4417,7 @@ fun RouteWaypointItem(time: String, icon: String, title: String, detail: String)
     }
 }
 
-// 4번: 💬 담당 픽업 드라이버 1:1 실시간 톡 다이얼로그 (Firestore 실시간 3자 동기화)
+// 4번: 💬 담당 픽업 드라이버 1:1 실시간 톡 다이얼로그 (Firestore 실시간 3자 동기화 & 사진 전송 & 원터치 칩)
 @Composable
 fun DriverChatDialog(
     booking: BookingItem,
@@ -4439,6 +4443,28 @@ fun DriverChatDialog(
                 timestamp = "오후 02:10"
             )
         )
+    }
+
+    // 📸 채팅 사진 첨부 런처
+    val chatPhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        uri?.let { pickedUri ->
+            val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
+            val currentTimeStr = timeFormat.format(java.util.Date())
+            val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+
+            val newMsg = ChatMessage(
+                senderName = mySenderName,
+                isDriver = isGuardSide,
+                messageText = "📷 [사진 전송]",
+                timestamp = currentTimeStr,
+                photoUri = pickedUri.toString()
+            )
+            chatMessages.add(newMsg)
+            com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+            Toast.makeText(context, "📸 사진 메시지가 전송되었습니다!", Toast.LENGTH_SHORT).show()
+        }
     }
 
     // ☁️ Cloud Firestore 1:1 채팅 실시간 스냅샷 리스너
@@ -4518,15 +4544,76 @@ fun DriverChatDialog(
                                 color = if (isMine) Color(0xFF0284C7) else Color.White,
                                 border = if (isMine) null else BorderStroke(1.dp, Color(0xFFE2E8F0))
                             ) {
-                                Text(
-                                    text = msg.messageText,
-                                    fontSize = 12.sp,
-                                    color = if (isMine) Color.White else Color(0xFF0F172A),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
+                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                    if (!msg.photoUri.isNullOrEmpty()) {
+                                        val bitmap = remember(msg.photoUri) {
+                                            try {
+                                                val uri = android.net.Uri.parse(msg.photoUri)
+                                                context.contentResolver.openInputStream(uri).use { stream ->
+                                                    android.graphics.BitmapFactory.decodeStream(stream)
+                                                }
+                                            } catch (_: Exception) { null }
+                                        }
+                                        bitmap?.let { b ->
+                                            Image(
+                                                bitmap = b.asImageBitmap(),
+                                                contentDescription = "전송된 사진",
+                                                modifier = Modifier
+                                                    .width(160.dp)
+                                                    .height(120.dp)
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                        }
+                                    }
+                                    Text(
+                                        text = msg.messageText,
+                                        fontSize = 12.sp,
+                                        color = if (isMine) Color.White else Color(0xFF0F172A)
+                                    )
+                                }
                             }
                             Text(msg.timestamp, fontSize = 9.sp, color = Color.Gray, modifier = Modifier.padding(horizontal = 4.dp))
                         }
+                    }
+                }
+
+                // ⚡ 1초 원터치 자주 쓰는 빠른 답장 칩
+                val quickReplies = if (isGuardSide) listOf(
+                    "🚗 픽업 장소로 이동 중입니다!",
+                    "🏥 병원 데스크 접수를 마쳤습니다.",
+                    "🏠 진료 마치고 안전 귀가 중입니다!"
+                ) else listOf(
+                    "🐶 우리 아이 잘 부탁드립니다!",
+                    "🏥 진료는 잘 진행되고 있나요?",
+                    "🚗 집 도착 직전 전화 부탁드립니다!"
+                )
+
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(quickReplies.size) { idx ->
+                        val reply = quickReplies[idx]
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
+                                val currentTimeStr = timeFormat.format(java.util.Date())
+                                val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+
+                                val newMsg = ChatMessage(
+                                    senderName = mySenderName,
+                                    isDriver = isGuardSide,
+                                    messageText = reply,
+                                    timestamp = currentTimeStr
+                                )
+                                chatMessages.add(newMsg)
+                                com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+                            },
+                            label = { Text(reply, fontSize = 10.5.sp, fontWeight = FontWeight.Medium) }
+                        )
                     }
                 }
 
@@ -4535,10 +4622,16 @@ fun DriverChatDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    IconButton(
+                        onClick = { chatPhotoLauncher.launch("image/*") }
+                    ) {
+                        Text("📸", fontSize = 20.sp)
+                    }
+
                     OutlinedTextField(
                         value = inputChatText,
                         onValueChange = { inputChatText = it },
-                        placeholder = { Text(if (isGuardSide) "보호자님께 안심 메시지 전송..." else "담당 가드에게 메시지 전송...", fontSize = 12.sp) },
+                        placeholder = { Text(if (isGuardSide) "보호자님께 안심 메시지..." else "담당 가드에게 메시지...", fontSize = 12.sp) },
                         modifier = Modifier.weight(1f),
                         singleLine = true
                     )
@@ -4559,10 +4652,8 @@ fun DriverChatDialog(
                                 chatMessages.add(newMsg)
                                 inputChatText = ""
 
-                                // ☁️ Firestore 실시간 동기화
                                 com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
 
-                                // 🔔 실시간 푸시 알림 트리거
                                 com.example.forpetapp.service.ForPetFirebaseMessagingService.sendLocalNotification(
                                     context,
                                     "💬 [1:1 안심톡] $mySenderName",
@@ -4574,6 +4665,193 @@ fun DriverChatDialog(
                     ) {
                         Text("전송", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("닫기", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+// 📸 3번: 오늘의 안심 동행 앨범 & 카톡/인스타 SNS 공유 카드 다이얼로그
+@Composable
+fun CareAlbumShareDialog(
+    booking: BookingItem,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+
+    val petName = booking.petName.ifEmpty { "우리 아이" }
+    val species = booking.species.ifEmpty { "반려견" }
+    val hospital = booking.hospitalName.ifEmpty { "명지24시온누리메디컬센터" }
+    val doctorNote = booking.doctorNote.ifEmpty { "특이사항 없이 건강하게 진료 및 처방을 완료하였습니다." }
+
+    AlertDialog(
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.95f),
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("📸", fontSize = 22.sp)
+                    Column {
+                        Text("오늘의 안심 동행 앨범 🐾", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("카카오톡 & 인스타그램 공유 전용 카드", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 📸 앨범 카드 컨테이너
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFEFF6FF)),
+                    border = BorderStroke(1.5.dp, Color(0xFFBFDBFE))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(if (species == "강아지") "🐶" else "🐱", fontSize = 24.sp)
+                                Column {
+                                    Text("$petName ($species)", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Color(0xFF1E40AF))
+                                    Text("보호자: ${booking.ownerName}님", fontSize = 11.sp, color = Color(0xFF1E3A8A))
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF0284C7)) {
+                                Text("발자국동행 케어", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            }
+                        }
+
+                        HorizontalDivider(color = Color(0xFFBFDBFE))
+
+                        // 🖼️ 케어 현장 스냅샷 모음
+                        val photoList = listOfNotNull(
+                            booking.returnPhotoUri?.ifBlank { null },
+                            booking.bodycamPhotoUri?.ifBlank { null },
+                            booking.clinicalNoteImageUri?.ifBlank { null },
+                            booking.receiptImageUri?.ifBlank { null },
+                            booking.prescriptionImageUri?.ifBlank { null }
+                        )
+
+                        if (photoList.isNotEmpty()) {
+                            Text("📸 동행 현장 모니터링 스냅샷", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF1E40AF))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                photoList.take(3).forEach { uriStr ->
+                                    val bitmap = remember(uriStr) {
+                                        try {
+                                            val uri = android.net.Uri.parse(uriStr)
+                                            context.contentResolver.openInputStream(uri).use { stream ->
+                                                android.graphics.BitmapFactory.decodeStream(stream)
+                                            }
+                                        } catch (_: Exception) { null }
+                                    }
+                                    bitmap?.let { b ->
+                                        Image(
+                                            bitmap = b.asImageBitmap(),
+                                            contentDescription = "동행 현장 스냅샷",
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(90.dp)
+                                                .clip(RoundedCornerShape(10.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("🛡️", fontSize = 20.sp)
+                                    Text("박찬헌 전담 가드가 1:1 라이브 밀착 케어로 안전하게 병원 동행을 완료하였습니다.", fontSize = 11.sp, color = Color(0xFF334155), lineHeight = 15.sp)
+                                }
+                            }
+                        }
+
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.White
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("🏥 방문 병원: $hospital", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                Text("👨‍⚕️ 수의사 소견: $doctorNote", fontSize = 11.sp, color = Color(0xFF334155), lineHeight = 14.sp)
+                                Text("🚙 이송 차량: ${booking.vehicleInfo}", fontSize = 11.sp, color = Color(0xFF0284C7))
+                            }
+                        }
+                    }
+                }
+
+                // 📲 공유하기 액션 버튼들
+                Button(
+                    onClick = {
+                        val shareSummaryText = """
+                            [🐾 발자국동행 | 오늘의 안심 동행 앨범 카드]
+                            
+                            🐶 아이 이름: $petName ($species)
+                            🏥 방문 병원: $hospital
+                            👨‍⚕️ 수의사 소견: $doctorNote
+                            🚗 담당 가드: 박찬헌 가드 (${booking.vehicleInfo})
+                            
+                            💡 반려동물 24H 안심 케어 이송 전문 서비스 '발자국동행'
+                            www.baldong.com
+                        """.trimIndent()
+
+                        val sendIntent = android.content.Intent().apply {
+                            action = android.content.Intent.ACTION_SEND
+                            putExtra(android.content.Intent.EXTRA_TEXT, shareSummaryText)
+                            type = "text/plain"
+                        }
+                        val shareIntent = android.content.Intent.createChooser(sendIntent, "📸 오늘의 안심 동행 앨범 카톡/인스타 공유")
+                        context.startActivity(shareIntent)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                ) {
+                    Text("📲 카카오톡 / 인스타그램 공유하기 ➔", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        val clip = ClipData.newPlainText("발자국동행 앨범", "[$petName 안심동행 앨범] $hospital 진료 완료! 수의사 소견: $doctorNote (www.baldong.com)")
+                        clipboard.setPrimaryClip(clip)
+                        Toast.makeText(context, "📋 앨범 소식 텍스트가 클립보드에 복사되었습니다!", Toast.LENGTH_SHORT).show()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("📋 앨범 소식 텍스트 복사", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
         },
@@ -4809,6 +5087,7 @@ fun BookingHistoryScreen(
     var showBodycamForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showTimelineForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showChatForBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var showAlbumForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showReceiptForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var previewImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
@@ -5194,6 +5473,27 @@ fun BookingHistoryScreen(
                                     ) {
                                         Text("🚙 이송 차량: ${booking.vehicleInfo}", fontSize = 12.sp, color = Color(0xFF0284C7))
                                         Text("💳 최종 결제: ${booking.estimatedPrice}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showChatForBooking = booking },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("💬 1:1 안심톡", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                    Button(
+                                        onClick = { showAlbumForBooking = booking },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
+                                    ) {
+                                        Text("📸 동행 앨범/공유", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     }
                                 }
 
@@ -5864,6 +6164,10 @@ fun BookingHistoryScreen(
 
     showChatForBooking?.let { booking ->
         DriverChatDialog(booking = booking, onDismiss = { showChatForBooking = null })
+    }
+
+    showAlbumForBooking?.let { booking ->
+        CareAlbumShareDialog(booking = booking, onDismiss = { showAlbumForBooking = null })
     }
 
     showReceiptForBooking?.let { booking ->

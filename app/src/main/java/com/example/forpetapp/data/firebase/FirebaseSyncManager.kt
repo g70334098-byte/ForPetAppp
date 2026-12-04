@@ -517,6 +517,7 @@ object FirebaseSyncManager {
                 "senderName" to chatMessage.senderName,
                 "isDriver" to chatMessage.isDriver,
                 "messageText" to chatMessage.messageText,
+                "photoUri" to (chatMessage.photoUri ?: ""),
                 "timestamp" to chatMessage.timestamp,
                 "createdAt" to System.currentTimeMillis(),
             )
@@ -564,6 +565,7 @@ object FirebaseSyncManager {
                                     isDriver = doc.getBoolean("isDriver") ?: false,
                                     messageText = doc.getString("messageText") ?: "",
                                     timestamp = doc.getString("timestamp") ?: "",
+                                    photoUri = doc.getString("photoUri")?.ifBlank { null }
                                 )
                             } catch (_: Exception) {
                                 null

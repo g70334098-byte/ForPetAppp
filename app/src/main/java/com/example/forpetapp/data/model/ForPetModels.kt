@@ -90,6 +90,7 @@ data class ChatMessage(
     val isDriver: Boolean,
     val messageText: String,
     val timestamp: String,
+    val photoUri: String? = null,
 )
 
 // 💊 일일 복약 알리미 항목
