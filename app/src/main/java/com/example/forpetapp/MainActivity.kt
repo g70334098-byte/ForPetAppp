@@ -8382,7 +8382,7 @@ fun IdentityVerificationDialog(
     )
 }
 
-// 🎯 3번: 매일 100% 당첨 출석체크 룰렛 모달 다이얼로그 (자정 00:00 초기화 & 500P 5% 확률 반영)
+// 🎯 3번: 매일 100% 당첨 출석체크 룰렛 모달 다이얼로그 (아름다운 캔버스 룰렛 디자인 & 500P 5% 확률 반영)
 @Composable
 fun AttendanceRouletteModal(
     todayYyyyMmDd: String,
@@ -8394,11 +8394,12 @@ fun AttendanceRouletteModal(
     val context = LocalContext.current
     var isSpinning by remember { mutableStateOf(false) }
     var wonAmount by remember { mutableIntStateOf(0) }
+    var winningSliceIndex by remember { mutableIntStateOf(-1) }
     var rotationAngle by remember { mutableFloatStateOf(0f) }
 
     val spinAnim = animateFloatAsState(
         targetValue = rotationAngle,
-        animationSpec = tween(durationMillis = 2500, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
         finishedListener = {
             isSpinning = false
             Toast.makeText(context, "🎉 축하합니다! 출석체크 룰렛에서 +${wonAmount}P 당첨되었습니다!", Toast.LENGTH_LONG).show()
@@ -8407,88 +8408,207 @@ fun AttendanceRouletteModal(
         }
     )
 
+    data class SliceData(val label: String, val amount: Int, val color: Color)
+    val sliceList = listOf(
+        SliceData("500P (5%)", 500, Color(0xFFE11D48)), // Imperial Red
+        SliceData("300P", 300, Color(0xFFF59E0B)),      // Amber Gold
+        SliceData("200P", 200, Color(0xFF0284C7)),      // Sky Blue
+        SliceData("100P", 100, Color(0xFF059669)),      // Emerald Green
+        SliceData("50P", 50, Color(0xFF7C3AED))         // Royal Purple
+    )
+
     AlertDialog(
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.9f),
         onDismissRequest = { if (!isSpinning) onDismiss() },
         title = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text("🎯 매일 100% 당첨 출석 룰렛", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                Text("자정(00:00) 초기화 | 50P ~ 500P 무작위 당첨", fontSize = 11.sp, color = Color(0xFF0284C7))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("🎯", fontSize = 22.sp)
+                    Text("매일 100% 당첨 출석 룰렛", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFF0F172A))
+                }
+                Text("자정(00:00) 초기화 | 50P ~ 500P 무작위 당첨", fontSize = 11.5.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
             }
         },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 🎰 아름다운 캔버스 룰렛 휠 Container
                 Box(
-                    modifier = Modifier
-                        .size(180.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFEF3C7))
-                        .border(4.dp, Color(0xFFF59E0B), CircleShape),
+                    modifier = Modifier.size(240.dp),
                     contentAlignment = Alignment.Center
                 ) {
+                    // 회전하는 룰렛 바퀴 (Canvas)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer(rotationZ = spinAnim.value),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("500P (5%)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text("300P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                                Text("200P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val radius = size.width / 2f - 8.dp.toPx()
+                            val sweepAngle = 360f / sliceList.size
+
+                            // 1. 5가지 색상의 룰렛 조각 (Arc)
+                            sliceList.forEachIndexed { idx, slice ->
+                                val startAngle = -90f + (idx * sweepAngle)
+                                drawArc(
+                                    color = slice.color,
+                                    startAngle = startAngle,
+                                    sweepAngle = sweepAngle,
+                                    useCenter = true,
+                                    topLeft = Offset(center.x - radius, center.y - radius),
+                                    size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2)
+                                )
                             }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text("100P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
-                                Text("50P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+
+                            // 2. 조각 경계선 (Separator Lines)
+                            sliceList.forEachIndexed { idx, _ ->
+                                val startAngleRad = Math.toRadians((-90f + idx * sweepAngle).toDouble())
+                                val lineEnd = Offset(
+                                    x = center.x + radius * kotlin.math.cos(startAngleRad).toFloat(),
+                                    y = center.y + radius * kotlin.math.sin(startAngleRad).toFloat()
+                                )
+                                drawLine(
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    start = center,
+                                    end = lineEnd,
+                                    strokeWidth = 3.dp.toPx()
+                                )
+                            }
+
+                            // 3. 황금 테두리 외곽 링
+                            drawCircle(
+                                color = Color(0xFFF59E0B),
+                                radius = radius,
+                                center = center,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 6.dp.toPx())
+                            )
+
+                            // 4. LED 테두리 전구 라이트 10개
+                            val ledCount = 10
+                            for (l in 0 until ledCount) {
+                                val ledAngleRad = Math.toRadians((l * (360f / ledCount)).toDouble())
+                                val ledPos = Offset(
+                                    x = center.x + radius * kotlin.math.cos(ledAngleRad).toFloat(),
+                                    y = center.y + radius * kotlin.math.sin(ledAngleRad).toFloat()
+                                )
+                                drawCircle(
+                                    color = if (l % 2 == 0) Color.White else Color(0xFFFEF08A),
+                                    radius = 4.dp.toPx(),
+                                    center = ledPos
+                                )
+                            }
+                        }
+
+                        // 5. 각 조각 중앙의 포인트 금액 텍스트 배치
+                        sliceList.forEachIndexed { idx, slice ->
+                            val midAngle = -90f + (idx * 72f) + 36f
+                            val midRad = Math.toRadians(midAngle.toDouble())
+                            val textDist = 72.dp
+                            val textX = (textDist.value * kotlin.math.cos(midRad)).dp
+                            val textY = (textDist.value * kotlin.math.sin(midRad)).dp
+
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = textX, y = textY)
+                                    .graphicsLayer(rotationZ = midAngle + 90f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = slice.label,
+                                    color = Color.White,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
                             }
                         }
                     }
 
+                    // 🎯 상단 12시 방향 화살표 포인터 (Fixed)
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = (-4).dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFE11D48),
+                            border = BorderStroke(2.dp, Color(0xFFF59E0B)),
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("▼", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+
+                    // 🎯 중앙 캡 (Center GO! Cap)
                     Surface(
                         shape = CircleShape,
                         color = Color(0xFF0F172A),
-                        modifier = Modifier.size(36.dp)
+                        border = BorderStroke(3.dp, Color(0xFFF59E0B)),
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text("🎯", fontSize = 16.sp)
+                            Text(if (isSpinning) "🎰" else "GO!", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
 
                 if (wonAmount > 0 && !isSpinning) {
-                    Text("🎉 당첨금액: +${wonAmount}P!", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFFD97706))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFEF3C7),
+                        border = BorderStroke(1.5.dp, Color(0xFFF59E0B))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("🎉", fontSize = 20.sp)
+                            Text("당첨 금액: +${wonAmount}P 즉시 적립!", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Color(0xFF92400E))
+                        }
+                    }
                 } else {
-                    Text("버튼을 누르면 룰렛이 돌면서 포인트가 적립됩니다!", fontSize = 11.5.sp, color = Color.Gray)
+                    Text("버튼을 누르면 룰렛이 신나게 회전하여 당첨됩니다!", fontSize = 11.5.sp, color = Color.Gray, fontWeight = FontWeight.Medium)
                 }
 
                 Button(
                     onClick = {
                         if (!isSpinning) {
                             isSpinning = true
-                            // 🎯 당첨 확률 계산 (1~100) -> 500P (5% 확률)
+                            // 🎯 당첨 확률 계산 (1~100): 500P (5%), 300P (10%), 200P (15%), 100P (30%), 50P (40%)
                             val rand = (1..100).random()
-                            wonAmount = when {
-                                rand <= 5 -> 500       // 5% 확률
-                                rand <= 15 -> 300      // 10% 확률
-                                rand <= 30 -> 200      // 15% 확률
-                                rand <= 60 -> 100      // 30% 확률
-                                else -> 50             // 40% 확률
+                            val targetIndex = when {
+                                rand <= 5 -> 0       // 500P (5% 확률)
+                                rand <= 15 -> 1      // 300P (10% 확률)
+                                rand <= 30 -> 2      // 200P (15% 확률)
+                                rand <= 60 -> 3      // 100P (30% 확률)
+                                else -> 4            // 50P (40% 확률)
                             }
-                            rotationAngle += 1440f + (rand * 3.6f)
+                            winningSliceIndex = targetIndex
+                            wonAmount = sliceList[targetIndex].amount
+
+                            // 🎯 정확한 스핀 각도 계산: 5바퀴 + 12시 방향 정밀 스톱
+                            val centerAngle = -90f + (targetIndex * 72f) + 36f
+                            val stopOffset = 270f - centerAngle
+                            rotationAngle += 1800f + stopOffset
                         }
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
                     enabled = !isSpinning,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
                 ) {
-                    Text(if (isSpinning) "🎰 룰렛 돌리는 중..." else "🎰 START! 룰렛 돌리기", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(if (isSpinning) "🎰 룰렛이 돌고 있습니다..." else "🎰 START! 룰렛 돌리고 포인트 받기 ➔", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 }
             }
         },
