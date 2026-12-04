@@ -2676,10 +2676,11 @@ object PersistentStorageManager {
     fun saveMultiPetList(context: android.content.Context, pets: List<PetProfile>) {
         val jsonArray = org.json.JSONArray()
         pets.forEach { p ->
-            val encodedImg = com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, p.imageUriStr) ?: ""
+            val rawImg = p.imageUriStr ?: ""
+            val encodedImg = com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, rawImg) ?: rawImg
             val obj = org.json.JSONObject().apply {
                 put("id", p.id)
-                put("imageUriStr", encodedImg)
+                put("imageUriStr", if (encodedImg.isNotBlank()) encodedImg else rawImg)
                 put("species", p.species)
                 put("name", p.name)
                 put("ownerRealName", p.ownerRealName)
@@ -2752,9 +2753,11 @@ object PersistentStorageManager {
         symptoms: String,
         birthMillis: Long?
     ) {
-        val encodedImg = com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, imageUriStr)
+        val rawImg = imageUriStr ?: ""
+        val encodedImg = com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, rawImg) ?: rawImg
         getPrefs(context).edit(commit = true) {
-            putString("pet_image_uri", encodedImg)
+            putString("pet_image_uri", if (encodedImg.isNotBlank()) encodedImg else rawImg)
+            putString("pet_species", species)
             putString("pet_species", species)
             putString("pet_name", name)
             putString("owner_real_name", owner)
@@ -14900,13 +14903,13 @@ fun MyPetDetailScreen(
         Pair("2021년 05월 12일", "3살")
     }
 
-fun savePetImageToInternalStorage(context: android.content.Context, uri: Uri): String? {
+fun savePetImageToInternalStorage(context: android.content.Context, petId: String, uri: Uri): String {
     return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-        val outputFile = java.io.File(context.filesDir, "saved_pet_profile.jpg")
-        val outputStream = java.io.FileOutputStream(outputFile)
-        inputStream.use { input ->
-            outputStream.use { output ->
+        val inputStream = context.contentResolver.openInputStream(uri) ?: return uri.toString()
+        val sanitizedId = petId.replace("[^a-zA-Z0-9]".toRegex(), "").ifEmpty { "default" }
+        val outputFile = java.io.File(context.filesDir, "pet_profile_$sanitizedId.jpg")
+        java.io.FileOutputStream(outputFile).use { output ->
+            inputStream.use { input ->
                 input.copyTo(output)
             }
         }
@@ -14919,12 +14922,36 @@ fun savePetImageToInternalStorage(context: android.content.Context, uri: Uri): S
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let {
-            val savedInternalUriStr = savePetImageToInternalStorage(context, it)
-            val parsedUri = savedInternalUriStr?.toUri() ?: it
+        uri?.let { pickedUri ->
+            val targetPetId = petProfileList.getOrNull(selectedPetIndex)?.id ?: System.currentTimeMillis().toString()
+            val savedInternalUriStr = savePetImageToInternalStorage(context, targetPetId, pickedUri)
+            val parsedUri = savedInternalUriStr.toUri()
             petImageUri = parsedUri
+
+            if (selectedPetIndex < petProfileList.size) {
+                val updatedPet = petProfileList[selectedPetIndex].copy(
+                    imageUriStr = savedInternalUriStr
+                )
+                petProfileList[selectedPetIndex] = updatedPet
+                PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                PersistentStorageManager.savePetProfile(
+                    context,
+                    savedInternalUriStr,
+                    petSpecies,
+                    petName,
+                    ownerRealName,
+                    petType,
+                    selectedGender,
+                    isNeutered,
+                    petWeight,
+                    petHospital,
+                    petSymptoms,
+                    selectedBirthMillis
+                )
+            }
+
             onSavePetProfile(parsedUri, petSpecies, petName, ownerRealName, petType, selectedGender, isNeutered, petWeight, petHospital, petSymptoms, selectedBirthMillis)
-            Toast.makeText(context, "📷 반려동물 대표 사진이 디스크 파일에 영구 저장되었습니다!", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "📸 반려동물 대표 사진이 디스크에 영구 저장되었습니다!", Toast.LENGTH_SHORT).show()
         }
     }
 
