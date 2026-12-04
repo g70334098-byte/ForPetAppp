@@ -15287,58 +15287,6 @@ fun MyPetDetailScreen(
         Pair("2021년 05월 12일", "3살")
     }
 
-fun savePetImageToInternalStorage(context: android.content.Context, petId: String, uri: Uri): String {
-    return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return uri.toString()
-        val sanitizedId = petId.replace("[^a-zA-Z0-9]".toRegex(), "").ifEmpty { "default" }
-        val outputFile = java.io.File(context.filesDir, "pet_profile_$sanitizedId.jpg")
-        java.io.FileOutputStream(outputFile).use { output ->
-            inputStream.use { input ->
-                input.copyTo(output)
-            }
-        }
-        Uri.fromFile(outputFile).toString()
-    } catch (_: Exception) {
-        uri.toString()
-    }
-}
-
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
-    ) { uri: Uri? ->
-        uri?.let { pickedUri ->
-            val targetPetId = petProfileList.getOrNull(selectedPetIndex)?.id ?: System.currentTimeMillis().toString()
-            val savedInternalUriStr = savePetImageToInternalStorage(context, targetPetId, pickedUri)
-            val parsedUri = savedInternalUriStr.toUri()
-            petImageUri = parsedUri
-
-            if (selectedPetIndex < petProfileList.size) {
-                val updatedPet = petProfileList[selectedPetIndex].copy(
-                    imageUriStr = savedInternalUriStr
-                )
-                petProfileList[selectedPetIndex] = updatedPet
-                PersistentStorageManager.saveMultiPetList(context, petProfileList)
-                PersistentStorageManager.savePetProfile(
-                    context,
-                    savedInternalUriStr,
-                    petSpecies,
-                    petName,
-                    ownerRealName,
-                    petType,
-                    selectedGender,
-                    isNeutered,
-                    petWeight,
-                    petHospital,
-                    petSymptoms,
-                    selectedBirthMillis
-                )
-            }
-
-            onSavePetProfile(parsedUri, petSpecies, petName, ownerRealName, petType, selectedGender, isNeutered, petWeight, petHospital, petSymptoms, selectedBirthMillis)
-            Toast.makeText(context, "📸 반려동물 대표 사진이 디스크에 영구 저장되었습니다!", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -15446,71 +15394,6 @@ fun savePetImageToInternalStorage(context: android.content.Context, petId: Strin
                 }
             }
         }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
-                border = BorderStroke(1.dp, Color(0xFFB08968))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(120.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFE2E8F0))
-                            .border(3.dp, Color(0xFF0284C7), CircleShape)
-                            .clickable { galleryLauncher.launch("image/*") },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val currentPetUri = petImageUri
-                        if (currentPetUri != null) {
-                            val bitmap = remember(currentPetUri) {
-                                try {
-                                    context.contentResolver.openInputStream(currentPetUri).use { inputStream ->
-                                        BitmapFactory.decodeStream(inputStream)
-                                    }
-                                } catch (_: Exception) {
-                                    null
-                                }
-                            }
-                            bitmap?.let {
-                                Image(
-                                    bitmap = it.asImageBitmap(),
-                                    contentDescription = "반려동물 사진",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            }
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(if (petSpecies == "강아지") "🐶" else "🐱", fontSize = 36.sp)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text("사진 등록", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = { galleryLauncher.launch("image/*") },
-                        shape = RoundedCornerShape(20.dp),
-                        modifier = Modifier.height(36.dp)
-                    ) {
-                        Text("📷 갤러리에서 사진 선택", fontSize = 12.sp, color = Color(0xFF0284C7))
-                    }
-                }
-            }
-        }
-
-
 
         item {
             Card(

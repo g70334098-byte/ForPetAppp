@@ -1,3 +1,4 @@
+import java.io.File
 import java.util.Properties
 
 plugins {
@@ -33,8 +34,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 161
-        versionName = "1.0.161"
+        versionCode = 162
+        versionName = "1.0.162"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -129,4 +130,50 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+// 🚀 릴리즈 빌드 자동화 (Gradle 9 Configuration Cache 100% 호환):
+// - bundleRelease 완료 시 바탕화면에 발자국동행_v{versionName}.aab 자동 복사
+// - assembleRelease 완료 시 프로젝트 루트 발자국동행_앱_설치파일.apk 자동 갱신 (홈페이지 다운로드 연동)
+abstract class ExportReleaseArtifactTask : DefaultTask() {
+    @get:InputFile
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputFile
+    abstract val targetFile: RegularFileProperty
+
+    @TaskAction
+    fun exportArtifact() {
+        val src = sourceFile.get().asFile
+        val dst = targetFile.get().asFile
+        dst.parentFile?.mkdirs()
+        src.copyTo(dst, overwrite = true)
+        println("✅ [릴리즈 파일 자동 내보내기 완료] ${dst.absolutePath}")
+    }
+}
+
+val exportVersionName = android.defaultConfig.versionName ?: "1.0.162"
+val exportUserHome = File(System.getProperty("user.home"))
+val exportDesktopDir = listOf(
+    File(exportUserHome, "OneDrive/Desktop"),
+    File(exportUserHome, "OneDrive/바탕 화면"),
+    File(exportUserHome, "Desktop")
+).firstOrNull { it.exists() && it.isDirectory } ?: File(exportUserHome, "Desktop")
+
+val copyReleaseAabToDesktop = tasks.register<ExportReleaseArtifactTask>("copyReleaseAabToDesktop") {
+    sourceFile.set(layout.buildDirectory.file("outputs/bundle/release/app-release.aab"))
+    targetFile.set(File(exportDesktopDir, "발자국동행_v${exportVersionName}.aab"))
+}
+
+val copyReleaseApkToWebsite = tasks.register<ExportReleaseArtifactTask>("copyReleaseApkToWebsite") {
+    sourceFile.set(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+    targetFile.set(rootProject.layout.projectDirectory.file("발자국동행_앱_설치파일.apk"))
+}
+
+tasks.matching { it.name == "bundleRelease" }.configureEach {
+    finalizedBy(copyReleaseAabToDesktop)
+}
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    finalizedBy(copyReleaseApkToWebsite)
 }
