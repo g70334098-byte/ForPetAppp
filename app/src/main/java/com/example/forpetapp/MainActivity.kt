@@ -83,6 +83,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.*
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -2111,6 +2113,18 @@ object PersistentStorageManager {
     }
 
     // 🎁 계정별 이벤트 참여 상태 저장/로드 (플레이스토어 후기 3,000P / 네이버 블로그·유튜브 포스팅 10,000P)
+    fun loadLastRouletteDate(context: android.content.Context, userId: String? = null): String {
+        val sanitized = getSanitizedUserKey(context, userId)
+        return getPrefs(context).getString("last_roulette_date_$sanitized", "") ?: ""
+    }
+
+    fun saveLastRouletteDate(context: android.content.Context, dateStr: String, userId: String? = null) {
+        val sanitized = getSanitizedUserKey(context, userId)
+        getPrefs(context).edit(commit = true) {
+            putString("last_roulette_date_$sanitized", dateStr)
+        }
+    }
+
     fun isPlayStoreReviewClaimed(context: android.content.Context, userId: String? = null): Boolean {
         val sanitized = getSanitizedUserKey(context, userId)
         return getPrefs(context).getBoolean("event_playstore_claimed_$sanitized", false)
@@ -8368,6 +8382,120 @@ fun IdentityVerificationDialog(
     )
 }
 
+// 🎯 3번: 매일 100% 당첨 출석체크 룰렛 모달 다이얼로그 (자정 00:00 초기화 & 500P 5% 확률 반영)
+@Composable
+fun AttendanceRouletteModal(
+    todayYyyyMmDd: String,
+    userPoints: Int,
+    currentUserId: String,
+    onPointEarned: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var isSpinning by remember { mutableStateOf(false) }
+    var wonAmount by remember { mutableIntStateOf(0) }
+    var rotationAngle by remember { mutableFloatStateOf(0f) }
+
+    val spinAnim = animateFloatAsState(
+        targetValue = rotationAngle,
+        animationSpec = tween(durationMillis = 2500, easing = FastOutSlowInEasing),
+        finishedListener = {
+            isSpinning = false
+            Toast.makeText(context, "🎉 축하합니다! 출석체크 룰렛에서 +${wonAmount}P 당첨되었습니다!", Toast.LENGTH_LONG).show()
+            onPointEarned(wonAmount)
+            onDismiss()
+        }
+    )
+
+    AlertDialog(
+        onDismissRequest = { if (!isSpinning) onDismiss() },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Text("🎯 매일 100% 당첨 출석 룰렛", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Color(0xFF0F172A))
+                Text("자정(00:00) 초기화 | 50P ~ 500P 무작위 당첨", fontSize = 11.sp, color = Color(0xFF0284C7))
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(180.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFEF3C7))
+                        .border(4.dp, Color(0xFFF59E0B), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(rotationZ = spinAnim.value),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("500P (5%)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text("300P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                Text("200P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                                Text("100P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                Text("50P", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0F172A),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🎯", fontSize = 16.sp)
+                        }
+                    }
+                }
+
+                if (wonAmount > 0 && !isSpinning) {
+                    Text("🎉 당첨금액: +${wonAmount}P!", fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = Color(0xFFD97706))
+                } else {
+                    Text("버튼을 누르면 룰렛이 돌면서 포인트가 적립됩니다!", fontSize = 11.5.sp, color = Color.Gray)
+                }
+
+                Button(
+                    onClick = {
+                        if (!isSpinning) {
+                            isSpinning = true
+                            // 🎯 당첨 확률 계산 (1~100) -> 500P (5% 확률)
+                            val rand = (1..100).random()
+                            wonAmount = when {
+                                rand <= 5 -> 500       // 5% 확률
+                                rand <= 15 -> 300      // 10% 확률
+                                rand <= 30 -> 200      // 15% 확률
+                                rand <= 60 -> 100      // 30% 확률
+                                else -> 50             // 40% 확률
+                            }
+                            rotationAngle += 1440f + (rand * 3.6f)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isSpinning,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                ) {
+                    Text(if (isSpinning) "🎰 룰렛 돌리는 중..." else "🎰 START! 룰렛 돌리기", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                }
+            }
+        },
+        confirmButton = {}
+    )
+}
+
 // 🎁 마이페이지 & 메인화면 하단 공용 [발자국동행 이벤트 & 포인트 혜택 탭] 다이얼로그
 @Composable
 fun EventAndPointRewardsDialog(
@@ -8480,6 +8608,87 @@ fun EventAndPointRewardsDialog(
                                 Text("📋 내 포인트 적립 • 사용처 차감 • 소멸 내역 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                             }
                         }
+                    }
+                }
+
+                // 🎯 매일 100% 당첨 출석체크 룰렛 이벤트 카드 (자정 00:00 초기화 & 500P 5% 확률 반영)
+                item {
+                    val todayYyyyMmDd = remember { java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.KOREAN).format(java.util.Date()) }
+                    var lastRouletteDate by remember { mutableStateOf(PersistentStorageManager.loadLastRouletteDate(context, currentUserId)) }
+                    val isCheckedToday = (lastRouletteDate == todayYyyyMmDd)
+                    var showRouletteWheelModal by remember { mutableStateOf(false) }
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                        border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("🎯", fontSize = 18.sp)
+                                    Text("매일 100% 당첨 출석 룰렛", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF92400E))
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isCheckedToday) Color(0xFF94A3B8) else Color(0xFFD97706)
+                                ) {
+                                    Text(
+                                        if (isCheckedToday) "오늘 출석 완료 ✓" else "🎁 룰렛 돌리기",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 11.sp,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Text("• 자정(00:00) 기준 매일 1회 참여 가능! 50P ~ 최대 500P 100% 당첨 🎯", fontSize = 11.sp, color = Color(0xFF78350F))
+                            Text("• 💡 당첨 확률: 500P (5%), 300P (10%), 200P (15%), 100P (30%), 50P (40%)", fontSize = 10.sp, color = Color(0xFFB45309), fontWeight = FontWeight.Medium)
+
+                            Button(
+                                onClick = {
+                                    if (isCheckedToday) {
+                                        Toast.makeText(context, "✅ 오늘은 이미 출석 룰렛을 완료하셨습니다! 내일 자정(00:00) 이후 다시 참여해 주세요.", Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        showRouletteWheelModal = true
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isCheckedToday) Color(0xFF94A3B8) else Color(0xFFD97706))
+                            ) {
+                                Text(if (isCheckedToday) "오늘 출석 완료 (내일 00:00 참여 가능)" else "🎰 룰렛 돌리고 포인트 받기 ➔", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+
+                    if (showRouletteWheelModal) {
+                        AttendanceRouletteModal(
+                            todayYyyyMmDd = todayYyyyMmDd,
+                            userPoints = userPoints,
+                            currentUserId = currentUserId,
+                            onPointEarned = { wonAmount ->
+                                val newPoints = userPoints + wonAmount
+                                onUpdatePoints(newPoints)
+                                PersistentStorageManager.saveUserPoints(context, newPoints, currentUserId)
+                                PersistentStorageManager.saveLastRouletteDate(context, todayYyyyMmDd, currentUserId)
+                                lastRouletteDate = todayYyyyMmDd
+                                PersistentStorageManager.recordPointTransaction(
+                                    context = context,
+                                    title = "🎯 매일 출석체크 룰렛 당첨 (+${wonAmount}P)",
+                                    amount = wonAmount,
+                                    isEarned = true,
+                                    userId = currentUserId
+                                )
+                                onOpenPointHistory()
+                            },
+                            onDismiss = { showRouletteWheelModal = false }
+                        )
                     }
                 }
 
@@ -11383,6 +11592,35 @@ fun HomeScreenContent(
                                 if (isHospitalReserved) "7. 예약 완료하신 동물병원 정보 & 픽업 시각 🏥" else "7. 방문 희망 동물병원 & 픽업 시각 🏥",
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A)
                             )
+
+                            // 📌 단골 동물병원 원터치 선택 칩
+                            val favHospitals = remember(activePet) {
+                                val petHosp = activePet.hospital.ifBlank { null }
+                                listOfNotNull(petHosp, "명지24시온누리메디컬센터", "24시센텀동물메디컬센터", "24시부산동물의료원").distinct()
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("📌 내 단골 병원 1초 원터치 선택:", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(favHospitals.size) { idx ->
+                                        val hosp = favHospitals[idx]
+                                        val isSel = (customHospitalName == hosp)
+                                        FilterChip(
+                                            selected = isSel,
+                                            onClick = { customHospitalName = hosp },
+                                            label = { Text("🏥 $hosp", fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0xFF0284C7),
+                                                selectedLabelColor = Color.White
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = customHospitalName,
                                 onValueChange = { customHospitalName = it },
