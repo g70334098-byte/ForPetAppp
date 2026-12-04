@@ -4511,9 +4511,11 @@ fun DriverChatDialog(
                             fontSize = 15.sp
                         )
                         Text(
-                            text = if (isGuardSide) "🟢 보호자 실시간 연동 (안심 톡)" else "🟢 실시간 온라인 (발자국동행 안심 톡)",
+                            text = if (booking.isCompleted) "🔒 동행 케어 완료 (대화 내용 읽기 전용)"
+                                   else if (isGuardSide) "🟢 보호자 실시간 연동 (안심 톡)"
+                                   else "🟢 실시간 온라인 (발자국동행 안심 톡)",
                             fontSize = 10.sp,
-                            color = Color(0xFF16A34A),
+                            color = if (booking.isCompleted) Color(0xFF64748B) else Color(0xFF16A34A),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -4582,91 +4584,115 @@ fun DriverChatDialog(
                     }
                 }
 
-                // ⚡ 1초 원터치 자주 쓰는 빠른 답장 칩
-                val quickReplies = if (isGuardSide) listOf(
-                    "🚗 픽업 장소로 이동 중입니다!",
-                    "🏥 병원 데스크 접수를 마쳤습니다.",
-                    "🏠 진료 마치고 안전 귀가 중입니다!"
-                ) else listOf(
-                    "🐶 우리 아이 잘 부탁드립니다!",
-                    "🏥 진료는 잘 진행되고 있나요?",
-                    "🚗 집 도착 직전 전화 부탁드립니다!"
-                )
-
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(quickReplies.size) { idx ->
-                        val reply = quickReplies[idx]
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
-                                val currentTimeStr = timeFormat.format(java.util.Date())
-                                val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
-
-                                val newMsg = ChatMessage(
-                                    senderName = mySenderName,
-                                    isDriver = isGuardSide,
-                                    messageText = reply,
-                                    timestamp = currentTimeStr
-                                )
-                                chatMessages.add(newMsg)
-                                com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
-                            },
-                            label = { Text(reply, fontSize = 10.5.sp, fontWeight = FontWeight.Medium) }
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    IconButton(
-                        onClick = { chatPhotoLauncher.launch("image/*") }
+                if (booking.isCompleted) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF1F5F9),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
                     ) {
-                        Text("📸", fontSize = 20.sp)
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("🔒", fontSize = 16.sp)
+                            Text(
+                                "동행 케어가 완료되어 대화가 종료되었습니다. (과거 대화 내역 읽기 전용)",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF475569),
+                                fontWeight = FontWeight.Bold,
+                                lineHeight = 15.sp
+                            )
+                        }
                     }
-
-                    OutlinedTextField(
-                        value = inputChatText,
-                        onValueChange = { inputChatText = it },
-                        placeholder = { Text(if (isGuardSide) "보호자님께 안심 메시지..." else "담당 가드에게 메시지...", fontSize = 12.sp) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true
+                } else {
+                    // ⚡ 1초 원터치 자주 쓰는 빠른 답장 칩
+                    val quickReplies = if (isGuardSide) listOf(
+                        "🚗 픽업 장소로 이동 중입니다!",
+                        "🏥 병원 데스크 접수를 마쳤습니다.",
+                        "🏠 진료 마치고 안전 귀가 중입니다!"
+                    ) else listOf(
+                        "🐶 우리 아이 잘 부탁드립니다!",
+                        "🏥 진료는 잘 진행되고 있나요?",
+                        "🚗 집 도착 직전 전화 부탁드립니다!"
                     )
-                    Button(
-                        onClick = {
-                            val textToSend = inputChatText.trim()
-                            if (textToSend.isNotEmpty()) {
-                                val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
-                                val currentTimeStr = timeFormat.format(java.util.Date())
-                                val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
 
-                                val newMsg = ChatMessage(
-                                    senderName = mySenderName,
-                                    isDriver = isGuardSide,
-                                    messageText = textToSend,
-                                    timestamp = currentTimeStr
-                                )
-                                chatMessages.add(newMsg)
-                                inputChatText = ""
-
-                                com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
-
-                                com.example.forpetapp.service.ForPetFirebaseMessagingService.sendLocalNotification(
-                                    context,
-                                    "💬 [1:1 안심톡] $mySenderName",
-                                    textToSend
-                                )
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("전송", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        items(quickReplies.size) { idx ->
+                            val reply = quickReplies[idx]
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
+                                    val currentTimeStr = timeFormat.format(java.util.Date())
+                                    val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+
+                                    val newMsg = ChatMessage(
+                                        senderName = mySenderName,
+                                        isDriver = isGuardSide,
+                                        messageText = reply,
+                                        timestamp = currentTimeStr
+                                    )
+                                    chatMessages.add(newMsg)
+                                    com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+                                },
+                                label = { Text(reply, fontSize = 10.5.sp, fontWeight = FontWeight.Medium) }
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        IconButton(
+                            onClick = { chatPhotoLauncher.launch("image/*") }
+                        ) {
+                            Text("📸", fontSize = 20.sp)
+                        }
+
+                        OutlinedTextField(
+                            value = inputChatText,
+                            onValueChange = { inputChatText = it },
+                            placeholder = { Text(if (isGuardSide) "보호자님께 안심 메시지..." else "담당 가드에게 메시지...", fontSize = 12.sp) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        Button(
+                            onClick = {
+                                val textToSend = inputChatText.trim()
+                                if (textToSend.isNotEmpty()) {
+                                    val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
+                                    val currentTimeStr = timeFormat.format(java.util.Date())
+                                    val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+
+                                    val newMsg = ChatMessage(
+                                        senderName = mySenderName,
+                                        isDriver = isGuardSide,
+                                        messageText = textToSend,
+                                        timestamp = currentTimeStr
+                                    )
+                                    chatMessages.add(newMsg)
+                                    inputChatText = ""
+
+                                    com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+
+                                    com.example.forpetapp.service.ForPetFirebaseMessagingService.sendLocalNotification(
+                                        context,
+                                        "💬 [1:1 안심톡] $mySenderName",
+                                        textToSend
+                                    )
+                                }
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                        ) {
+                            Text("전송", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                 }
             }
