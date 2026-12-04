@@ -10482,8 +10482,6 @@ fun HomeScreenContent(
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
         var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
-        val guardList = listOf("✨ 최단거리 자동 배차 (무료)", "👨‍✈️ 박찬헌 수석가드 (+5,000원)", "👩‍✈️ 이선하 가드 (+5,000원)", "👨‍✈️ 이진우 가드 (+5,000원)")
-        var selectedPreferredGuard by remember { mutableStateOf(guardList.first()) }
 
         // 1. 진료 목적 다중 선택 (중복 체크 가능)
         var isCareSelected by remember { mutableStateOf(true) }
@@ -10645,40 +10643,6 @@ fun HomeScreenContent(
                                         selectedLabelColor = Color.White
                                     )
                                 )
-                            }
-                        }
-                    }
-
-                    // 0.8. 👨‍✈️ 단골 가드 지명(지정 배차) 옵션
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("👨‍✈️ 단골 가드 지명(지정 배차) 옵션", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFE0F2FE)) {
-                                    Text("지명 가능", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                }
-                            }
-                            androidx.compose.foundation.lazy.LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(guardList.size) { gIdx ->
-                                    val gName = guardList[gIdx]
-                                    val isGSel = (selectedPreferredGuard == gName)
-                                    FilterChip(
-                                        selected = isGSel,
-                                        onClick = { selectedPreferredGuard = gName },
-                                        label = { Text(gName, fontSize = 11.5.sp, fontWeight = if (isGSel) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0284C7),
-                                            selectedLabelColor = Color.White
-                                        )
-                                    )
-                                }
                             }
                         }
                     }
@@ -11552,7 +11516,6 @@ fun HomeScreenContent(
                         } else 0
                         val basePrice = singleBasePrice + multiPetAddOn
                         val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                        val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
                         val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
                         val weightSurcharge = when {
                             activePetWeightNum <= 5.0 -> 0
@@ -11560,7 +11523,7 @@ fun HomeScreenContent(
                             activePetWeightNum in 8.01..12.0 -> 5000
                             else -> 10000
                         }
-                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + guardNominationFee + weightSurcharge
+                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + weightSurcharge
                         val couponDiscount = 0
                         val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11639,7 +11602,6 @@ fun HomeScreenContent(
                 }
                 val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
                 val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                val guardNominationFee = if (selectedPreferredGuard.contains("무료") || selectedPreferredGuard.contains("자동")) 0 else 5000
                 val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
                 val weightSurcharge = when {
                     activePetWeightNum <= 5.0 -> 0
@@ -11647,7 +11609,7 @@ fun HomeScreenContent(
                     activePetWeightNum in 8.01..12.0 -> 5000
                     else -> 10000
                 }
-                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + guardNominationFee + weightSurcharge
+                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + weightSurcharge
                 val couponDiscount = 0
                 val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -11722,12 +11684,6 @@ fun HomeScreenContent(
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                    }
-                                }
-                                if (guardNominationFee > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("👨‍✈️ 단골 가드 지명 수수료 ($selectedPreferredGuard)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                        Text("+5,000원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                     }
                                 }
                                 if (weightSurcharge > 0) {
