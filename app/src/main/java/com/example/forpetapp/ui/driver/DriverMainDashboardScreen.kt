@@ -200,9 +200,13 @@ fun DriverMainDashboardScreen(
         }
     ) { paddingValues ->
         if (currentGuardTab == 0) {
-            val completedCount = driverOrders.count { it.isCompleted }
-            val totalRevenue = driverOrders.filter { it.isCompleted }.sumOf {
-                it.estimatedPrice.replace(Regex("[^0-9]"), "").toIntOrNull() ?: 35000
+            val completedCount = remember(driverOrders) { driverOrders.count { it.isCompleted } }
+            val totalRevenue = remember(driverOrders) {
+                driverOrders.sumOf { order ->
+                    if (order.isCompleted) {
+                        order.estimatedPrice.filter { char -> char.isDigit() }.toIntOrNull() ?: 35000
+                    } else 0
+                }
             }
 
             Column(
