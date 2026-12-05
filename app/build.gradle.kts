@@ -133,7 +133,7 @@ dependencies {
 }
 
 // 🚀 릴리즈 빌드 자동화 (Gradle 9 Configuration Cache 100% 호환):
-// - bundleRelease 완료 시 바탕화면에 발자국동행_v{versionName}.aab 자동 복사
+// - bundleRelease 완료 시 바탕화면의 기존 .aab 파일 자동 삭제 후 최신 발자국동행_v{versionName}.aab 1개만 유지
 // - assembleRelease 완료 시 프로젝트 루트 발자국동행_앱_설치파일.apk 자동 갱신 (홈페이지 다운로드 연동)
 abstract class ExportReleaseArtifactTask : DefaultTask() {
     @get:InputFile
@@ -142,11 +142,41 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
     @get:OutputFile
     abstract val targetFile: RegularFileProperty
 
+    @get:Input
+    @get:Optional
+    abstract val deleteOldExtension: Property<String>
+
+    @get:Input
+    @get:Optional
+    abstract val cleanupDirPaths: ListProperty<String>
+
     @TaskAction
     fun exportArtifact() {
         val src = sourceFile.get().asFile
         val dst = targetFile.get().asFile
         dst.parentFile?.mkdirs()
+
+        val ext = deleteOldExtension.orNull
+        if (!ext.isNullOrBlank()) {
+            val dirs = buildSet {
+                dst.parentFile?.let { add(it) }
+                cleanupDirPaths.orNull.orEmpty().forEach { add(File(it)) }
+            }
+            val dstCanonical = dst.canonicalFile
+            dirs.filter { it.exists() && it.isDirectory }.forEach { dir ->
+                dir.listFiles()?.forEach { file ->
+                    if (file.isFile &&
+                        file.name.endsWith(ext, ignoreCase = true) &&
+                        file.canonicalFile != dstCanonical
+                    ) {
+                        if (file.delete()) {
+                            println("🗑️ [기존 릴리즈 파일 자동 삭제] ${file.absolutePath}")
+                        }
+                    }
+                }
+            }
+        }
+
         src.copyTo(dst, overwrite = true)
         println("✅ [릴리즈 파일 자동 내보내기 완료] ${dst.absolutePath}")
     }
@@ -154,15 +184,19 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
 
 val exportVersionName = android.defaultConfig.versionName ?: "1.0.172"
 val exportUserHome = File(System.getProperty("user.home"))
-val exportDesktopDir = listOf(
+val exportDesktopCandidates = listOf(
     File(exportUserHome, "OneDrive/Desktop"),
     File(exportUserHome, "OneDrive/바탕 화면"),
     File(exportUserHome, "Desktop")
-).firstOrNull { it.exists() && it.isDirectory } ?: File(exportUserHome, "Desktop")
+)
+val exportDesktopDir = exportDesktopCandidates.firstOrNull { it.exists() && it.isDirectory } ?: File(exportUserHome, "Desktop")
 
 val copyReleaseAabToDesktop = tasks.register<ExportReleaseArtifactTask>("copyReleaseAabToDesktop") {
     sourceFile.set(layout.buildDirectory.file("outputs/bundle/release/app-release.aab"))
     targetFile.set(File(exportDesktopDir, "발자국동행_v${exportVersionName}.aab"))
+    deleteOldExtension.set(".aab")
+    cleanupDirPaths.set(exportDesktopCandidates.map { it.absolutePath })
+    outputs.upToDateWhen { false }
 }
 
 val copyReleaseApkToWebsite = tasks.register<ExportReleaseArtifactTask>("copyReleaseApkToWebsite") {
