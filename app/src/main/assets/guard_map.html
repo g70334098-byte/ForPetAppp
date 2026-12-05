@@ -624,6 +624,29 @@
                     '</div>'
                 );
 
+                // 17. 모아동물병원 (부산 사하구 장림동 325-67) - 주간 진료
+                var hosp16Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>모아동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp16 = L.marker([35.0808385, 128.9699361], { icon: hosp16Icon }).addTo(map);
+                markers.hosp16.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 모아동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 장림동 325-67<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0512650114" style="color:#0284c7;font-weight:bold;">051-265-0114 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-19:30(마감 19:00) / 토 10:00-17:00(마감 16:30) / 휴게 12:30-14:00 / 일 휴무<br>' +
+                    '🩺 <b>특화:</b> 대학병원 전공의·24시 2차병원 과장 출신, 수술·심화내과(심장·호르몬·노령견)·고양이 진료 전문<br>' +
+                    '🚗 <b>주차:</b> 무료 주차 가능 (인근 K2주차장 50m, 장림번영로 44 지원)' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
@@ -721,8 +744,11 @@
             } else if (key === 'hosp15' && markers.hosp15) {
                 map.flyTo([35.1033464, 128.9736022], 16, { duration: 1 });
                 markers.hosp15.openPopup();
+            } else if (key === 'hosp16' && markers.hosp16) {
+                map.flyTo([35.0808385, 128.9699361], 16, { duration: 1 });
+                markers.hosp16.openPopup();
             } else {
-                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15]);
+                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16]);
                 map.fitBounds(group.getBounds().pad(0.15), { duration: 1 });
             }
         }

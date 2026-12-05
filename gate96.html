@@ -516,7 +516,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.171 (Code 171)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.172 (Code 172)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -640,6 +640,7 @@
                         <option value="saha_honest">📍 [사하구 신평동] 부산 사하구 신평동 409-1 정직한동물병원 앞</option>
                         <option value="saha_saha">📍 [사하구 당리동] 부산 사하구 당리동 373-4 사하동물병원 앞</option>
                         <option value="saha_park">📍 [사하구 당리동] 부산 사하구 당리동 325-1 박동물병원 앞</option>
+                        <option value="saha_moa">📍 [사하구 장림동] 부산 사하구 장림동 325-67 모아동물병원 앞</option>
                     </select>
                     <button class="btn-action btn-green" onclick="syncSelectedGuardGps()">📡 선택 가드 GPS 위치 갱신</button>
                     <button class="btn-action btn-gold" onclick="resetPinCoords()">📍 핀 위치 원복</button>
@@ -1261,7 +1262,8 @@
             hosp12: [35.0852282, 128.9834472], // 행복한 동물병원 (신평동 569-51)
             hosp13: [35.0947968, 128.9624431], // 정직한동물병원 (신평동 409-1)
             hosp14: [35.1015481, 128.9788568], // 사하동물병원 (당리동 373-4)
-            hosp15: [35.1033464, 128.9736022] // 박동물병원 (당리동 325-1)
+            hosp15: [35.1033464, 128.9736022], // 박동물병원 (당리동 325-1)
+            hosp16: [35.0808385, 128.9699361] // 모아동물병원 (장림동 325-67)
         };
 
         var savedPinCoords = JSON.parse(localStorage.getItem('baljaguk_pin_coords')) || defaultPinCoords;
@@ -1920,6 +1922,24 @@
                     savePinCoord('hosp15', pos.lat, pos.lng);
                     alert('💾 [박동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
                 });
+
+                // 17. 모아동물병원 커스텀 마커 핀
+                var hospIcon16 = L.divIcon({
+                    className: 'custom-hospital-marker-16',
+                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 모아동물병원\\n📍 주소: 부산 사하구 장림동 325-67\\n📞 직통: 051-265-0114\\n⏰ 월~금 10:00-19:30 / 토 10:00-17:00 (휴게 12:30-14:00, 일 휴무)\\n🚗 주차: 무료 주차 가능 (인근 K2주차장 50m 지원)\\n🩺 대학병원 전공의·2차병원 과장 출신, 수술·심화내과·고양이 전문')">
+                               <span>🏥</span>
+                               <span>모아동물병원</span>
+                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
+                           </div>`,
+                    iconSize: [120, 24],
+                    iconAnchor: [60, 12]
+                });
+                var hospMarker16 = L.marker(savedPinCoords.hosp16 || defaultPinCoords.hosp16, { icon: hospIcon16, draggable: true }).addTo(googleMap);
+                hospMarker16.on('dragend', function(e) {
+                    var pos = e.target.getLatLng();
+                    savePinCoord('hosp16', pos.lat, pos.lng);
+                    alert('💾 [모아동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
+                });
             }
         }
 
@@ -2017,6 +2037,9 @@
             } else if (locKey === 'saha_park') {
                 lat = 35.1033464; lng = 128.9736022;
                 locName = "부산 사하구 당리동 325-1 박동물병원 앞";
+            } else if (locKey === 'saha_moa') {
+                lat = 35.0808385; lng = 128.9699361;
+                locName = "부산 사하구 장림동 325-67 모아동물병원 앞";
             }
 
             guard.lat = lat;
@@ -2274,8 +2297,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 171;
-                            const verName = data.latestVersionName || "1.0.171";
+                            const minCode = data.minVersionCode || 172;
+                            const verName = data.latestVersionName || "1.0.172";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -2283,13 +2306,13 @@
                         }
                     }, (err) => console.warn("Version config sync error:", err));
 
-                // 최신 배포 버전(Code 171, v1.0.171) 자동 보장 및 동기화
+                // 최신 배포 버전(Code 172, v1.0.172) 자동 보장 및 동기화
                 db.collection("app_config").doc("version_control").get().then((doc) => {
                     const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 171) {
+                    if (!doc.exists || existingCode < 172) {
                         db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 171,
-                            latestVersionName: "1.0.171",
+                            minVersionCode: 172,
+                            latestVersionName: "1.0.172",
                             updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -2339,8 +2362,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.171 (Code 171)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 171 이상으로 설정하면 170 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "171");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.172 (Code 172)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 172 이상으로 설정하면 171 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "172");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -2349,7 +2372,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.171):", "1.0.171") || "1.0.171";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.172):", "1.0.172") || "1.0.172";
 
             try {
                 const db = firebase.firestore();

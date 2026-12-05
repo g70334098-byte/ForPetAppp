@@ -2701,6 +2701,23 @@ object PersistentStorageManager {
                 ),
                 businessHours = "⏰ 주간 일반 진료 (방문 전 유선 문의 권장)",
                 parkingInfo = "🚗 건물 뒷편 전용주차장 완비"
+            ),
+            HospitalInfo(
+                name = "모아동물병원",
+                region = "부산 사하구",
+                type = "일반 진료 (주간)",
+                address = "부산 사하구 장림동 325-67",
+                phone = "051-265-0114",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "피부과"),
+                additionalServices = listOf(
+                    "대학병원 전공의 출신 / 24시 2차동물병원 과장 출신",
+                    "수술 전문",
+                    "내과 심화 진료 전문 (심장, 호르몬, 노령견)",
+                    "고양이 진료 전문"
+                ),
+                businessHours = "⏰ 월~금: 10:00 - 19:30 (휴게 12:30 - 14:00 / 접수마감 19:00)\n⏰ 토: 10:00 - 17:00 (휴게 12:30 - 14:00 / 접수마감 16:30)\n🚫 일: 정기휴무 (매주 일요일)\n※ 진료 종료 시간 30분 전까지 진료 접수 가능",
+                parkingInfo = "🚗 무료 주차 가능\n🅿️ 인근 대체 주차장: K2주차장 (장소에서 50m, 부산 사하구 장림번영로 44 / 매장 이용 시 주차 지원 가능)"
             )
         )
         if (jsonStr == null) return defaultList
