@@ -7032,8 +7032,9 @@ fun MyPageScreen(
         PersistentStorageManager.loadPointLogs(context, currentUserId)
     }
 
-    // State for Nickname, Phone Number & Address (Bound to user profile)
+    // State for Nickname, Owner Real Name, Phone Number & Address (Bound to user profile)
     var nickname by remember(userNickname) { mutableStateOf(userNickname) }
+    var ownerRealNameState by remember { mutableStateOf(PersistentStorageManager.loadOwnerRealName(context, "홍길동")) }
     var userPhoneState by remember(userPhone) { mutableStateOf(userPhone) }
     var addressState by remember(userAddress) { mutableStateOf(userAddress) }
     var detailAddressState by remember(userDetailAddress) { mutableStateOf(userDetailAddress) }
@@ -7067,12 +7068,13 @@ fun MyPageScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // 0-2. 🔒 암호화 보안 안내 카드는 마이페이지 최하단(사업자 정보 위)으로 이동됨
-        // 1. 닉네임 및 휴대폰번호 설정
+        // 1. 닉네임, 보호자 실명 및 휴대폰번호 설정
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFFB08968))
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFB08968))
             ) {
                 Column(
                     modifier = Modifier
@@ -7082,13 +7084,27 @@ fun MyPageScreen(
                 ) {
                     Text("👤 프로필 및 회원 정보 설정", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
 
-                    OutlinedTextField(
-                        value = nickname,
-                        onValueChange = { nickname = it },
-                        label = { Text("보호자 닉네임") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = nickname,
+                            onValueChange = { nickname = it },
+                            label = { Text("보호자 닉네임") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        OutlinedTextField(
+                            value = ownerRealNameState,
+                            onValueChange = { ownerRealNameState = it },
+                            label = { Text("보호자 실명") },
+                            placeholder = { Text("예: 홍길동") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
                     OutlinedTextField(
                         value = userPhoneState,
@@ -7122,8 +7138,23 @@ fun MyPageScreen(
                     ) {
                         Button(
                             onClick = {
+                                PersistentStorageManager.saveUserProfile(context, nickname, userPhoneState, addressState, detailAddressState, PersistentStorageManager.loadRegisteredCard(context))
+                                PersistentStorageManager.savePetProfile(
+                                    context = context,
+                                    imageUriStr = null,
+                                    species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
+                                    name = PersistentStorageManager.loadPetName(context, "초코"),
+                                    owner = ownerRealNameState,
+                                    type = PersistentStorageManager.loadPetType(context, "말티즈"),
+                                    gender = PersistentStorageManager.loadPetGender(context, "남아"),
+                                    neutered = PersistentStorageManager.loadPetNeutered(context, true),
+                                    weight = PersistentStorageManager.loadPetWeight(context, "4.2"),
+                                    hospital = PersistentStorageManager.loadPetHospital(context, "명지24시온누리메디컬센터"),
+                                    symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
+                                    birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
+                                )
                                 onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, profileImageState)
-                                Toast.makeText(context, "💾 보호자 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "💾 보호자 닉네임/실명 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
                             },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
