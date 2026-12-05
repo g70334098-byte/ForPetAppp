@@ -532,6 +532,98 @@
                     '</div>'
                 );
 
+                // 13. 행복한 동물병원 (부산 사하구 신평동 569-51) - 주간 진료
+                var hosp12Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>행복한 동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp12 = L.marker([35.0852282, 128.9834472], { icon: hosp12Icon }).addTo(map);
+                markers.hosp12.bindPopup(
+                    '<div style="min-width:260px;max-width:330px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 행복한 동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 신평동 569-51<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0517142435" style="color:#0284c7;font-weight:bold;">051-714-2435 (전화걸기)</a><br>' +
+                    '🐾 <b>진료대상:</b> 개, 고양이<br>' +
+                    '⏰ <b>진료시간:</b> 월~금 10:00-19:30 / 토 10:00-17:00 (휴게 13:00-14:00, 일 휴무)<br>' +
+                    '🚗 <b>주차:</b> 가게 바로 앞 주차 가능' +
+                    '</div>'
+                );
+
+                // 14. 정직한동물병원 (부산 사하구 신평동 409-1) - 주간 진료
+                var hosp13Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>정직한동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp13 = L.marker([35.0947968, 128.9624431], { icon: hosp13Icon }).addTo(map);
+                markers.hosp13.bindPopup(
+                    '<div style="min-width:260px;max-width:330px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 정직한동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 신평동 409-1<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0512052323" style="color:#0284c7;font-weight:bold;">051-205-2323 (전화걸기)</a><br>' +
+                    '⏰ <b>진료시간:</b> 월·화·목·금 10:00-21:00 / 수·토·일 10:00-19:00 (휴게 13:00-14:00)<br>' +
+                    '🩺 <b>특화진료:</b> 심장·신장·내분비(당뇨/갑상선/쿠싱)·치과·피부과 / 입원실<br>' +
+                    '🚗 <b>주차:</b> 뒷편 아파트 주차 가능' +
+                    '</div>'
+                );
+
+                // 15. 사하동물병원 (부산 사하구 당리동 373-4) - 주간/야간 응급
+                var hosp14Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>사하동물병원</span>' +
+                          '<span class="badge-sub" style="background:#dc2626;">야간응급</span>' +
+                          '</div>',
+                    iconSize: [180, 36],
+                    iconAnchor: [90, 36]
+                });
+                markers.hosp14 = L.marker([35.1015481, 128.9788568], { icon: hosp14Icon }).addTo(map);
+                markers.hosp14.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#dc2626;">🏥 사하동물병원</b> <span style="background:#fee2e2;color:#dc2626;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">야간응급·CT·외과</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 당리동 373-4<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713081891" style="color:#dc2626;font-weight:bold;">0507-1308-1891 (전화걸기)</a><br>' +
+                    '⏰ <b>주간:</b> 월~토 09:00-20:00 / 일·공휴일 09:00-16:00<br>' +
+                    '🌙 <b>야간응급:</b> 매일 21:00 - 07:00<br>' +
+                    '🩺 <b>특화:</b> 서울대 외과·영상센터(CT), 고양이 전용병원, 입원·호텔·미용<br>' +
+                    '🚗 <b>주차:</b> 건물 바로 뒷편 전용주차장' +
+                    '</div>'
+                );
+
+                // 16. 박동물병원 (부산 사하구 당리동 325-1) - 주간 진료
+                var hosp15Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>박동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [175, 36],
+                    iconAnchor: [87, 36]
+                });
+                markers.hosp15 = L.marker([35.1033464, 128.9736022], { icon: hosp15Icon }).addTo(map);
+                markers.hosp15.bindPopup(
+                    '<div style="min-width:260px;max-width:330px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 박동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 당리동 325-1<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0512027002" style="color:#0284c7;font-weight:bold;">051-202-7002 (전화걸기)</a><br>' +
+                    '🩺 <b>주요 서비스:</b> 중성화수술, 처방사료, 애견미용, 강아지·반려동물 진료<br>' +
+                    '🚗 <b>주차:</b> 건물 뒷편 전용주차장' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
@@ -617,8 +709,20 @@
             } else if (key === 'hosp11' && markers.hosp11) {
                 map.flyTo([35.0988000, 128.9584400], 16, { duration: 1 });
                 markers.hosp11.openPopup();
+            } else if (key === 'hosp12' && markers.hosp12) {
+                map.flyTo([35.0852282, 128.9834472], 16, { duration: 1 });
+                markers.hosp12.openPopup();
+            } else if (key === 'hosp13' && markers.hosp13) {
+                map.flyTo([35.0947968, 128.9624431], 16, { duration: 1 });
+                markers.hosp13.openPopup();
+            } else if (key === 'hosp14' && markers.hosp14) {
+                map.flyTo([35.1015481, 128.9788568], 16, { duration: 1 });
+                markers.hosp14.openPopup();
+            } else if (key === 'hosp15' && markers.hosp15) {
+                map.flyTo([35.1033464, 128.9736022], 16, { duration: 1 });
+                markers.hosp15.openPopup();
             } else {
-                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11]);
+                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15]);
                 map.fitBounds(group.getBounds().pad(0.15), { duration: 1 });
             }
         }
