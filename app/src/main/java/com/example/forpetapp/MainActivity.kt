@@ -5122,6 +5122,36 @@ fun PetHandOffSignatureDialog(
     )
 }
 
+// 🌡️ 3번: 이송 차량 내 '실시간 온·습도 & 공기질 모니터링' 위젯 컴포넌트
+@Composable
+fun PetCareCarClimateWidget(
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFFF0FDF4),
+        border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🌡️", fontSize = 16.sp)
+                Column {
+                    Text("케어카 실내 쾌적 온·습도 모니터링", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF166534))
+                    Text("실내 22.5℃ • 습도 45% • HEPA 펫 공기청정 가동 중", fontSize = 10.5.sp, color = Color(0xFF15803D))
+                }
+            }
+            Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF16A34A)) {
+                Text("쾌적 🟢", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            }
+        }
+    }
+}
+
 // ⏱️ 1번: 실시간 가드 픽업 도착 카운트다운 타이머 컴포넌트
 @Composable
 fun LivePickupCountdownTimer(
@@ -11420,6 +11450,36 @@ fun HomeScreenContent(
                                             selectedLabelColor = Color.White
                                         ),
                                         modifier = Modifier.weight(1.1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 1-1. 🐾 우리 아이 성격 & 케어 주의 태그 (가드 맞춤 케어)
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("1-1. 우리 아이 성격 & 케어 주의 태그 (가드 맞춤 수속) 🏷️", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                            val availablePetTags = listOf("겁이 많음 🥺", "차 멀미 있음 🤢", "간식 좋아함 🦴", "낯선 사람 안 짖음 🐶", "관절/슬개골 주의 🦵", "소리에 예민함 🔊")
+                            val selectedTagsList = remember { mutableStateListOf<String>() }
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(availablePetTags.size) { idx ->
+                                    val tag = availablePetTags[idx]
+                                    val isSel = selectedTagsList.contains(tag)
+                                    FilterChip(
+                                        selected = isSel,
+                                        onClick = {
+                                            if (isSel) selectedTagsList.remove(tag) else selectedTagsList.add(tag)
+                                        },
+                                        label = { Text(tag + if (isSel) " ✓" else "", fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFF0D9488),
+                                            selectedLabelColor = Color.White
+                                        )
                                     )
                                 }
                             }

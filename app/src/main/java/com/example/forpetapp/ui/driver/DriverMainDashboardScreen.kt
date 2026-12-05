@@ -353,6 +353,11 @@ fun DriverMainDashboardScreen(
                                 Text("보호자: ${order.ownerName} (${order.ownerPhone})", fontSize = 12.sp, color = Color(0xFF475569))
                                 Text("📍 픽업지: ${order.pickupAddress}", fontSize = 12.sp, color = Color(0xFF475569))
                                 Text("🏥 병원: ${order.hospitalName} | ⏰ 시각: ${order.time}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                if (order.petTags.isNotEmpty()) {
+                                    Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFE0F2FE)) {
+                                        Text("🏷️ 아이 맞춤 주의 태그: ${order.petTags}", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp))
+                                    }
+                                }
                                 Text("💬 상세 정보 & 메모: ${order.symptomNote}", fontSize = 11.sp, color = Color(0xFF334155), lineHeight = 15.sp)
                             }
 

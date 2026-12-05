@@ -33,6 +33,7 @@ data class PetProfile(
     val hospital: String = "명지24시온누리메디컬센터",
     val symptoms: String = "슬개골 탈구 2기, 정기 검진 권장",
     val birthMillis: Long? = null,
+    val petTags: String = "",
 )
 
 fun generateFormattedOrderId(): String {
@@ -82,6 +83,7 @@ data class BookingItem(
     val multiPetDiscountAmount: Int = 0,
     val selectedPetList: String? = null,
     val familyPhone: String = "",
+    val petTags: String = "",
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스
