@@ -511,7 +511,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.169 (Code 169)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.170 (Code 170)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -603,6 +603,7 @@
                         <option value="dongnae_reborn">📍 [동래 명륜동] 부산 동래구 명륜동 506-13 24시 리본동물의료센터 앞</option>
                         <option value="busanjin_drpet">📍 [부산진구 개금동] 부산 부산진구 개금동 511-1 닥터펫동물의료센터 앞</option>
                         <option value="gangseo_shinho">📍 [강서구 신호동] 부산 강서구 신호동 304-9 신호동물병원 앞</option>
+                        <option value="saha_kokkiri">📍 [사하구 신평동] 부산 사하구 신평동 589-1 코끼리동물병원 앞</option>
                     </select>
                     <button class="btn-action btn-green" onclick="syncSelectedGuardGps()">📡 선택 가드 GPS 위치 갱신</button>
                     <button class="btn-action btn-gold" onclick="resetPinCoords()">📍 핀 위치 원복</button>
@@ -1214,7 +1215,8 @@
             hosp7: [35.3369529, 129.0144324], // 힐스동물병원 (범어리 2799-4)
             hosp8: [35.2029100, 129.0809700], // 24시 리본동물의료센터 (명륜동 506-13)
             hosp9: [35.1535770, 129.0216840], // 닥터펫동물의료센터 (개금동 511-1)
-            hosp10: [35.0811360, 128.8772500] // 신호동물병원 (신호동 304-9)
+            hosp10: [35.0811360, 128.8772500], // 신호동물병원 (신호동 304-9)
+            hosp11: [35.0988000, 128.9584400] // 코끼리동물병원 (신평동 589-1)
         };
 
         var savedPinCoords = JSON.parse(localStorage.getItem('baljaguk_pin_coords')) || defaultPinCoords;
@@ -1779,6 +1781,24 @@
                     savePinCoord('hosp10', pos.lat, pos.lng);
                     alert('💾 [신호동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
                 });
+
+                // 12. 코끼리동물병원 커스텀 마커 핀
+                var hospIcon11 = L.divIcon({
+                    className: 'custom-hospital-marker-11',
+                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 코끼리동물병원\\n📍 주소: 부산 사하구 신평동 589-1\\n📞 직통: 051-204-7576\\n🐾 개·고양이 / 주차 불가능\\n⏰ 월·수·금 09:00~16:30 / 화·목 09:00~18:00')">
+                               <span>🏥</span>
+                               <span>코끼리동물병원</span>
+                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
+                           </div>`,
+                    iconSize: [125, 24],
+                    iconAnchor: [62, 12]
+                });
+                var hospMarker11 = L.marker(savedPinCoords.hosp11 || defaultPinCoords.hosp11, { icon: hospIcon11, draggable: true }).addTo(googleMap);
+                hospMarker11.on('dragend', function(e) {
+                    var pos = e.target.getLatLng();
+                    savePinCoord('hosp11', pos.lat, pos.lng);
+                    alert('💾 [코끼리동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
+                });
             }
         }
 
@@ -1861,6 +1881,9 @@
             } else if (locKey === 'gangseo_shinho') {
                 lat = 35.0811360; lng = 128.8772500;
                 locName = "부산 강서구 신호동 304-9 신호동물병원 앞";
+            } else if (locKey === 'saha_kokkiri') {
+                lat = 35.0988000; lng = 128.9584400;
+                locName = "부산 사하구 신평동 589-1 코끼리동물병원 앞";
             }
 
             guard.lat = lat;
@@ -2111,8 +2134,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 162;
-                            const verName = data.latestVersionName || "1.0.162";
+                            const minCode = data.minVersionCode || 170;
+                            const verName = data.latestVersionName || "1.0.170";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -2120,13 +2143,13 @@
                         }
                     }, (err) => console.warn("Version config sync error:", err));
 
-                // 최신 배포 버전(Code 162, v1.0.162) 자동 보장 및 동기화
+                // 최신 배포 버전(Code 170, v1.0.170) 자동 보장 및 동기화
                 db.collection("app_config").doc("version_control").get().then((doc) => {
                     const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 162) {
+                    if (!doc.exists || existingCode < 170) {
                         db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 162,
-                            latestVersionName: "1.0.162",
+                            minVersionCode: 170,
+                            latestVersionName: "1.0.170",
                             updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -2141,8 +2164,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.169 (Code 169)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 162 이상으로 설정하면 161 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "162");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.170 (Code 170)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 170 이상으로 설정하면 169 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "170");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -2151,7 +2174,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.162):", "1.0.162") || "1.0.162";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.170):", "1.0.170") || "1.0.170";
 
             try {
                 const db = firebase.firestore();

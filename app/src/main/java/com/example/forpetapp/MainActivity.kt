@@ -2620,6 +2620,20 @@ object PersistentStorageManager {
                 ),
                 businessHours = "⏰ 월~토 10:00 - 19:00\n⏰ 일요일 10:00 - 14:00 (매달 2, 4번째 일요일 정기 휴무)",
                 parkingInfo = "🚗 건물 뒷편 골목길 주차 가능"
+            ),
+            HospitalInfo(
+                name = "코끼리동물병원",
+                region = "부산 사하구",
+                type = "일반 진료 (주간)",
+                address = "부산 사하구 신평동 589-1",
+                phone = "051-204-7576",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "예방의학과"),
+                additionalServices = listOf(
+                    "개·고양이 일반 진료 및 예방접종"
+                ),
+                businessHours = "⏰ 월 09:00 ~ 16:30 / 화 09:00 ~ 18:00\n⏰ 수 09:00 ~ 16:30 / 목 09:00 ~ 18:00\n⏰ 금 09:00 ~ 16:30",
+                parkingInfo = "🚫 주차 불가능"
             )
         )
         if (jsonStr == null) return defaultList

@@ -34,8 +34,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 169
-        versionName = "1.0.169"
+        versionCode = 170
+        versionName = "1.0.170"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -152,7 +152,7 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
     }
 }
 
-val exportVersionName = android.defaultConfig.versionName ?: "1.0.162"
+val exportVersionName = android.defaultConfig.versionName ?: "1.0.170"
 val exportUserHome = File(System.getProperty("user.home"))
 val exportDesktopDir = listOf(
     File(exportUserHome, "OneDrive/Desktop"),
