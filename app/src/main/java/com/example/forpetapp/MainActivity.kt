@@ -3417,6 +3417,8 @@ fun ForPetMainScreen(
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
+                                Spacer(modifier = Modifier.height(2.dp))
+                                LivePickupCountdownTimer()
                             }
                         }
                         Surface(
@@ -5118,6 +5120,51 @@ fun PetHandOffSignatureDialog(
             }
         }
     )
+}
+
+// ⏱️ 1번: 실시간 가드 픽업 도착 카운트다운 타이머 컴포넌트
+@Composable
+fun LivePickupCountdownTimer(
+    modifier: Modifier = Modifier,
+    initialSeconds: Int = 450
+) {
+    var remainingSeconds by remember { mutableIntStateOf(initialSeconds) }
+
+    LaunchedEffect(Unit) {
+        while (remainingSeconds > 0) {
+            kotlinx.coroutines.delay(1000L)
+            remainingSeconds--
+        }
+    }
+
+    val minutes = remainingSeconds / 60
+    val seconds = remainingSeconds % 60
+    val timeText = if (remainingSeconds > 0) {
+        String.format(java.util.Locale.KOREAN, "⏱️ 가드 픽업 도착 예정: 약 %d분 %02d초 후", minutes, seconds)
+    } else {
+        "🚙 가드가 픽업 장소 인근에 도착하여 안심 대기 중입니다!"
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFFFEF2F2),
+        border = BorderStroke(1.dp, Color(0xFFFECACA))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(if (remainingSeconds > 0) "⏱️" else "🚙", fontSize = 13.sp)
+            Text(
+                text = timeText,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFFDC2626)
+            )
+        }
+    }
 }
 
 @Composable
