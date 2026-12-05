@@ -10906,10 +10906,47 @@ fun HomeScreenContent(
                         Text(hospital.address, fontSize = 13.sp, color = Color(0xFF0F172A), fontWeight = FontWeight.Medium)
                     }
 
-                    // 📞 전화번호
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("📞 전화번호", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Gray)
-                        Text(hospital.phone.replace("📞", "").trim(), fontSize = 13.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                    // 📞 전화번호 (터치 시 바로 전화 걸기 연결)
+                    val displayPhone = hospital.phone.replace("📞", "").trim()
+                    val dialNumber = displayPhone.filter { it.isDigit() || it == '+' }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("📞 전화번호 (터치하여 바로 통화)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Gray)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE0F2FE),
+                            border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = dialNumber.isNotEmpty()) {
+                                    try {
+                                        val intent = Intent(Intent.ACTION_DIAL, "tel:$dialNumber".toUri())
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = displayPhone,
+                                    fontSize = 14.sp,
+                                    color = Color(0xFF0369A1),
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                                Text(
+                                    text = "📞 전화 걸기 ➔",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF0284C7),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
 
                     // 🐾 진료 대상
