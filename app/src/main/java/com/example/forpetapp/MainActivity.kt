@@ -2622,6 +2622,23 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 건물 뒷편 골목길 주차 가능"
             ),
             HospitalInfo(
+                name = "봄 동물의료센터",
+                region = "부산 사상구",
+                type = "일반 진료 (주간·연중무휴)",
+                address = "부산 사상구 덕포동 426-21",
+                phone = "0507-1375-6015",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "예방의학과", "정형외과"),
+                additionalServices = listOf(
+                    "사상구 덕포동 친절하고 쾌적한 제휴 동물병원",
+                    "사전 예약, 무선 인터넷, 남/녀 화장실 구분, 대기공간 완비",
+                    "반려동물 동반 가능",
+                    "건물 뒷편 무료 전용 주차장 완비"
+                ),
+                businessHours = "⏰ 월~금 09:00 - 19:00 (휴게 13:00 - 14:00)\n⏰ 토~일 09:00 - 18:00 (휴게 13:00 - 14:00)\n※ 연중무휴 주말 진료 지원",
+                parkingInfo = "🚗 건물 뒷편 무료 전용 주차장 완비"
+            ),
+            HospitalInfo(
                 name = "코끼리동물병원",
                 region = "부산 사하구",
                 type = "일반 진료 (주간)",
