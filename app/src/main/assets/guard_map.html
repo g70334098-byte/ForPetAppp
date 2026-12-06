@@ -715,6 +715,75 @@
                     '</div>'
                 );
 
+                // 21. 어울림동물메디컬센터 (부산 강서구 명지동 3420-7) - 전문 메디컬
+                var hosp20Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>어울림동물메디컬센터</span>' +
+                          '<span class="badge-sub" style="background:#7c3aed;">전문 메디컬</span>' +
+                          '</div>',
+                    iconSize: [225, 36],
+                    iconAnchor: [112, 36]
+                });
+                markers.hosp20 = L.marker([35.0975478, 128.9221587], { icon: hosp20Icon }).addTo(map);
+                markers.hosp20.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#7c3aed;">🏥 어울림동물메디컬센터</b> <span style="background:#ede9fe;color:#7c3aed;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">전문 메디컬</span><br>' +
+                    '📍 <b>주소:</b> 부산 강서구 명지동 3420-7<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050714427582" style="color:#7c3aed;font-weight:bold;">0507-1442-7582 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 09:30-21:00(접수마감 20:30) / 주말·공휴일 진료 / 매주 수요일 휴진<br>' +
+                    '🐾 <b>대상:</b> 개, 고양이, 고슴도치, 햄스터 (호텔·입원)<br>' +
+                    '🚗 <b>주차:</b> 건물 내 지하주차장 (유료)' +
+                    '</div>'
+                );
+
+                // 22. 김현태김동민동물의료센터 (부산 사하구 다대동 33-1) - 전문 메디컬
+                var hosp21Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>김현태김동민동물의료센터</span>' +
+                          '<span class="badge-sub" style="background:#7c3aed;">전문 메디컬</span>' +
+                          '</div>',
+                    iconSize: [240, 36],
+                    iconAnchor: [120, 36]
+                });
+                markers.hosp21 = L.marker([35.0639170, 128.9821754], { icon: hosp21Icon }).addTo(map);
+                markers.hosp21.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#7c3aed;">🏥 김현태김동민동물의료센터</b> <span style="background:#ede9fe;color:#7c3aed;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">전문 메디컬</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 다대동 33-1<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713777584" style="color:#7c3aed;font-weight:bold;">0507-1377-7584 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월·화·수·금·토 10:00-21:00(마감 19:50) / 목·일 10:00-19:00(마감 17:50) / 휴게 12:30-14:30<br>' +
+                    '🐾 <b>대상:</b> 개, 고양이 (입원 운영)<br>' +
+                    '🚗 <b>주차:</b> 건물 앞 주차 (만차 시 병원 전화 안내)' +
+                    '</div>'
+                );
+
+                // 23. 국제동물병원 (부산 강서구 명지동 3357-6) - 일반 진료
+                var hosp22Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>국제동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp22 = L.marker([35.0984130, 128.9195119], { icon: hosp22Icon }).addTo(map);
+                markers.hosp22.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 국제동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 강서구 명지동 3357-6<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0512047588" style="color:#0284c7;font-weight:bold;">051-204-7588 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-20:00(마감 19:30) / 토 10:00-16:30(마감 16:00) / 휴게 12:30-13:30 / 일 휴무<br>' +
+                    '🐾 <b>대상:</b> 개, 고양이 (12개 과목·입원)<br>' +
+                    '🚗 <b>주차:</b> 건물 지하주차장 (유료)' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
@@ -824,8 +893,17 @@
             } else if (key === 'hosp19' && markers.hosp19) {
                 map.flyTo([35.0957400, 128.9239200], 16, { duration: 1 });
                 markers.hosp19.openPopup();
+            } else if (key === 'hosp20' && markers.hosp20) {
+                map.flyTo([35.0975478, 128.9221587], 16, { duration: 1 });
+                markers.hosp20.openPopup();
+            } else if (key === 'hosp21' && markers.hosp21) {
+                map.flyTo([35.0639170, 128.9821754], 16, { duration: 1 });
+                markers.hosp21.openPopup();
+            } else if (key === 'hosp22' && markers.hosp22) {
+                map.flyTo([35.0984130, 128.9195119], 16, { duration: 1 });
+                markers.hosp22.openPopup();
             } else {
-                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16, markers.hosp17, markers.hosp18, markers.hosp19]);
+                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16, markers.hosp17, markers.hosp18, markers.hosp19, markers.hosp20, markers.hosp21, markers.hosp22]);
                 map.fitBounds(group.getBounds().pad(0.15), { duration: 1 });
             }
         }
