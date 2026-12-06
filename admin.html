@@ -511,7 +511,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.175 (Code 175)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.176 (Code 176)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -609,6 +609,8 @@
                         <option value="saha_saha">📍 [사하구 당리동] 부산 사하구 당리동 373-4 사하동물병원 앞</option>
                         <option value="saha_park">📍 [사하구 당리동] 부산 사하구 당리동 325-1 박동물병원 앞</option>
                         <option value="saha_moa">📍 [사하구 장림동] 부산 사하구 장림동 325-67 모아동물병원 앞</option>
+                        <option value="saha_goejeong">📍 [사하구 괴정동] 부산 사하구 괴정동 896-17 괴정동물병원 앞</option>
+                        <option value="gangseo_neo">📍 [강서구 명지동] 부산 강서구 명지동 3442-4 네오메디컬동물병원 앞</option>
                     </select>
                     <button class="btn-action btn-green" onclick="syncSelectedGuardGps()">📡 선택 가드 GPS 위치 갱신</button>
                     <button class="btn-action btn-gold" onclick="resetPinCoords()">📍 핀 위치 원복</button>
@@ -1226,7 +1228,9 @@
             hosp13: [35.0947968, 128.9624431], // 정직한동물병원 (신평동 409-1)
             hosp14: [35.1015481, 128.9788568], // 사하동물병원 (당리동 373-4)
             hosp15: [35.1033464, 128.9736022], // 박동물병원 (당리동 325-1)
-            hosp16: [35.0808385, 128.9699361] // 모아동물병원 (장림동 325-67)
+            hosp16: [35.0808385, 128.9699361], // 모아동물병원 (장림동 325-67)
+            hosp17: [35.0995077, 128.9900621], // 괴정동물병원 (괴정동 896-17)
+            hosp18: [35.0964187, 128.9230233] // 네오메디컬동물병원 (명지동 3442-4)
         };
 
         var savedPinCoords = JSON.parse(localStorage.getItem('baljaguk_pin_coords')) || defaultPinCoords;
@@ -1899,6 +1903,42 @@
                     savePinCoord('hosp16', pos.lat, pos.lng);
                     alert('💾 [모아동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
                 });
+
+                // 18. 괴정동물병원 커스텀 마커 핀
+                var hospIcon17 = L.divIcon({
+                    className: 'custom-hospital-marker-17',
+                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 괴정동물병원\\n📍 주소: 부산 사하구 괴정동 896-17\\n📞 직통: 051-207-3344\\n⏰ 월~금 10:00-19:00 / 토 10:00-17:00 (휴게 12:30-13:30, 일 휴무)\\n🚗 주차: 주차장 없음 (건물 옆편 골목길 이용)')">
+                               <span>🏥</span>
+                               <span>괴정동물병원</span>
+                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
+                           </div>`,
+                    iconSize: [120, 24],
+                    iconAnchor: [60, 12]
+                });
+                var hospMarker17 = L.marker(savedPinCoords.hosp17 || defaultPinCoords.hosp17, { icon: hospIcon17, draggable: true }).addTo(googleMap);
+                hospMarker17.on('dragend', function(e) {
+                    var pos = e.target.getLatLng();
+                    savePinCoord('hosp17', pos.lat, pos.lng);
+                    alert('💾 [괴정동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
+                });
+
+                // 19. 네오메디컬동물병원 커스텀 마커 핀
+                var hospIcon18 = L.divIcon({
+                    className: 'custom-hospital-marker-18',
+                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 네오메디컬동물병원\\n📍 주소: 부산 강서구 명지동 3442-4\\n📞 직통: 0507-1331-4546\\n⏰ 평일 09:00-19:00 / 토·공휴일 10:00-17:00 / 일 10:00-14:00\\n🐾 개·고양이·햄스터·조류·파충류 / 세스코 멤버스 / 미용·메리츠화재 보험 청구 지원\\n🚗 주차: 건물 뒷편 5대 공간')">
+                               <span>🏥</span>
+                               <span>네오메디컬동물병원</span>
+                               <span style="background: #ffffff; color: #7c3aed; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">전문 메디컬</span>
+                           </div>`,
+                    iconSize: [148, 24],
+                    iconAnchor: [74, 12]
+                });
+                var hospMarker18 = L.marker(savedPinCoords.hosp18 || defaultPinCoords.hosp18, { icon: hospIcon18, draggable: true }).addTo(googleMap);
+                hospMarker18.on('dragend', function(e) {
+                    var pos = e.target.getLatLng();
+                    savePinCoord('hosp18', pos.lat, pos.lng);
+                    alert('💾 [네오메디컬동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
+                });
             }
         }
 
@@ -1999,6 +2039,12 @@
             } else if (locKey === 'saha_moa') {
                 lat = 35.0808385; lng = 128.9699361;
                 locName = "부산 사하구 장림동 325-67 모아동물병원 앞";
+            } else if (locKey === 'saha_goejeong') {
+                lat = 35.0995077; lng = 128.9900621;
+                locName = "부산 사하구 괴정동 896-17 괴정동물병원 앞";
+            } else if (locKey === 'gangseo_neo') {
+                lat = 35.0964187; lng = 128.9230233;
+                locName = "부산 강서구 명지동 3442-4 네오메디컬동물병원 앞";
             }
 
             guard.lat = lat;
@@ -2249,8 +2295,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 175;
-                            const verName = data.latestVersionName || "1.0.175";
+                            const minCode = data.minVersionCode || 176;
+                            const verName = data.latestVersionName || "1.0.176";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -2258,13 +2304,13 @@
                         }
                     }, (err) => console.warn("Version config sync error:", err));
 
-                // 최신 배포 버전(Code 175, v1.0.175) 자동 보장 및 동기화
+                // 최신 배포 버전(Code 176, v1.0.176) 자동 보장 및 동기화
                 db.collection("app_config").doc("version_control").get().then((doc) => {
                     const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 175) {
+                    if (!doc.exists || existingCode < 176) {
                         db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 175,
-                            latestVersionName: "1.0.175",
+                            minVersionCode: 176,
+                            latestVersionName: "1.0.176",
                             updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -2279,8 +2325,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.175 (Code 175)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 175 이상으로 설정하면 174 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "175");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.176 (Code 176)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 176 이상으로 설정하면 175 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "176");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -2289,7 +2335,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.175):", "1.0.175") || "1.0.175";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.176):", "1.0.176") || "1.0.176";
 
             try {
                 const db = firebase.firestore();

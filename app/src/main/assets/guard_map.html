@@ -647,6 +647,51 @@
                     '</div>'
                 );
 
+                // 18. 괴정동물병원 (부산 사하구 괴정동 896-17) - 주간 진료
+                var hosp17Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>괴정동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp17 = L.marker([35.0995077, 128.9900621], { icon: hosp17Icon }).addTo(map);
+                markers.hosp17.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 괴정동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 사하구 괴정동 896-17<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0512073344" style="color:#0284c7;font-weight:bold;">051-207-3344 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-19:00 / 토 10:00-17:00 / 휴게 12:30-13:30 / 일 휴무<br>' +
+                    '🚗 <b>주차:</b> 주차장 없음 (건물 옆편 골목길 이용)' +
+                    '</div>'
+                );
+
+                // 19. 네오메디컬동물병원 (부산 강서구 명지동 3442-4) - 전문 메디컬
+                var hosp18Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>네오메디컬동물병원</span>' +
+                          '<span class="badge-sub" style="background:#7c3aed;">전문 메디컬</span>' +
+                          '</div>',
+                    iconSize: [215, 36],
+                    iconAnchor: [107, 36]
+                });
+                markers.hosp18 = L.marker([35.0964187, 128.9230233], { icon: hosp18Icon }).addTo(map);
+                markers.hosp18.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#7c3aed;">🏥 네오메디컬동물병원</b> <span style="background:#ede9fe;color:#7c3aed;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">전문 메디컬</span><br>' +
+                    '📍 <b>주소:</b> 부산 강서구 명지동 3442-4<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713314546" style="color:#7c3aed;font-weight:bold;">0507-1331-4546 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 평일 09:00-19:00 / 토·공휴일 10:00-17:00 / 일 10:00-14:00<br>' +
+                    '🐾 <b>대상:</b> 개, 고양이, 햄스터, 조류, 파충류 (세스코 멤버스·미용·메리츠화재 보험 청구 지원)<br>' +
+                    '🚗 <b>주차:</b> 건물 뒷편 5대 주차 공간 완비' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
@@ -747,8 +792,14 @@
             } else if (key === 'hosp16' && markers.hosp16) {
                 map.flyTo([35.0808385, 128.9699361], 16, { duration: 1 });
                 markers.hosp16.openPopup();
+            } else if (key === 'hosp17' && markers.hosp17) {
+                map.flyTo([35.0995077, 128.9900621], 16, { duration: 1 });
+                markers.hosp17.openPopup();
+            } else if (key === 'hosp18' && markers.hosp18) {
+                map.flyTo([35.0964187, 128.9230233], 16, { duration: 1 });
+                markers.hosp18.openPopup();
             } else {
-                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16]);
+                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16, markers.hosp17, markers.hosp18]);
                 map.fitBounds(group.getBounds().pad(0.15), { duration: 1 });
             }
         }
