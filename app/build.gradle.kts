@@ -34,8 +34,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 173
-        versionName = "1.0.173"
+        versionCode = 174
+        versionName = "1.0.174"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -75,7 +75,7 @@ android {
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
+                "proguard-rules.pro",
             )
             signingConfig = signingConfigs.getByName("release")
         }
@@ -166,8 +166,8 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
             dirs.filter { it.exists() && it.isDirectory }.forEach { dir ->
                 dir.listFiles()?.forEach { file ->
                     if (file.isFile &&
-                        file.name.endsWith(ext, ignoreCase = true) &&
-                        file.canonicalFile != dstCanonical
+                        (file.name.endsWith(ext, ignoreCase = true)) &&
+                        (file.canonicalFile != dstCanonical)
                     ) {
                         if (file.delete()) {
                             println("🗑️ [기존 릴리즈 파일 자동 삭제] ${file.absolutePath}")
@@ -182,7 +182,7 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
     }
 }
 
-val exportVersionName = android.defaultConfig.versionName ?: "1.0.173"
+val exportVersionName = android.defaultConfig.versionName ?: "1.0.174"
 val exportUserHome = File(System.getProperty("user.home"))
 val exportDesktopCandidates = listOf(
     File(exportUserHome, "OneDrive/Desktop"),
@@ -192,14 +192,18 @@ val exportDesktopCandidates = listOf(
 val exportDesktopDir = exportDesktopCandidates.firstOrNull { it.exists() && it.isDirectory } ?: File(exportUserHome, "Desktop")
 
 val copyReleaseAabToDesktop = tasks.register<ExportReleaseArtifactTask>("copyReleaseAabToDesktop") {
+    group = "release"
+    description = "Copies the signed release AAB to the Desktop and removes older AAB files."
     sourceFile.set(layout.buildDirectory.file("outputs/bundle/release/app-release.aab"))
-    targetFile.set(File(exportDesktopDir, "발자국동행_v${exportVersionName}.aab"))
+    targetFile.set(File(exportDesktopDir, "발자국동행_v$exportVersionName.aab"))
     deleteOldExtension.set(".aab")
     cleanupDirPaths.set(exportDesktopCandidates.map { it.absolutePath })
     outputs.upToDateWhen { false }
 }
 
 val copyReleaseApkToWebsite = tasks.register<ExportReleaseArtifactTask>("copyReleaseApkToWebsite") {
+    group = "release"
+    description = "Copies the signed release APK to the website root for direct download."
     sourceFile.set(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
     targetFile.set(rootProject.layout.projectDirectory.file("발자국동행_앱_설치파일.apk"))
 }

@@ -63,7 +63,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -266,13 +265,13 @@ fun ForPetApp() {
                         val packageName = context.packageName
                         try {
                             // 1. 구글 플레이스토어 앱 상세 화면으로 직접 연결
-                            val marketIntent = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$packageName")).apply {
+                            val marketIntent = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri()).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             }
                             context.startActivity(marketIntent)
                         } catch (_: Exception) {
                             // 2. 플레이스토어 앱이 없을 경우 웹 브라우저로 구글 플레이 링크 연결
-                            val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$packageName")).apply {
+                            val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri()).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                             }
                             context.startActivity(webIntent)
@@ -318,14 +317,14 @@ fun ForPetApp() {
             when (currentScreen) {
                 ScreenState.ONBOARDING -> OnboardingScreen(
                     onFinish = {
-                        prefs.edit().putBoolean("is_onboarded", true).apply()
+                        prefs.edit { putBoolean("is_onboarded", true) }
                         isOnboarded = true
                         currentScreen = ScreenState.TERMS
                     }
                 )
                 ScreenState.TERMS -> TermsAgreementScreen(
                     onAgreed = {
-                        prefs.edit().putBoolean("is_terms_agreed", true).apply()
+                        prefs.edit { putBoolean("is_terms_agreed", true) }
                         isTermsAgreed = true
                         currentScreen = ScreenState.LOGIN
                     }
@@ -1618,7 +1617,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("💰 오늘 가결제액", fontSize = 10.sp, color = Color.Gray)
-                            Text("${formattedTotalAmount} 원", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFFFBBF24))
+                            Text("$formattedTotalAmount 원", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFFFBBF24))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("⭐ 평균 평점", fontSize = 10.sp, color = Color.Gray)
@@ -1950,7 +1949,7 @@ object PersistentStorageManager {
     private fun getSanitizedUserKey(context: android.content.Context, userId: String? = null): String {
         val uid = if (!userId.isNullOrBlank()) userId else loadUserId(context)
         val sanitized = uid.trim().replace("[^a-zA-Z0-9_]".toRegex(), "_")
-        return if (sanitized.isNotBlank()) sanitized else "guest"
+        return sanitized.ifBlank { "guest" }
     }
 
     // 보유 포인트 영구 저장/로드 (.apply()로 UI 지연 없는 비동기 저장 + 계정별 격리 저장)
@@ -2762,13 +2761,14 @@ object PersistentStorageManager {
             }
         } catch (_: Exception) {}
 
-        // 최신 병원 데이터 동기화 (진료시간/주차 분리 정보 자동 마이그레이션)
+        // 최신 병원 데이터 동기화 (공백 무시 정확 매칭으로 '24시 ...' 등 신규 병원 충돌 방지 + 전화/진료시간/주차 자동 마이그레이션)
         var listModified = false
         defaultList.forEach { defaultHosp ->
-            val existingIdx = list.indexOfFirst { it.name == defaultHosp.name || (defaultHosp.name.isNotEmpty() && it.name.contains(defaultHosp.name.take(4))) }
+            val normalizedDefault = defaultHosp.name.replace(" ", "")
+            val existingIdx = list.indexOfFirst { it.name.replace(" ", "") == normalizedDefault }
             if (existingIdx != -1) {
-                // 기존 데이터가 진료시간/주차가 분리되지 않은 구 버전인 경우 최신으로 업데이트
-                if (list[existingIdx].businessHours.isEmpty() || list[existingIdx].parkingInfo.isEmpty()) {
+                val existing = list[existingIdx]
+                if (existing.phone.isBlank() || existing.businessHours.isEmpty() || existing.parkingInfo.isEmpty()) {
                     list[existingIdx] = defaultHosp
                     listModified = true
                 }
@@ -6367,9 +6367,8 @@ fun BookingHistoryScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val toDelete = target
                         bookingToCancel = null
-                        onDeleteBooking(toDelete)
+                        onDeleteBooking(target)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
                 ) {
@@ -10498,7 +10497,13 @@ fun HomeScreenContent(
         var newHospDepts by remember { mutableStateOf("피부과, 예방의학과, 내과, 이비인후과, 안과, 비뇨기과, 치과, 외과, 임상병리학과, 영상의학과, 정형외과, 산과") }
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
-        val regions = listOf("전체", "부산 북구", "부산 강서구", "부산 사하구", "부산 사상구", "부산 연제구", "부산 동래구", "부산진구", "해운대/수영구", "금정구", "경남 양산")
+        val defaultRegions = listOf("전체", "부산 북구", "부산 강서구", "부산 사하구", "부산 사상구", "부산 연제구", "부산 동래구", "부산진구", "해운대/수영구", "금정구", "경남 양산")
+        val extraRegions = hospitals.map { it.region.trim() }.filter { reg ->
+            reg.isNotEmpty() && defaultRegions.none { base ->
+                base == reg || reg.contains(base) || base.contains(reg.replace("부산 ", "").replace("경남 ", ""))
+            }
+        }.distinct()
+        val regions = defaultRegions + extraRegions
 
         val filteredHospitals = hospitals.filter { item ->
             val regionMatch = selectedRegionFilter == "전체" ||
@@ -10698,8 +10703,9 @@ fun HomeScreenContent(
                         OutlinedTextField(
                             value = newHospPhone,
                             onValueChange = { newHospPhone = it },
-                            label = { Text("전화번호") },
+                            label = { Text("전화번호 (터치 통화 자동 연결)") },
                             placeholder = { Text("예: 0507-1481-7599") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -10741,6 +10747,7 @@ fun HomeScreenContent(
                                 showAddHospitalModal = false
                                 newHospName = ""
                                 newHospAddr = ""
+                                newHospPhone = "051-"
                             } else {
                                 Toast.makeText(context, "병원 명칭과 주소를 입력해 주세요.", Toast.LENGTH_SHORT).show()
                             }
@@ -10906,46 +10913,57 @@ fun HomeScreenContent(
                         Text(hospital.address, fontSize = 13.sp, color = Color(0xFF0F172A), fontWeight = FontWeight.Medium)
                     }
 
-                    // 📞 전화번호 (터치 시 바로 전화 걸기 연결)
+                    // 📞 전화번호 (기존/신규 등록 모든 병원 자동 터치 통화 연결)
                     val displayPhone = hospital.phone.replace("📞", "").trim()
-                    val dialNumber = displayPhone.filter { it.isDigit() || it == '+' }
+                    val firstPhoneCandidate = Regex("""\+?\d[\d\s\-().]{6,}""").find(displayPhone)?.value ?: displayPhone
+                    val dialNumber = firstPhoneCandidate.filter { it.isDigit() || it == '+' }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("📞 전화번호 (터치하여 바로 통화)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.Gray)
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFE0F2FE),
-                            border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(enabled = dialNumber.isNotEmpty()) {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_DIAL, "tel:$dialNumber".toUri())
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(context, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                        ) {
-                            Row(
+                        Text(
+                            text = if (dialNumber.isNotEmpty()) "📞 전화번호 (터치하여 바로 통화)" else "📞 전화번호",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = Color.Gray
+                        )
+                        if (dialNumber.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFE0F2FE),
+                                border = BorderStroke(1.dp, Color(0xFF7DD3FC)),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_DIAL, "tel:$dialNumber".toUri())
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
                             ) {
-                                Text(
-                                    text = displayPhone,
-                                    fontSize = 14.sp,
-                                    color = Color(0xFF0369A1),
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                                Text(
-                                    text = "📞 전화 걸기 ➔",
-                                    fontSize = 12.sp,
-                                    color = Color(0xFF0284C7),
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = displayPhone,
+                                        fontSize = 14.sp,
+                                        color = Color(0xFF0369A1),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = "📞 전화 걸기 ➔",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF0284C7),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
+                        } else {
+                            Text("등록된 전화번호 없음", fontSize = 13.sp, color = Color.Gray)
                         }
                     }
 
