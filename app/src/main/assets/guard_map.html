@@ -692,6 +692,29 @@
                     '</div>'
                 );
 
+                // 20. 테디펫닥터동물병원 (부산 강서구 명지동 3455-6) - 일반 진료
+                var hosp19Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>테디펫닥터동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [215, 36],
+                    iconAnchor: [107, 36]
+                });
+                markers.hosp19 = L.marker([35.0957400, 128.9239200], { icon: hosp19Icon }).addTo(map);
+                markers.hosp19.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 테디펫닥터동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 강서구 명지동 3455-6<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050714435951" style="color:#0284c7;font-weight:bold;">0507-1443-5951 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-19:00(접수마감 18:30) / 토 10:00-16:00(접수마감 15:30) / 휴게 12:00-13:00 / 일 휴무<br>' +
+                    '🐾 <b>대상:</b> 개, 고양이 (피부·내과·안과·치과·예방·이비인후·비뇨기·외과·정형외과·산과)<br>' +
+                    '🚗 <b>주차:</b> 방문 전 병원 문의 (0507-1443-5951)' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
@@ -798,8 +821,11 @@
             } else if (key === 'hosp18' && markers.hosp18) {
                 map.flyTo([35.0964187, 128.9230233], 16, { duration: 1 });
                 markers.hosp18.openPopup();
+            } else if (key === 'hosp19' && markers.hosp19) {
+                map.flyTo([35.0957400, 128.9239200], 16, { duration: 1 });
+                markers.hosp19.openPopup();
             } else {
-                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16, markers.hosp17, markers.hosp18]);
+                var group = L.featureGroup([markers.car, markers.hosp1, markers.hosp2, markers.hosp3, markers.hosp4, markers.hosp5, markers.hosp6, markers.hosp7, markers.hosp8, markers.hosp9, markers.hosp10, markers.hosp11, markers.hosp12, markers.hosp13, markers.hosp14, markers.hosp15, markers.hosp16, markers.hosp17, markers.hosp18, markers.hosp19]);
                 map.fitBounds(group.getBounds().pad(0.15), { duration: 1 });
             }
         }
