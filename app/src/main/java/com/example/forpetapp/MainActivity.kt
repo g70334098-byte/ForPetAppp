@@ -10016,6 +10016,7 @@ fun HomeScreenContent(
                                 .fillMaxWidth()
                                 .height(56.dp)
                                 .clickable {
+                                    isHospitalReserved = true
                                     selectedTrimType = "📅 예약 진료 (예약 O)"
                                     showBookingDialog = true
                                 },
@@ -10051,6 +10052,7 @@ fun HomeScreenContent(
                                 .fillMaxWidth()
                                 .height(56.dp)
                                 .clickable {
+                                    isHospitalReserved = false
                                     selectedTrimType = "🚗 당일 이동 (미예약)"
                                     showBookingDialog = true
                                 },
@@ -10086,6 +10088,7 @@ fun HomeScreenContent(
                                 .fillMaxWidth()
                                 .height(56.dp)
                                 .clickable {
+                                    isHospitalReserved = false
                                     selectedTrimType = "🚨 긴급 출동 (응급)"
                                     showBookingDialog = true
                                 },
@@ -11395,13 +11398,14 @@ fun HomeScreenContent(
         var selectedInsuranceCompany by remember { mutableStateOf("메리츠 펫퍼민트") }
         val insuranceCompanies = listOf("메리츠 펫퍼민트", "DB손해보험 펫", "KB손해보험 펫", "삼성화재 펫", "현대해상 펫", "기타 펫보험")
 
-        // 4. 병원 및 희망 시간 (30분 단위 전용 팝업)
+        // 4. 부산 동물병원 리스트 연계 선택 상태
         var selectedHospitalName by remember(activePet) {
             mutableStateOf(if (activePet.hospital.isNotBlank()) activePet.hospital else "명지24시온누리메디컬센터")
         }
         var isCustomHospital by remember { mutableStateOf(false) }
         var customHospitalName by remember { mutableStateOf("") }
         var isHospitalDropdownExpanded by remember { mutableStateOf(false) }
+        var showBookingHospitalPicker by remember { mutableStateOf(false) }
 
         // 5. 자택 안심 출입 설정 (부재 시 도어락 / 스마트키 / 비밀번호 보안)
         var homeEntryType by remember { mutableStateOf("보호자 자택 상주 (직접 배웅)") }
@@ -11442,9 +11446,9 @@ fun HomeScreenContent(
                             Text("$selectedTrimType (1/2: 정보 입력)", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (selectedTrimType.contains("긴급")) Color(0xFFDC2626) else Color(0xFF0F172A))
                         }
                         Text(
-                            if (selectedTrimType.contains("긴급")) "운영시간(09:00~19:00) 내 최우선 속응 케어카가 즉시 배차됩니다."
-                            else if (selectedTrimType.contains("예약 O")) "예약 완료하신 동물병원 명칭을 기재해 주시면 가드가 1:1 안심 케어합니다."
-                            else "당일 미예약 건: 가드가 도착 후 인근 추천/희망 병원으로 현장 접수를 도와드립니다.",
+                            if (selectedTrimType.contains("긴급")) "운영시간(09:00~19:00) 내 최우선 속응 케어카가 즉시 배차됩니다. 부산 동물병원 리스트에서 병원을 선택해 주세요."
+                            else if (selectedTrimType.contains("예약 O")) "예약 완료하신 동물병원을 부산 동물병원 리스트에서 선택해 주시면 가드가 1:1 안심 케어합니다."
+                            else "당일 미예약 건: 부산 동물병원 리스트에서 희망 병원을 선택해 주시면 가드가 현장 접수를 도와드립니다.",
                             fontSize = 11.sp,
                             color = Color(0xFF0284C7)
                         )
@@ -11488,6 +11492,7 @@ fun HomeScreenContent(
                                 FilterChip(
                                     selected = isTrim1,
                                     onClick = {
+                                        isHospitalReserved = true
                                         selectedServiceTrim = "📅 예약 진료 (예약 O)"
                                         selectedTrimType = "📅 예약 진료 (예약 O)"
                                     },
@@ -11502,6 +11507,7 @@ fun HomeScreenContent(
                                 FilterChip(
                                     selected = isTrim2,
                                     onClick = {
+                                        isHospitalReserved = false
                                         selectedServiceTrim = "🚗 당일 이동 (미예약)"
                                         selectedTrimType = "🚗 당일 이동 (미예약)"
                                     },
@@ -11516,6 +11522,7 @@ fun HomeScreenContent(
                                 FilterChip(
                                     selected = isTrim3,
                                     onClick = {
+                                        isHospitalReserved = false
                                         selectedServiceTrim = "🚨 긴급 출동 (응급)"
                                         selectedTrimType = "🚨 긴급 출동 (응급)"
                                     },
@@ -11966,86 +11973,109 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 7. 예약 완료하신 동물병원 명칭 작성 & 병원 예약 시각 & 픽업 시각 선택
+                    // 7. 부산 동물병원 리스트 연계 선택 & 병원 예약 시각 & 픽업 시각 선택 (3가지 예약 유형 모두 동일 적용)
                     item {
+                        val selectedHospitalObj = hospitals.firstOrNull { it.name == customHospitalName }
+                        val sectionTitle = when {
+                            selectedServiceTrim.contains("긴급") -> "7. 이송 희망 동물병원 선택 & 픽업 시각 🏥"
+                            isHospitalReserved -> "7. 예약 완료하신 동물병원 선택 & 픽업 시각 🏥"
+                            else -> "7. 방문 희망 동물병원 선택 & 픽업 시각 🏥"
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(
-                                if (isHospitalReserved) "7. 예약 완료하신 동물병원 정보 & 픽업 시각 🏥" else "7. 방문 희망 동물병원 & 픽업 시각 🏥",
+                                sectionTitle,
                                 fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A)
                             )
 
-                            // 📌 단골 동물병원 원터치 선택 칩
-                            val favHospitals = remember(activePet) {
-                                val petHosp = activePet.hospital.ifBlank { null }
-                                listOfNotNull(petHosp, "명지24시온누리메디컬센터", "24시센텀동물메디컬센터", "24시부산동물의료원").distinct()
-                            }
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("📌 내 단골 병원 1초 원터치 선택:", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.fillMaxWidth()
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showBookingHospitalPicker = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (customHospitalName.isNotBlank()) Color(0xFFF0F9FF) else Color(0xFFF8FAFC),
+                                border = BorderStroke(
+                                    width = if (customHospitalName.isNotBlank()) 1.5.dp else 1.dp,
+                                    color = if (customHospitalName.isNotBlank()) Color(0xFF0284C7) else Color(0xFFCBD5E1)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    items(favHospitals.size) { idx ->
-                                        val hosp = favHospitals[idx]
-                                        val isSel = (customHospitalName == hosp)
-                                        FilterChip(
-                                            selected = isSel,
-                                            onClick = { customHospitalName = hosp },
-                                            label = { Text("🏥 $hosp", fontSize = 11.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFF0284C7),
-                                                selectedLabelColor = Color.White
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-
-                            OutlinedTextField(
-                                value = customHospitalName,
-                                onValueChange = { customHospitalName = it },
-                                label = { Text(if (isHospitalReserved) "예약 완료하신 동물병원 명칭 (필수)" else "방문 희망 동물병원 (미입력 시 24시 제휴병원 추천)") },
-                                placeholder = { Text(if (isHospitalReserved) "예: 부산 명지24시온누리메디컬센터, 큰마음동물병원" else "예: 사상24시 동물의원 / 명지 인근 24시 추천 병원") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            // 🏥 실시간 병원 검색 자동완성 드롭다운 (터치 시 자동 채우기)
-                            if (customHospitalName.isNotEmpty()) {
-                                val searchMatches = hospitals.filter { h ->
-                                    h.name.contains(customHospitalName, ignoreCase = true) ||
-                                    h.region.contains(customHospitalName, ignoreCase = true)
-                                }.take(3)
-
-                                if (searchMatches.isNotEmpty()) {
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFF1F5F9),
-                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text("🏥 부산 제휴 병원 자동완성 (터치 시 선택):", fontSize = 10.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
-                                            searchMatches.forEach { match ->
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clickable { customHospitalName = match.name }
-                                                        .padding(vertical = 4.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text("• ${match.name} (${match.region})", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                        if (customHospitalName.isNotBlank()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    "✅ $customHospitalName",
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = Color(0xFF0369A1),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (selectedHospitalObj != null) {
                                                     Surface(
                                                         shape = RoundedCornerShape(4.dp),
-                                                        color = if (match.type == "24시 응급") Color(0xFFFEF2F2) else Color(0xFFF0F9FF)
+                                                        color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFFFE4E6) else Color(0xFFDCFCE7)
                                                     ) {
-                                                        Text(match.type, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = if (match.type == "24시 응급") Color(0xFFDC2626) else Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+                                                        Text(
+                                                            selectedHospitalObj.type,
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFE11D48) else Color(0xFF059669),
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                                            softWrap = false,
+                                                            maxLines = 1
+                                                        )
                                                     }
                                                 }
                                             }
+                                            if (selectedHospitalObj != null) {
+                                                Text(
+                                                    "📍 ${selectedHospitalObj.region} · ${selectedHospitalObj.address}",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF475569),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                "🏥 부산 동물병원 리스트에서 병원 선택 (필수)",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                            Text(
+                                                "터치하여 각 구별 동물병원 리스트에서 체크해 주세요",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF64748B)
+                                            )
                                         }
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFF0284C7)
+                                    ) {
+                                        Text(
+                                            if (customHospitalName.isNotBlank()) "변경 ➔" else "병원 선택 ➔",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }
@@ -12814,7 +12844,14 @@ fun HomeScreenContent(
             confirmButton = {
                 if (bookingStep == 1) {
                     Button(
-                        onClick = { bookingStep = 2 },
+                        onClick = {
+                            if (customHospitalName.isBlank()) {
+                                Toast.makeText(context, "방문하실 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                                showBookingHospitalPicker = true
+                            } else {
+                                bookingStep = 2
+                            }
+                        },
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                     ) {
                         Text("다음: 주문 확인 및 가결제 ➔", fontWeight = FontWeight.Bold)
@@ -12990,6 +13027,24 @@ fun HomeScreenContent(
                 }
             }
         )
+
+        if (showBookingHospitalPicker) {
+            BusanHospitalPickerDialog(
+                hospitals = hospitals,
+                selectedHospitalName = customHospitalName,
+                initialTypeFilter = if (selectedServiceTrim.contains("긴급")) "24시 응급" else "전체",
+                accentColor = when {
+                    selectedServiceTrim.contains("긴급") -> Color(0xFFDC2626)
+                    selectedServiceTrim.contains("미예약") -> Color(0xFFD97706)
+                    else -> Color(0xFF0284C7)
+                },
+                onSelect = { picked ->
+                    customHospitalName = picked.name
+                    showBookingHospitalPicker = false
+                },
+                onDismiss = { showBookingHospitalPicker = false }
+            )
+        }
     }
 
     if (showTimeSlotPicker) {
@@ -13117,16 +13172,8 @@ fun HomeScreenContent(
         )
         val selectedEmergencySymptoms = remember { mutableStateListOf<String>() }
 
-        val emergencyHospitals = listOf(
-            "명지24시온누리메디컬센터 (부산 강서구)",
-            "하단24시웰니스동물병원 (부산 사하구)",
-            "사상24시응급메디컬센터 (부산 사상구)",
-            "화명24시나누리동물병원 (부산 북구)"
-        )
-        var selectedEmergencyHospital by remember { mutableStateOf(emergencyHospitals[0]) }
-        var isCustomEmergencyHospital by remember { mutableStateOf(false) }
-        var customEmergencyHospitalName by remember { mutableStateOf("") }
-        var isEmergencyHospitalDropdownExpanded by remember { mutableStateOf(false) }
+        var selectedEmergencyHospital by remember { mutableStateOf("") }
+        var showEmergencyHospitalPicker by remember { mutableStateOf(false) }
 
         var selectedDispatchTime by remember { mutableStateOf("🚨 즉시 긴급 출동") }
         var customEmergencyNote by remember { mutableStateOf("") }
@@ -13323,69 +13370,81 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 4. 이송 희망 24시 응급 동물병원 선택
+                    // 4. 이송 희망 부산 동물병원 리스트 연계 선택
                     item {
+                        val pickedEmergencyHospObj = hospitals.firstOrNull { it.name == selectedEmergencyHospital }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                            Text("4. 이송 희망 동물병원 선택 🏥", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showEmergencyHospitalPicker = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selectedEmergencyHospital.isNotBlank()) Color(0xFFFFF1F2) else Color(0xFFF8FAFC),
+                                border = BorderStroke(
+                                    width = if (selectedEmergencyHospital.isNotBlank()) 1.5.dp else 1.dp,
+                                    color = if (selectedEmergencyHospital.isNotBlank()) Color(0xFFDC2626) else Color(0xFFCBD5E1)
+                                )
                             ) {
-                                Text("4. 이송 희망 24시 응급병원 🏥", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                TextButton(
-                                    onClick = { isCustomEmergencyHospital = !isCustomEmergencyHospital },
-                                    contentPadding = PaddingValues(0.dp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        if (isCustomEmergencyHospital) "📋 목록에서 선택" else "✏️ 직접기입",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFFD32F2F),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-
-                            if (!isCustomEmergencyHospital) {
-                                Box(modifier = Modifier.fillMaxWidth()) {
-                                    OutlinedButton(
-                                        onClick = { isEmergencyHospitalDropdownExpanded = true },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp)
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(selectedEmergencyHospital, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), fontSize = 12.sp)
-                                            Text("▼", fontSize = 12.sp, color = Color.Gray)
-                                        }
-                                    }
-
-                                    DropdownMenu(
-                                        expanded = isEmergencyHospitalDropdownExpanded,
-                                        onDismissRequest = { isEmergencyHospitalDropdownExpanded = false }
-                                    ) {
-                                        emergencyHospitals.forEach { hosp ->
-                                            DropdownMenuItem(
-                                                text = { Text(hosp, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                                onClick = {
-                                                    selectedEmergencyHospital = hosp
-                                                    isEmergencyHospitalDropdownExpanded = false
-                                                }
+                                        if (selectedEmergencyHospital.isNotBlank()) {
+                                            Text(
+                                                "✅ $selectedEmergencyHospital",
+                                                fontSize = 13.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFBE123C),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (pickedEmergencyHospObj != null) {
+                                                Text(
+                                                    "📍 ${pickedEmergencyHospObj.region} · ${pickedEmergencyHospObj.address}",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF475569),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                "🏥 부산 동물병원 리스트에서 병원 선택 (필수)",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0F172A)
+                                            )
+                                            Text(
+                                                "터치하여 각 구별 동물병원 리스트에서 체크해 주세요",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF64748B)
                                             )
                                         }
                                     }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color(0xFFDC2626)
+                                    ) {
+                                        Text(
+                                            if (selectedEmergencyHospital.isNotBlank()) "변경 ➔" else "병원 선택 ➔",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            softWrap = false
+                                        )
+                                    }
                                 }
-                            } else {
-                                OutlinedTextField(
-                                    value = customEmergencyHospitalName,
-                                    onValueChange = { customEmergencyHospitalName = it },
-                                    label = { Text("24시 응급병원 이름 직접 입력") },
-                                    placeholder = { Text("예: 부산 사상24시 동물의원") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
                             }
                         }
                     }
@@ -13579,7 +13638,12 @@ fun HomeScreenContent(
             confirmButton = {
                 Button(
                     onClick = {
-                        val finalEmergencyHospital = if (isCustomEmergencyHospital && customEmergencyHospitalName.isNotEmpty()) customEmergencyHospitalName else selectedEmergencyHospital
+                        if (selectedEmergencyHospital.isBlank()) {
+                            Toast.makeText(context, "이송할 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                            showEmergencyHospitalPicker = true
+                            return@Button
+                        }
+                        val finalEmergencyHospital = selectedEmergencyHospital
                         val symptomsStr = if (selectedEmergencySymptoms.isNotEmpty()) selectedEmergencySymptoms.joinToString(", ") else "급성 응급 증상"
                         val emergencyAddressSummary = "📍 주소: $userAddress $userDetailAddress"
                         val insuranceEmergencyNote = if (hasEmergencyPetInsurance) " | 🐾 펫보험 가입 유무 체크됨" else ""
@@ -13625,6 +13689,20 @@ fun HomeScreenContent(
                 }
             }
         )
+
+        if (showEmergencyHospitalPicker) {
+            BusanHospitalPickerDialog(
+                hospitals = hospitals,
+                selectedHospitalName = selectedEmergencyHospital,
+                initialTypeFilter = "24시 응급",
+                accentColor = Color(0xFFDC2626),
+                onSelect = { picked ->
+                    selectedEmergencyHospital = picked.name
+                    showEmergencyHospitalPicker = false
+                },
+                onDismiss = { showEmergencyHospitalPicker = false }
+            )
+        }
     }
 
     if (showReviewWriteDialog) {
@@ -15956,4 +16034,238 @@ fun MyPetDetailScreen(
             }
         )
     }
+}
+
+@Composable
+fun BusanHospitalPickerDialog(
+    hospitals: List<HospitalInfo>,
+    selectedHospitalName: String,
+    initialTypeFilter: String = "전체",
+    accentColor: Color = Color(0xFF0284C7),
+    onSelect: (HospitalInfo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var selectedRegionFilter by remember { mutableStateOf("전체") }
+    var selectedTypeFilter by remember(initialTypeFilter) { mutableStateOf(initialTypeFilter) }
+    var tempSelectedHospital by remember(selectedHospitalName, hospitals) {
+        mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
+    }
+
+    val defaultRegions = listOf(
+        "전체", "부산 북구", "부산 강서구", "부산 사하구", "부산 사상구",
+        "부산 연제구", "부산 동래구", "부산진구", "해운대/수영구", "금정구", "경남 양산"
+    )
+    val extraRegions = hospitals.map { it.region.trim() }.filter { reg ->
+        reg.isNotEmpty() && defaultRegions.none { base ->
+            base == reg || reg.contains(base) || base.contains(reg.replace("부산 ", "").replace("경남 ", ""))
+        }
+    }.distinct()
+    val regions = defaultRegions + extraRegions
+
+    val filteredHospitals = hospitals.filter { item ->
+        val regionMatch = selectedRegionFilter == "전체" ||
+            item.region.contains(selectedRegionFilter) ||
+            selectedRegionFilter.contains(item.region.replace("부산 ", "").replace("경남 ", ""))
+        val typeMatch = selectedTypeFilter == "전체" ||
+            item.type == selectedTypeFilter ||
+            (selectedTypeFilter == "낮 운영" && !item.type.contains("24시"))
+        regionMatch && typeMatch
+    }
+
+    AlertDialog(
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.95f),
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("🏥 부산 동물병원 선택", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
+                Text("지역(구)을 선택한 뒤 방문하실 병원을 체크해 주세요.", fontSize = 11.sp, color = accentColor)
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(520.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 1. 각 구별 지역 필터
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("📍 지역(구) 선택", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        items(regions.size) { index ->
+                            val region = regions[index]
+                            FilterChip(
+                                selected = (selectedRegionFilter == region),
+                                onClick = { selectedRegionFilter = region },
+                                label = { Text(region, fontSize = 11.sp, fontWeight = FontWeight.Medium) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = accentColor,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                }
+
+                // 2. 운영 시간 구분 필터
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("⏰ 운영 시간 구분", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = (selectedTypeFilter == "전체"),
+                            onClick = { selectedTypeFilter = "전체" },
+                            label = { Text("전체", fontSize = 11.sp) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = (selectedTypeFilter == "낮 운영"),
+                            onClick = { selectedTypeFilter = "낮 운영" },
+                            label = { Text("☀️ 낮 운영", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = (selectedTypeFilter == "24시 응급"),
+                            onClick = { selectedTypeFilter = "24시 응급" },
+                            label = { Text("🚨 24시 응급", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                HorizontalDivider()
+
+                // 3. 체크 선택 가능한 부산 동물병원 리스트
+                if (filteredHospitals.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("해당 지역/조건에 등록된 동물병원이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(filteredHospitals.size) { index ->
+                            val item = filteredHospitals[index]
+                            val isChecked = (tempSelectedHospital?.name == item.name)
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { tempSelectedHospital = item },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isChecked) Color(0xFFE0F2FE) else Color(0xFFF8FAFC),
+                                border = BorderStroke(
+                                    width = if (isChecked) 1.5.dp else 1.dp,
+                                    color = if (isChecked) accentColor else Color(0xFFE2E8F0)
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Checkbox(
+                                        checked = isChecked,
+                                        onCheckedChange = { checked ->
+                                            tempSelectedHospital = if (checked) item else null
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = accentColor)
+                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = item.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.sp,
+                                                color = Color(0xFF0F172A),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = when {
+                                                    item.type.contains("24시") -> Color(0xFFFFE4E6)
+                                                    item.type.contains("메디컬") -> Color(0xFFEDE9FE)
+                                                    else -> Color(0xFFDCFCE7)
+                                                }
+                                            ) {
+                                                Text(
+                                                    text = item.type,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = when {
+                                                        item.type.contains("24시") -> Color(0xFFE11D48)
+                                                        item.type.contains("메디컬") -> Color(0xFF6D28D9)
+                                                        else -> Color(0xFF059669)
+                                                    },
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    softWrap = false,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "📍 ${item.region} · ${item.address}",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF475569),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (item.phone.isNotBlank()) {
+                                            Text(
+                                                text = "📞 ${item.phone.replace("📞", "").trim()}",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF0284C7),
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    tempSelectedHospital?.let { onSelect(it) }
+                },
+                enabled = tempSelectedHospital != null,
+                colors = ButtonDefaults.buttonColors(containerColor = accentColor)
+            ) {
+                Text(
+                    if (tempSelectedHospital != null) "✅ 선택 완료" else "병원을 체크해 주세요",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("취소", color = Color.Gray, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
