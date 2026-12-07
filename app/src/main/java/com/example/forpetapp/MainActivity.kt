@@ -2582,7 +2582,7 @@ object PersistentStorageManager {
                     "입원실 운영"
                 ),
                 businessHours = "⏰ 24시간 연중무휴 응급 진료\n(※ 정규 진료 09:00~19:00 예약우선제 운영 / 야간 응급은 예약 불가)",
-                parkingInfo = "🚗 1. 병원 건물 뒤 지상 주차장: 무료\n🚗 2. 메가마트 주차장: 진료 시 최대 3시간 무료 지원"
+                parkingInfo = "🚗 병원 건물 뒤편 지상 전용 주차장 무료 주차 가능 (만차 시 메가마트 주차장 최대 3시간 지원)"
             ),
             HospitalInfo(
                 name = "닥터펫동물의료센터",
