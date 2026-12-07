@@ -1014,6 +1014,29 @@
                     '</div>'
                 );
 
+                // 34. 학장동물병원 (부산 사상구 학장동 574-9)
+                var hosp33Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>학장동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">동백전 가용</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp33 = L.marker([35.1388100, 128.9882100], { icon: hosp33Icon }).addTo(map);
+                markers.hosp33.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 학장동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">동백전 가용</span><br>' +
+                    '📍 <b>주소:</b> 부산 사상구 학장동 574-9<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0513127555" style="color:#0284c7;font-weight:bold;">051-312-7555 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:30-19:00 / 토 09:30-17:00 (일요일 정기휴무)<br>' +
+                    '🐾 <b>편의:</b> 사전 예약, 동백전(카드형), 남/녀 화장실, 반려동물 동반<br>' +
+                    '🚗 <b>주차:</b> 병원 전용 주차 공간 완비 (주차 가능)' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';

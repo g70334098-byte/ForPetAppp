@@ -2752,6 +2752,22 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 넓고 편리한 전용 주차장 완비"
             ),
             HospitalInfo(
+                name = "학장동물병원",
+                region = "부산 사상구",
+                type = "일반 진료 (주간)",
+                address = "부산 사상구 학장동 574-9",
+                phone = "051-312-7555",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "예방의학과", "정형외과"),
+                additionalServices = listOf(
+                    "부산 사상구 학장동 위치 친절하고 세심한 동물의원",
+                    "사전 예약 가능, 남/녀 화장실 구분, 무선 인터넷, 반려동물 동반 가능",
+                    "💳 동백전 / 지역화폐 (카드형) 결제 가용"
+                ),
+                businessHours = "⏰ 월~금 09:30 - 19:00\n⏰ 토요일 09:30 - 17:00\n🚫 일요일 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 병원 전용 주차 공간 완비 (주차 가능)"
+            ),
+            HospitalInfo(
                 name = "유동물의료센터",
                 region = "부산 북구",
                 type = "야간 진료 (23시 마감)",
