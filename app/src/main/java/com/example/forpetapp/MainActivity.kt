@@ -7338,27 +7338,17 @@ fun MyPageScreen(
                 ) {
                     Text("👤 프로필 및 회원 정보 설정", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = nickname,
-                            onValueChange = { nickname = it },
-                            label = { Text("보호자 닉네임") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        OutlinedTextField(
-                            value = ownerRealNameState,
-                            onValueChange = { ownerRealNameState = it },
-                            label = { Text("보호자 실명") },
-                            placeholder = { Text("예: 홍길동") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    OutlinedTextField(
+                        value = ownerRealNameState,
+                        onValueChange = {
+                            ownerRealNameState = it
+                            nickname = it
+                        },
+                        label = { Text("보호자 실명") },
+                        placeholder = { Text("예: 홍길동") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     OutlinedTextField(
                         value = userPhoneState,
@@ -7408,7 +7398,7 @@ fun MyPageScreen(
                                     birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
                                 )
                                 onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, profileImageState)
-                                Toast.makeText(context, "💾 보호자 닉네임/실명 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
+                                Toast.makeText(context, "💾 보호자 실명 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
                             },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
