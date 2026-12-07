@@ -2606,6 +2606,23 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 주차 시설 완비"
             ),
             HospitalInfo(
+                name = "부산 24시 UN동물의료센터",
+                region = "부산 남구",
+                type = "24시 응급",
+                address = "부산 남구 대연동 1745-9",
+                phone = "051-624-2475",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과(심장/신장/내분비)", "외과(슬개골/십자인대/골절)", "고양이친화센터(ISFM GOLD)", "영상의학과(CT/MRI)", "줄기세포센터", "야간응급센터"),
+                additionalServices = listOf(
+                    "60여 명 석/박사 전문 의료진 365일 24시간 상주 진료",
+                    "ISFM GOLD 등급 고양이 전용 독립 대기실/진료실",
+                    "최고사양 CT/MRI 정밀 영상진단 및 신장투석기 보유",
+                    "🏨 호텔, ✂️ 미용, 🏥 입원실 24H 전담 간호 케어"
+                ),
+                businessHours = "⏰ 365일 24시간 연중무휴 응급 진료\n(※ 주간 10:00~19:00 / 야간 21:00~24:00 / 심야 24:00~08:30)",
+                parkingInfo = "🚗 병원 건물 앞 전용 주차 공간 완비"
+            ),
+            HospitalInfo(
                 name = "신호동물병원",
                 region = "부산 강서구",
                 type = "일반 진료 (주간)",

@@ -1105,6 +1105,30 @@
                     '</div>'
                 );
 
+                // 38. 부산 24시 UN동물의료센터 (부산 남구 대연동 1745-9)
+                var hosp37Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>24시 UN동물의료센터</span>' +
+                          '<span class="badge-sub" style="background:#dc2626;">24H 응급센터</span>' +
+                          '</div>',
+                    iconSize: [210, 36],
+                    iconAnchor: [105, 36]
+                });
+                markers.hosp37 = L.marker([35.1328100, 129.0925100], { icon: hosp37Icon }).addTo(map);
+                markers.hosp37.bindPopup(
+                    '<div style="min-width:280px;max-width:360px;">' +
+                    '<b style="font-size:14px;color:#dc2626;">🏥 부산 24시 UN동물의료센터</b> <span style="background:#fee2e2;color:#dc2626;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">24H 응급·ISFM GOLD</span><br>' +
+                    '📍 <b>주소:</b> 부산 남구 대연동 1745-9<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0516242475" style="color:#dc2626;font-weight:bold;">051-624-2475 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 365일 24시간 연중무휴 응급 진료 (야간 전담 24H 상주)<br>' +
+                    '🐾 <b>센터:</b> 심장/신장/내분비, 슬개골/십자인대, 고양이(ISFM GOLD), CT/MRI, 줄기세포<br>' +
+                    '🚗 <b>주차:</b> 병원 건물 앞 3대 전용 주차 공간 완비' +
+                    '</div>'
+                );
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
