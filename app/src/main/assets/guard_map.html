@@ -945,6 +945,75 @@
                     '</div>'
                 );
 
+                // 31. 가나다동물병원 (부산 사상구 주례동 191-17)
+                var hosp30Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>가나다동물병원</span>' +
+                          '<span class="badge-sub" style="background:#059669;">검진/중성화 할인</span>' +
+                          '</div>',
+                    iconSize: [200, 36],
+                    iconAnchor: [100, 36]
+                });
+                markers.hosp30 = L.marker([35.1518100, 128.9942100], { icon: hosp30Icon }).addTo(map);
+                markers.hosp30.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 가나다동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">동백전가용</span><br>' +
+                    '📍 <b>주소:</b> 부산 사상구 주례동 191-17<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713727983" style="color:#059669;font-weight:bold;">0507-1372-7983 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~토 09:30-19:00 (휴게 12:30-14:00 / 일 휴무)<br>' +
+                    '🐾 <b>혜택:</b> 건강검진 & 중성화 수술 할인 이벤트 진행중<br>' +
+                    '🚗 <b>주차:</b> 넓은 전용 주차장 완비 (주차 매우 편함)' +
+                    '</div>'
+                );
+
+                // 32. 유동물의료센터 (부산 북구 덕천동 381-7)
+                var hosp31Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>유동물의료센터</span>' +
+                          '<span class="badge-sub" style="background:#dc2626;">23시 야간진료</span>' +
+                          '</div>',
+                    iconSize: [195, 36],
+                    iconAnchor: [97, 36]
+                });
+                markers.hosp31 = L.marker([35.2102100, 129.0068100], { icon: hosp31Icon }).addTo(map);
+                markers.hosp31.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#dc2626;">🏥 유동물의료센터</b> <span style="background:#fee2e2;color:#dc2626;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">23시 야간진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 북구 덕천동 381-7<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0513437566" style="color:#dc2626;font-weight:bold;">051-343-7566 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 매일 09:30-23:00 (휴게 12:30-13:30 / 365일 연중무휴)<br>' +
+                    '🐾 <b>센터:</b> 외과수술센터, 내과, 안과, 치과, 고양이, 🏨호텔, ✂️미용<br>' +
+                    '🚗 <b>주차:</b> 건물 뒤 4면 전용 주차장 완비' +
+                    '</div>'
+                );
+
+                // 33. 보듬동물병원 (부산 부산진구 가야동 143-48)
+                var hosp32Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>보듬동물병원</span>' +
+                          '<span class="badge-sub" style="background:#7c3aed;">22시 야간진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp32 = L.marker([35.1552100, 129.0342100], { icon: hosp32Icon }).addTo(map);
+                markers.hosp32.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#7c3aed;">🏥 보듬동물병원</b> <span style="background:#ede9fe;color:#7c3aed;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">22시 야간진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 부산진구 가야동 143-48<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0518941202" style="color:#7c3aed;font-weight:bold;">051-894-1202 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-22:00 / 토~일 10:00-18:00 (공휴일/명절 휴진)<br>' +
+                    '🐾 <b>진료:</b> 슬개골, 심장사상충, 중성화, 스케일링, 알레르기 등<br>' +
+                    '🚗 <b>주차:</b> 건물 뒤 지하1층 주차장 / 대명주유소 2자리 주차' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';

@@ -2736,6 +2736,53 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 내비 '자연아트빌' 설정 후 도착하여 안내표지판 주차"
             ),
             HospitalInfo(
+                name = "가나다동물병원",
+                region = "부산 사상구",
+                type = "일반 진료 (주간)",
+                address = "부산 사상구 주례동 191-17",
+                phone = "0507-1372-7983",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "치과", "고양이진료", "예방의학과"),
+                additionalServices = listOf(
+                    "건강검진 & 중성화 수술 할인 이벤트 진행",
+                    "부산 동백전 지역화폐 결제 가용",
+                    "넓고 편리한 전용 주차장 완비"
+                ),
+                businessHours = "⏰ 월~토 09:30 - 19:00 (휴게 12:30 - 14:00)\n🚫 일요일 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 넓고 편리한 전용 주차장 완비"
+            ),
+            HospitalInfo(
+                name = "유동물의료센터",
+                region = "부산 북구",
+                type = "야간 진료 (23시 마감)",
+                address = "부산 북구 덕천동 381-7",
+                phone = "051-343-7566",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("외과수술센터", "내과크리닉", "안과", "치과", "고양이크리닉"),
+                additionalServices = listOf(
+                    "매일 밤 23시까지 365일 연중무휴 야간 진료 지원",
+                    "외과 수술 센터 & 고양이 전문 크리닉 운영",
+                    "🏨 호텔, ✂️ 미용 & 스파, 🦴 용품 코너 보유"
+                ),
+                businessHours = "⏰ 매일 09:30 - 23:00 (휴게 12:30 - 13:30 / 365일 연중무휴 야간 진료)",
+                parkingInfo = "🚗 건물 뒤 4면 전용 주차장 이용"
+            ),
+            HospitalInfo(
+                name = "보듬동물병원",
+                region = "부산 부산진구",
+                type = "야간 진료 (22시 마감)",
+                address = "부산 부산진구 가야동 143-48",
+                phone = "051-894-1202",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf(
+                    "평일 밤 22시까지 야간 진료 지원 (주말 18시 마감)",
+                    "주요 진료: 슬개골탈구, 심장사상충, 중성화, 스케일링, 구내염, 알레르기 등"
+                ),
+                businessHours = "⏰ 월~금 10:00 - 22:00 (휴게 13:00 - 14:00)\n⏰ 토~일 10:00 - 18:00 (휴게 13:00 - 14:00)\n🚫 공휴일 및 명절 휴진",
+                parkingInfo = "🚗 1. 건물 뒤 지하1층 주차장 1번 / 2. S-OIL 대명주유소 2자리 주차 지원"
+            ),
+            HospitalInfo(
                 name = "코끼리동물병원",
                 region = "부산 사하구",
                 type = "일반 진료 (주간)",
