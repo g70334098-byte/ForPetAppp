@@ -922,6 +922,29 @@
                     '</div>'
                 );
 
+                // 30. 구포동물병원 (부산 북구 구포동 1067-9 1층)
+                var hosp29Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>구포동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">진료 & 미용</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp29 = L.marker([35.2085200, 128.9972100], { icon: hosp29Icon }).addTo(map);
+                markers.hosp29.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 구포동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">진료 & 미용</span><br>' +
+                    '📍 <b>주소:</b> 부산 북구 구포동 1067-9 1층<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0513321213" style="color:#0284c7;font-weight:bold;">051-332-1213 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:00-18:00 (마감 17:50) / 토 09:00-16:00 (마감 15:50) / 휴게 13:00-14:00 (일 휴무)<br>' +
+                    '🐾 <b>수가:</b> 중성화(남 10만~/여 20~30만) & 스케일링(15만~) & ✂️ 미용<br>' +
+                    '🚗 <b>주차:</b> 구포대교 밑 공영주차장(구포동 1052-12) 이용 시 주차 지원' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
