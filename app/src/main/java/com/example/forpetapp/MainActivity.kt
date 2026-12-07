@@ -2483,9 +2483,12 @@ object PersistentStorageManager {
                 phone = "051-791-0175",
                 targetSpecies = listOf("개", "고양이"),
                 departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
-                additionalServices = listOf("입원실 운영", "24시간 응급 처치 지원"),
+                additionalServices = listOf(
+                    "입원실 운영 및 24시간 응급 처치 정밀 진료",
+                    "💳 동백전(카드형/모바일형) 및 간편결제 지원"
+                ),
                 businessHours = "⏰ 24시간 연중무휴 응급 진료\n(※ 금요일 14:30까지 진료 / 접수마감 12:30)",
-                parkingInfo = "🚗 병원 건물 내 주차 가능"
+                parkingInfo = "🚗 병원 옆 자체 전용 주차 공간 무료 주차 가능 (응급 환자 진입을 위해 안쪽 공간부터 주차)"
             ),
             HospitalInfo(
                 name = "24시 이솔동물의료센터",
