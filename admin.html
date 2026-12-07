@@ -511,7 +511,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.192 (Code 192)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.193 (Code 193)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -2552,7 +2552,28 @@
             tbody.innerHTML = '';
 
             usersData.forEach((user, index) => {
-                const match = user.name.toLowerCase().includes(query) ||
+                let displayMemberName = "발자국보호자";
+                const userReal = user.realName || user.ownerRealName || user.name || "";
+
+                if (userReal && userReal.trim() && !userReal.includes("발자국동행보호자") && !userReal.includes("발자국보호자") && userReal !== "홍길동" && userReal !== "회원") {
+                    displayMemberName = userReal.trim();
+                } else {
+                    const phoneClean = (user.phone || "").replace(/[^0-9]/g, "");
+                    const matchedOrder = (ordersData || []).find(o => {
+                        const oPhoneClean = (o.phone || o.owner || "").replace(/[^0-9]/g, "");
+                        return (phoneClean && oPhoneClean && (phoneClean.includes(oPhoneClean) || oPhoneClean.includes(phoneClean))) ||
+                               (o.userId && (o.userId === user.docId || o.userId === user.id)) ||
+                               (o.userEmail && user.email && o.userEmail === user.email);
+                    });
+                    if (matchedOrder && matchedOrder.owner) {
+                        let extracted = matchedOrder.owner.split('(')[0].replace("보호자님", "").replace("대표님", "").trim();
+                        if (extracted && !extracted.includes("발자국") && extracted !== "홍길동" && extracted !== "보호자") {
+                            displayMemberName = extracted;
+                        }
+                    }
+                }
+
+                const match = displayMemberName.toLowerCase().includes(query) ||
                     (user.phone && user.phone.includes(query)) ||
                     (user.provider && user.provider.toLowerCase().includes(query));
                 if (!match) return;
@@ -2568,7 +2589,7 @@
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td><div style="display:flex; align-items:center;">${avatarHtml}<b style="color:#0284c7; cursor:pointer;" onclick="openUserDetailModal(${index})">${user.name} 🔍</b> ${verifiedBadge}</div></td>
+                    <td><div style="display:flex; align-items:center;">${avatarHtml}<b style="color:#0284c7; cursor:pointer;" onclick="openUserDetailModal(${index})">${displayMemberName} 🔍</b> ${verifiedBadge}</div></td>
                     <td><span class="badge ${badgeClass}">${providerStr}</span></td>
                     <td><b style="color:#0284c7;">${user.phone}</b></td>
                     <td style="font-size:12px;">${user.address}</td>

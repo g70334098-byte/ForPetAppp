@@ -4069,10 +4069,13 @@ fun ForPetMainScreen(
                         // 디스크 파일(SharedPreferences)에 영구 보존
                         PersistentStorageManager.saveUserProfile(context, newNick, newPhone, newAddress, newDetailAddress, savedRegisteredCard, userProfileImage)
 
-                        // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 변경된 회원 프로필 즉시 동기화
+                        // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 변경된 회원 프로필 즉시 동기화 (실명 우선 반영)
+                        val realName = PersistentStorageManager.loadOwnerRealName(context, "")
+                        val finalName = if (realName.isNotBlank() && realName != "홍길동") realName else newNick
+
                         com.example.forpetapp.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
                             userId = currentUserId,
-                            name = newNick,
+                            name = finalName,
                             phone = newPhone,
                             email = currentUserEmail,
                             provider = PersistentStorageManager.loadUserProvider(context),
