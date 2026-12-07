@@ -876,6 +876,52 @@
                     '</div>'
                 );
 
+                // 28. 해든동물병원 (부산 북구 구포동 935-2)
+                var hosp27Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>해든동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [185, 36],
+                    iconAnchor: [92, 36]
+                });
+                markers.hosp27 = L.marker([35.2078100, 128.9961100], { icon: hosp27Icon }).addTo(map);
+                markers.hosp27.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 해든동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 북구 구포동 935-2<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0513433834" style="color:#0284c7;font-weight:bold;">051-343-3834 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월/화/목/금 09:30-18:00 / 수 14:00-18:00 / 토 09:30-15:00 (일 휴무)<br>' +
+                    '🐾 <b>안내:</b> 평일 접수마감 17:40 / 토요일 접수마감 14:40<br>' +
+                    '🚗 <b>주차:</b> 전용 주차장 없음 (대중교통/인근 주차 권장)' +
+                    '</div>'
+                );
+
+                // 29. 부산동물병원제넷 (부산 사상구 주례동 413-5)
+                var hosp28Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>부산동물병원제넷</span>' +
+                          '<span class="badge-sub" style="background:#059669;">진료 & 입원</span>' +
+                          '</div>',
+                    iconSize: [195, 36],
+                    iconAnchor: [97, 36]
+                });
+                markers.hosp28 = L.marker([35.1528100, 128.9950100], { icon: hosp28Icon }).addTo(map);
+                markers.hosp28.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 부산동물병원제넷</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">진료 & 입원</span><br>' +
+                    '📍 <b>주소:</b> 부산 사상구 주례동 413-5<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713802559" style="color:#059669;font-weight:bold;">0507-1380-2559 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:00-18:30 / 토 09:00-16:00 (휴게 13:00-14:00 / 일 휴무)<br>' +
+                    '🐾 <b>서비스:</b> 10개 전문 진료 과목 & 🏥 입원실 운영<br>' +
+                    '🚗 <b>주차:</b> 내비 \'자연아트빌\' 설정 후 도착하여 안내표지판 주차' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
