@@ -2768,6 +2768,53 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 병원 전용 주차 공간 완비 (주차 가능)"
             ),
             HospitalInfo(
+                name = "서부산동물메디컬센터",
+                region = "부산 사상구",
+                type = "일반 진료 (주간)",
+                address = "부산 사상구 엄궁동 565-1",
+                phone = "0507-1329-8875",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "예방의학과", "정형외과"),
+                additionalServices = listOf(
+                    "부산 사상구 엄궁동 위치 쾌적한 동물의료센터",
+                    "💳 동백전 / 제로페이 / 간편결제 가용",
+                    "건물 뒤편 타워주차장 무료 주차 지원"
+                ),
+                businessHours = "⏰ 월~토 09:30 - 19:00 (휴게 12:30 - 14:00)\n🚫 일요일 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒤쪽 무료 타워주차장 이용"
+            ),
+            HospitalInfo(
+                name = "펫케어 동물병원",
+                region = "부산 부산진구",
+                type = "일반 진료 (목요일 야간 20:30)",
+                address = "부산 부산진구 가야동 699",
+                phone = "051-896-7582",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "예방의학과"),
+                additionalServices = listOf(
+                    "목요일 야간 진료 지원 (20:30 마감 / 접수 20:00 마감)",
+                    "가야센트레빌 아파트 상가 지하주차장 무료 주차 지원"
+                ),
+                businessHours = "⏰ 월/화/수/금 09:30 - 19:00 (휴게 12:00 - 13:00 / 마감 18:30)\n⏰ 목요일 09:30 - 20:30 (야간진료 / 마감 20:00)\n⏰ 토요일 09:30 - 13:00 (마감 12:30)\n🚫 일요일 정기휴무",
+                parkingInfo = "🚗 가야센트레빌 지하1층 상가주차장 (경비실 방문증) 또는 옆 골목 주차"
+            ),
+            HospitalInfo(
+                name = "덕천동물의료센터",
+                region = "부산 북구",
+                type = "일반 진료 (특수동물)",
+                address = "부산 북구 덕천동 375-5",
+                phone = "051-332-8060",
+                targetSpecies = listOf("개", "고양이", "특수동물"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "특수동물과", "예방의학과"),
+                additionalServices = listOf(
+                    "개·고양이 종합 진료 및 🐾 특수동물 특화 진료",
+                    "평일/공휴일 진료 지원 (수요일 오전 특수동물 휴진)",
+                    "병원 전용 주차장 완비"
+                ),
+                businessHours = "⏰ 월~금 09:30 - 19:00 (휴게 12:30 - 13:30 / 마감 18:30)\n⏰ 토/공휴일 09:30 - 16:30 (마감 16:00)\n🚫 일요일 정기휴무 (※ 수요일 오전 특수동물 휴진)",
+                parkingInfo = "🚗 병원 전용 주차장 완비"
+            ),
+            HospitalInfo(
                 name = "유동물의료센터",
                 region = "부산 북구",
                 type = "야간 진료 (23시 마감)",

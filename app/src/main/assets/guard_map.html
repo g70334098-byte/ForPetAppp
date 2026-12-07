@@ -1037,6 +1037,74 @@
                     '</div>'
                 );
 
+                // 35. 서부산동물메디컬센터 (부산 사상구 엄궁동 565-1)
+                var hosp34Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>서부산동물메디컬센터</span>' +
+                          '<span class="badge-sub" style="background:#059669;">타워주차 무료</span>' +
+                          '</div>',
+                    iconSize: [210, 36],
+                    iconAnchor: [105, 36]
+                });
+                markers.hosp34 = L.marker([35.1278100, 128.9721100], { icon: hosp34Icon }).addTo(map);
+                markers.hosp34.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 서부산동물메디컬센터</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">동백전/제로페이</span><br>' +
+                    '📍 <b>주소:</b> 부산 사상구 엄궁동 565-1<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713298875" style="color:#059669;font-weight:bold;">0507-1329-8875 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~토 09:30-19:00 (휴게 12:30-14:00 / 일 휴무)<br>' +
+                    '🐾 <b>결제:</b> 동백전 카드형, 제로페이, 간편결제 지원<br>' +
+                    '🚗 <b>주차:</b> 건물 뒤쪽 무료 타워주차 가능' +
+                    '</div>'
+                );
+
+                // 36. 펫케어 동물병원 (부산 부산진구 가야동 699)
+                var hosp35Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>펫케어 동물병원</span>' +
+                          '<span class="badge-sub" style="background:#0284c7;">목요일 야간진료</span>' +
+                          '</div>',
+                    iconSize: [195, 36],
+                    iconAnchor: [97, 36]
+                });
+                markers.hosp35 = L.marker([35.1528100, 129.0305100], { icon: hosp35Icon }).addTo(map);
+                markers.hosp35.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#0284c7;">🏥 펫케어 동물병원</b> <span style="background:#e0f2fe;color:#0284c7;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">목요일 야간진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 부산진구 가야동 699 (가야센트레빌 상가)<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0518967582" style="color:#0284c7;font-weight:bold;">051-896-7582 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월/화/수/금 09:30-19:00 / 목 09:30-20:30 (야간) / 토 09:30-13:00<br>' +
+                    '🚗 <b>주차:</b> 가야센트레빌 지하1층 상가 전용주차장 (경비실 방문증) 또는 골목주차' +
+                    '</div>'
+                );
+
+                // 37. 덕천동물의료센터 (부산 북구 덕천동 375-5)
+                var hosp36Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge">' +
+                          '<span>🏥</span>' +
+                          '<span>덕천동물의료센터</span>' +
+                          '<span class="badge-sub" style="background:#7c3aed;">특수동물 진료</span>' +
+                          '</div>',
+                    iconSize: [195, 36],
+                    iconAnchor: [97, 36]
+                });
+                markers.hosp36 = L.marker([35.2098100, 129.0062100], { icon: hosp36Icon }).addTo(map);
+                markers.hosp36.bindPopup(
+                    '<div style="min-width:270px;max-width:350px;">' +
+                    '<b style="font-size:14px;color:#7c3aed;">🏥 덕천동물의료센터</b> <span style="background:#ede9fe;color:#7c3aed;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">특수동물 진료</span><br>' +
+                    '📍 <b>주소:</b> 부산 북구 덕천동 375-5<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0513328060" style="color:#7c3aed;font-weight:bold;">051-332-8060 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:30-19:00 / 토 및 공휴일 09:30-16:30 (일 휴무 / 수요일 오전 특수동물 휴진)<br>' +
+                    '🐾 <b>특화:</b> 개, 고양이 및 🐾 특수동물 전문 진료<br>' +
+                    '🚗 <b>주차:</b> 병원 전용 주차장 완비' +
+                    '</div>'
+                );
+
                 updateNearbyHospitalsForGuard(carLat, carLng);
                 var loader = document.getElementById('loading-indicator');
                 if (loader) loader.style.display = 'none';
