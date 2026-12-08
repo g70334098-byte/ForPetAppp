@@ -16,7 +16,7 @@ fun LiveGpsMapDialog(booking: BookingItem, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("이송 차량: ${booking.vehicleInfo}")
                 Text("목적지: ${booking.hospitalName}")
-                Text("현재 상태: 이동 중 (안심 레이 케어카)")
+                Text("현재 상태: 이동 중 (안심 발동 케어카)")
             }
         },
         confirmButton = {

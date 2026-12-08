@@ -67,14 +67,14 @@ fun DriverMainDashboardScreen(
                 add(
                     BookingItem(
                         id = "order_01",
-                        serviceType = "🏥 병원 진료 대행 (병원 예약 완료건)",
+                        serviceType = "🏥 병원 진료 동행 (병원 예약 완료건)",
                         species = "강아지",
                         petName = "초코",
                         ownerName = "홍길동 (010-1234-5678)",
                         hospitalName = "명지24시온누리메디컬센터",
                         time = "오늘 오전 10:00",
                         status = "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                        vehicleInfo = "발자국동행 기아 레이 펫전용차 (부산 38가 5394)",
+                        vehicleInfo = "발동 케어카 펫전용차 (부산 38가 5394)",
                         symptomNote = "슬개골 검진 및 귀 세정 처방 요청 / 출입: 도어락 비밀번호",
                         estimatedPrice = "35,000원 (가결제)"
                     )
@@ -397,7 +397,7 @@ fun DriverMainDashboardScreen(
                             // 📸 픽업 스냅샷 & 🌡️ 차내 22.5℃ 안심 알림 발송 버튼
                             Button(
                                 onClick = {
-                                    val msg = "📸 [안심 픽업 완료] '${order.petName}' 아이가 레이 케어카 전용 세이프티 시트에 안전하게 탑승했습니다. 🌡️ 차내 온도: 22.5℃ (쾌적 적정 온도 유지 중)"
+                                    val msg = "📸 [안심 픽업 완료] '${order.petName}' 아이가 발동 케어카 전용 세이프티 시트에 안전하게 탑승했습니다. 🌡️ 차내 온도: 22.5℃ (쾌적 적정 온도 유지 중)"
                                     val updatedStatus = "2. 자택 도착 및 아이 안심 픽업 완료 (차내 22.5℃ 쾌적) 🐶"
                                     val updatedOrder = order.copy(status = updatedStatus)
                                     val idx = driverOrders.indexOfFirst { it.id == order.id }
@@ -605,7 +605,7 @@ fun DriverMainDashboardScreen(
                                 listOf(
                                     "1. 픽업 출동 (운행 시작) 🚗",
                                     "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                                    "3. 병원 도착 및 진료 대행 접수 🏥",
+                                    "3. 병원 도착 및 진료 동행 접수 🏥",
                                     "4. 진료 완료 & 영수증/처방전 등록 🧾",
                                     "5. 귀가 이송 출발 🏠",
                                     "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
@@ -642,10 +642,10 @@ fun DriverMainDashboardScreen(
                                                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
 
                                                 if (statusStep.contains("1. 픽업 출동")) {
-                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발 / 운행 시작", "[${order.petName}] 아이를 만나러 보호자님 댁으로 안심 레이 케어카가 출발했습니다.")
+                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발 / 운행 시작", "[${order.petName}] 아이를 만나러 보호자님 댁으로 안심 발동 케어카가 출발했습니다.")
                                                     Toast.makeText(context, "🚗 픽업 출동 및 운행 시작 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
                                                 } else if (statusStep.contains("3. 병원 도착")) {
-                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 안전하게 도착하여 진료 대행 접수 중입니다.")
+                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 안전하게 도착하여 진료 동행 접수 중입니다.")
                                                     Toast.makeText(context, "🏥 병원 도착 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
                                                 } else if (statusStep.contains("5. 귀가 이송")) {
                                                     sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료 및 처방약 수령을 마치고 안전하게 자택으로 귀가 이동 중입니다.")
@@ -989,7 +989,7 @@ fun DriverMainDashboardScreen(
                 ForPetFirebaseMessagingService.sendLocalNotification(
                     context,
                     "✍️ [안심 인계 서명 완료] ${order.petName}",
-                    "현장 전자 서명 인증이 완료되어 레이 케어카로 안전하게 탑승했습니다."
+                    "현장 전자 서명 인증이 완료되어 발동 케어카로 안전하게 탑승했습니다."
                 )
                 Toast.makeText(context, "✍️ '${order.petName}' 아이의 안심 인계 서명이 정상 등록되었습니다!", Toast.LENGTH_SHORT).show()
                 selectedOrderForHandOff = null
@@ -1159,7 +1159,7 @@ fun GuardQuickNotificationDialog(
     }
 
     val templates = listOf(
-        "🚗 픽업 출발" to "[발자국동행] ${order.petName} 아이 픽업을 위해 기아 레이 전용차가 자택으로 출발했습니다. (예상 15분 후 도착)",
+        "🚗 픽업 출발" to "[발자국동행] ${order.petName} 아이 픽업을 위해 발동 케어카가 자택으로 출발했습니다. (예상 15분 후 도착)",
         "🐾 픽업 완료" to "[발자국동행] ${order.petName} 아이를 안전하게 인계받아 전용 카시트에 탑승했습니다. ${order.hospitalName}(으)로 이동 중이며 앱에서 실시간 바디캠 라이브를 보실 수 있습니다.",
         "🏥 병원 도착" to "[발자국동행] ${order.hospitalName}에 안전하게 도착하여 수의사 진료 접수를 마쳤습니다. 진료 상황을 세심하게 체크하겠습니다.",
         "🩺 진료 완료" to "[발자국동행] ${order.petName} 아이의 진료 및 처방약 수령이 완료되었습니다. 상세 소견서가 앱에 등록되었으며, 곧 귀가 출발합니다.",
@@ -1347,7 +1347,7 @@ fun GuardMapScreen() {
                         webViewRef?.evaluateJavascript("focusLocation('car');", null)
                     } catch (_: Exception) {}
                 },
-                label = { Text("🚙 레이 케어카", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                label = { Text("🚙 발동 케어카", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             )
             FilterChip(
                 selected = (selectedLocationKey == "hosp1"),

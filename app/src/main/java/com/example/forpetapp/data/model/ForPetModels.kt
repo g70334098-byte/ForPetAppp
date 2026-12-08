@@ -48,7 +48,7 @@ data class BookingItem(
     val userId: String = "",
     val userEmail: String = "",
     val serviceTrim: String = "📅 예약 진료 (예약 O)",
-    val serviceType: String = "병원 진료 대행",
+    val serviceType: String = "병원 진료 동행",
     val species: String,
     val petName: String,
     val ownerName: String,
@@ -57,7 +57,7 @@ data class BookingItem(
     val hospitalName: String,
     val time: String,
     val status: String = "예약 확정 (배차 완료)",
-    val vehicleInfo: String = "발자국동행 기아 레이(RAY) 펫전용차",
+    val vehicleInfo: String = "발동 케어카 (펫전용차)",
     val symptomNote: String,
     val estimatedPrice: String = "33,000원 (가결제)",
     val waitingPackageHours: Int = 0, // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)

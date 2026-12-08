@@ -252,12 +252,12 @@
                     maxZoom: 20
                 }).addTo(map);
 
-                // 1. 레이 케어카 마커 (실시간 GPS 연동)
+                // 1. 발동 케어카 마커 (실시간 GPS 연동)
                 var carIcon = L.divIcon({
                     className: '',
                     html: '<div class="custom-car-badge">' +
                           '<span>🚙</span>' +
-                          '<span>레이 케어카 (38가 5394)</span>' +
+                          '<span>발동 케어카 (38가 5394)</span>' +
                           '<span class="badge-live">GPS LIVE</span>' +
                           '</div>',
                     iconSize: [130, 24],
@@ -266,10 +266,10 @@
                 markers.car = L.marker([carLat, carLng], { icon: carIcon }).addTo(map);
                 markers.car.bindPopup(
                     '<div style="min-width:210px;">' +
-                    '<b style="font-size:14px;color:#0284c7;">🚙 레이 케어카 (부산 38가 5394)</b><br>' +
+                    '<b style="font-size:14px;color:#0284c7;">🚙 발동 케어카 (부산 38가 5394)</b><br>' +
                     '👨‍✈️ <b>담당 가드:</b> 박찬헌 가드<br>' +
                     '📍 <b>현재 위치:</b> 실시간 GPS 수신 중<br>' +
-                    '⚡ <b>운행 상태:</b> 1:1 안심 진료 대행 이송 중<br>' +
+                    '⚡ <b>운행 상태:</b> 1:1 안심 진료 동행 이송 중<br>' +
                     '<span style="font-size:11px;color:#64748b;">(위도: ' + carLat.toFixed(6) + ', 경도: ' + carLng.toFixed(6) + ')</span>' +
                     '</div>'
                 );

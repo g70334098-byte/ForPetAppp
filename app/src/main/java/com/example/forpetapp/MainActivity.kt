@@ -466,14 +466,14 @@ fun DriverMainDashboardScreen(
                 add(
                     BookingItem(
                         id = "order_01",
-                        serviceType = "🏥 병원 진료 대행 (병원 예약 완료건)",
+                        serviceType = "🏥 병원 진료 동행 (병원 예약 완료건)",
                         species = "강아지",
                         petName = "초코",
                         ownerName = "홍길동 (010-1234-5678)",
                         hospitalName = "명지24시온누리메디컬센터",
                         time = "오늘 오전 10:00",
                         status = "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                        vehicleInfo = "발자국동행 기아 레이 펫전용차 (부산 38가 5394)",
+                        vehicleInfo = "발동 케어카 펫전용차 (부산 38가 5394)",
                         symptomNote = "슬개골 검진 및 귀 세정 처방 요청 / 출입: 도어락 비밀번호",
                         estimatedPrice = "35,000원 (가결제)"
                     )
@@ -801,7 +801,7 @@ fun DriverMainDashboardScreen(
                                 listOf(
                                     "1. 픽업 출동 (운행 시작) 🚗",
                                     "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                                    "3. 병원 도착 및 진료 대행 접수 🏥",
+                                    "3. 병원 도착 및 진료 동행 접수 🏥",
                                     "4. 진료 완료 & 영수증/처방전 등록 🧾",
                                     "5. 귀가 이송 출발 🏠",
                                     "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
@@ -837,10 +837,10 @@ fun DriverMainDashboardScreen(
                                                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
 
                                                 if (statusStep.contains("1. 픽업 출동")) {
-                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발 / 운행 시작", "[${order.petName}] 아이를 만나러 보호자님 댁으로 안심 레이 케어카가 출발했습니다.")
+                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발 / 운행 시작", "[${order.petName}] 아이를 만나러 보호자님 댁으로 안심 발동 케어카가 출발했습니다.")
                                                     Toast.makeText(context, "🚗 픽업 출동 및 운행 시작 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
                                                 } else if (statusStep.contains("3. 병원 도착")) {
-                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 안전하게 도착하여 진료 대행 접수 중입니다.")
+                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 안전하게 도착하여 진료 동행 접수 중입니다.")
                                                     Toast.makeText(context, "🏥 병원 도착 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
                                                 } else if (statusStep.contains("5. 귀가 이송")) {
                                                     sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료 및 처방약 수령을 마치고 안전하게 자택으로 귀가 이동 중입니다.")
@@ -1093,7 +1093,7 @@ fun DriverMainDashboardScreen(
                 ForPetFirebaseMessagingService.sendLocalNotification(
                     context,
                     "✍️ [안심 인계 서명 완료] ${order.petName}",
-                    "현장 전자 서명 인증이 완료되어 레이 케어카로 안전하게 탑승했습니다."
+                    "현장 전자 서명 인증이 완료되어 발동 케어카로 안전하게 탑승했습니다."
                 )
                 Toast.makeText(context, "✍️ '${order.petName}' 아이의 안심 인계 서명이 정상 등록되었습니다!", Toast.LENGTH_SHORT).show()
                 selectedOrderForHandOff = null
@@ -1124,7 +1124,7 @@ fun GuardQuickNotificationDialog(
     }
 
     val templates = listOf(
-        "🚗 픽업 출발" to "[발자국동행] ${order.petName} 아이 픽업을 위해 기아 레이 전용차가 자택으로 출발했습니다. (예상 15분 후 도착)",
+        "🚗 픽업 출발" to "[발자국동행] ${order.petName} 아이 픽업을 위해 발동 케어카가 자택으로 출발했습니다. (예상 15분 후 도착)",
         "🐾 픽업 완료" to "[발자국동행] ${order.petName} 아이를 안전하게 인계받아 전용 카시트에 탑승했습니다. ${order.hospitalName}(으)로 이동 중이며 앱에서 실시간 바디캠 라이브를 보실 수 있습니다.",
         "🏥 병원 도착" to "[발자국동행] ${order.hospitalName}에 안전하게 도착하여 수의사 진료 접수를 마쳤습니다. 진료 상황을 세심하게 체크하겠습니다.",
         "🩺 진료 완료" to "[발자국동행] ${order.petName} 아이의 진료 및 처방약 수령이 완료되었습니다. 상세 소견서가 앱에 등록되었으며, 곧 귀가 출발합니다.",
@@ -1310,7 +1310,7 @@ fun GuardMapScreen() {
                         webViewRef?.evaluateJavascript("focusLocation('car');", null)
                     } catch (_: Exception) {}
                 },
-                label = { Text("🚙 레이 케어카", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                label = { Text("🚙 발동 케어카", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             )
             FilterChip(
                 selected = (selectedLocationKey == "hosp1"),
@@ -3438,7 +3438,7 @@ object PersistentStorageManager {
         val defaultList = mutableListOf(
             PetExpenseItem(id = "1", title = "슬개골 탈구 정밀 검진 & 방사선 X-ray", category = "🏥 병원 진료비", amount = 75000, dateText = "2026.10.18", hospitalOrStore = "명지24시온누리메디컬센터", note = "슬개골 2기 확인 및 소견서 수령"),
             PetExpenseItem(id = "2", title = "위장 보호제 & 생유산균 처방", category = "💊 약제/처방전", amount = 30000, dateText = "2026.10.18", hospitalOrStore = "명지24시온누리메디컬센터", note = "2주분 복약 처방"),
-            PetExpenseItem(id = "3", title = "발자국동행 레이 케어카 병원 진료 대행", category = "🚙 동행 케어비", amount = 30000, dateText = "2026.10.18", hospitalOrStore = "발자국동행 부산점", note = "1:1 안심 케어 및 바디캠 연동"),
+            PetExpenseItem(id = "3", title = "발동 케어카 병원 진료 동행", category = "🚙 동행 케어비", amount = 30000, dateText = "2026.10.18", hospitalOrStore = "발자국동행 부산점", note = "1:1 안심 케어 및 바디캠 연동"),
             PetExpenseItem(id = "4", title = "하트가드 심장사상충약 (6개월분)", category = "💊 약제/처방전", amount = 54000, dateText = "2026.09.20", hospitalOrStore = "부산 사하 동물약국", note = "정기 구충약 구매")
         )
         if (jsonStr == null) return defaultList
@@ -3619,7 +3619,7 @@ fun ForPetMainScreen(
             Toast.makeText(context, "📍 실제 스마트폰 GPS 위치 연결이 완료되었습니다!", Toast.LENGTH_SHORT).show()
         } else {
             locationStatusText = "📍 위치 권한 미허용 (GPS 꺼짐)"
-            Toast.makeText(context, "위치 권한을 허용하시면 실제 위치 기반 제휴병원 안내 및 레이 배차가 원활합니다.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "위치 권한을 허용하시면 실제 위치 기반 제휴병원 안내 및 발동 케어카 배차가 원활합니다.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -4212,7 +4212,7 @@ fun LiveGpsMapDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
                             Text("🏡 ${booking.pickupAddress.ifBlank { "자택 픽업지" }} ➔ 🏥 ${booking.hospitalName}", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("발자국동행 레이 펫케어카 | 🟢 실시간 위치 관제 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
+                            Text("발동 케어카 | 🟢 실시간 위치 관제 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
                         }
                     }
                 }
@@ -4375,7 +4375,7 @@ fun BodycamStreamDialog(
                     ) {
                         Text("LIVE 🔴", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
-                    Text("레이 바디캠 실시간 현장 관제", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("발동 케어카 바디캠 실시간 현장 관제", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
         },
@@ -4439,7 +4439,7 @@ fun BodycamStreamDialog(
                         ) {
                             Text("📹 🐾", fontSize = 36.sp)
                             Text("'${booking.petName}' 아이 전용 펫시트 안심 탑승 중", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
-                            Text("기아 레이 전용 안심 바디캠 가동 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
+                            Text("발동 케어카 전용 안심 바디캠 가동 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
 
                             // 쾌적 환경 센서 뱃지
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4532,7 +4532,7 @@ fun BodycamStreamDialog(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Text("• 이송 차량: 발자국동행 레이 펫케어카 (부산 38가 5394)", fontSize = 11.sp, color = Color.Gray)
+                        Text("• 이송 차량: 발동 케어카 (부산 38가 5394)", fontSize = 11.sp, color = Color.Gray)
                         Text("• 담당 가드: 박찬헌 가드 (바디캠 착용 & 1:1 집중 케어 중)", fontSize = 11.sp, color = Color.Gray)
                         Text("• 보안 안내: 바디캠 관제 영상은 30일간 안전 암호화 보관됩니다.", fontSize = 10.sp, color = Color(0xFF0284C7))
                         Text("• 실내 안내: 병원 실내 진료실 촬영은 병원 방침 및 수의사 동의에 따라 제한될 수 있으며 이송 과정 중심으로 진행됩니다.", fontSize = 9.5.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
@@ -4570,10 +4570,10 @@ fun TimelineProgressDialog(
     }
 
     val steps = listOf(
-        "1. 픽업 출동 출발 🚗" to "가드가 레이 전용차를 운행하여 자택으로 출발",
+        "1. 픽업 출동 출발 🚗" to "가드가 발동 케어카를 운행하여 자택으로 출발",
         "2. 자택 도착 및 아이 안심 인계 🐶" to (if (booking.status.contains("서명")) "${booking.petName} 아이 만남 (현장 전자서명 완료 ✓)" else "${booking.petName} 아이 만남 & 펫 시트 안전 탑승"),
         "3. 병원 이동 중 🏥" to "${booking.hospitalName}(으)로 안전 정속 주행 중",
-        "4. 병원 접수 & 진료 진행 🩺" to "수의사 선생님 정밀 진료 대행 및 검진 진행 중",
+        "4. 병원 접수 & 진료 진행 🩺" to "수의사 선생님 정밀 진료 동행 및 검진 진행 중",
         "5. 약 수령 및 귀가 이송 🏠" to "처방약 수령 후 자택으로 안심 귀가 운행 중",
         "6. 안전 자택 귀가 완료 🎉" to "자택 안전 도착 및 보호자 품으로 안심 인계 완료"
     )
@@ -4642,7 +4642,7 @@ fun TimelineProgressDialog(
                     }
                 }
 
-                // 🌡️ 레이 케어카 스마트 캐빈 실시간 IoT 센서 카드
+                // 🌡️ 발동 케어카 스마트 캐빈 실시간 IoT 센서 카드
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
@@ -4756,7 +4756,7 @@ fun TimelineProgressDialog(
                                     }
                                     Text("• 주행 거리: 총 8.7 km (왕복 안전 운행)", fontSize = 11.sp, color = Color(0xFF15803D))
                                     Text("• 급가속/급감속: 0회 (반려동물 전용 정속 주행)", fontSize = 11.sp, color = Color(0xFF15803D))
-                                    Text("• 배차 차량: 기아 레이 (부산 38가 5394) / 박찬헌 가드", fontSize = 11.sp, color = Color(0xFF15803D))
+                                    Text("• 배차 차량: 발동 케어카 (부산 38가 5394) / 박찬헌 가드", fontSize = 11.sp, color = Color(0xFF15803D))
                                 }
                             }
                         }
@@ -4799,7 +4799,7 @@ fun TimelineProgressDialog(
                                     RouteWaypointItem(
                                         time = "11:20",
                                         icon = "🩺",
-                                        title = "수의사 정밀 진료 & 검진 대행",
+                                        title = "수의사 정밀 진료 & 검진 동행",
                                         detail = "소견서/처방전/진단서 발급 및 처방약 수령"
                                     )
 
@@ -5400,7 +5400,7 @@ fun PetHandOffSignatureDialog(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text("• 대상 아이: ${booking.petName} (${booking.species})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF15803D))
-                        Text("• 담당 가드: 박찬헌 가드 (레이 펫케어카)", fontSize = 11.sp, color = Color(0xFF166534))
+                        Text("• 담당 가드: 박찬헌 가드 (발동 케어카)", fontSize = 11.sp, color = Color(0xFF166534))
                         Text("• 인계 장소: 보호자 자택 현관 (안심 인계 확인)", fontSize = 11.sp, color = Color(0xFF166534))
                     }
                 }
@@ -5707,7 +5707,7 @@ fun BookingHistoryScreen(
                             Text("📅", fontSize = 48.sp)
                             Text("진행 중인 예약 내역이 없습니다.", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
                             Text(
-                                "홈 화면에서 '병원 진료 대행' 또는 '야간 응급 출동'을 신청하시면 이곳에서 픽업 드라이버 정보와 실시간 이동 위치를 확인하실 수 있습니다.",
+                                "홈 화면에서 '병원 진료 동행' 또는 '야간 응급 출동'을 신청하시면 이곳에서 픽업 드라이버 정보와 실시간 이동 위치를 확인하실 수 있습니다.",
                                 fontSize = 12.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center,
@@ -5719,7 +5719,7 @@ fun BookingHistoryScreen(
                                 shape = RoundedCornerShape(10.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                             ) {
-                                Text("🏥 진료 대행 예약하러 가기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("🏥 진료 동행 예약하러 가기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
                     }
@@ -6925,7 +6925,7 @@ fun AiHealthChatDialog(
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
             ) {
-                Text("🏥 바로 진료 대행 예약하기", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("🏥 바로 진료 동행 예약하기", fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
         },
         dismissButton = {
@@ -7047,7 +7047,7 @@ fun NotificationCenterDialog(
             list.add("💉 [예방접종 D-${vac.dDay}]" to "'$petName' 아이의 [${vac.vaccineName}] 예정일(${vac.targetDate})이 ${vac.dDay}일 남았습니다.")
         }
         if (list.isEmpty()) {
-            list.add("🐾 [발자국동행 안심 알림]" to "현재 새로운 진행 예약 알림이 없습니다. 홈 화면에서 진료 대행을 예약하시면 실시간 이동 알림이 표시됩니다.")
+            list.add("🐾 [발자국동행 안심 알림]" to "현재 새로운 진행 예약 알림이 없습니다. 홈 화면에서 진료 동행을 예약하시면 실시간 이동 알림이 표시됩니다.")
         }
         list
     }
@@ -7132,7 +7132,7 @@ fun PetSafetyGalleryScreen(
     val context = LocalContext.current
     val sampleGalleryItems = remember {
         mutableStateListOf(
-            Triple("📸 [케어카 탑승 현장]", "22.5℃ 쾌적한 레이 전용 수송 공간에서 $petName 아이가 편안하게 안정을 취하고 있습니다.", "오늘 오전 10:35 (가드 촬영)"),
+            Triple("📸 [케어카 탑승 현장]", "22.5℃ 쾌적한 발동 케어카 전용 수송 공간에서 $petName 아이가 편안하게 안정을 취하고 있습니다.", "오늘 오전 10:35 (가드 촬영)"),
             Triple("📸 [명지24시병원 대기실]", "명지24시온누리메디컬센터 접수처 도착 후 수석 가드가 1:1 수속 케어 중입니다.", "오늘 오전 11:10 (가드 촬영)"),
             Triple("📸 [귀가 이송 완료]", "진료 및 영양제 처방 수령 후 자택 안심 귀가가 안전하게 완료되었습니다.", "오늘 오후 01:20 (가드 촬영)")
         )
@@ -7349,9 +7349,9 @@ fun DigitalReceiptDialog(
                             Text("발자국동행 안심 픽업 기본료", fontSize = 12.sp)
                             Text("30,000 원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
-                        if (booking.serviceType.contains("대행")) {
+                        if (booking.serviceType.contains("대행") || booking.serviceType.contains("동행")) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("병원 진료/수납 대행 서비스료", fontSize = 12.sp)
+                                Text("병원 진료/수납 동행 서비스료", fontSize = 12.sp)
                                 Text("5,000 원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -7997,7 +7997,7 @@ fun MyPageScreen(
                         color = Color(0xFF0F172A)
                     )
                     Text(
-                        "브랜드: 발자국동행 (반려동물 안심 이동 케어 & 병원 진료 대행)",
+                        "브랜드: 발자국동행 (반려동물 안심 이동 케어 & 병원 진료 동행)",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF334155)
@@ -8028,7 +8028,7 @@ fun MyPageScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        "(주)위드파우의 '발자국동행'은 동물병원 진료 예약 대행 및 반려동물 안심 동행 중개 서비스를 제공하며, 고객 보호를 위한 안전결제 정책을 준수합니다.",
+                        "(주)위드파우의 '발자국동행'은 동물병원 진료 동행 및 반려동물 안심 케어 중개 서비스를 제공하며, 고객 보호를 위한 안전결제 정책을 준수합니다.",
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF475569),
@@ -8068,7 +8068,7 @@ fun MyPageScreen(
                     item {
                         Text("제 1 조 (목적 및 서비스 개요)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Text(
-                            "본 약관은 '발자국동행'이 제공하는 반려동물 안심 이동 케어, 병원 진료 대행, 24시 야간 응급 출동 서비스 및 이에 수반되는 제반 서비스의 이용 조건 및 절차를 규정함을 목적으로 합니다.",
+                            "본 약관은 '발자국동행'이 제공하는 반려동물 안심 이동 케어, 병원 진료 동행, 24시 야간 응급 출동 서비스 및 이에 수반되는 제반 서비스의 이용 조건 및 절차를 규정함을 목적으로 합니다.",
                             fontSize = 11.sp,
                             color = Color(0xFF475569),
                             lineHeight = 15.sp
@@ -8080,7 +8080,7 @@ fun MyPageScreen(
                         Text("제 2 조 (수집하는 개인정보 항목 및 목적)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Text(
                             "• 수집 항목: 보호자 실명, 비상 연락처, 닉네임, GPS 위치 정보, 반려동물 정보(이름, 품종, 생년월일, 기저질환 및 진료 내역), 결제 카드 정보.\n" +
-                            "• 이용 목적: 픽업 드라이버 최단거리 배차, 24시 응급센터 최우선 이송, 제휴 동물병원 진료 대행 및 리포트 전달.",
+                            "• 이용 목적: 픽업 드라이버 최단거리 배차, 24시 응급센터 최우선 이송, 제휴 동물병원 진료 동행 및 리포트 전달.",
                             fontSize = 11.sp,
                             color = Color(0xFF475569),
                             lineHeight = 15.sp
@@ -8102,7 +8102,7 @@ fun MyPageScreen(
                         HorizontalDivider()
                         Text("제 4 조 (실시간 바디캠 연동 및 안전 동행)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Text(
-                            "보호자 미동승 진료 대행 시 아이의 안전 확보 및 이동 과정을 확인하실 수 있도록 픽업 및 이동 구간에서 실시간 바디캠 촬영 및 스트리밍이 수행될 수 있습니다.",
+                            "보호자 미동승 진료 동행 시 아이의 안전 확보 및 이동 과정을 확인하실 수 있도록 픽업 및 이동 구간에서 실시간 바디캠 촬영 및 스트리밍이 수행될 수 있습니다.",
                             fontSize = 11.sp,
                             color = Color(0xFF475569),
                             lineHeight = 15.sp
@@ -10246,7 +10246,7 @@ fun HomeScreenContent(
             }
         }
 
-        // 3. 핵심 서비스 카드 2종 (병원 진료 대행 / 장례식장 연계)
+        // 3. 핵심 서비스 카드 2종 (병원 진료 동행 / 장례식장 연계)
         item {
             Row(
                 modifier = Modifier
@@ -10257,7 +10257,7 @@ fun HomeScreenContent(
                 DetailedServiceCard(
                     modifier = Modifier.weight(1f),
                     badgeText = "🏥 케어 서비스",
-                    title = "병원 진료 대행",
+                    title = "병원 진료 동행",
                     carModelText = "",
                     features = listOf(
                         "• 병원 예약자 1:1 안심 케어",
@@ -10295,7 +10295,7 @@ fun HomeScreenContent(
             }
         }
 
-        // 4. 🏷️ 서비스 표준 요금표 카드 (병원 진료대행 바로 밑 배치, 브라운 테두리)
+        // 4. 🏷️ 서비스 표준 요금표 카드 (병원 진료 동행 바로 밑 배치, 브라운 테두리)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -10403,7 +10403,7 @@ fun HomeScreenContent(
                                     Text("🚗", fontSize = 16.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text("당일 미예약 이동 (터치 시 예약 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                                        Text("당일 즉시 픽업 & 현장 수속 접수 대행", fontSize = 10.sp, color = Color.Gray)
+                                        Text("당일 즉시 픽업 & 현장 수속 접수 동행", fontSize = 10.sp, color = Color.Gray)
                                     }
                                 }
                                 Text("38,500원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
@@ -11144,7 +11144,7 @@ fun HomeScreenContent(
                                     Text("🕊️ 반려동물 장례식장 연계 서비스", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF475569))
                                     Text("• 현재 정식 오픈 준비 중입니다. (추후 서비스 개시 예정)", fontSize = 11.sp, color = Color.Gray)
                                 }
-                                Text("※ 발자국동행은 여객유상운송이 아닌 '1:1 반려동물 병원 진료 대행 및 안심 케어 동행 서비스' 전문 솔루션으로, 서비스 트림별 100% 투명 정액 정찰제로 안전하게 운용됩니다.", fontSize = 10.sp, color = Color(0xFF0284C7), lineHeight = 14.sp)
+                                Text("※ 발자국동행은 여객유상운송이 아닌 '1:1 반려동물 병원 진료 동행 및 안심 케어 서비스' 전문 솔루션으로, 서비스 트림별 100% 투명 정액 정찰제로 안전하게 운용됩니다.", fontSize = 10.sp, color = Color(0xFF0284C7), lineHeight = 14.sp)
                             }
                         }
                     }
@@ -11159,14 +11159,14 @@ fun HomeScreenContent(
                     item {
                         FaqItem(
                             question = "Q1. 이용 요금은 언제 결제되나요?",
-                            answer = "예약 접수 시 앱에 등록된 카드로 선택하신 케어 서비스 트림 정찰 요금이 가결제되며, 진료 대행 완료 후 선택 옵션(약제 수령/진료 보조 등)에 맞춰 안전하게 자동 정산됩니다."
+                            answer = "예약 접수 시 앱에 등록된 카드로 선택하신 케어 서비스 트림 정찰 요금이 가결제되며, 진료 동행 완료 후 선택 옵션(약제 수령/진료 보조 등)에 맞춰 안전하게 자동 정산됩니다."
                         )
                     }
 
                     item {
                         FaqItem(
                             question = "Q2. 실시간 바디캠 라이브 스트리밍은 무료인가요?",
-                            answer = "네! 발자국동행의 모든 안심 이동 케어 및 진료 대행 서비스에는 아이의 안전을 위한 실시간 바디캠 모니터링이 기본(무료)으로 제공됩니다."
+                            answer = "네! 발자국동행의 모든 안심 이동 케어 및 진료 동행 서비스에는 아이의 안전을 위한 실시간 바디캠 모니터링이 기본(무료)으로 제공됩니다."
                         )
                     }
 
@@ -11621,7 +11621,7 @@ fun HomeScreenContent(
                                 Text("📅", fontSize = 18.sp)
                                 Text("예약 진료 동행 (33,000원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                             }
-                            Text("지정 일시 자택 픽업 & 수석 가드 1:1 진료 대행 동행", fontSize = 11.sp, color = Color(0xFF0369A1))
+                            Text("지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행", fontSize = 11.sp, color = Color(0xFF0369A1))
                         }
                     }
 
@@ -11643,7 +11643,7 @@ fun HomeScreenContent(
                                 Text("🚗", fontSize = 18.sp)
                                 Text("당일 미예약 이동 (38,500원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
                             }
-                            Text("당일 현장 접수, 인근 추천 병원 동행 및 이동 대행", fontSize = 11.sp, color = Color(0xFFB45309))
+                            Text("당일 현장 접수, 인근 추천 병원 동행 및 이동 케어", fontSize = 11.sp, color = Color(0xFFB45309))
                         }
                     }
 
@@ -13239,7 +13239,7 @@ fun HomeScreenContent(
                                     userId = currentUserId,
                                     userEmail = currentUserEmail,
                                     serviceTrim = selectedServiceTrim,
-                                    serviceType = if (selectedServiceTrim.contains("긴급")) "🚨 긴급 응급 출동" else if (selectedServiceTrim.contains("미예약")) "🚗 당일 미예약 이동" else "📅 병원 예약 진료 대행",
+                                    serviceType = if (selectedServiceTrim.contains("긴급")) "🚨 긴급 응급 출동" else if (selectedServiceTrim.contains("미예약")) "🚗 당일 미예약 이동" else "📅 병원 예약 진료 동행",
                                     species = selectedSpecies,
                                     petName = bookingPetName,
                                     ownerName = "$finalOwnerName ($finalPhone)",
@@ -13248,7 +13248,7 @@ fun HomeScreenContent(
                                     hospitalName = finalHospital,
                                     time = "오늘 $selectedBookingTime",
                                     status = "접수 대기 (가드 승낙 대기)",
-                                    vehicleInfo = "발자국동행 기아 레이(RAY) 펫전용차",
+                                    vehicleInfo = "발동 케어카 (펫전용차)",
                                     symptomNote = combinedNote,
                                     estimatedPrice = "[$selectedPaymentMethod] ${formattedPriceStr}원",
                                     waitingPackageHours = selectedWaitingPackage,
@@ -15641,8 +15641,8 @@ fun PetMedicalExpenseDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("🚙 병원 진료 대행이 필요하신가요?", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1D4ED8))
-                            Text("레이 케어카 + 실시간 수의사 리포트 신청 ➔", fontSize = 10.sp, color = Color(0xFF3B82F6))
+                            Text("🚙 병원 진료 동행이 필요하신가요?", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFF1D4ED8))
+                            Text("발동 케어카 + 실시간 수의사 리포트 신청 ➔", fontSize = 10.sp, color = Color(0xFF3B82F6))
                         }
                         Text("➔", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
                     }
@@ -16074,7 +16074,7 @@ fun MyPetDetailScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("🐾 내 반려동물 상세 프로필", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                    Text("진료 대행 및 응급 출동 시 의료진에게 전달될 정보입니다.", fontSize = 11.sp, color = Color.Gray)
+                    Text("진료 동행 및 응급 출동 시 의료진에게 전달될 정보입니다.", fontSize = 11.sp, color = Color.Gray)
 
                     Spacer(modifier = Modifier.height(2.dp))
 
