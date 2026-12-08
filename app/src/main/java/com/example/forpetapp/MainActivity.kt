@@ -12934,12 +12934,6 @@ fun HomeScreenContent(
                                     Text("기본 케어 이동 요금", fontSize = 12.sp, color = Color(0xFF78350F))
                                     Text("${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(basePrice)}원", fontSize = 12.sp)
                                 }
-                                if (addOptionsPrice > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("추가 서비스 (약수령/수술검사)", fontSize = 12.sp, color = Color(0xFF78350F))
-                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(addOptionsPrice)}원", fontSize = 12.sp)
-                                    }
-                                }
                                 if (waitingPackagePrice > 0) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
