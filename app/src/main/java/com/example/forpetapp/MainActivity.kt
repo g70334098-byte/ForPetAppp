@@ -12637,7 +12637,7 @@ fun HomeScreenContent(
                             selectedServiceTrim.contains("미예약") -> 38500
                             else -> 33000
                         }
-                        val calcPriceForPoint = basePriceForPoint + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
+                        val calcPriceForPoint = basePriceForPoint
                         val maxUsablePoints = kotlin.math.min(userPoints, calcPriceForPoint)
 
                         Card(
@@ -12783,7 +12783,7 @@ fun HomeScreenContent(
                             activePetWeightNum in 8.01..12.0 -> 5000
                             else -> 10000
                         }
-                        val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0) + waitingPackagePrice + weightSurcharge
+                        val calculatedPriceValue = basePrice + waitingPackagePrice + weightSurcharge
                         val couponDiscount = 0
                         val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
@@ -12860,7 +12860,7 @@ fun HomeScreenContent(
                     selectedServiceTrim.contains("미예약") -> 38500
                     else -> 33000
                 }
-                val addOptionsPrice = (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
+                val addOptionsPrice = 0
                 val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
                 val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
                 val weightSurcharge = when {
@@ -13195,7 +13195,7 @@ fun HomeScreenContent(
                         perPetAddOn * (multiPetCount - 1)
                     } else 0
                     val basePrice = singleBasePrice + multiPetAddOn
-                    val calculatedPriceValue = basePrice + (if (isMedicineSelected) 5000 else 0) + (if (isSurgerySelected) 10000 else 0)
+                    val calculatedPriceValue = basePrice
                     val couponDiscount = selectedCoupon?.discountAmount ?: 0
                     val finalPrice = (calculatedPriceValue - couponDiscount - usePointsAmount).coerceAtLeast(0)
                     val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
