@@ -76,7 +76,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="🚗 레이 케어카 (박찬헌 가드)"
+            android:text="🚗 발동 케어카 (박찬헌 가드)"
             android:textColor="#0284C7"
             android:textSize="10sp"
             android:textStyle="bold" />

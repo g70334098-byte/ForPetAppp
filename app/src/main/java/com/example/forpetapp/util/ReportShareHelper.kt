@@ -213,7 +213,7 @@ object ReportShareHelper {
             }
 
             // 5. 하단 직인 및 보증
-            canvas.drawText("상기 진료 대행 및 안심 케어 과정이 이상 없이 완료되었음을 공식 확인합니다.", 50f, y, subPaint); y += 30f
+            canvas.drawText("상기 진료 동행 및 안심 케어 과정이 이상 없이 완료되었음을 공식 확인합니다.", 50f, y, subPaint); y += 30f
             canvas.drawText("발자국동행 동물병원 동행 케어 총괄", 260f, y, boldPaint)
             val sealPaint = Paint().apply {
                 color = "#DC2626".toColorInt()

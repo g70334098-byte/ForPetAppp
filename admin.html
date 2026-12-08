@@ -511,7 +511,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.193 (Code 193)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.194 (Code 194)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -542,7 +542,7 @@
             </div>
 
             <div class="kpi-card">
-                <div class="kpi-title">가동 레이 케어카</div>
+                <div class="kpi-title">가동 발동 케어카</div>
                 <div class="kpi-value" id="kpi-guard-count">3 대</div>
                 <div class="kpi-sub" id="kpi-guard-sub">🚙 전담 가드 3명 배차 가동 중</div>
             </div>
@@ -620,7 +620,7 @@
                     <button class="btn-action btn-gold" onclick="resetPinCoords()">📍 핀 위치 원복</button>
                 </div>
             </div>
-            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 레이 차량 위치로 즉시 밀착 이동하며, 지도 위의 마커 핀을 직접 마우스로 드래그하여 위치를 옮겨도 영구 저장됩니다.</p>
+            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동하며, 지도 위의 마커 핀을 직접 마우스로 드래그하여 위치를 옮겨도 영구 저장됩니다.</p>
 
             <!-- 🚘 복수 가드 채용 & 차량 플릿 선택 바 -->
             <div style="margin-bottom: 16px; background: #f8f6f0; border: 1px solid var(--border-color); border-radius: 14px; padding: 14px;">
@@ -654,7 +654,7 @@
                     </div>
 
                     <div style="display:flex; flex-direction:column; gap:8px; font-size:13px; color:#0f172a;">
-                        <div>🚘 <b>담당 차량</b>: <span id="guard-detail-car">기아 레이 (부산 38가 5394)</span></div>
+                        <div>🚘 <b>담당 차량</b>: <span id="guard-detail-car">발동 케어카 (부산 38가 5394)</span></div>
                         <div>📞 <b>직통 연락처</b>: <span style="color:#0284c7; font-weight:bold;" id="guard-detail-phone">010-2654-5394</span></div>
                         <div>📍 <b>핸드폰 실시간 GPS</b>: <b style="color:#d97706;" id="guard-gps-display">부산 강서구 작지마을 정류장 인근</b></div>
                         <div>📹 <b>바디캠 송출</b>: <span class="badge badge-active" id="guard-detail-cam-status">🔴 LIVE 송출 중</span></div>
@@ -679,7 +679,7 @@
                         <span style="font-size: 20px;">📹</span>
                         <div>
                             <b style="font-size:16px; color:#fff;" id="bodycam-monitor-title">박찬헌 가드 - 안심 바디캠 라이브 실시간 수송 모니터링</b>
-                            <p style="font-size:11px; color:#94a3b8; margin-top:2px;" id="bodycam-monitor-sub">차내 레이 안심 세이프티 시트 및 아이 이송 상태 실시간 라이브 수신 중</p>
+                            <p style="font-size:11px; color:#94a3b8; margin-top:2px;" id="bodycam-monitor-sub">차내 발동 케어카 안심 세이프티 시트 및 아이 이송 상태 실시간 라이브 수신 중</p>
                         </div>
                     </div>
                     <span class="badge badge-active" style="font-size:12px; padding:6px 12px;">🔴 LIVE 바디캠 송출 중</span>
@@ -696,7 +696,7 @@
                     </div>
 
                     <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.7); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px;" id="bodycam-overlay-info">
-                        🚘 레이 케어카 (기아 레이 부산 38가 5394) | 🌡️ 차내 온도: 22.5℃ | 🎙️ 음성 오디오 정상
+                        🚘 발동 케어카 (부산 38가 5394) | 🌡️ 차내 온도: 22.5℃ | 🎙️ 음성 오디오 정상
                     </div>
 
                     <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
@@ -1043,7 +1043,7 @@
                 </div>
 
                 <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.8); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px;">
-                    🚘 레이 케어카 (부산 38가 5394) | 🌡️ 실내 온도: 22.5 ℃ | 🎙️ 음성 정상 수신
+                    🚘 발동 케어카 (부산 38가 5394) | 🌡️ 실내 온도: 22.5 ℃ | 🎙️ 음성 정상 수신
                 </div>
 
                 <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
@@ -1081,7 +1081,7 @@
 
             <div class="form-group">
                 <label>배차 차량 번호 및 차종</label>
-                <input type="text" id="form-guard-car" placeholder="예: 기아 레이 (부산 41라 9920)">
+                <input type="text" id="form-guard-car" placeholder="예: 발동 케어카 (부산 41라 9920)">
             </div>
 
             <div class="form-group">
@@ -1104,7 +1104,7 @@
             <div class="form-group">
                 <label>현재 근무 상태</label>
                 <select id="form-guard-status">
-                    <option value="🟢 LIVE 운행">🟢 LIVE 운행 (1:1 안심 진료 대행)</option>
+                    <option value="🟢 LIVE 운행">🟢 LIVE 운행 (1:1 안심 진료 동행)</option>
                     <option value="🟡 거점 대기">🟡 거점 대기 (다음 배차 대기)</option>
                     <option value="🔵 진료 동행">🔵 진료 동행 (동물병원 대기)</option>
                 </select>
@@ -1266,7 +1266,7 @@
                 id: "guard_1",
                 name: "박찬헌 가드",
                 title: "1호차 수석 안심 케어 코디네이터",
-                car: "기아 레이 (부산 38가 5394)",
+                car: "발동 케어카 (부산 38가 5394)",
                 plate: "38가 5394",
                 phone: "010-2654-5394",
                 status: "🟢 LIVE 운행",
@@ -1283,7 +1283,7 @@
                 id: "guard_2",
                 name: "김동현 가드",
                 title: "2호차 안심 전문 케어가드",
-                car: "기아 레이 (부산 39나 1024)",
+                car: "발동 케어카 (부산 39나 1024)",
                 plate: "39나 1024",
                 phone: "010-4821-1024",
                 status: "🟢 LIVE 운행",
@@ -1300,7 +1300,7 @@
                 id: "guard_3",
                 name: "이진우 가드",
                 title: "3호차 응급 수송 전문 가드",
-                car: "기아 레이 (부산 40다 5821)",
+                car: "발동 케어카 (부산 40다 5821)",
                 plate: "40다 5821",
                 phone: "010-9152-5821",
                 status: "🟡 거점 대기",
@@ -1419,11 +1419,11 @@
             const title = document.getElementById('bodycam-monitor-title');
             if (title) title.innerText = `${guard.name} - 안심 바디캠 라이브 실시간 수송 모니터링`;
             const sub = document.getElementById('bodycam-monitor-sub');
-            if (sub) sub.innerText = `차내 레이 안심 세이프티 시트 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
+            if (sub) sub.innerText = `차내 발동 케어카 안심 세이프티 시트 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
             const overlayCam = document.getElementById('bodycam-overlay-cam');
             if (overlayCam) overlayCam.innerText = `🔴 ${guard.bodycamCam || 'CAM-01 [가드 바디캠]'}`;
             const overlayInfo = document.getElementById('bodycam-overlay-info');
-            if (overlayInfo) overlayInfo.innerText = `🚘 레이 케어카 (${guard.car}) | 🌡️ 차내 온도: ${guard.temp || '22.5℃'} | 🎙️ 음성 오디오 정상`;
+            if (overlayInfo) overlayInfo.innerText = `🚘 발동 케어카 (${guard.car}) | 🌡️ 차내 온도: ${guard.temp || '22.5℃'} | 🎙️ 음성 오디오 정상`;
         }
 
         function renderGuardFleetBar() {
@@ -1497,7 +1497,7 @@
             document.getElementById('edit-guard-id').value = "";
             document.getElementById('form-guard-name').value = "";
             document.getElementById('form-guard-title').value = (guardsData.length + 1) + "호차 전담 케어가드";
-            document.getElementById('form-guard-car').value = "기아 레이 (부산 " + (40 + guardsData.length) + "라 " + Math.floor(1000 + Math.random()*9000) + ")";
+            document.getElementById('form-guard-car').value = "발동 케어카 (부산 " + (40 + guardsData.length) + "라 " + Math.floor(1000 + Math.random()*9000) + ")";
             document.getElementById('form-guard-phone').value = "010-";
             document.getElementById('guard-form-modal').style.display = 'flex';
         }
@@ -1542,7 +1542,7 @@
                 }
             } else {
                 const newId = "guard_" + Date.now();
-                const newCar = document.getElementById('form-guard-car').value || "기아 레이";
+                const newCar = document.getElementById('form-guard-car').value || "발동 케어카";
                 const plateMatch = newCar.match(/\((.*?)\)/);
                 const newPlate = plateMatch ? plateMatch[1] : (newCar.split(' ')[1] || '케어카');
                 const newGuard = {
@@ -2163,8 +2163,8 @@
         ];
 
         const defaultSales = [
-            { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 대행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
-            { date: "2026-11-05 14:00", id: "ORD-02", type: "🏥 병원 진료 대행", owner: "이선하 대표님 (해피)", price: "30,000 원", discount: "0 원", final: 30000, method: "💳 카드 자동 가결제", status: "정산 완료" }
+            { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 동행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
+            { date: "2026-11-05 14:00", id: "ORD-02", type: "🏥 병원 진료 동행", owner: "이선하 대표님 (해피)", price: "30,000 원", discount: "0 원", final: 30000, method: "💳 카드 자동 가결제", status: "정산 완료" }
         ];
 
         const defaultEventSubmissions = [
@@ -2175,7 +2175,7 @@
                 userId: "010-1234-5678",
                 userName: "홍길동 보호자님",
                 userPhone: "010-1234-5678",
-                content: "[앱 내 포토후기] 발자국동행 레이 차량으로 안전하게 진료받고 수의사 소견서 리포트까지 전달받아서 너무 안심되었어요!",
+                content: "[앱 내 포토후기] 발동 케어카로 안전하게 진료받고 수의사 소견서 리포트까지 전달받아서 너무 안심되었어요!",
                 rewardPoints: 3000,
                 status: "검토 대기중 (관리자 확인 후 3,000P 지급)",
                 submittedAt: Date.now() - 3600000
@@ -2351,7 +2351,7 @@
                                 hospital: d.hospitalName || "동물병원",
                                 time: d.time || "시간 미정",
                                 status: statusStr,
-                                guard: d.vehicleInfo || "발자국동행 레이",
+                                guard: d.vehicleInfo || "발동 케어카",
                                 price: priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
@@ -2364,7 +2364,7 @@
                             autoSales.push({
                                 date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
                                 id: orderId,
-                                type: d.serviceType || "🏥 병원 진료 대행",
+                                type: d.serviceType || "🏥 병원 진료 동행",
                                 owner: `${d.ownerName || "보호자"} (${d.petName || "아이"})`,
                                 price: numericPrice.toLocaleString() + " 원",
                                 discount: "0 원",
@@ -2388,8 +2388,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 178;
-                            const verName = data.latestVersionName || "1.0.178";
+                            const minCode = data.minVersionCode || 194;
+                            const verName = data.latestVersionName || "1.0.194";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -2397,13 +2397,13 @@
                         }
                     }, (err) => console.warn("Version config sync error:", err));
 
-                // 최신 배포 버전(Code 178, v1.0.178) 자동 보장 및 동기화
+                // 최신 배포 버전(Code 194, v1.0.194) 자동 보장 및 동기화
                 db.collection("app_config").doc("version_control").get().then((doc) => {
                     const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 178) {
+                    if (!doc.exists || existingCode < 194) {
                         db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 178,
-                            latestVersionName: "1.0.178",
+                            minVersionCode: 194,
+                            latestVersionName: "1.0.194",
                             updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -2418,8 +2418,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.178 (Code 178)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 178 이상으로 설정하면 177 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "178");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.194 (Code 194)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 194 이상으로 설정하면 193 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "194");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -2428,7 +2428,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.178):", "1.0.178") || "1.0.178";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.194):", "1.0.194") || "1.0.194";
 
             try {
                 const db = firebase.firestore();
@@ -2883,7 +2883,7 @@
                 reasonEl.value = "🎉 신규 회원가입 웰컴 포인트 1,000P 지급";
             } else if (presetVal === 'DEDUCT_USE') {
                 amtEl.value = -3000;
-                reasonEl.value = "🚙 [병원 예약 진료 대행] 예약 결제 포인트 사용 차감";
+                reasonEl.value = "🚙 [병원 예약 진료 동행] 예약 결제 포인트 사용 차감";
             } else {
                 amtEl.value = 1000;
                 reasonEl.value = "🎁 관리자 특별 이벤트 포인트 지급";

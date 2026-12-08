@@ -53,7 +53,7 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
                 "발자국동행 케어 및 배차 긴급 알림",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "1:1 반려동물 이동 및 진료 대행 실시간 진행 상태 알림"
+                description = "1:1 반려동물 이동 및 진료 동행 실시간 진행 상태 알림"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 250, 250, 250)
             }
@@ -97,7 +97,7 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
                     "발자국동행 케어 및 배차 긴급 알림",
                     NotificationManager.IMPORTANCE_HIGH,
                 ).apply {
-                    description = "1:1 반려동물 이동 및 진료 대행 실시간 진행 상태 알림"
+                    description = "1:1 반려동물 이동 및 진료 동행 실시간 진행 상태 알림"
                     enableVibration(true)
                 }
                 notificationManager.createNotificationChannel(channel)
