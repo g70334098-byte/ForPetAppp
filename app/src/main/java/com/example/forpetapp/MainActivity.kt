@@ -10815,8 +10815,8 @@ fun HomeScreenContent(
     }
 
     if (showHospitalListDialog) {
-        var selectedRegionFilter by remember { mutableStateOf("전체") }
-        var selectedTypeFilter by remember { mutableStateOf("전체") }
+        var selectedMainCity by remember { mutableStateOf("전체") }
+        var selectedSubDistrict by remember { mutableStateOf("전체") }
         var showAddHospitalModal by remember { mutableStateOf(false) }
 
         var newHospName by remember { mutableStateOf("") }
@@ -10827,22 +10827,35 @@ fun HomeScreenContent(
         var newHospDepts by remember { mutableStateOf("피부과, 예방의학과, 내과, 이비인후과, 안과, 비뇨기과, 치과, 외과, 임상병리학과, 영상의학과, 정형외과, 산과") }
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
-        val defaultRegions = listOf("전체", "부산 북구", "부산 강서구", "부산 사하구", "부산 사상구", "부산 연제구", "부산 동래구", "부산진구", "해운대/수영구", "금정구", "경남 양산")
-        val extraRegions = hospitals.map { it.region.trim() }.filter { reg ->
-            reg.isNotEmpty() && defaultRegions.none { base ->
-                base == reg || reg.contains(base) || base.contains(reg.replace("부산 ", "").replace("경남 ", ""))
-            }
-        }.distinct()
-        val regions = defaultRegions + extraRegions
+        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "기타구")
+        val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
         val filteredHospitals = hospitals.filter { item ->
-            val regionMatch = selectedRegionFilter == "전체" ||
-                    item.region.contains(selectedRegionFilter) ||
-                    selectedRegionFilter.contains(item.region.replace("부산 ", "").replace("경남 ", ""))
-            val typeMatch = selectedTypeFilter == "전체" ||
-                    item.type == selectedTypeFilter ||
-                    (selectedTypeFilter == "낮 운영" && !item.type.contains("24시"))
-            regionMatch && typeMatch
+            val addr = item.address + " " + item.region
+            val is24h = item.type.contains("24시") || item.type.contains("23시") || item.businessHours.contains("24시간")
+
+            val mainMatch = when (selectedMainCity) {
+                "부산광역시" -> addr.contains("부산")
+                "양산시" -> addr.contains("양산") || addr.contains("경남")
+                "24시 응급" -> is24h
+                else -> true
+            }
+
+            val subMatch = if (selectedMainCity == "부산광역시" && selectedSubDistrict != "전체") {
+                if (selectedSubDistrict == "기타구") {
+                    busanDistricts.filter { it != "전체" && it != "기타구" }.none { addr.contains(it) }
+                } else {
+                    addr.contains(selectedSubDistrict)
+                }
+            } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {
+                if (selectedSubDistrict == "물금읍") addr.contains("물금")
+                else if (selectedSubDistrict == "증산/범어") addr.contains("증산") || addr.contains("범어")
+                else true
+            } else {
+                true
+            }
+
+            mainMatch && subMatch
         }
 
         AlertDialog(
@@ -10851,8 +10864,8 @@ fun HomeScreenContent(
             onDismissRequest = { showHospitalListDialog = false },
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("🏥 부산 동물병원 스마트 리스트", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("부산 각 구별 및 24시 응급 / 낮 주간병원 목록", fontSize = 11.sp, color = Color(0xFF0284C7))
+                    Text("🏥 동물병원 리스트", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
+                    Text("부산, 양산 각 구별 / 24시 응급 전문 동물병원 목록", fontSize = 11.5.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                 }
             },
             text = {
@@ -10862,55 +10875,104 @@ fun HomeScreenContent(
                         .height(560.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // 1. 구 단위 필터 (Region Filter)
+                    // 1단계: 주요 지역 및 24시 구분 (Main City / 24H)
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("📍 지역(구) 선택", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                        androidx.compose.foundation.lazy.LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            items(regions.size) { index ->
-                                val region = regions[index]
-                                FilterChip(
-                                    selected = (selectedRegionFilter == region),
-                                    onClick = { selectedRegionFilter = region },
-                                    label = { Text(region, fontSize = 11.sp, fontWeight = FontWeight.Medium) }
-                                )
-                            }
-                        }
-                    }
-
-                    // 2. 운영시간 구분 필터 (Type Filter)
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("⏰ 운영 시간 구분", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                        Text("📍 지역 선택 (부산 / 양산 / 24시 응급)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilterChip(
-                                selected = (selectedTypeFilter == "전체"),
-                                onClick = { selectedTypeFilter = "전체" },
-                                label = { Text("전체", fontSize = 11.sp) },
+                                selected = (selectedMainCity == "전체"),
+                                onClick = {
+                                    selectedMainCity = "전체"
+                                    selectedSubDistrict = "전체"
+                                },
+                                label = { Text("📍 전체", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
-                                selected = (selectedTypeFilter == "낮 운영"),
-                                onClick = { selectedTypeFilter = "낮 운영" },
-                                label = { Text("☀️ 낮 운영", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                selected = (selectedMainCity == "부산광역시"),
+                                onClick = {
+                                    selectedMainCity = "부산광역시"
+                                    selectedSubDistrict = "전체"
+                                },
+                                label = { Text("🌊 부산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
-                                selected = (selectedTypeFilter == "24시 응급"),
-                                onClick = { selectedTypeFilter = "24시 응급" },
-                                label = { Text("🚨 24시 응급", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                selected = (selectedMainCity == "양산시"),
+                                onClick = {
+                                    selectedMainCity = "양산시"
+                                    selectedSubDistrict = "전체"
+                                },
+                                label = { Text("⛰️ 양산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            FilterChip(
+                                selected = (selectedMainCity == "24시 응급"),
+                                onClick = {
+                                    selectedMainCity = "24시 응급"
+                                    selectedSubDistrict = "전체"
+                                },
+                                label = { Text("🚨 24시", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFFDC2626),
+                                    selectedLabelColor = Color.White
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
 
+                    // 2단계: 부산 9개 구 / 양산 읍·동 선택 (Sub-District Filter)
+                    if (selectedMainCity == "부산광역시") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("🏙️ 부산광역시 상세 구 선택", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(busanDistricts.size) { index ->
+                                    val dist = busanDistricts[index]
+                                    FilterChip(
+                                        selected = (selectedSubDistrict == dist),
+                                        onClick = { selectedSubDistrict = dist },
+                                        label = { Text(if (dist == "전체") "부산 전체" else dist, fontSize = 11.sp, fontWeight = if (selectedSubDistrict == dist) FontWeight.Bold else FontWeight.Normal) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFF0284C7),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    } else if (selectedMainCity == "양산시") {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("🏡 양산시 세부 읍·동 선택", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(yangsanDistricts.size) { index ->
+                                    val dist = yangsanDistricts[index]
+                                    FilterChip(
+                                        selected = (selectedSubDistrict == dist),
+                                        onClick = { selectedSubDistrict = dist },
+                                        label = { Text(if (dist == "전체") "양산 전체" else dist, fontSize = 11.sp, fontWeight = if (selectedSubDistrict == dist) FontWeight.Bold else FontWeight.Normal) },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = Color(0xFF0284C7),
+                                            selectedLabelColor = Color.White
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     HorizontalDivider()
 
-                    // 3. 필터링된 병원 리스트
+                    // 3. 필터링된 동물병원 리스트
                     if (filteredHospitals.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -10935,51 +10997,63 @@ fun HomeScreenContent(
                                         .clickable { selectedHospital = item },
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9))
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(
-                                                text = item.name,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 14.sp,
-                                                color = Color(0xFF0F172A),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            Surface(
-                                                shape = RoundedCornerShape(4.dp),
-                                                color = when {
-                                                    item.type.contains("24시") -> Color(0xFFFFE4E6)
-                                                    item.type.contains("메디컬") -> Color(0xFFEDE9FE)
-                                                    else -> Color(0xFFDCFCE7)
-                                                }
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
-                                                    text = item.type,
-                                                    fontSize = 10.sp,
+                                                    text = item.name,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = when {
-                                                        item.type.contains("24시") -> Color(0xFFE11D48)
-                                                        item.type.contains("메디컬") -> Color(0xFF6D28D9)
-                                                        else -> Color(0xFF059669)
-                                                    },
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    softWrap = false,
-                                                    maxLines = 1
+                                                    fontSize = 14.sp,
+                                                    color = Color(0xFF0F172A),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
+                                                Surface(
+                                                    shape = RoundedCornerShape(4.dp),
+                                                    color = when {
+                                                        item.type.contains("24시") -> Color(0xFFFFE4E6)
+                                                        item.type.contains("메디컬") -> Color(0xFFEDE9FE)
+                                                        else -> Color(0xFFDCFCE7)
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = item.type,
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = when {
+                                                            item.type.contains("24시") -> Color(0xFFE11D48)
+                                                            item.type.contains("메디컬") -> Color(0xFF6D28D9)
+                                                            else -> Color(0xFF059669)
+                                                        },
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        softWrap = false,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
+                                            Text("상세보기 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                         }
-                                        Text("상세보기 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+
+                                        Text(
+                                            text = "📍 ${item.address} (📞 ${item.phone})",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF475569),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
                             }
