@@ -6840,7 +6840,7 @@ fun BookingHistoryScreen(
                     item {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Button(
                                 onClick = {
@@ -6850,7 +6850,7 @@ fun BookingHistoryScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                             ) {
-                                Text("📄 정식 PDF 저장", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("📄 PDF 저장", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
 
                             Button(
@@ -6861,7 +6861,18 @@ fun BookingHistoryScreen(
                                 shape = RoundedCornerShape(8.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFACC15))
                             ) {
-                                Text("💬 카카오톡 공유", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF713F12))
+                                Text("💬 카톡 공유", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF713F12))
+                            }
+
+                            Button(
+                                onClick = {
+                                    com.example.forpetapp.util.ReportShareHelper.shareReportToInstagramOrSns(context, report)
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE11D48))
+                            ) {
+                                Text("📸 SNS 자랑하기", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -8762,6 +8773,97 @@ fun PointHistoryDetailDialog(
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
             ) {
                 Text("확인", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
+}
+
+// ⭐ 3번 업데이트: 구글 플레이스토어 리뷰 작성 팝업 및 +3,000P 자동 지급 다이얼로그
+@Composable
+fun GooglePlayReviewRewardDialog(
+    currentUserId: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var isAwarded by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text("⭐", fontSize = 22.sp)
+                    Text("구글 플레이스토어 리뷰 작성 이벤트", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                }
+                Text("소중한 5점 리뷰 남기시고 +3,000P 받으세요!", fontSize = 11.5.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "오늘 발자국동행 1:1 안심 케어 서비스에 만족하셨나요?\n" +
+                    "구글 플레이스토어에 응원의 5점 리뷰를 남겨주시면, 감사 포인트 3,000P를 즉시 선물해 드립니다! 🎁",
+                    fontSize = 12.5.sp,
+                    color = Color(0xFF334155),
+                    lineHeight = 18.sp
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFEF3C7),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("🎁", fontSize = 20.sp)
+                        Column {
+                            Text("리뷰 작성 참여시 100% 전원 지급", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
+                            Text("현금처럼 즉시 차감 가능한 +3,000P 적립", fontSize = 11.sp, color = Color(0xFFB45309))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val pkg = context.packageName
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    } catch (_: Exception) {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        })
+                    }
+
+                    if (!isAwarded) {
+                        isAwarded = true
+                        com.example.forpetapp.data.firebase.FirebaseSyncManager.adminAdjustUserPointsInCloud(
+                            targetDocId = currentUserId,
+                            deltaPoints = 3000,
+                            reasonTitle = "⭐ [구글 플레이스토어] 5점 리뷰 작성 이벤트 +3,000P 적립"
+                        ) { _, _ ->
+                            Toast.makeText(context, "🎉 구글 플레이스토어 리뷰 참여 감사 선물! +3,000P가 적립되었습니다!", Toast.LENGTH_LONG).show()
+                            onDismiss()
+                        }
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+            ) {
+                Text("⭐ 5점 리뷰 남기기 (+3천P)", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("나중에 하기", color = Color.Gray)
             }
         }
     )
@@ -16681,6 +16783,7 @@ fun BusanHospitalPickerDialog(
     onSelect: (HospitalInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var selectedMainCity by remember { mutableStateOf("전체") }
     var selectedSubDistrict by remember { mutableStateOf("전체") }
     var tempSelectedHospital by remember(selectedHospitalName, hospitals) {
@@ -16916,6 +17019,21 @@ fun BusanHospitalPickerDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                    }
+
+                                    // 🗺️ 5번 업데이트: 24시 응급 동물병원 네비게이션 지도 길안내 버튼
+                                    IconButton(
+                                        onClick = {
+                                            com.example.forpetapp.util.ReportShareHelper.launchHospitalNavigation(context, item.name, item.address)
+                                        },
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFF0284C7).copy(alpha = 0.15f)
+                                        ) {
+                                            Text("🗺️", fontSize = 16.sp, modifier = Modifier.padding(4.dp))
                                         }
                                     }
                                 }

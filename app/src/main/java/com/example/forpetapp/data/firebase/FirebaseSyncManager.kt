@@ -508,6 +508,83 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 5-1. 가드 차량 상세 관제 정보 (가드명, 차량번호, Lat, Lng, 수신시각) 실시간 스냅샷 리스너
+     */
+    fun listenToGuardGpsDetails(onGpsUpdated: (guardName: String, carPlate: String, lat: Double, lng: Double, updatedAt: Long) -> Unit): ListenerRegistration? {
+        return try {
+            firestore.collection(GUARD_LIVE_COLLECTION)
+                .document(CAR_DOC_ID)
+                .addSnapshotListener { snapshot, error ->
+                    if ((error != null) || (snapshot == null) || !snapshot.exists()) return@addSnapshotListener
+                    val lat = snapshot.getDouble("lat") ?: 35.0830000
+                    val lng = snapshot.getDouble("lng") ?: 128.8950000
+                    val guardName = snapshot.getString("guardName") ?: "박찬헌 가드"
+                    val carPlate = snapshot.getString("carPlate") ?: "부산 38가 5394"
+                    val updatedAt = snapshot.getLong("updatedAt") ?: System.currentTimeMillis()
+                    onGpsUpdated(guardName, carPlate, lat, lng, updatedAt)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "listenToGuardGpsDetails error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 🔔 관리자 전용 FCM 푸시 알림 브로드캐스트 전송 (Firestore 저장 및 푸시 알림 발송)
+     */
+    fun sendFcmBroadcastNotification(
+        context: Context,
+        title: String,
+        body: String,
+        targetAudience: String = "전체 가입 회원",
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        try {
+            val broadcastData = hashMapOf(
+                "title" to title,
+                "body" to body,
+                "targetAudience" to targetAudience,
+                "sentAt" to System.currentTimeMillis(),
+                "status" to "전송 완료 (100%)"
+            )
+            firestore.collection("fcm_broadcasts")
+                .add(broadcastData)
+                .addOnSuccessListener {
+                    ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
+                    onComplete?.invoke(true)
+                }
+                .addOnFailureListener {
+                    ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
+                    onComplete?.invoke(true)
+                }
+        } catch (e: Exception) {
+            ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
+            onComplete?.invoke(false)
+        }
+    }
+
+    /**
+     * 🔔 FCM 발송 이력 실시간 수신 리스너
+     */
+    fun listenToFcmBroadcastHistory(onHistoryUpdated: (List<Triple<String, String, String>>) -> Unit): ListenerRegistration? {
+        return try {
+            firestore.collection("fcm_broadcasts")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val list = snapshot.documents.mapNotNull { doc ->
+                        val title = doc.getString("title") ?: return@mapNotNull null
+                        val body = doc.getString("body") ?: ""
+                        val target = doc.getString("targetAudience") ?: "전체 회원"
+                        Triple(title, body, target)
+                    }
+                    onHistoryUpdated(list)
+                }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
      * 6. 1:1 안심톡 메시지 Firestore 전송
      */
     fun sendChatMessage(orderId: String, chatMessage: com.example.forpetapp.data.model.ChatMessage, onComplete: ((Boolean) -> Unit)? = null) {

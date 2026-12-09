@@ -134,6 +134,50 @@ object ReportShareHelper {
     }
 
     /**
+     * 1.8. 📸 인스타그램 / 카카오 스토리 / SNS 자랑하기 공유 헬퍼 (4번 업데이트)
+     */
+    fun shareReportToInstagramOrSns(context: Context, booking: BookingItem) {
+        try {
+            val snsShareText = """
+                🐶🐾 [발자국동행] 오늘 ${booking.petName}의 병원 안심 케어 완수! ❤️
+                
+                🏥 방문 병원: ${booking.hospitalName}
+                🚘 이동 차량: ${booking.vehicleInfo}
+                👨‍✈️ 담당 가드: 박찬헌 가드님
+                
+                🩺 진료 소견: ${booking.doctorNote.ifEmpty { "이상 없이 씩씩하고 건강하게 잘 마쳤어요! 🐶✨" }}
+                
+                #발자국동행 #반려동물동행 #펫택시 #${booking.petName} #안심케어카 #양산동물병원 #부산동물병원
+            """.trimIndent()
+
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, snsShareText)
+            }
+            context.startActivity(Intent.createChooser(intent, "📸 인스타그램 / SNS 자랑하기 공유"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "SNS 공유를 실행할 수 없습니다: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 1.9. 🗺️ 24시 응급 동물병원 카카오내비/네이버지도 바로 길안내 연동 (5번 업데이트)
+     */
+    fun launchHospitalNavigation(context: Context, hospitalName: String, address: String) {
+        try {
+            val query = if (address.isNotBlank()) address else hospitalName
+            val uri = android.net.Uri.parse("https://map.naver.com/v5/search/" + android.net.Uri.encode(query))
+            val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(mapIntent)
+            Toast.makeText(context, "🗺️ [$hospitalName] 네비게이션 길안내로 연결합니다.", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Toast.makeText(context, "길안내 연동 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
      * 2. 정식 PDF 진료 리포트 문서 생성 및 저장
      */
     fun generateAndSavePdfReport(context: Context, booking: BookingItem): File? {
