@@ -517,7 +517,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.218 (Code 218)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.219 (Code 219)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -651,6 +651,7 @@
                     </select>
                     <button class="btn-action btn-green" onclick="syncSelectedGuardGps()">📡 선택 가드 GPS 위치 갱신</button>
                     <button class="btn-action btn-gold" onclick="resetPinCoords()">📍 핀 위치 원복</button>
+                    <button class="btn-action" style="background:#0284c7; color:white;" onclick="exportPinCoordsToClipboard()">📋 맞춘 핀 좌표 복사</button>
                 </div>
             </div>
             <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동하며, 지도 위의 마커 핀을 직접 마우스로 드래그하여 위치를 옮겨도 영구 저장됩니다.</p>
@@ -1326,6 +1327,19 @@
             }
         }
 
+        function exportPinCoordsToClipboard() {
+            const jsonStr = JSON.stringify(savedPinCoords, null, 4);
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(jsonStr).then(() => {
+                    alert("📋 [보정된 핀 좌표 전체 복사 완료!]\n\n현재 마우스 드래그로 맞추신 52개 병원의 모든 핀 좌표가 클립보드에 복사되었습니다.\n\n대화창에 붙여넣기(Ctrl+V) 해주시면 코드에 100% 영구 고정해 드립니다!");
+                }).catch(() => {
+                    prompt("아래 좌표 텍스트를 복사(Ctrl+C)하여 대화창에 전달해 주세요:", jsonStr);
+                });
+            } else {
+                prompt("아래 좌표 텍스트를 복사(Ctrl+C)하여 대화창에 전달해 주세요:", jsonStr);
+            }
+        }
+
         // 공식 구글 지도(Google Maps) HD 타일 엔진 가동 & 복수 가드 플릿 마커 연동
         var googleMap, hospitalMarker;
         var guardMarkers = {};
@@ -1737,7 +1751,7 @@
                                <span style="background: ${badgeBg}; color: ${badgeTextColor}; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">${h.badge}</span>
                            </div>`,
                     iconSize: [180, 26],
-                    iconAnchor: [90, 13]
+                    iconAnchor: [90, 26]
                 });
 
                 const initialCoord = (savedPinCoords && savedPinCoords[h.key]) ? savedPinCoords[h.key] : [h.lat, h.lng];
