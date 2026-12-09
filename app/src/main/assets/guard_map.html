@@ -512,6 +512,75 @@
                     '</div>'
                 );
 
+                // 8.8. 더나은동물병원 (경남 양산시 물금읍 가촌리 1275-8) - 슬개골/미용
+                var hosp41Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 더나은동물병원</span>' +
+                          '<span class="badge-sub-regular">슬개골/미용</span>' +
+                          '</div>',
+                    iconSize: [210, 36],
+                    iconAnchor: [105, 36]
+                });
+                markers.hosp41 = L.marker([35.3175120, 129.0118100], { icon: hosp41Icon }).addTo(map);
+                markers.hosp41.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 더나은동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">슬개골/미용</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 물금읍 가촌리 1275-8<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050713194626" style="color:#059669;font-weight:bold;">0507-1319-4626 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:00-19:00 (휴게 13:00-14:00) / 토 09:00-14:00 (일 휴무)<br>' +
+                    '🐾 <b>서비스:</b> 슬개골탈구, 심장사상충, 중성화, 유선종양 전문 & ✂️ 애견미용실<br>' +
+                    '🚗 <b>주차:</b> 병원 전용 주차 공간 완비' +
+                    '</div>'
+                );
+
+                // 8.9. 수동물병원 (경남 양산시 동면 석산리 1452-3) - 주간 진료/미용
+                var hosp42Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 수동물병원</span>' +
+                          '<span class="badge-sub-regular">주간 진료/미용</span>' +
+                          '</div>',
+                    iconSize: [200, 36],
+                    iconAnchor: [100, 36]
+                });
+                markers.hosp42 = L.marker([35.3192120, 129.0278100], { icon: hosp42Icon }).addTo(map);
+                markers.hosp42.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 수동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">수/토 브레이크X</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 동면 석산리 1452-3<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0553887545" style="color:#059669;font-weight:bold;">055-388-7545 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월/화/목/금 10:00-18:00 (휴게 13:00-14:00) / 수/토 10:00-14:00 (휴게X / 일 휴무)<br>' +
+                    '🐾 <b>서비스:</b> 스케일링, 중성화 수술, 위이물, 슬개골 & ✂️ 펫 미용실<br>' +
+                    '🚗 <b>주차:</b> 병원 전용 주차장 완비' +
+                    '</div>'
+                );
+
+                // 8.10. 해동물병원 (경남 양산시 물금읍 범어리 2711-10) - 외과수술 특화
+                var hosp43Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 해동물병원</span>' +
+                          '<span class="badge-sub-regular">외과수술 특화</span>' +
+                          '</div>',
+                    iconSize: [200, 36],
+                    iconAnchor: [100, 36]
+                });
+                markers.hosp43 = L.marker([35.3355120, 129.0135100], { icon: hosp43Icon }).addTo(map);
+                markers.hosp43.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 해동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">외과수술 특화</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 물금읍 범어리 2711-10<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050714090275" style="color:#059669;font-weight:bold;">0507-1409-0275 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월/화/목/금 10:00-18:00 (휴게 13:00-14:30) / 수 10:00-12:00 / 토 10:00-14:00 (일 휴무)<br>' +
+                    '🐾 <b>특화:</b> 중성화 수술, 유선종양 수술, 자궁축농증 수술 전문 / 💳 제로페이<br>' +
+                    '🚗 <b>주차:</b> 병원 건물 전용 주차장 보유 (주차 가능)' +
+                    '</div>'
+                );
+
                 // 9. 24시 리본동물의료센터 (부산 동래구 명륜동 506-13) - 24시간 응급 진료
                 var hosp8Icon = L.divIcon({
                     className: '',
