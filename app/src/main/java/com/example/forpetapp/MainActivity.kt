@@ -10596,9 +10596,7 @@ fun HomeScreenContent(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("🏥 부산 동물병원 리스트", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("• 부산 각 구별 / 24시 응급", fontSize = 11.sp, color = Color(0xFF0284C7))
+                        Text("🏥 동물병원 리스트", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
                     }
                 }
 
