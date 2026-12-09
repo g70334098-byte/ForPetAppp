@@ -10274,7 +10274,7 @@ fun HomeScreenContent(
 
                 DetailedServiceCard(
                     modifier = Modifier.weight(1f),
-                    badgeText = "🌈 무지개다리 안심 동행",
+                    badgeText = "⏳ 오픈 준비 중",
                     title = "반려동물 장례식장 동행",
                     carModelText = "",
                     features = listOf(
@@ -10282,13 +10282,13 @@ fun HomeScreenContent(
                         "• 안심 전용 추모 운구 차량",
                         "• 단독 개별 화장 & 스톤 연계"
                     ),
-                    buttonText = "안심 동행 신청 ➔",
-                    cardBgColor = Color(0xFF4C1D95),
-                    badgeBgColor = Color(0xFF6B21A8),
-                    buttonTextColor = Color(0xFF3730A3),
-                    enabled = true,
+                    buttonText = "⏳ 오픈 예정",
+                    cardBgColor = Color(0xFF475569),
+                    badgeBgColor = Color(0xFF334155),
+                    buttonTextColor = Color(0xFF64748B),
+                    enabled = false,
                     onButtonClick = {
-                        showFuneralBookingDialog = true
+                        Toast.makeText(context, "⏳ 반려동물 장례식장 동행 서비스는 현재 정식 오픈 준비 중입니다.", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
