@@ -581,6 +581,74 @@
                     '</div>'
                 );
 
+                // 8.14. 준동물병원 (경남 양산시 물금읍 증산리 1734-3) - 주간 진료
+                var hosp47Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 준동물병원</span>' +
+                          '<span class="badge-sub-regular">주간 진료</span>' +
+                          '</div>',
+                    iconSize: [190, 36],
+                    iconAnchor: [95, 36]
+                });
+                markers.hosp47 = L.marker([35.3092120, 129.0068100], { icon: hosp47Icon }).addTo(map);
+                markers.hosp47.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 준동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">주간 진료</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 물금읍 증산리 1734-3<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0553817532" style="color:#059669;font-weight:bold;">055-381-7532 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:30-19:00 (휴게 12:30-13:30) / 토 10:00-14:00 (휴게X / 일 휴무)<br>' +
+                    '🚗 <b>주차:</b> 건물 뒤편 지하주차장 이용 지원' +
+                    '</div>'
+                );
+
+                // 8.15. 사송 동물 메디컬센터 (경남 양산시 동면 내송리 870-3) - 외과/노령동물
+                var hosp48Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>사송 동물 메디컬센터</span>' +
+                          '<span class="badge-sub-regular">외과/노령동물</span>' +
+                          '</div>',
+                    iconSize: [215, 36],
+                    iconAnchor: [107, 36]
+                });
+                markers.hosp48 = L.marker([35.3212120, 129.0425100], { icon: hosp48Icon }).addTo(map);
+                markers.hosp48.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 사송 동물 메디컬센터</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">20년 경력/노령특화</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 동면 내송리 870-3 (사송 농협 옆 송림플러스 1층)<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050714378280" style="color:#059669;font-weight:bold;">0507-1437-8280 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:00-19:00 (휴게 13:00-14:00) / 토 09:00-15:00 (일 휴무)<br>' +
+                    '🐾 <b>특화:</b> 건강검진, 심장, 외과 수술, 중성화, 고양이, 피부질환 특화<br>' +
+                    '🚗 <b>주차:</b> 건물 뒤편 및 지하주차장 완료' +
+                    '</div>'
+                );
+
+                // 8.16. 진동물병원 (경남 양산시 동면 사송리 1114-2) - 중성화/건강검진
+                var hosp49Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 진동물병원</span>' +
+                          '<span class="badge-sub-regular">중성화/검진</span>' +
+                          '</div>',
+                    iconSize: [200, 36],
+                    iconAnchor: [100, 36]
+                });
+                markers.hosp49 = L.marker([35.3235120, 129.0448100], { icon: hosp49Icon }).addTo(map);
+                markers.hosp49.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 진동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">중성화/건강검진</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 동면 사송리 1114-2 더스카이빌딩 201호<br>' +
+                    '📞 <b>직통:</b> <a href="tel:050714942002" style="color:#059669;font-weight:bold;">0507-1494-2002 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 10:00-19:00 (마감 18:30) / 토 09:00-14:00 (일 휴무)<br>' +
+                    '🐾 <b>특화:</b> 중성화 수술, 심장질환, 피부질환, 반려동물 건강검진 특화<br>' +
+                    '🚗 <b>주차:</b> 건물 옆 공터 주차 가능' +
+                    '</div>'
+                );
+
                 // 9. 24시 리본동물의료센터 (부산 동래구 명륜동 506-13) - 24시간 응급 진료
                 var hosp8Icon = L.divIcon({
                     className: '',
