@@ -34,8 +34,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 207
-        versionName = "1.0.207"
+        versionCode = 208
+        versionName = "1.0.208"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

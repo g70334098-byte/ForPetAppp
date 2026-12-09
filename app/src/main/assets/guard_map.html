@@ -433,12 +433,36 @@
                     '📞 <b>직통:</b> <a href="tel:0553888275" style="color:#0284c7;font-weight:bold;">055-388-8275 (전화걸기)</a><br>' +
                     '⏰ <b>진료시간:</b><br>' +
                     '• 월~금: 09:00 - 18:30 (휴게 13:00~14:00)<br>' +
-                    '• 토요일: 09:00 - 17:00<br>' +
+                    '• 토요일: 09:00 - 15:00<br>' +
                     '• 일요일: 정기휴무<br>' +
                     '<span style="color:#dc2626;font-size:11px;">※ 수술 이외의 진료는 사전 예약 불가 (현장 접수 순)</span><br>' +
                     '🩺 <b>진료과목:</b> 피부과, 내과, 안과, 치과, 영상의학과, 예방의학과, 외과, 정형외과 등<br>' +
                     '📋 <b>특이사항:</b> 메리츠화재 펫보험 간편 청구 지원, 미용실 운영, 지역화폐/간편결제<br>' +
                     '🚗 <b>주차:</b> 바로 옆 임시공영주차장 및 골목길 주차 매우 편리' +
+                    '</div>'
+                );
+
+                // 8.5. 미르동물병원 (경남 양산시 동면 석산리 1472-26) - 노령동물/외과 특화
+                var hosp38Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular">' +
+                          '<span>🏥</span>' +
+                          '<span>양산 미르동물병원</span>' +
+                          '<span class="badge-sub-regular">노령/외과특화</span>' +
+                          '</div>',
+                    iconSize: [195, 36],
+                    iconAnchor: [97, 36]
+                });
+                markers.hosp38 = L.marker([35.3185120, 129.0285100], { icon: hosp38Icon }).addTo(map);
+                markers.hosp38.bindPopup(
+                    '<div style="min-width:260px;max-width:340px;">' +
+                    '<b style="font-size:14px;color:#059669;">🏥 미르동물병원</b> <span style="background:#ecfdf5;color:#059669;font-size:10px;padding:2px 6px;border-radius:6px;font-weight:bold;">노령동물/외과특화</span><br>' +
+                    '📍 <b>주소:</b> 경남 양산시 동면 석산리 1472-26<br>' +
+                    '📞 <b>직통:</b> <a href="tel:0559120957" style="color:#059669;font-weight:bold;">055-912-0957 (전화걸기)</a><br>' +
+                    '⏰ <b>영업:</b> 월~금 09:00-18:30 (휴게 13:00-14:00) / 토 09:00-15:00 (점심시간 없음 / 일 휴무)<br>' +
+                    '🩺 <b>특화:</b> 노령견/노령묘 특화 케어 & 외과 수술 전문 (중성화, 자궁축농증, 유선종양)<br>' +
+                    '💳 <b>결제:</b> 양산사랑카드(카드/지류/모바일), 제로페이, 간편결제<br>' +
+                    '🚗 <b>주차:</b> 병원 무료 전용 주차장 완비' +
                     '</div>'
                 );
 
