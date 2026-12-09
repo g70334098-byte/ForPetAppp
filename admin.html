@@ -512,7 +512,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.216 (Code 216)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.217 (Code 217)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -1271,15 +1271,16 @@
             hosp49: [35.3235120, 129.0448100]  // 진동물병원 (경남 양산시 동면 사송리 1114-2)
         };
 
-        var savedPinCoords = Object.assign({}, defaultPinCoords, JSON.parse(localStorage.getItem('baljaguk_pin_coords') || '{}'));
+        var savedPinCoords = Object.assign({}, defaultPinCoords, JSON.parse(localStorage.getItem('baljaguk_pin_coords_v217') || '{}'));
 
         function savePinCoord(key, lat, lng) {
             savedPinCoords[key] = [lat, lng];
-            localStorage.setItem('baljaguk_pin_coords', JSON.stringify(savedPinCoords));
+            localStorage.setItem('baljaguk_pin_coords_v217', JSON.stringify(savedPinCoords));
         }
 
         function resetPinCoords() {
             if (confirm("모든 마커 핀 위치를 초기 기본 위치로 원상복구하시겠습니까?")) {
+                localStorage.removeItem('baljaguk_pin_coords_v217');
                 localStorage.removeItem('baljaguk_pin_coords');
                 location.reload();
             }
