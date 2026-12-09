@@ -517,7 +517,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.217 (Code 217)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.218 (Code 218)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -1304,18 +1304,22 @@
             hosp46: [35.3375120, 129.0382100], // 양산동물메디컬센터 (경남 양산시 중부동 708-3)
             hosp47: [35.3092120, 129.0068100], // 준동물병원 (경남 양산시 물금읍 증산리 1734-3)
             hosp48: [35.3212120, 129.0425100], // 사송 동물 메디컬센터 (경남 양산시 동면 내송리 870-3)
-            hosp49: [35.3235120, 129.0448100]  // 진동물병원 (경남 양산시 동면 사송리 1114-2)
+            hosp49: [35.3235120, 129.0448100], // 진동물병원 (경남 양산시 동면 사송리 1114-2)
+            hosp50: [35.3785120, 129.1585100], // 프랜드동물병원 (경남 양산시 덕계동 718-46)
+            hosp51: [35.3792120, 129.1592100], // 이브동물의료센터 (경남 양산시 덕계동 724-4)
+            hosp52: [35.4055120, 129.1685100]  // 서창사랑동물의료센터 (경남 양산시 삼호동 1010-8)
         };
 
-        var savedPinCoords = Object.assign({}, defaultPinCoords, JSON.parse(localStorage.getItem('baljaguk_pin_coords_v217') || '{}'));
+        var savedPinCoords = Object.assign({}, defaultPinCoords, JSON.parse(localStorage.getItem('baljaguk_pin_coords_v218') || '{}'));
 
         function savePinCoord(key, lat, lng) {
             savedPinCoords[key] = [lat, lng];
-            localStorage.setItem('baljaguk_pin_coords_v217', JSON.stringify(savedPinCoords));
+            localStorage.setItem('baljaguk_pin_coords_v218', JSON.stringify(savedPinCoords));
         }
 
         function resetPinCoords() {
             if (confirm("모든 마커 핀 위치를 초기 기본 위치로 원상복구하시겠습니까?")) {
+                localStorage.removeItem('baljaguk_pin_coords_v218');
                 localStorage.removeItem('baljaguk_pin_coords_v217');
                 localStorage.removeItem('baljaguk_pin_coords');
                 location.reload();
@@ -1709,7 +1713,13 @@
             { key: "hosp43", name: "해동물병원", is24h: false, lat: 35.3355120, lng: 129.0135100, badge: "외과수술 특화", addr: "경남 양산시 물금읍 범어리 2711-10", phone: "0507-1409-0275" },
             { key: "hosp44", name: "한경동물병원", is24h: false, lat: 35.3348120, lng: 129.0142100, badge: "주간 진료/미용", addr: "경남 양산시 물금읍 범어리 2686-10", phone: "055-388-7975" },
             { key: "hosp45", name: "물금본동물병원", is24h: false, lat: 35.3168120, lng: 129.0105100, badge: "슬개골/중성화", addr: "경남 양산시 물금읍 가촌리 1319-7", phone: "055-382-7578" },
-            { key: "hosp46", name: "양산동물메디컬센터", is24h: false, lat: 35.3375120, lng: 129.0382100, badge: "일요일 진료/입원", addr: "경남 양산시 중부동 708-3", phone: "055-381-7582" }
+            { key: "hosp46", name: "양산동물메디컬센터", is24h: false, lat: 35.3375120, lng: 129.0382100, badge: "일요일 진료/입원", addr: "경남 양산시 중부동 708-3", phone: "055-381-7582" },
+            { key: "hosp47", name: "준동물병원", is24h: false, lat: 35.3092120, lng: 129.0068100, badge: "주간 진료", addr: "경남 양산시 물금읍 증산리 1734-3", phone: "055-381-7532" },
+            { key: "hosp48", name: "사송 동물 메디컬센터", is24h: false, lat: 35.3212120, lng: 129.0425100, badge: "외과/노령동물", addr: "경남 양산시 동면 내송리 870-3", phone: "0507-1437-8280" },
+            { key: "hosp49", name: "진동물병원", is24h: false, lat: 35.3235120, lng: 129.0448100, badge: "중성화/건강검진", addr: "경남 양산시 동면 사송리 1114-2", phone: "0507-1494-2002" },
+            { key: "hosp50", name: "프랜드동물병원", is24h: false, lat: 35.3785120, lng: 129.1585100, badge: "특수동물/미용", addr: "경남 양산시 덕계동 718-46", phone: "055-364-7585" },
+            { key: "hosp51", name: "이브동물의료센터", is24h: false, lat: 35.3792120, lng: 129.1592100, badge: "일요일 진료/입원", addr: "경남 양산시 덕계동 724-4", phone: "055-781-2028" },
+            { key: "hosp52", name: "서창사랑동물의료센터", is24h: false, lat: 35.4055120, lng: 129.1685100, badge: "야간/일요일 진료", addr: "경남 양산시 삼호동 1010-8", phone: "055-785-2275" }
         ];
 
         function renderAllHospitalMarkersOnAdminMap() {
