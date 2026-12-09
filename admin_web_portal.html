@@ -517,7 +517,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.210 (Code 210)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.211 (Code 211)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                 </div>
 
@@ -1653,6 +1653,76 @@
             }
         }
 
+        const ALL_ADMIN_HOSPITALS = [
+            { key: "hosp1", name: "부산 24시 동행동물의료센터", is24h: true, lat: 35.2289650, lng: 129.0093850, badge: "24시 응급", addr: "부산 북구 덕천동 561-2", phone: "0507-1481-7599" },
+            { key: "hosp2", name: "부산 24시 연산동물의료센터", is24h: true, lat: 35.1818200, lng: 129.0823500, badge: "24시 응급", addr: "부산 연제구 연산동 1953-1", phone: "051-791-0175" },
+            { key: "hosp3", name: "24시 이솔동물의료센터", is24h: true, lat: 35.1017800, lng: 128.9664500, badge: "24시 응급", addr: "부산 사하구 하단동 534-7", phone: "051-711-7566" },
+            { key: "hosp4", name: "23시 하단오거리동물병원", is24h: true, lat: 35.1051500, lng: 128.9617800, badge: "23시 야간", addr: "부산 사하구 하단동 617-10", phone: "051-291-7582" },
+            { key: "hosp5", name: "이로운동물병원", is24h: false, lat: 35.1047010, lng: 128.9223980, badge: "주간 진료", addr: "부산 강서구 명지동 3331-7", phone: "0507-1419-7578" },
+            { key: "hosp6", name: "양산에스동물메디컬센터", is24h: false, lat: 35.3084850, lng: 129.0083750, badge: "전문 메디컬", addr: "경남 양산시 물금읍 증산리 1776-2", phone: "055-382-2475" },
+            { key: "hosp7", name: "양산 힐스동물병원", is24h: false, lat: 35.3369529, lng: 129.0144324, badge: "주간 진료", addr: "경남 양산시 물금읍 범어리 2799-4", phone: "055-388-8275" },
+            { key: "hosp8", name: "24시 리본동물의료센터", is24h: true, lat: 35.2029100, lng: 129.0809700, badge: "24시 응급", addr: "부산 동래구 명륜동 506-13", phone: "051-711-0006" },
+            { key: "hosp9", name: "닥터펫동물의료센터", is24h: true, lat: 35.1535770, lng: 129.0216840, badge: "24시 응급", addr: "부산 부산진구 개금동 511-1", phone: "051-891-8575" },
+            { key: "hosp10", name: "신호동물병원", is24h: false, lat: 35.0811360, lng: 128.8772500, badge: "주간 진료", addr: "부산 강서구 신호동 304-9", phone: "051-972-0972" },
+            { key: "hosp11", name: "코끼리동물병원", is24h: false, lat: 35.0988000, lng: 128.9584400, badge: "주간 진료", addr: "부산 사하구 신평동 589-1", phone: "051-204-7576" },
+            { key: "hosp12", name: "행복한 동물병원", is24h: false, lat: 35.0852282, lng: 128.9834472, badge: "주간 진료", addr: "부산 사하구 신평동 569-51", phone: "051-714-2435" },
+            { key: "hosp13", name: "정직한동물병원", is24h: false, lat: 35.0947968, lng: 128.9624431, badge: "주간 진료", addr: "부산 사하구 신평동 409-1", phone: "051-201-7582" },
+            { key: "hosp14", name: "사하동물병원", is24h: true, lat: 35.1015481, lng: 128.9788568, badge: "주/야간 진료", addr: "부산 사하구 당리동 373-4", phone: "051-206-7582" },
+            { key: "hosp15", name: "박동물병원", is24h: false, lat: 35.1033464, lng: 128.9736022, badge: "주간 진료", addr: "부산 사하구 당리동 325-1", phone: "051-202-7002" },
+            { key: "hosp16", name: "모아동물병원", is24h: false, lat: 35.0808385, lng: 128.9699361, badge: "주간 진료", addr: "부산 사하구 장림동 325-67", phone: "051-265-7582" },
+            { key: "hosp17", name: "괴정동물병원", is24h: false, lat: 35.0995077, lng: 128.9900621, badge: "주간 진료", addr: "부산 사하구 괴정동 896-17", phone: "051-204-7582" },
+            { key: "hosp18", name: "네오메디컬동물병원", is24h: false, lat: 35.0964187, lng: 128.9230233, badge: "전문 메디컬", addr: "부산 강서구 명지동 3442-4", phone: "051-271-7582" },
+            { key: "hosp19", name: "테디펫닥터동물병원", is24h: false, lat: 35.0957400, lng: 128.9239200, badge: "주간 진료", addr: "부산 강서구 명지동 3455-6", phone: "0507-1443-5951" },
+            { key: "hosp20", name: "어울림동물메디컬센터", is24h: false, lat: 35.0975478, lng: 128.9221587, badge: "전문 메디컬", addr: "부산 강서구 명지동 3420-7", phone: "051-208-7582" },
+            { key: "hosp21", name: "김현태김동민동물의료센터", is24h: false, lat: 35.0639170, lng: 128.9821754, badge: "전문 메디컬", addr: "부산 사하구 다대동 33-1", phone: "051-266-7582" },
+            { key: "hosp22", name: "국제동물병원", is24h: false, lat: 35.0984130, lng: 128.9195119, badge: "주간 진료", addr: "부산 강서구 명지동 3357-6", phone: "051-204-7588" },
+            { key: "hosp23", name: "봄 동물의료센터", is24h: false, lat: 35.1685120, lng: 128.9832450, badge: "연중무휴 진료", addr: "부산 사상구 덕포동 426-21", phone: "0507-1375-6015" },
+            { key: "hosp24", name: "신병헌동물병원", is24h: false, lat: 35.1691200, lng: 128.9838400, badge: "주간 진료", addr: "부산 사상구 덕포동 429-13", phone: "051-304-6455" },
+            { key: "hosp25", name: "사상동물병원", is24h: false, lat: 35.1610200, lng: 128.9815100, badge: "출국/등록 특화", addr: "부산 사상구 괘법동 555-26", phone: "051-315-7585" },
+            { key: "hosp26", name: "고은동물병원", is24h: false, lat: 35.1838100, lng: 128.9912100, badge: "진료 & 미용", addr: "부산 사상구 모라동 459-2", phone: "051-311-7578" },
+            { key: "hosp27", name: "해든동물병원", is24h: false, lat: 35.2078100, lng: 128.9961100, badge: "주간 진료", addr: "부산 북구 구포동 935-2", phone: "051-343-3834" },
+            { key: "hosp28", name: "부산동물병원제넷", is24h: false, lat: 35.1528100, lng: 128.9950100, badge: "진료 & 입원", addr: "부산 사상구 주례동 413-5", phone: "0507-1380-2559" },
+            { key: "hosp29", name: "구포동물병원", is24h: false, lat: 35.2085200, lng: 128.9972100, badge: "진료 & 미용", addr: "부산 북구 구포동 1067-9", phone: "051-332-1213" },
+            { key: "hosp30", name: "가나다동물병원", is24h: false, lat: 35.1518100, lng: 128.9942100, badge: "검진/중성화 할인", addr: "부산 사상구 주례동 191-17", phone: "0507-1372-7983" },
+            { key: "hosp31", name: "유동물의료센터", is24h: true, lat: 35.2102100, lng: 129.0068100, badge: "23시 야간진료", addr: "부산 북구 덕천동 381-7", phone: "051-343-7566" },
+            { key: "hosp32", name: "보듬동물병원", is24h: true, lat: 35.1552100, lng: 129.0342100, badge: "22시 야간진료", addr: "부산 부산진구 가야동 143-48", phone: "051-894-1202" },
+            { key: "hosp33", name: "학장동물병원", is24h: false, lat: 35.1388100, lng: 128.9882100, badge: "동백전 가용", addr: "부산 사상구 학장동 574-9", phone: "051-312-7555" },
+            { key: "hosp34", name: "서부산동물메디컬센터", is24h: false, lat: 35.1278100, lng: 128.9721100, badge: "타워주차 무료", addr: "부산 사상구 엄궁동 565-1", phone: "0507-1329-8875" },
+            { key: "hosp35", name: "펫케어 동물병원", is24h: false, lat: 35.1528100, lng: 129.0305100, badge: "목요일 야간진료", addr: "부산 부산진구 가야동 699", phone: "051-896-7582" },
+            { key: "hosp36", name: "덕천동물의료센터", is24h: false, lat: 35.2098100, lng: 129.0062100, badge: "특수동물 진료", addr: "부산 북구 덕천동 375-5", phone: "051-332-8060" },
+            { key: "hosp37", name: "부산 24시 UN동물의료센터", is24h: true, lat: 35.1328100, lng: 129.0925100, badge: "24H 응급센터", addr: "부산 남구 대연동 1745-9", phone: "051-624-2475" },
+            { key: "hosp38", name: "미르동물병원", is24h: false, lat: 35.3185120, lng: 129.0285100, badge: "노령/외과특화", addr: "경남 양산시 동면 석산리 1472-26", phone: "055-912-0957" },
+            { key: "hosp39", name: "스마트동물병원", is24h: false, lat: 35.3180120, lng: 129.0125100, badge: "100대 주차/미용", addr: "경남 양산시 물금읍 가촌리 1280-4", phone: "055-781-2275" },
+            { key: "hosp40", name: "신세계동물의료센터", is24h: false, lat: 35.3182120, lng: 129.0128100, badge: "특수동물 전문", addr: "경남 양산시 물금읍 가촌리 1280-4", phone: "0507-1470-9123" }
+        ];
+
+        function renderAllHospitalMarkersOnAdminMap() {
+            if (typeof L === 'undefined' || !googleMap) return;
+            ALL_ADMIN_HOSPITALS.forEach(h => {
+                const bgGrad = h.is24h ? "linear-gradient(135deg, #ef4444, #dc2626)" : "linear-gradient(135deg, #059669, #0284c7)";
+                const badgeBg = "#ffffff";
+                const badgeTextColor = h.is24h ? "#dc2626" : "#059669";
+
+                const icon = L.divIcon({
+                    className: 'custom-hosp-marker-' + h.key,
+                    html: `<div class="custom-hosp-badge" style="background: ${bgGrad}; color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 ${h.name}\\n📍 주소: ${h.addr}\\n📞 직통: ${h.phone}')">
+                               <span>🏥</span>
+                               <span>${h.name}</span>
+                               <span style="background: ${badgeBg}; color: ${badgeTextColor}; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">${h.badge}</span>
+                           </div>`,
+                    iconSize: [180, 26],
+                    iconAnchor: [90, 13]
+                });
+
+                const initialCoord = (savedPinCoords && savedPinCoords[h.key]) ? savedPinCoords[h.key] : [h.lat, h.lng];
+                const marker = L.marker(initialCoord, { icon: icon, draggable: true }).addTo(googleMap);
+                marker.on('dragend', function(e) {
+                    var pos = e.target.getLatLng();
+                    savePinCoord(h.key, pos.lat, pos.lng);
+                });
+            });
+        }
+
         function initGoogleMapEngine() {
             if (typeof L !== 'undefined') {
                 googleMap = L.map('google-map', {
@@ -1685,401 +1755,8 @@
                 // 복수 가드 마커 핀 일괄 생성 및 등록
                 renderGuardMarkersOnMap();
 
-                // 2. 부산 24시 동행동물의료센터 커스텀 마커 핀
-                var hospIcon1 = L.divIcon({
-                    className: 'custom-hospital-marker',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 부산 24시 동행동물의료센터 (24시 응급)\\n📍 지번 주소: 부산 북구 덕천동 561-2\\n📞 직통: 0507-1481-7599\\n🩺 진료 과목: 피부과, 내과, 외과, 정형외과, 안과 등 12개 전문 과목\\n✨ 부가 서비스: 입원, 미용')">
-                               <span>🏥</span>
-                               <span>부산 24시 동행</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                hospitalMarker = L.marker(savedPinCoords.hosp1 || defaultPinCoords.hosp1, { icon: hospIcon1, draggable: true }).addTo(googleMap);
-                hospitalMarker.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp1', pos.lat, pos.lng);
-                    alert('💾 [부산 24시 동행동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 3. 부산 24시 연산동물의료센터 커스텀 마커 핀
-                var hospIcon2 = L.divIcon({
-                    className: 'custom-hospital-marker-2',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #b91c1c); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 부산 24시 연산동물의료센터 (24시 응급)\\n📍 지번 주소: 부산 연제구 연산동 1953-1\\n📞 직통: 051-791-0175')">
-                               <span>🏥</span>
-                               <span>부산 24시 연산</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker2 = L.marker(savedPinCoords.hosp2 || defaultPinCoords.hosp2, { icon: hospIcon2, draggable: true }).addTo(googleMap);
-                hospMarker2.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp2', pos.lat, pos.lng);
-                    alert('💾 [부산 24시 연산동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 4. 24시 이솔동물의료센터 커스텀 마커 핀
-                var hospIcon3 = L.divIcon({
-                    className: 'custom-hospital-marker-3',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #991b1b); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 24시 이솔동물의료센터 (24시 응급)\\n📍 지번 주소: 부산 사하구 하단동 534-7\\n📞 직통: 051-711-7566')">
-                               <span>🏥</span>
-                               <span>24시 이솔동물</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker3 = L.marker(savedPinCoords.hosp3 || defaultPinCoords.hosp3, { icon: hospIcon3, draggable: true }).addTo(googleMap);
-                hospMarker3.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp3', pos.lat, pos.lng);
-                    alert('💾 [24시 이솔동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 5. 23시 하단오거리동물병원 커스텀 마커 핀
-                var hospIcon4 = L.divIcon({
-                    className: 'custom-hospital-marker-4',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #7f1d1d); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 23시 하단오거리동물병원\\n📍 지번 주소: 부산 사하구 하단동 617-10\\n📞 직통: 051-291-7582')">
-                               <span>🏥</span>
-                               <span>23시 하단오거리</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [125, 24],
-                    iconAnchor: [62, 12]
-                });
-                var hospMarker4 = L.marker(savedPinCoords.hosp4 || defaultPinCoords.hosp4, { icon: hospIcon4, draggable: true }).addTo(googleMap);
-                hospMarker4.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp4', pos.lat, pos.lng);
-                    alert('💾 [23시 하단오거리동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 6. 이로운동물병원 커스텀 마커 핀
-                var hospIcon5 = L.divIcon({
-                    className: 'custom-hospital-marker-5',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #059669, #10b981); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 이로운동물병원\\n📍 지번 주소: 부산 강서구 명지동 3331-7\\n📞 직통: 0507-1419-7578')">
-                               <span>🏥</span>
-                               <span>이로운동물병원</span>
-                               <span style="background: #ffffff; color: #059669; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker5 = L.marker(savedPinCoords.hosp5 || defaultPinCoords.hosp5, { icon: hospIcon5, draggable: true }).addTo(googleMap);
-                hospMarker5.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp5', pos.lat, pos.lng);
-                    alert('💾 [이로운동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 7. 양산에스동물메디컬센터 커스텀 마커 핀
-                var hospIcon6 = L.divIcon({
-                    className: 'custom-hospital-marker-6',
-                    html: `<div class="custom-hosp-badge-special" style="background: linear-gradient(135deg, #7c3aed, #6366f1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 양산에스동물메디컬센터\\n📍 지번 주소: 경남 양산시 물금읍 증산리 1776-2\\n📞 직통: 055-382-2475')">
-                               <span>🏥</span>
-                               <span>양산에스메디컬</span>
-                               <span style="background: #ffffff; color: #7c3aed; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">연중무휴</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker6 = L.marker(savedPinCoords.hosp6 || defaultPinCoords.hosp6, { icon: hospIcon6, draggable: true }).addTo(googleMap);
-                hospMarker6.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp6', pos.lat, pos.lng);
-                    alert('💾 [양산에스동물메디컬센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 8. 힐스동물병원 커스텀 마커 핀
-                var hospIcon7 = L.divIcon({
-                    className: 'custom-hospital-marker-7',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #059669, #10b981); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 힐스동물병원\\n📍 지번 주소: 경남 양산시 물금읍 범어리 2799-4\\n📞 직통: 055-388-8275')">
-                               <span>🏥</span>
-                               <span>양산 힐스동물</span>
-                               <span style="background: #ffffff; color: #059669; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker7 = L.marker(savedPinCoords.hosp7 || defaultPinCoords.hosp7, { icon: hospIcon7, draggable: true }).addTo(googleMap);
-                hospMarker7.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp7', pos.lat, pos.lng);
-                    alert('💾 [힐스동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 9. 24시 리본동물의료센터 커스텀 마커 핀
-                var hospIcon8 = L.divIcon({
-                    className: 'custom-hospital-marker-8',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 24시 리본동물의료센터\\n📍 지번 주소: 부산 동래구 명륜동 506-13\\n📞 직통: 051-711-0006')">
-                               <span>🏥</span>
-                               <span>24시 리본동물</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker8 = L.marker(savedPinCoords.hosp8 || defaultPinCoords.hosp8, { icon: hospIcon8, draggable: true }).addTo(googleMap);
-                hospMarker8.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp8', pos.lat, pos.lng);
-                    alert('💾 [24시 리본동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 10. 닥터펫동물의료센터 커스텀 마커 핀
-                var hospIcon9 = L.divIcon({
-                    className: 'custom-hospital-marker-9',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 닥터펫동물의료센터\\n📍 주소: 부산 부산진구 개금동 511-1\\n📞 직통: 051-891-8575')">
-                               <span>🏥</span>
-                               <span>닥터펫동물센터</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">24시 응급</span>
-                           </div>`,
-                    iconSize: [125, 24],
-                    iconAnchor: [62, 12]
-                });
-                var hospMarker9 = L.marker(savedPinCoords.hosp9 || defaultPinCoords.hosp9, { icon: hospIcon9, draggable: true }).addTo(googleMap);
-                hospMarker9.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp9', pos.lat, pos.lng);
-                    alert('💾 [닥터펫동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 11. 신호동물병원 커스텀 마커 핀
-                var hospIcon10 = L.divIcon({
-                    className: 'custom-hospital-marker-10',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 신호동물병원\\n📍 주소: 부산 강서구 신호동 304-9\\n📞 직통: 051-972-0972')">
-                               <span>🏥</span>
-                               <span>신호동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker10 = L.marker(savedPinCoords.hosp10 || defaultPinCoords.hosp10, { icon: hospIcon10, draggable: true }).addTo(googleMap);
-                hospMarker10.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp10', pos.lat, pos.lng);
-                    alert('💾 [신호동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 12. 코끼리동물병원 커스텀 마커 핀
-                var hospIcon11 = L.divIcon({
-                    className: 'custom-hospital-marker-11',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 코끼리동물병원\\n📍 주소: 부산 사하구 신평동 589-1\\n📞 직통: 051-204-7576\\n🐾 개·고양이 / 주차 불가능\\n⏰ 월·수·금 09:00~16:30 / 화·목 09:00~18:00')">
-                               <span>🏥</span>
-                               <span>코끼리동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [125, 24],
-                    iconAnchor: [62, 12]
-                });
-                var hospMarker11 = L.marker(savedPinCoords.hosp11 || defaultPinCoords.hosp11, { icon: hospIcon11, draggable: true }).addTo(googleMap);
-                hospMarker11.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp11', pos.lat, pos.lng);
-                    alert('💾 [코끼리동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 13. 행복한 동물병원 커스텀 마커 핀
-                var hospIcon12 = L.divIcon({
-                    className: 'custom-hospital-marker-12',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 행복한 동물병원\\n📍 주소: 부산 사하구 신평동 569-51\\n📞 직통: 051-714-2435\\n🚗 주차: 가게 바로 앞 가능\\n⏰ 월~금 10:00-19:30 / 토 10:00-17:00 (휴게 13-14시, 일 휴무)')">
-                               <span>🏥</span>
-                               <span>행복한 동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [125, 24],
-                    iconAnchor: [62, 12]
-                });
-                var hospMarker12 = L.marker(savedPinCoords.hosp12 || defaultPinCoords.hosp12, { icon: hospIcon12, draggable: true }).addTo(googleMap);
-                hospMarker12.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp12', pos.lat, pos.lng);
-                    alert('💾 [행복한 동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 14. 정직한동물병원 커스텀 마커 핀
-                var hospIcon13 = L.divIcon({
-                    className: 'custom-hospital-marker-13',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 정직한동물병원\\n📍 주소: 부산 사하구 신평동 409-1\\n📞 직통: 051-205-2323\\n🚗 주차: 뒷편 아파트\\n⏰ 월·화·목·금 10:00-21:00 / 수·토·일 10:00-19:00')">
-                               <span>🏥</span>
-                               <span>정직한동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [125, 24],
-                    iconAnchor: [62, 12]
-                });
-                var hospMarker13 = L.marker(savedPinCoords.hosp13 || defaultPinCoords.hosp13, { icon: hospIcon13, draggable: true }).addTo(googleMap);
-                hospMarker13.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp13', pos.lat, pos.lng);
-                    alert('💾 [정직한동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 15. 사하동물병원 커스텀 마커 핀 (야간응급)
-                var hospIcon14 = L.divIcon({
-                    className: 'custom-hospital-marker-14',
-                    html: `<div class="custom-hosp-badge" style="background: linear-gradient(135deg, #ef4444, #991b1b); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 사하동물병원 (외과·노령동물·야간응급)\\n📍 주소: 부산 사하구 당리동 373-4\\n📞 직통: 0507-1308-1891\\n🚗 주차: 건물 바로 뒷편 전용주차장\\n⏰ 주간 09:00-20:00 / 야간응급 21:00-07:00')">
-                               <span>🏥</span>
-                               <span>사하동물병원</span>
-                               <span style="background: #ffffff; color: #dc2626; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">야간응급</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker14 = L.marker(savedPinCoords.hosp14 || defaultPinCoords.hosp14, { icon: hospIcon14, draggable: true }).addTo(googleMap);
-                hospMarker14.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp14', pos.lat, pos.lng);
-                    alert('💾 [사하동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 16. 박동물병원 커스텀 마커 핀
-                var hospIcon15 = L.divIcon({
-                    className: 'custom-hospital-marker-15',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 박동물병원\\n📍 주소: 부산 사하구 당리동 325-1\\n📞 직통: 051-202-7002\\n🚗 주차: 건물 뒷편 전용주차장\\n🩺 중성화수술·처방사료·애견미용')">
-                               <span>🏥</span>
-                               <span>박동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [115, 24],
-                    iconAnchor: [57, 12]
-                });
-                var hospMarker15 = L.marker(savedPinCoords.hosp15 || defaultPinCoords.hosp15, { icon: hospIcon15, draggable: true }).addTo(googleMap);
-                hospMarker15.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp15', pos.lat, pos.lng);
-                    alert('💾 [박동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 17. 모아동물병원 커스텀 마커 핀
-                var hospIcon16 = L.divIcon({
-                    className: 'custom-hospital-marker-16',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 모아동물병원\\n📍 주소: 부산 사하구 장림동 325-67\\n📞 직통: 051-265-0114\\n⏰ 월~금 10:00-19:30 / 토 10:00-17:00 (휴게 12:30-14:00, 일 휴무)\\n🚗 주차: 무료 주차 가능 (인근 K2주차장 50m 지원)\\n🩺 대학병원 전공의·2차병원 과장 출신, 수술·심화내과·고양이 전문')">
-                               <span>🏥</span>
-                               <span>모아동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker16 = L.marker(savedPinCoords.hosp16 || defaultPinCoords.hosp16, { icon: hospIcon16, draggable: true }).addTo(googleMap);
-                hospMarker16.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp16', pos.lat, pos.lng);
-                    alert('💾 [모아동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 18. 괴정동물병원 커스텀 마커 핀
-                var hospIcon17 = L.divIcon({
-                    className: 'custom-hospital-marker-17',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 괴정동물병원\\n📍 주소: 부산 사하구 괴정동 896-17\\n📞 직통: 051-207-3344\\n⏰ 월~금 10:00-19:00 / 토 10:00-17:00 (휴게 12:30-13:30, 일 휴무)\\n🚗 주차: 주차장 없음 (건물 옆편 골목길 이용)')">
-                               <span>🏥</span>
-                               <span>괴정동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker17 = L.marker(savedPinCoords.hosp17 || defaultPinCoords.hosp17, { icon: hospIcon17, draggable: true }).addTo(googleMap);
-                hospMarker17.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp17', pos.lat, pos.lng);
-                    alert('💾 [괴정동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 19. 네오메디컬동물병원 커스텀 마커 핀
-                var hospIcon18 = L.divIcon({
-                    className: 'custom-hospital-marker-18',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 네오메디컬동물병원\\n📍 주소: 부산 강서구 명지동 3442-4\\n📞 직통: 0507-1331-4546\\n⏰ 평일 09:00-19:00 / 토·공휴일 10:00-17:00 / 일 10:00-14:00\\n🐾 개·고양이·햄스터·조류·파충류 / 세스코 멤버스 / 미용·메리츠화재 보험 청구 지원\\n🚗 주차: 건물 뒷편 5대 공간')">
-                               <span>🏥</span>
-                               <span>네오메디컬동물병원</span>
-                               <span style="background: #ffffff; color: #7c3aed; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">전문 메디컬</span>
-                           </div>`,
-                    iconSize: [148, 24],
-                    iconAnchor: [74, 12]
-                });
-                var hospMarker18 = L.marker(savedPinCoords.hosp18 || defaultPinCoords.hosp18, { icon: hospIcon18, draggable: true }).addTo(googleMap);
-                hospMarker18.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp18', pos.lat, pos.lng);
-                    alert('💾 [네오메디컬동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 20. 테디펫닥터동물병원 커스텀 마커 핀
-                var hospIcon19 = L.divIcon({
-                    className: 'custom-hospital-marker-19',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 테디펫닥터동물병원\\n📍 주소: 부산 강서구 명지동 3455-6\\n📞 직통: 0507-1443-5951\\n⏰ 월~금 10:00-19:00(접수마감 18:30) / 토 10:00-16:00(접수마감 15:30) / 휴게 12:00-13:00 / 일 휴무\\n🐾 개·고양이 (피부·내과·안과·치과·예방·이비인후·비뇨기·외과·정형외과·산과)')">
-                               <span>🏥</span>
-                               <span>테디펫닥터동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [148, 24],
-                    iconAnchor: [74, 12]
-                });
-                var hospMarker19 = L.marker(savedPinCoords.hosp19 || defaultPinCoords.hosp19, { icon: hospIcon19, draggable: true }).addTo(googleMap);
-                hospMarker19.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp19', pos.lat, pos.lng);
-                    alert('💾 [테디펫닥터동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 21. 어울림동물메디컬센터 커스텀 마커 핀
-                var hospIcon20 = L.divIcon({
-                    className: 'custom-hospital-marker-20',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 어울림동물메디컬센터\\n📍 주소: 부산 강서구 명지동 3420-7\\n📞 직통: 0507-1442-7582\\n⏰ 09:30-21:00(접수마감 20:30) / 주말·공휴일 진료 / 매주 수요일 휴진\\n🐾 개·고양이·고슴도치·햄스터 / 호텔·입원\\n🚗 주차: 건물 내 지하주차장 (유료)')">
-                               <span>🏥</span>
-                               <span>어울림동물메디컬센터</span>
-                               <span style="background: #ffffff; color: #7c3aed; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">전문 메디컬</span>
-                           </div>`,
-                    iconSize: [158, 24],
-                    iconAnchor: [79, 12]
-                });
-                var hospMarker20 = L.marker(savedPinCoords.hosp20 || defaultPinCoords.hosp20, { icon: hospIcon20, draggable: true }).addTo(googleMap);
-                hospMarker20.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp20', pos.lat, pos.lng);
-                    alert('💾 [어울림동물메디컬센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 22. 김현태김동민동물의료센터 커스텀 마커 핀
-                var hospIcon21 = L.divIcon({
-                    className: 'custom-hospital-marker-21',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #7c3aed, #6d28d9); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 김현태김동민동물의료센터\\n📍 주소: 부산 사하구 다대동 33-1\\n📞 직통: 0507-1377-7584\\n⏰ 월·화·수·금·토 10:00-21:00(마감 19:50) / 목·일 10:00-19:00(마감 17:50) / 휴게 12:30-14:30\\n🐾 개·고양이 / 입원\\n🚗 주차: 건물 앞 주차 (만차 시 병원 전화 안내)')">
-                               <span>🏥</span>
-                               <span>김현태김동민동물의료센터</span>
-                               <span style="background: #ffffff; color: #7c3aed; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">전문 메디컬</span>
-                           </div>`,
-                    iconSize: [172, 24],
-                    iconAnchor: [86, 12]
-                });
-                var hospMarker21 = L.marker(savedPinCoords.hosp21 || defaultPinCoords.hosp21, { icon: hospIcon21, draggable: true }).addTo(googleMap);
-                hospMarker21.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp21', pos.lat, pos.lng);
-                    alert('💾 [김현태김동민동물의료센터] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
-
-                // 23. 국제동물병원 커스텀 마커 핀
-                var hospIcon22 = L.divIcon({
-                    className: 'custom-hospital-marker-22',
-                    html: `<div class="custom-hosp-badge-regular" style="background: linear-gradient(135deg, #0284c7, #0369a1); color: white; padding: 3px 8px; border-radius: 12px; font-weight: bold; font-size: 10.5px; border: 1.5px solid #ffffff; cursor: move; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;" onclick="alert('🏥 국제동물병원\\n📍 주소: 부산 강서구 명지동 3357-6\\n📞 직통: 051-204-7588\\n⏰ 월~금 10:00-20:00(마감 19:30) / 토 10:00-16:30(마감 16:00) / 휴게 12:30-13:30 / 일 휴무\\n🐾 개·고양이 (12개 과목·입원)\\n🚗 주차: 건물 지하주차장 (유료)')">
-                               <span>🏥</span>
-                               <span>국제동물병원</span>
-                               <span style="background: #ffffff; color: #0284c7; font-size: 9px; padding: 1px 4px; border-radius: 6px; font-weight: bold;">주간 진료</span>
-                           </div>`,
-                    iconSize: [120, 24],
-                    iconAnchor: [60, 12]
-                });
-                var hospMarker22 = L.marker(savedPinCoords.hosp22 || defaultPinCoords.hosp22, { icon: hospIcon22, draggable: true }).addTo(googleMap);
-                hospMarker22.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    savePinCoord('hosp22', pos.lat, pos.lng);
-                    alert('💾 [국제동물병원] 마커 핀 위치가 이동하여 영구 저장되었습니다!');
-                });
+                // 부산/양산 제휴 동물병원 전체 40개 마커 핀 일괄 생성 및 관제 지도 등록
+                renderAllHospitalMarkersOnAdminMap();
             }
         }
 
