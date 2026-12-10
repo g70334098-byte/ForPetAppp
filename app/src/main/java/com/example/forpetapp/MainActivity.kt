@@ -3943,6 +3943,102 @@ object PersistentStorageManager {
                 additionalServices = listOf("365일 24시간 수의사 상주 응급센터", "강아지, 고양이, 조류 진료 가능", "메리츠화재 펫보험 자동 간편 청구 지원"),
                 businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 / 회진 09:00 - 10:00 응급전용)",
                 parkingInfo = "🚗 전용 주차장 2시간 무료 주차 가능"
+            ),
+            HospitalInfo(
+                name = "오리진 동물피부과병원",
+                region = "부산 수영구",
+                type = "부산 최초 동물피부과 전문병원",
+                address = "부산 수영구 민락동 110-82 3층",
+                phone = "051-753-7582",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("동물피부과전문센터"),
+                additionalServices = listOf("부산 최초 동물피부과 전문병원 (예약제)", "아토피, 알레르기, 만성 귓병, 털빠짐 정밀 치료", "수변어린이공원 공영주차장 후문 바로 앞"),
+                businessHours = "⏰ 화,수,금: 10:00 - 18:30 (휴게 13:00 - 14:00)\n⏰ 목: 14:00 - 18:30\n⏰ 토: 10:00 - 17:30 (휴게 13:00 - 14:00)\n🚫 일,월: 정기휴무 (매주 일요일, 월요일 휴진)",
+                parkingInfo = "🚗 수변어린이공원 공영주차장(광안해변로370번길 9-23) 이용"
+            ),
+            HospitalInfo(
+                name = "이상동물병원",
+                region = "부산 수영구",
+                type = "수영동 주간 안심진료",
+                address = "부산 수영구 수영동 519",
+                phone = "051-759-0225",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("수영동 지역 안심 진료", "애견미용 및 정밀 검진"),
+                businessHours = "⏰ 월~금: 10:00 - 19:00 (휴게 12:00 - 13:00)\n⏰ 토: 10:00 - 18:00 (휴게 12:00 - 13:00)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 앞 및 옆 주차 가능"
+            ),
+            HospitalInfo(
+                name = "유어캣고양이병원",
+                region = "부산 수영구",
+                type = "고양이 단독 전문병원 / 일요일진료",
+                address = "부산 수영구 민락동 774 센텀비스타동원2차 상가 2층",
+                phone = "0507-1308-1275",
+                targetSpecies = listOf("고양이"),
+                departments = listOf("고양이전문센터", "내과", "치과", "예방의학과"),
+                additionalServices = listOf("고양이 단독 진료 전용 병원", "고양이 복막염, 구내염, 방광염, 전신고혈압", "호텔 및 입원실 완비", "센텀비스타동원2차 상가 주차"),
+                businessHours = "⏰ 월~토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 마감 18:30)\n⏰ 일: 10:00 - 17:00 (휴게 13:00 - 14:00 / 마감 16:30)",
+                parkingInfo = "🚗 상가 주차장 이용 무료 (B1층 연결)"
+            ),
+            HospitalInfo(
+                name = "센텀동물메디컬센터 24시",
+                region = "부산 수영구",
+                type = "365일 24시간 응급 / 고양이골드 / 수의외과박사",
+                address = "부산 수영구 수영동 450-11",
+                phone = "051-746-7582",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급센터", "정형외과센터", "심장영상센터", "고양이친화골드센터"),
+                additionalServices = listOf("365일 24시간 수의사 상주 응급센터", "ISFM 고양이 친화 병원 GOLD 등급 (3층 단독층 분리)", "수의외과학 박사 집도 슬개골 재탈구 책임보증제", "지정주차장 2시간 주차비 지원"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 응급진료)",
+                parkingInfo = "🚗 본원 앞 및 에덴/신한/365드림치과 주차장 2시간 주차비 지원"
+            ),
+            HospitalInfo(
+                name = "부산 24시 수영동물의료센터",
+                region = "부산 수영구",
+                type = "365일 24시간 응급센터",
+                address = "부산 수영구 광안동 659-5",
+                phone = "0507-1450-6555",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급센터", "피부과", "내과", "안과", "치과", "영상의학과", "외과", "정형외과"),
+                additionalServices = listOf("365일 24시간 수의사 상주 응급센터", "옆 건물 힐탑더블시티 오피스텔 주차 지원", "제로페이 가맹점"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 응급진료)",
+                parkingInfo = "🚗 옆 건물 힐탑더블시티 오피스텔 주차장 진료시간 주차 지원"
+            ),
+            HospitalInfo(
+                name = "다온동물병원",
+                region = "부산 남구",
+                type = "대연동 내과 종양 / 고양이수술",
+                address = "부산 남구 대연동 1858",
+                phone = "051-622-2171",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("종양항암센터", "고양이수술센터", "내과", "피부과"),
+                additionalServices = listOf("내과 종양 및 항암 치료 전문", "고양이 수술 특화 진료", "동백전/지역화폐 가맹점"),
+                businessHours = "⏰ 월~화,목,금: 09:30 - 19:00 (휴게 12:30 - 13:30)\n⏰ 수,토: 09:30 - 18:00 (휴게 12:30 - 13:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 전용 주차장 무료 주차"
+            ),
+            HospitalInfo(
+                name = "더본외과동물의료센터",
+                region = "부산 남구",
+                type = "외과박사 3인 집도 / 일요일진료 / CT MRI",
+                address = "부산 남구 대연동 29-1",
+                phone = "051-711-7515",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("외과박사센터", "골관절센터", "척추신경센터", "종양항암센터", "재활센터", "영상진단센터(CT/MRI)"),
+                additionalServices = listOf("외과박사 3인 직접 집도 전문센터", "최첨단 CT 및 MRI 기반 디스크·종양 정밀 수술", "일요일 정상 진료 운영 (10:00 - 19:00)"),
+                businessHours = "⏰ 월~일: 10:00 - 19:00 (365일 주7일 진료 / 휴게 12:30 - 14:00)",
+                parkingInfo = "🚗 인근 일화주차장(용소로7번길 102, 70m 거리) 주차비 전액 지원"
+            ),
+            HospitalInfo(
+                name = "조양래동물의료센터",
+                region = "부산 남구",
+                type = "365일 24시간 응급 / 메리츠 펫보험",
+                address = "부산 남구 대연동 1746-5",
+                phone = "051-621-8880",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급실", "피부과", "내과", "안과", "치과", "영상의학과", "외과", "정형외과"),
+                additionalServices = listOf("365일 24시간 수의사 상주 응급실", "메리츠화재 펫보험 간편 청구 지원", "호텔 및 대형 입원실"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (주간 10:00-19:00 / 이브닝 19:00-22:00 / 야간응급)",
+                parkingInfo = "🚗 건물 내 주차장 이용"
             )
         )
         if (jsonStr == null) return defaultList
@@ -11818,7 +11914,7 @@ fun HomeScreenContent(
         var newHospDepts by remember { mutableStateOf("피부과, 예방의학과, 내과, 이비인후과, 안과, 비뇨기과, 치과, 외과, 임상병리학과, 영상의학과, 정형외과, 산과") }
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
-        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "금정구", "기장군", "기타구")
+        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "수영구", "해운대구", "금정구", "기장군", "기타구")
         val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
         val filteredHospitals = hospitals.filter { item ->
@@ -17438,7 +17534,7 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "금정구", "기장군", "기타구")
+    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "수영구", "해운대구", "금정구", "기장군", "기타구")
     val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
     val filteredHospitals = hospitals.filter { item ->

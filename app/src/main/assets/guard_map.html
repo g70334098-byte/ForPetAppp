@@ -1010,6 +1010,78 @@
                 markers.hosp106 = L.marker([35.2125500, 129.0785500], { icon: hosp106Icon }).addTo(map);
                 markers.hosp106.bindPopup('<div style="min-width:260px;"><b>🏥 부산 24시 더휴동물의료센터</b><br>📍 부산 동래구 온천동 456-29<br>📞 0507-1355-6060<br>⏰ 365일 24시간 응급센터 & 조류 진료/메리츠 펫보험</div>');
 
+                // 8.43. 오리진 동물피부과병원 (부산 수영구 민락동 110-82)
+                var hosp107Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-special"><span>🏥</span><span>오리진 동물피부과</span><span class="badge-sub-special">부산 최초 피부과</span></div>',
+                    iconSize: [230, 36], iconAnchor: [115, 36]
+                });
+                markers.hosp107 = L.marker([35.1558500, 129.1328500], { icon: hosp107Icon }).addTo(map);
+                markers.hosp107.bindPopup('<div style="min-width:260px;"><b>🏥 오리진 동물피부과병원</b><br>📍 부산 수영구 민락동 110-82 3층<br>📞 051-753-7582<br>🩺 부산 최초 동물피부과 전문병원 (예약제)</div>');
+
+                // 8.44. 이상동물병원 (부산 수영구 수영동 519)
+                var hosp108Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>수영 이상동물병원</span><span class="badge-sub-regular">수영동</span></div>',
+                    iconSize: [205, 36], iconAnchor: [102, 36]
+                });
+                markers.hosp108 = L.marker([35.1685500, 129.1158500], { icon: hosp108Icon }).addTo(map);
+                markers.hosp108.bindPopup('<div style="min-width:260px;"><b>🏥 이상동물병원</b><br>📍 부산 수영구 수영동 519<br>📞 051-759-0225</div>');
+
+                // 8.45. 유어캣고양이병원 (부산 수영구 민락동 774)
+                var hosp109Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-special"><span>🏥</span><span>유어캣 고양이병원</span><span class="badge-sub-special">고양이단독/일요일</span></div>',
+                    iconSize: [230, 36], iconAnchor: [115, 36]
+                });
+                markers.hosp109 = L.marker([35.1662500, 129.1172500], { icon: hosp109Icon }).addTo(map);
+                markers.hosp109.bindPopup('<div style="min-width:260px;"><b>🏥 유어캣고양이병원</b><br>📍 부산 수영구 민락동 774 센텀비스타동원2차 2층<br>📞 0507-1308-1275<br>🩺 고양이 단독 전용 병원 & 일요일 진료</div>');
+
+                // 8.46. 센텀동물메디컬센터 24시 (부산 수영구 수영동 450-11)
+                var hosp110Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge"><span>🏥</span><span>24시 센텀동물메디컬센터</span><span class="badge-sub">365일 24시</span></div>',
+                    iconSize: [240, 36], iconAnchor: [120, 36]
+                });
+                markers.hosp110 = L.marker([35.1698500, 129.1145500], { icon: hosp110Icon }).addTo(map);
+                markers.hosp110.bindPopup('<div style="min-width:260px;"><b>🏥 센텀동물메디컬센터 24시</b><br>📍 부산 수영구 수영동 450-11<br>📞 051-746-7582<br>⏰ 365일 24시간 응급센터 & 고양이친화 GOLD/슬개골 보증</div>');
+
+                // 8.47. 부산 24시 수영동물의료센터 (부산 수영구 광안동 659-5)
+                var hosp111Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge"><span>🏥</span><span>24시 수영동물의료센터</span><span class="badge-sub">365일 24시</span></div>',
+                    iconSize: [230, 36], iconAnchor: [115, 36]
+                });
+                markers.hosp111 = L.marker([35.1612500, 129.1152500], { icon: hosp111Icon }).addTo(map);
+                markers.hosp111.bindPopup('<div style="min-width:260px;"><b>🏥 부산 24시 수영동물의료센터</b><br>📍 부산 수영구 광안동 659-5<br>📞 0507-1450-6555<br>⏰ 365일 24시간 수의사 상주 응급센터</div>');
+
+                // 8.48. 다온동물병원 (부산 남구 대연동 1858)
+                var hosp112Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>대연 다온동물병원</span><span class="badge-sub-regular">종양/고양이수술</span></div>',
+                    iconSize: [225, 36], iconAnchor: [112, 36]
+                });
+                markers.hosp112 = L.marker([35.1368500, 129.0985500], { icon: hosp112Icon }).addTo(map);
+                markers.hosp112.bindPopup('<div style="min-width:260px;"><b>🏥 다온동물병원</b><br>📍 부산 남구 대연동 1858<br>📞 051-622-2171<br>🩺 대연동 내과 종양 항암치료 & 고양이 수술 특화</div>');
+
+                // 8.49. 더본외과동물의료센터 (부산 남구 대연동 29-1)
+                var hosp113Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-special"><span>🏥</span><span>더본외과동물의료센터</span><span class="badge-sub-special">외과박사 3인</span></div>',
+                    iconSize: [230, 36], iconAnchor: [115, 36]
+                });
+                markers.hosp113 = L.marker([35.1352500, 129.1012500], { icon: hosp113Icon }).addTo(map);
+                markers.hosp113.bindPopup('<div style="min-width:260px;"><b>🏥 더본외과동물의료센터</b><br>📍 부산 남구 대연동 29-1<br>📞 051-711-7515<br>🩺 외과박사 3인 집도 & CT/MRI/슬개골/디스크/일요일진료</div>');
+
+                // 8.50. 조양래동물의료센터 (부산 남구 대연동 1746-5)
+                var hosp114Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge"><span>🏥</span><span>조양래동물의료센터</span><span class="badge-sub">365일 24시</span></div>',
+                    iconSize: [225, 36], iconAnchor: [112, 36]
+                });
+                markers.hosp114 = L.marker([35.1342500, 129.0978500], { icon: hosp114Icon }).addTo(map);
+                markers.hosp114.bindPopup('<div style="min-width:260px;"><b>🏥 조양래동물의료센터</b><br>📍 부산 남구 대연동 1746-5<br>📞 051-621-8880<br>⏰ 365일 24시간 응급실 운영 & 메리츠 펫보험 청구</div>');
+
                 // 9. 24시 리본동물의료센터 (부산 동래구 명륜동 506-13) - 24시간 응급 진료
                 var hosp8Icon = L.divIcon({
                     className: '',
