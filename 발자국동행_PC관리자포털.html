@@ -1411,24 +1411,21 @@
 
         function createGuardCarIcon(guard, isSelected) {
             const borderGlow = isSelected
-                ? 'border: 2px solid #38bdf8; box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.4), 0 8px 20px rgba(0,0,0,0.5);'
-                : 'border: 2px solid #ffffff; box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45);';
+                ? 'border: 1.5px solid #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.4);'
+                : 'border: 1.5px solid #ffffff; box-shadow: 0 3px 8px rgba(0,0,0,0.3);';
             return L.divIcon({
                 className: 'custom-guard-pin-wrapper-' + guard.id,
                 html: `<div class="guard-pin-container" onclick="selectGuard('${guard.id}')">
                            <div class="guard-pin-card" style="background: linear-gradient(135deg, ${guard.color || '#0284c7'}, #0f172a); ${borderGlow}">
                                <div class="guard-pin-icon">👨‍✈️</div>
-                               <div class="guard-pin-info">
-                                   <span class="guard-pin-title">${guard.name || '박찬헌 가드'}</span>
-                                   <span class="guard-pin-plate">${guard.plate || '부산 38가 5394'}</span>
-                               </div>
-                               <span class="guard-pin-live">GPS LIVE</span>
+                               <span class="guard-pin-title">${guard.name || '박찬헌'}</span>
+                               <span class="guard-pin-live">LIVE</span>
                            </div>
                            <div class="guard-pin-pointer" style="border-top-color: ${guard.color || '#0284c7'};"></div>
                            <div class="guard-pin-radar"></div>
                        </div>`,
-                iconSize: [180, 56],
-                iconAnchor: [90, 56]
+                iconSize: [110, 36],
+                iconAnchor: [55, 36]
             });
         }
 

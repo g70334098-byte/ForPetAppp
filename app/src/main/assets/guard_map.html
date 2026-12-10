@@ -62,7 +62,7 @@
             line-height: 1.5;
             font-size: 13px;
         }
-        /* 📍 가드 3D 쉴드 핀 마커 스타일 */
+        /* 📍 컴팩트 미니 라운드 핀 마커 스타일 */
         .guard-pin-container {
             position: relative;
             display: flex;
@@ -70,74 +70,64 @@
             align-items: center;
             cursor: pointer;
             user-select: none;
-            transition: transform 0.2s ease-in-out;
+            transition: transform 0.15s ease-in-out;
         }
         .guard-pin-container:hover {
-            transform: scale(1.08);
+            transform: scale(1.1);
         }
         .guard-pin-card {
             background: linear-gradient(135deg, #0284c7, #0f172a);
             color: #ffffff;
-            padding: 5px 12px;
-            border-radius: 18px;
-            box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45);
-            border: 2px solid #ffffff;
+            padding: 3px 8px;
+            border-radius: 20px;
+            box-shadow: 0 4px 10px rgba(2, 132, 199, 0.35);
+            border: 1.5px solid #ffffff;
             display: flex;
             align-items: center;
-            gap: 7px;
+            gap: 4px;
             white-space: nowrap;
             z-index: 2;
         }
         .guard-pin-icon {
-            font-size: 15px;
-            background: rgba(255, 255, 255, 0.22);
+            font-size: 11px;
+            background: rgba(255, 255, 255, 0.25);
             border-radius: 50%;
-            width: 26px;
-            height: 26px;
+            width: 20px;
+            height: 20px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
-        .guard-pin-info {
-            display: flex;
-            flex-direction: column;
-            text-align: left;
-        }
         .guard-pin-title {
             font-weight: 800;
-            font-size: 11px;
+            font-size: 10.5px;
             color: #ffffff;
-            line-height: 1.2;
-        }
-        .guard-pin-plate {
-            font-size: 9.5px;
-            color: #38bdf8;
-            font-weight: 700;
+            line-height: 1;
         }
         .guard-pin-live {
             background: #10b981;
             color: #ffffff;
-            font-size: 8.5px;
+            font-size: 8px;
             font-weight: 800;
-            padding: 2px 6px;
-            border-radius: 8px;
+            padding: 1px 4px;
+            border-radius: 6px;
             animation: guard-live-pulse 1.5s infinite;
         }
         .guard-pin-pointer {
             width: 0;
             height: 0;
-            border-left: 8px solid transparent;
-            border-right: 8px solid transparent;
-            border-top: 10px solid #0284c7;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid #0284c7;
             margin-top: -1px;
             z-index: 2;
         }
         .guard-pin-radar {
             position: absolute;
-            bottom: -6px;
-            width: 16px;
-            height: 12px;
-            background: rgba(2, 132, 199, 0.5);
+            bottom: -4px;
+            width: 10px;
+            height: 8px;
+            background: rgba(2, 132, 199, 0.4);
             border-radius: 50%;
             transform: rotateX(60deg);
             animation: guard-radar-pulse 1.8s infinite ease-out;
@@ -342,23 +332,20 @@
                     maxZoom: 20
                 }).addTo(map);
 
-                // 1. 발동 케어카 3D 쉴드 핀 마커 (실시간 GPS 연동)
+                // 1. 발동 케어카 라운드 미니 핀 마커 (실시간 GPS 연동)
                 var carIcon = L.divIcon({
                     className: '',
                     html: '<div class="guard-pin-container">' +
                           '<div class="guard-pin-card">' +
                           '<div class="guard-pin-icon">👨‍✈️</div>' +
-                          '<div class="guard-pin-info">' +
-                          '<span class="guard-pin-title">박찬헌 가드</span>' +
-                          '<span class="guard-pin-plate">부산 38가 5394</span>' +
-                          '</div>' +
-                          '<span class="guard-pin-live">GPS LIVE</span>' +
+                          '<span class="guard-pin-title">박찬헌</span>' +
+                          '<span class="guard-pin-live">LIVE</span>' +
                           '</div>' +
                           '<div class="guard-pin-pointer"></div>' +
                           '<div class="guard-pin-radar"></div>' +
                           '</div>',
-                    iconSize: [180, 56],
-                    iconAnchor: [90, 56]
+                    iconSize: [110, 36],
+                    iconAnchor: [55, 36]
                 });
                 markers.car = L.marker([carLat, carLng], { icon: carIcon }).addTo(map);
                 markers.car.bindPopup(

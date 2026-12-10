@@ -394,7 +394,7 @@
             resize: none; height: 90px; outline: none; font-weight: 600;
         }
 
-        /* 📍 가드 3D 쉴드 핀 마커 스타일 */
+        /* 📍 컴팩트 라운드 미니 핀 마커 스타일 */
         .guard-pin-container {
             position: relative;
             display: flex;
@@ -402,42 +402,78 @@
             align-items: center;
             cursor: pointer;
             user-select: none;
-            transition: transform 0.2s ease-in-out;
+            transition: transform 0.15s ease-in-out;
         }
         .guard-pin-container:hover {
-            transform: scale(1.08);
+            transform: scale(1.1);
         }
         .guard-pin-card {
             background: linear-gradient(135deg, #0284c7, #0f172a);
             color: #ffffff;
-            padding: 5px 12px;
-            border-radius: 18px;
-            box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45);
-            border: 2px solid #ffffff;
+            padding: 3px 8px;
+            border-radius: 20px;
+            box-shadow: 0 4px 10px rgba(2, 132, 199, 0.35);
+            border: 1.5px solid #ffffff;
             display: flex;
             align-items: center;
-            gap: 7px;
+            gap: 4px;
             white-space: nowrap;
             z-index: 2;
         }
         .guard-pin-icon {
-            font-size: 15px;
-            background: rgba(255, 255, 255, 0.22);
+            font-size: 11px;
+            background: rgba(255, 255, 255, 0.25);
             border-radius: 50%;
-            width: 26px;
-            height: 26px;
+            width: 20px;
+            height: 20px;
             display: flex;
             align-items: center;
             justify-content: center;
         }
-        .guard-pin-info {
-            display: flex;
-            flex-direction: column;
-            text-align: left;
-        }
         .guard-pin-title {
             font-weight: 800;
-            font-size: 11px;
+            font-size: 10.5px;
+            color: #ffffff;
+            line-height: 1;
+        }
+        .guard-pin-live {
+            background: #10b981;
+            color: #ffffff;
+            font-size: 8px;
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 6px;
+            animation: guard-live-pulse 1.5s infinite;
+        }
+        .guard-pin-pointer {
+            width: 0;
+            height: 0;
+            border-left: 5px solid transparent;
+            border-right: 5px solid transparent;
+            border-top: 6px solid #0284c7;
+            margin-top: -1px;
+            z-index: 2;
+        }
+        .guard-pin-radar {
+            position: absolute;
+            bottom: -4px;
+            width: 10px;
+            height: 8px;
+            background: rgba(2, 132, 199, 0.4);
+            border-radius: 50%;
+            transform: rotateX(60deg);
+            animation: guard-radar-pulse 1.8s infinite ease-out;
+            z-index: 1;
+        }
+        @keyframes guard-live-pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.55; }
+            100% { opacity: 1; }
+        }
+        @keyframes guard-radar-pulse {
+            0% { transform: scale(1) rotateX(60deg); opacity: 0.9; }
+            100% { transform: scale(3.5) rotateX(60deg); opacity: 0; }
+        }
             color: #ffffff;
             line-height: 1.2;
         }
@@ -1505,24 +1541,21 @@
 
         function createGuardCarIcon(guard, isSelected) {
             const borderGlow = isSelected
-                ? 'border: 2px solid #38bdf8; box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.4), 0 8px 20px rgba(0,0,0,0.5);'
-                : 'border: 2px solid #ffffff; box-shadow: 0 6px 16px rgba(2, 132, 199, 0.45);';
+                ? 'border: 1.5px solid #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.4);'
+                : 'border: 1.5px solid #ffffff; box-shadow: 0 3px 8px rgba(0,0,0,0.3);';
             return L.divIcon({
                 className: 'custom-guard-pin-wrapper-' + guard.id,
                 html: `<div class="guard-pin-container" onclick="selectGuard('${guard.id}')">
                            <div class="guard-pin-card" style="background: linear-gradient(135deg, ${guard.color || '#0284c7'}, #0f172a); ${borderGlow}">
                                <div class="guard-pin-icon">👨‍✈️</div>
-                               <div class="guard-pin-info">
-                                   <span class="guard-pin-title">${guard.name || '박찬헌 가드'}</span>
-                                   <span class="guard-pin-plate">${guard.plate || '부산 38가 5394'}</span>
-                               </div>
-                               <span class="guard-pin-live">GPS LIVE</span>
+                               <span class="guard-pin-title">${guard.name || '박찬헌'}</span>
+                               <span class="guard-pin-live">LIVE</span>
                            </div>
                            <div class="guard-pin-pointer" style="border-top-color: ${guard.color || '#0284c7'};"></div>
                            <div class="guard-pin-radar"></div>
                        </div>`,
-                iconSize: [180, 56],
-                iconAnchor: [90, 56]
+                iconSize: [110, 36],
+                iconAnchor: [55, 36]
             });
         }
 
