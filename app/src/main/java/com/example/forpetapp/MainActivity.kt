@@ -6946,35 +6946,52 @@ fun BookingHistoryScreen(
 
                                 HorizontalDivider()
 
-                                Row(
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedButton(
+                                    // 🛵 배민 스타일 가드 실시간 위치 지도 보기 메인 버튼
+                                    Button(
                                         onClick = { showGpsMapForBooking = booking },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(42.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF2DD4BF),
+                                            contentColor = Color(0xFF0F172A)
+                                        )
                                     ) {
-                                        Text("🗺️ GPS지도", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text("🛵", fontSize = 15.sp)
+                                            Text("가드 실시간 위치 보기 (배민 스타일 GPS 관제)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                        }
                                     }
 
-                                    OutlinedButton(
-                                        onClick = { showBodycamForBooking = booking },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text("📹 바디캠", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                    }
+                                        OutlinedButton(
+                                            onClick = { showBodycamForBooking = booking },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("📹 바디캠 영상", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        }
 
-                                    OutlinedButton(
-                                        onClick = { showChatForBooking = booking },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
-                                    ) {
-                                        Text("💬 안심 톡", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        OutlinedButton(
+                                            onClick = { showChatForBooking = booking },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("💬 가드 안심 톡", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        }
                                     }
                                 }
 
