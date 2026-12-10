@@ -21,6 +21,7 @@ import com.google.firebase.messaging.RemoteMessage
  */
 class ForPetFirebaseMessagingService : FirebaseMessagingService() {
 
+    @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         android.util.Log.d("ForPetFCM", "New FCM registration token: $token")
