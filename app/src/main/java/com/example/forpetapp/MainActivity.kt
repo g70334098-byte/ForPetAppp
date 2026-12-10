@@ -3463,6 +3463,66 @@ object PersistentStorageManager {
                 additionalServices = listOf("송정 해수욕장 부근 안심 진료", "반려동물 동반 가능"),
                 businessHours = "⏰ 월~토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 12:30)\n🚫 일: 정기휴무 (매주 일요일)",
                 parkingInfo = "🚗 건물 뒤편 지정 주차장 무료 이용"
+            ),
+            HospitalInfo(
+                name = "사랑의동물병원",
+                region = "부산 해운대구",
+                type = "심장/호르몬/노령동물 특화",
+                address = "부산 해운대구 좌동 1407-2",
+                phone = "051-702-1626",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "순환기내과", "내분비내과"),
+                additionalServices = listOf("심장질환, 호르몬질환 및 대사질환 전문 심화진료", "노령견/노령묘 생명연장 정밀 케어", "유아 놀이방 및 단체이용 가능"),
+                businessHours = "⏰ 월~금: 10:00 - 18:30 (휴게 12:00 - 13:00)\n⏰ 토: 10:00 - 15:00 (휴게 12:00 - 13:00)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 내 기계식 주차 가능"
+            ),
+            HospitalInfo(
+                name = "훈동물병원",
+                region = "부산 해운대구",
+                type = "해운대 좌동 주간진료",
+                address = "부산 해운대구 좌동 1289-2",
+                phone = "051-702-0100",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("슬개골탈구, 심장사상충, 아토피, 비대성심근병증 전문", "매월 2/4째 목요일 및 매주 일요일 휴진"),
+                businessHours = "⏰ 월~토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 18:30)\n🚫 매월 2,4째 목요일 및 매주 일요일 휴진",
+                parkingInfo = "🚗 주차타워 및 병원 앞 도로 공용주차장 이용"
+            ),
+            HospitalInfo(
+                name = "신도시동물병원",
+                region = "부산 해운대구",
+                type = "평일 야간진료 (20시)",
+                address = "부산 해운대구 좌동 1289-4",
+                phone = "051-703-6996",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("평일 밤 20:00까지 야간 진료"),
+                businessHours = "⏰ 월~금: 09:30 - 20:00 (접수마감 19:55)\n⏰ 토: 09:30 - 17:00 (접수마감 16:55)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 내 지하주차장 이용"
+            ),
+            HospitalInfo(
+                name = "ing동물병원 (아이앤지)",
+                region = "부산 해운대구",
+                type = "박사급 수의사진 / CCTV 오픈",
+                address = "부산 해운대구 좌동 1295-4",
+                phone = "0507-1371-5575",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("외과", "내과", "영상의학과", "예방의학과"),
+                additionalServices = listOf("처치실/수술실/미용실 CCTV 대기실 모니터 실시간 공개", "슬개골/십자인대/최소절개 중성화/만성피부병 특화", "대형견 입원장 및 전염병 격리실"),
+                businessHours = "⏰ 월~금: 10:00 - 20:00 (휴게 13:00 - 14:00 / 마감 19:30)\n⏰ 토: 10:00 - 18:00 (휴게 13:00 - 14:00 / 마감 17:30)\n⏰ 일: 11:00 - 16:00 (1,3,5째주 일요일 오픈)\n🚫 매달 1,3,5번째 일요일 정기 휴무",
+                parkingInfo = "🚗 건물 뒷편 4자리 주차 가능"
+            ),
+            HospitalInfo(
+                name = "조앤박동물병원",
+                region = "부산 해운대구",
+                type = "수의안과 특화 / ISFM 고양이인증",
+                address = "부산 해운대구 좌동 985-2",
+                phone = "0507-1434-7512",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("수의안과클리닉", "고양이친화클리닉", "내과", "외과", "건강검진센터"),
+                additionalServices = listOf("강남 중앙동물메디컬 안과팀장 출신 수의안과 특화진료", "해운대 최초 ISFM 고양이친화병원 인증", "진료 전 과정 투명 공개 오픈 클리닉"),
+                businessHours = "⏰ 월~금: 09:30 - 19:00 (휴게 12:30 - 13:30)\n⏰ 토: 09:30 - 15:00 (수/토 박원장님 수의안과 진료)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 전용 주차 및 무료 발렛파킹 지원"
             )
         )
         if (jsonStr == null) return defaultList
@@ -16958,7 +17018,7 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "기장군", "기타구")
+    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "기장군", "기타구")
     val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
     val filteredHospitals = hospitals.filter { item ->
