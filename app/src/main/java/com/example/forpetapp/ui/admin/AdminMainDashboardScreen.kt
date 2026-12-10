@@ -196,7 +196,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("💰 오늘 가결제액", fontSize = 10.sp, color = Color.Gray)
-                            Text("${formattedTotalAmount} 원", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFFFBBF24))
+                            Text("$formattedTotalAmount 원", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFFFBBF24))
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("⭐ 평균 평점", fontSize = 10.sp, color = Color.Gray)
@@ -353,8 +353,11 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                             Text("👥 전체 가입 회원 DB 조회 및 포인트 관리", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
                         }
 
-                        items(adminMembersList.size) { index ->
-                            val (memberName, phone, petAndPoint) = adminMembersList[index]
+                        items(adminBookingOrders.size) { index ->
+                            val memberItem = adminMembersList[index]
+                            val memberName = memberItem.first
+                            val phone = memberItem.second
+                            val petAndPoint = memberItem.third
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(14.dp),
