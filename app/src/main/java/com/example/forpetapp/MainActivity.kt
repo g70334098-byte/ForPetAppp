@@ -5284,6 +5284,8 @@ fun LiveGpsMapDialog(
         }
     }
 
+    val assignedCar = booking.vehicleInfo.ifBlank { "발동 케어카 (부산 38가 5394 / 박찬헌 가드)" }
+
     AlertDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.95f),
@@ -5298,14 +5300,14 @@ fun LiveGpsMapDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("🗺️", fontSize = 20.sp)
-                    Text("실시간 안심 관제", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("🛵", fontSize = 20.sp)
+                    Text("담당 가드 실시간 위치 관제", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
                 }
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = Color(0xFFDCFCE7)
+                    color = Color(0xFF2DD4BF)
                 ) {
-                    Text("🟢 LIVE GPS", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    Text("🟢 LIVE", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }
         },
@@ -5314,7 +5316,7 @@ fun LiveGpsMapDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // 1. 내비게이션 경로 요약 헤더 (슬림 모드)
+                // 1. 내비게이션 경로 요약 헤더 (지정 가드 정보 표시)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(8.dp),
@@ -5323,13 +5325,13 @@ fun LiveGpsMapDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(1.dp), modifier = Modifier.weight(1f)) {
-                            Text("🏡 ${booking.pickupAddress.ifBlank { "자택 픽업지" }} ➔ 🏥 ${booking.hospitalName}", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("발동 케어카 | 🟢 실시간 위치 관제 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
+                            Text("👨‍✈️ 지정 배차: $assignedCar", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 12.sp)
+                            Text("🏡 ${booking.pickupAddress.ifBlank { "자택 픽업지" }} ➔ 🏥 ${booking.hospitalName}", fontSize = 11.sp, color = Color(0xFF38BDF8), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -6950,7 +6952,7 @@ fun BookingHistoryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // 🛵 배민 스타일 가드 실시간 위치 지도 보기 메인 버튼
+                                    // 🛵 지정된 담당 가드 실시간 위치 확인 메인 버튼
                                     Button(
                                         onClick = { showGpsMapForBooking = booking },
                                         modifier = Modifier
@@ -6967,7 +6969,7 @@ fun BookingHistoryScreen(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text("🛵", fontSize = 15.sp)
-                                            Text("가드 실시간 위치 보기 (배민 스타일 GPS 관제)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                                            Text("담당 가드 실시간 위치 확인", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         }
                                     }
 
