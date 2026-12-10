@@ -2496,6 +2496,11 @@ object PersistentStorageManager {
             name.contains("해운대동물메디컬") -> 35.1658500 to 129.1782500
             name.contains("성심동물") -> 35.1698500 to 129.1762500
             name.contains("온누리") -> 35.1728500 to 129.1788500
+            name.contains("명지") || address.contains("강서") || address.contains("명지") || address.contains("신호") -> 35.0830 to 128.8950
+            address.contains("북구") || address.contains("덕천") || address.contains("화명") || address.contains("만덕") -> 35.2115 to 129.0085
+            address.contains("사상") || address.contains("괘법") || address.contains("엄궁") -> 35.1525 to 128.9912
+            address.contains("사하") || address.contains("하단") || address.contains("괴정") || address.contains("다대") -> 35.1055 to 128.9625
+            address.contains("부산진") || address.contains("서면") || address.contains("양정") -> 35.1585 to 129.0595
             address.contains("해운대") -> 35.1630 to 129.1630
             address.contains("금정구") -> 35.2300 to 129.0880
             address.contains("동래") -> 35.2050 to 129.0830
@@ -12078,8 +12083,22 @@ fun HomeScreenContent(
             mainMatch && subMatch
         }
 
-        val currentLat = 35.1630
-        val currentLng = 129.1630
+        var currentLat by remember { mutableDoubleStateOf(35.0830) }
+        var currentLng by remember { mutableDoubleStateOf(128.8950) }
+
+        LaunchedEffect(Unit) {
+            try {
+                val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+                val lastLoc = try {
+                    locationManager?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                        ?: locationManager?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+                } catch (_: SecurityException) { null }
+                if (lastLoc != null && lastLoc.latitude > 1.0 && lastLoc.longitude > 1.0) {
+                    currentLat = lastLoc.latitude
+                    currentLng = lastLoc.longitude
+                }
+            } catch (_: Exception) {}
+        }
 
         val sortedFilteredHospitals = filteredHospitals.sortedBy { item ->
             val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
@@ -17710,8 +17729,22 @@ fun BusanHospitalPickerDialog(
         mainMatch && subMatch
     }
 
-    val currentLat = 35.1630
-    val currentLng = 129.1630
+    var currentLat by remember { mutableDoubleStateOf(35.0830) }
+    var currentLng by remember { mutableDoubleStateOf(128.8950) }
+
+    LaunchedEffect(Unit) {
+        try {
+            val locationManager = context.getSystemService(android.content.Context.LOCATION_SERVICE) as? android.location.LocationManager
+            val lastLoc = try {
+                locationManager?.getLastKnownLocation(android.location.LocationManager.GPS_PROVIDER)
+                    ?: locationManager?.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
+            } catch (_: SecurityException) { null }
+            if (lastLoc != null && lastLoc.latitude > 1.0 && lastLoc.longitude > 1.0) {
+                currentLat = lastLoc.latitude
+                currentLng = lastLoc.longitude
+            }
+        } catch (_: Exception) {}
+    }
 
     val sortedFilteredHospitals = filteredHospitals.sortedBy { item ->
         val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
