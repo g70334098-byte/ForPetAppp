@@ -3355,6 +3355,114 @@ object PersistentStorageManager {
                 additionalServices = listOf("노령견/노령묘 고위험 마취 사전 검진 스케일링", "고양이친화클리닉", "중증 내과 질환 체계적 관리", "침술재활 및 입원/호텔"),
                 businessHours = "⏰ 월·화·목·금: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 18:30)\n⏰ 토: 10:00 - 18:00 (휴게 13:00 - 14:00 / 접수마감 17:30)\n⏰ 일: 10:00 - 14:00 (접수마감 13:30)\n🚫 수: 정기휴무 (매주 수요일)",
                 parkingInfo = "🚗 상가건물 내 주차 가능 (주차비 무료 지원)"
+            ),
+            HospitalInfo(
+                name = "쓰다듬동물병원",
+                region = "부산 기장군",
+                type = "야간 진료 (21:00까지)",
+                address = "부산 기장군 일광읍 삼성리 888-7",
+                phone = "051-722-4053",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "예방의학과"),
+                additionalServices = listOf("야간 21:00까지 진료", "반려동물 동반 가능"),
+                businessHours = "⏰ 화~일: 13:00 - 21:00\n🚫 월: 정기휴무 (매주 월요일)",
+                parkingInfo = "🚗 주차 가능 (무료 주차)"
+            ),
+            HospitalInfo(
+                name = "바른진료 동물병원",
+                region = "부산 기장군",
+                type = "일광 신도시 / 중성화 수술",
+                address = "부산 기장군 일광읍 삼성리 825-2",
+                phone = "051-724-7570",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "정형외과", "피부과"),
+                additionalServices = listOf("슬개골탈구 및 중성화 수술 전문", "휠체어 이용 가능 매장"),
+                businessHours = "⏰ 월~수,금: 10:00 - 19:00 (휴게 13:00 - 14:00)\n⏰ 목: 12:00 - 18:00\n⏰ 토: 10:00 - 17:00 (휴게 13:00 - 14:00)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒷편 지상 및 지하주차장 무료 주차"
+            ),
+            HospitalInfo(
+                name = "일광해빛동물병원",
+                region = "부산 기장군",
+                type = "토끼 진료 / 슬개골 / 입원실",
+                address = "부산 기장군 일광읍 삼성리 830-8",
+                phone = "0507-1493-7975",
+                targetSpecies = listOf("개", "고양이", "토끼"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("토끼/특수동물 진료", "슬개골탈구, 자궁축농증, 종양수술", "입원실 및 애견미용"),
+                businessHours = "⏰ 월~토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 18:30)\n⏰ 일: 10:00 - 17:00 (휴게 13:00 - 14:00 / 접수마감 16:30)",
+                parkingInfo = "🚗 전용 주차장 무료 이용"
+            ),
+            HospitalInfo(
+                name = "기장i동물의료센터",
+                region = "부산 기장군",
+                type = "대형 센터 / 호텔 / 입원",
+                address = "부산 기장군 일광읍 삼성리 809-1",
+                phone = "051-710-7172",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "임상병리학과", "영상의학과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("호텔 및 입원실 운영", "췌장염, 방광결석, 심장사상충, 비장종양 정밀검진"),
+                businessHours = "⏰ 월,화,목~토: 10:00 - 18:30 (휴게 13:00 - 14:00 / 마감 18:30)\n⏰ 일: 10:00 - 16:30 (휴게 13:00 - 14:00 / 마감 16:30)\n🚫 수: 정기휴무 (매주 수요일)",
+                parkingInfo = "🚗 건물 뒷편 주차장 이용 시 4시간 무료 주차"
+            ),
+            HospitalInfo(
+                name = "온동물병원",
+                region = "부산 기장군",
+                type = "동부리 주간진료",
+                address = "부산 기장군 기장읍 동부리 365-12",
+                phone = "051-942-0123",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("인체무해한 살균소독수 무료 리필 증정 서비스"),
+                businessHours = "⏰ 월~금: 09:30 - 19:00 (휴게 12:00 - 13:00 / 마감 18:30)\n⏰ 토: 10:00 - 16:00 (휴게 12:00 - 13:00 / 마감 15:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒷편 9자리 주차 공간 주차 가능"
+            ),
+            HospitalInfo(
+                name = "디알씨동물병원 (DRC)",
+                region = "부산 기장군",
+                type = "동물 외과수술 전문",
+                address = "부산 기장군 기장읍 동부리 124",
+                phone = "051-624-8275",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("외과", "내과", "야간응급"),
+                additionalServices = listOf("외과 수술 전문", "제로페이 가맹점", "매월 마지막 월요일 휴진"),
+                businessHours = "⏰ 월,화,목,금: 10:00 - 17:00\n⏰ 수,토: 10:00 - 15:00\n🚫 일: 정기휴무 및 매월 마지막 월요일 휴진",
+                parkingInfo = "🚗 주차 가능"
+            ),
+            HospitalInfo(
+                name = "기장동물병원",
+                region = "부산 기장군",
+                type = "대라리 주간진료",
+                address = "부산 기장군 기장읍 대라리 35-12",
+                phone = "051-721-8075",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("기장 전통 동물병원"),
+                businessHours = "⏰ 월~금: 09:00 - 18:30 (휴게 12:30 - 13:30)\n⏰ 토: 09:00 - 13:00\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒤편 공영주차장 이용"
+            ),
+            HospitalInfo(
+                name = "힐링페츠 동물병원",
+                region = "부산 기장군",
+                type = "노령동물 / 고양이 전문",
+                address = "부산 기장군 기장읍 대라리 162-18",
+                phone = "051-724-7585",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "안과", "치과", "영상의학과", "예방의학과"),
+                additionalServices = listOf("초음파, DR 디지털 엑스레이, 혈액생화학검사기 구비", "노령동물 정밀검진"),
+                businessHours = "⏰ 월~금: 09:30 - 18:30 (휴게 13:00 - 14:00)\n⏰ 토: 09:30 - 14:00\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒤편 빌라 및 골목길 주차"
+            ),
+            HospitalInfo(
+                name = "해밀동물병원",
+                region = "부산 해운대구",
+                type = "해운대 송정동 주간진료",
+                address = "부산 해운대구 송정동 311-22",
+                phone = "0507-1337-1766",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("송정 해수욕장 부근 안심 진료", "반려동물 동반 가능"),
+                businessHours = "⏰ 월~토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 12:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒤편 지정 주차장 무료 이용"
             )
         )
         if (jsonStr == null) return defaultList
