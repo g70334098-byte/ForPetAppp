@@ -3295,6 +3295,66 @@ object PersistentStorageManager {
                 ),
                 businessHours = "⏰ 월~금: 10:00 - 20:00 (휴게 12:30 - 13:30 / 접수마감 19:30)\n⏰ 토: 10:00 - 16:30 (휴게 12:30 - 13:30 / 접수마감 16:00)\n🚫 일: 정기휴무 (매주 일요일)",
                 parkingInfo = "🚗 건물 지하주차장 이용 가능 (유료)"
+            ),
+            HospitalInfo(
+                name = "지동물병원",
+                region = "부산 기장군",
+                type = "메리츠 펫보험 청구 지원",
+                address = "부산 기장군 정관읍 용수리 1312-5",
+                phone = "051-728-0557",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "임상병리학과", "영상의학과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과"),
+                additionalServices = listOf("메리츠화재 펫보험 간편 청구 지원 병원", "미용 서비스", "외이염, 아토피, 중성화, 스케일링, 슬개골탈구, 당뇨병"),
+                businessHours = "⏰ 월~금: 09:00 - 19:00 (휴게 12:30 - 13:30 / 접수마감 18:30)\n⏰ 토: 09:00 - 13:00 (접수마감 12:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 뒤편 3자리 및 길가 주차 가능"
+            ),
+            HospitalInfo(
+                name = "정관착한동물의료센터",
+                region = "부산 기장군",
+                type = "야간 진료 (20:30까지)",
+                address = "부산 기장군 정관읍 매학리 713-6",
+                phone = "051-923-0119",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("미용", "제로페이 결제 가용", "당일 진료 상황에 따라 조기 접수 마감 가능"),
+                businessHours = "⏰ 월~금: 10:00 - 20:30 (휴게 13:00 - 14:00 / 접수마감 19:30)\n⏰ 토: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 18:00)\n⏰ 일: 10:00 - 18:00 (휴게 13:00 - 14:00 / 접수마감 17:00)",
+                parkingInfo = "🚗 건물 내 지하주차장 이용 무료"
+            ),
+            HospitalInfo(
+                name = "아산동물의료센터",
+                region = "부산 기장군",
+                type = "고양이전용 / 무릎수술전문",
+                address = "부산 기장군 정관읍 매학리 717-3",
+                phone = "0507-1422-7522",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "정형외과", "고양이친화클리닉"),
+                additionalServices = listOf("고양이 전용 입원장, 호텔 및 전용 진료실", "슬개골탈구 무릎수술 전문 병원", "반려동물 동반 가능"),
+                businessHours = "⏰ 월~금: 09:30 - 19:00 (휴게 13:00 - 14:00)\n⏰ 토: 09:30 - 18:00 (휴게 13:00 - 14:00)\n⏰ 일: 10:00 - 16:00",
+                parkingInfo = "🚗 전용 주차 가능"
+            ),
+            HospitalInfo(
+                name = "좌천동물병원",
+                region = "부산 기장군",
+                type = "기장 장안읍 주간진료",
+                address = "부산 기장군 장안읍 좌천리 252-13",
+                phone = "051-727-0170",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("제로페이 가맹점"),
+                businessHours = "⏰ 영업시간: 전화문의 (051-727-0170)",
+                parkingInfo = "🚗 주차 가능"
+            ),
+            HospitalInfo(
+                name = "마레동물병원",
+                region = "부산 기장군",
+                type = "노령견 스케일링 / 중증내과",
+                address = "부산 기장군 일광읍 삼성리 893",
+                phone = "051-988-5025",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "치과", "외과", "피부과", "예방의학과", "안과", "임상병리학과", "영상의학과", "비뇨기과", "이비인후과", "정형외과", "산과"),
+                additionalServices = listOf("노령견/노령묘 고위험 마취 사전 검진 스케일링", "고양이친화클리닉", "중증 내과 질환 체계적 관리", "침술재활 및 입원/호텔"),
+                businessHours = "⏰ 월·화·목·금: 10:00 - 19:00 (휴게 13:00 - 14:00 / 접수마감 18:30)\n⏰ 토: 10:00 - 18:00 (휴게 13:00 - 14:00 / 접수마감 17:30)\n⏰ 일: 10:00 - 14:00 (접수마감 13:30)\n🚫 수: 정기휴무 (매주 수요일)",
+                parkingInfo = "🚗 상가건물 내 주차 가능 (주차비 무료 지원)"
             )
         )
         if (jsonStr == null) return defaultList
@@ -16790,7 +16850,7 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "기타구")
+    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "기장군", "기타구")
     val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
     val filteredHospitals = hospitals.filter { item ->

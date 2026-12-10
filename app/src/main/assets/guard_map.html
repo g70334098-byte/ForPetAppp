@@ -776,6 +776,51 @@
                     '</div>'
                 );
 
+                // 8.17. 지동물병원 (부산 기장군 정관읍 용수리 1312-5)
+                var hosp53Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>기장 지동물병원</span><span class="badge-sub-regular">메리츠 청구지원</span></div>',
+                    iconSize: [210, 36], iconAnchor: [105, 36]
+                });
+                markers.hosp53 = L.marker([35.3188500, 129.1725500], { icon: hosp53Icon }).addTo(map);
+                markers.hosp53.bindPopup('<div style="min-width:260px;"><b>🏥 지동물병원</b><br>📍 부산 기장군 정관읍 용수리 1312-5<br>📞 051-728-0557<br>💳 메리츠화재 펫보험 간편청구 지원</div>');
+
+                // 8.18. 정관착한동물의료센터 (부산 기장군 정관읍 매학리 713-6)
+                var hosp54Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>정관착한동물의료센터</span><span class="badge-sub-regular">야간진료</span></div>',
+                    iconSize: [215, 36], iconAnchor: [107, 36]
+                });
+                markers.hosp54 = L.marker([35.3218500, 129.1788500], { icon: hosp54Icon }).addTo(map);
+                markers.hosp54.bindPopup('<div style="min-width:260px;"><b>🏥 정관착한동물의료센터</b><br>📍 부산 기장군 정관읍 매학리 713-6<br>📞 051-923-0119<br>⏰ 평일 20:30까지 야간진료</div>');
+
+                // 8.19. 아산동물의료센터 (부산 기장군 정관읍 매학리 717-3)
+                var hosp55Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>정관 아산동물의료센터</span><span class="badge-sub-regular">고양이전용</span></div>',
+                    iconSize: [220, 36], iconAnchor: [110, 36]
+                });
+                markers.hosp55 = L.marker([35.3225500, 129.1795500], { icon: hosp55Icon }).addTo(map);
+                markers.hosp55.bindPopup('<div style="min-width:260px;"><b>🏥 아산동물의료센터</b><br>📍 부산 기장군 정관읍 매학리 717-3<br>📞 0507-1422-7522<br>🐾 고양이전용 입원장/호텔 & 슬개골 무릎수술 전문</div>');
+
+                // 8.20. 좌천동물병원 (부산 기장군 장안읍 좌천리 252-13)
+                var hosp56Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>기장 좌천동물병원</span><span class="badge-sub-regular">장안읍</span></div>',
+                    iconSize: [200, 36], iconAnchor: [100, 36]
+                });
+                markers.hosp56 = L.marker([35.3128500, 129.2315500], { icon: hosp56Icon }).addTo(map);
+                markers.hosp56.bindPopup('<div style="min-width:260px;"><b>🏥 좌천동물병원</b><br>📍 부산 기장군 장안읍 좌천리 252-13<br>📞 051-727-0170</div>');
+
+                // 8.21. 마레동물병원 (부산 기장군 일광읍 삼성리 893)
+                var hosp57Icon = L.divIcon({
+                    className: '',
+                    html: '<div class="custom-hosp-badge-regular"><span>🏥</span><span>일광 마레동물병원</span><span class="badge-sub-regular">노령견 스케일링</span></div>',
+                    iconSize: [215, 36], iconAnchor: [107, 36]
+                });
+                markers.hosp57 = L.marker([35.2685500, 129.2328500], { icon: hosp57Icon }).addTo(map);
+                markers.hosp57.bindPopup('<div style="min-width:260px;"><b>🏥 마레동물병원</b><br>📍 부산 기장군 일광읍 삼성리 893<br>📞 051-988-5025<br>🩺 노령견/노령묘 마취 스케일링 & 중증 내과 전문</div>');
+
                 // 9. 24시 리본동물의료센터 (부산 동래구 명륜동 506-13) - 24시간 응급 진료
                 var hosp8Icon = L.divIcon({
                     className: '',
