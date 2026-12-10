@@ -11100,22 +11100,13 @@ fun PetFuneralBookingDialog(
                             )
                         }
 
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(
-                                value = petName,
-                                onValueChange = { petName = it },
-                                label = { Text("아이 이름") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                            OutlinedTextField(
-                                value = ownerName,
-                                onValueChange = { ownerName = it },
-                                label = { Text("보호자 실명") },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true
-                            )
-                        }
+                        OutlinedTextField(
+                            value = petName,
+                            onValueChange = { petName = it },
+                            label = { Text("아이 이름") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
                     }
                 }
 
@@ -12040,8 +12031,8 @@ fun HomeScreenContent(
         var newHospDepts by remember { mutableStateOf("피부과, 예방의학과, 내과, 이비인후과, 안과, 비뇨기과, 치과, 외과, 임상병리학과, 영상의학과, 정형외과, 산과") }
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
-        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "수영구", "해운대구", "금정구", "기장군", "기타구")
-        val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
+        val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구")
+        val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "덕계/평산", "석계/상북", "남양산/중앙")
 
         val filteredHospitals = hospitals.filter { item ->
             val addr = item.address + " " + item.region
@@ -12055,15 +12046,30 @@ fun HomeScreenContent(
             }
 
             val subMatch = if (selectedMainCity == "부산광역시" && selectedSubDistrict != "전체") {
-                if (selectedSubDistrict == "기타구") {
-                    busanDistricts.filter { it != "전체" && it != "기타구" }.none { addr.contains(it) }
-                } else {
-                    addr.contains(selectedSubDistrict)
+                when (selectedSubDistrict) {
+                    "해운대구" -> addr.contains("해운대") || addr.contains("우동") || addr.contains("중동") || addr.contains("좌동") || addr.contains("송정") || addr.contains("재송") || addr.contains("반여") || addr.contains("반송")
+                    "기장군" -> addr.contains("기장") || addr.contains("정관") || addr.contains("일광") || addr.contains("장안") || addr.contains("좌천") || addr.contains("대라") || addr.contains("동부")
+                    "금정구" -> addr.contains("금정") || addr.contains("장전") || addr.contains("부곡") || addr.contains("구서") || addr.contains("남산") || addr.contains("서동")
+                    "동래구" -> addr.contains("동래") || addr.contains("명륜") || addr.contains("온천") || addr.contains("안락") || addr.contains("사직")
+                    "수영구" -> addr.contains("수영") || addr.contains("민락") || addr.contains("광안") || addr.contains("남천") || addr.contains("망미")
+                    "남구" -> addr.contains("남구") || addr.contains("대연") || addr.contains("용호") || addr.contains("문현") || addr.contains("용당")
+                    "북구" -> addr.contains("북구") || addr.contains("덕천") || addr.contains("화명") || addr.contains("만덕") || addr.contains("구포")
+                    "부산진구" -> addr.contains("부산진") || addr.contains("서면") || addr.contains("양정") || addr.contains("전포") || addr.contains("가야") || addr.contains("당감") || addr.contains("부전")
+                    "사상구" -> addr.contains("사상") || addr.contains("괘법") || addr.contains("감전") || addr.contains("엄궁") || addr.contains("주례")
+                    "사하구" -> addr.contains("사하") || addr.contains("하단") || addr.contains("괴정") || addr.contains("다대") || addr.contains("신평") || addr.contains("장림")
+                    "연제구" -> addr.contains("연제") || addr.contains("연산") || addr.contains("거제")
+                    "강서구" -> addr.contains("강서") || addr.contains("명지") || addr.contains("지사") || addr.contains("녹산") || addr.contains("대저")
+                    else -> addr.contains(selectedSubDistrict)
                 }
             } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {
-                if (selectedSubDistrict == "물금읍") addr.contains("물금")
-                else if (selectedSubDistrict == "증산/범어") addr.contains("증산") || addr.contains("범어")
-                else true
+                when (selectedSubDistrict) {
+                    "물금읍" -> addr.contains("물금")
+                    "증산/범어" -> addr.contains("증산") || addr.contains("범어")
+                    "덕계/평산" -> addr.contains("덕계") || addr.contains("평산")
+                    "석계/상북" -> addr.contains("석계") || addr.contains("상북")
+                    "남양산/중앙" -> addr.contains("남양산") || addr.contains("중앙") || addr.contains("삼호") || addr.contains("동면") || addr.contains("양산")
+                    else -> true
+                }
             } else {
                 true
             }
@@ -13324,25 +13330,13 @@ fun HomeScreenContent(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("2. 기본 정보 📝", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                            Row(
+                            OutlinedTextField(
+                                value = bookingPetName,
+                                onValueChange = { bookingPetName = it },
+                                label = { Text("반려동물 이름") },
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = bookingPetName,
-                                    onValueChange = { bookingPetName = it },
-                                    label = { Text("반려동물 이름") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
-                                    value = bookingOwnerName,
-                                    onValueChange = { bookingOwnerName = it },
-                                    label = { Text("보호자 실명") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                            }
+                                singleLine = true
+                            )
 
                             OutlinedTextField(
                                 value = familyPhone,
@@ -14865,25 +14859,13 @@ fun HomeScreenContent(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("2. 기본 및 비상 연락처 정보 📝", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                            Row(
+                            OutlinedTextField(
+                                value = emergencyPetName,
+                                onValueChange = { emergencyPetName = it },
+                                label = { Text("반려동물 이름") },
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = emergencyPetName,
-                                    onValueChange = { emergencyPetName = it },
-                                    label = { Text("반려동물 이름") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                                OutlinedTextField(
-                                    value = emergencyOwnerName,
-                                    onValueChange = { emergencyOwnerName = it },
-                                    label = { Text("보호자 실명") },
-                                    modifier = Modifier.weight(1f),
-                                    singleLine = true
-                                )
-                            }
+                                singleLine = true
+                            )
                             OutlinedTextField(
                                 value = emergencyPhone,
                                 onValueChange = { emergencyPhone = it },
@@ -17676,8 +17658,8 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "수영구", "해운대구", "금정구", "기장군", "기타구")
-    val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
+    val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구")
+    val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "덕계/평산", "석계/상북", "남양산/중앙")
 
     val filteredHospitals = hospitals.filter { item ->
         val addr = item.address + " " + item.region
@@ -17691,15 +17673,30 @@ fun BusanHospitalPickerDialog(
         }
 
         val subMatch = if (selectedMainCity == "부산광역시" && selectedSubDistrict != "전체") {
-            if (selectedSubDistrict == "기타구") {
-                busanDistricts.filter { it != "전체" && it != "기타구" }.none { addr.contains(it) }
-            } else {
-                addr.contains(selectedSubDistrict)
+            when (selectedSubDistrict) {
+                "해운대구" -> addr.contains("해운대") || addr.contains("우동") || addr.contains("중동") || addr.contains("좌동") || addr.contains("송정") || addr.contains("재송") || addr.contains("반여") || addr.contains("반송")
+                "기장군" -> addr.contains("기장") || addr.contains("정관") || addr.contains("일광") || addr.contains("장안") || addr.contains("좌천") || addr.contains("대라") || addr.contains("동부")
+                "금정구" -> addr.contains("금정") || addr.contains("장전") || addr.contains("부곡") || addr.contains("구서") || addr.contains("남산") || addr.contains("서동")
+                "동래구" -> addr.contains("동래") || addr.contains("명륜") || addr.contains("온천") || addr.contains("안락") || addr.contains("사직")
+                "수영구" -> addr.contains("수영") || addr.contains("민락") || addr.contains("광안") || addr.contains("남천") || addr.contains("망미")
+                "남구" -> addr.contains("남구") || addr.contains("대연") || addr.contains("용호") || addr.contains("문현") || addr.contains("용당")
+                "북구" -> addr.contains("북구") || addr.contains("덕천") || addr.contains("화명") || addr.contains("만덕") || addr.contains("구포")
+                "부산진구" -> addr.contains("부산진") || addr.contains("서면") || addr.contains("양정") || addr.contains("전포") || addr.contains("가야") || addr.contains("당감") || addr.contains("부전")
+                "사상구" -> addr.contains("사상") || addr.contains("괘법") || addr.contains("감전") || addr.contains("엄궁") || addr.contains("주례")
+                "사하구" -> addr.contains("사하") || addr.contains("하단") || addr.contains("괴정") || addr.contains("다대") || addr.contains("신평") || addr.contains("장림")
+                "연제구" -> addr.contains("연제") || addr.contains("연산") || addr.contains("거제")
+                "강서구" -> addr.contains("강서") || addr.contains("명지") || addr.contains("지사") || addr.contains("녹산") || addr.contains("대저")
+                else -> addr.contains(selectedSubDistrict)
             }
         } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {
-            if (selectedSubDistrict == "물금읍") addr.contains("물금")
-            else if (selectedSubDistrict == "증산/범어") addr.contains("증산") || addr.contains("범어")
-            else true
+            when (selectedSubDistrict) {
+                "물금읍" -> addr.contains("물금")
+                "증산/범어" -> addr.contains("증산") || addr.contains("범어")
+                "덕계/평산" -> addr.contains("덕계") || addr.contains("평산")
+                "석계/상북" -> addr.contains("석계") || addr.contains("상북")
+                "남양산/중앙" -> addr.contains("남양산") || addr.contains("중앙") || addr.contains("삼호") || addr.contains("동면") || addr.contains("양산")
+                else -> true
+            }
         } else {
             true
         }
