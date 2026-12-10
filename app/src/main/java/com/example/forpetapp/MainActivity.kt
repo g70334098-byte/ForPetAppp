@@ -303,6 +303,8 @@ fun ForPetApp() {
         )
     }
 
+    var showPetSetupOnSignUp by remember { mutableStateOf(false) }
+
     val currentDensity = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.CompositionLocalProvider(
         androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
@@ -333,6 +335,7 @@ fun ForPetApp() {
                     onLoginSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName ->
                         isAdminUser = isAdmin
                         currentAdminName = adminName
+                        showPetSetupOnSignUp = false
                         currentScreen = if (isDedicatedAdminWorkspace) {
                             ScreenState.ADMIN
                         } else {
@@ -346,6 +349,7 @@ fun ForPetApp() {
                     onSignUpSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName ->
                         isAdminUser = isAdmin
                         currentAdminName = adminName
+                        showPetSetupOnSignUp = true
                         currentScreen = if (isDedicatedAdminWorkspace) {
                             ScreenState.ADMIN
                         } else {
@@ -357,12 +361,14 @@ fun ForPetApp() {
                 ScreenState.MAIN -> ForPetMainScreen(
                     isAdminUser = isAdminUser,
                     isLargeFontMode = isLargeFontMode,
+                    showPetSetupOnSignUp = showPetSetupOnSignUp,
                     onToggleLargeFontMode = { enabled ->
                         isLargeFontMode = enabled
                         PersistentStorageManager.saveLargeFontMode(context, isLargeFontMode)
                     },
                     onLogout = {
                         PersistentStorageManager.clearUserSession(context)
+                        showPetSetupOnSignUp = false
                         currentScreen = ScreenState.LOGIN
                     }
                 )
@@ -4565,12 +4571,14 @@ object PersistentStorageManager {
 fun ForPetMainScreen(
     isAdminUser: Boolean = false,
     isLargeFontMode: Boolean = false,
+    showPetSetupOnSignUp: Boolean = false,
     onToggleLargeFontMode: (Boolean) -> Unit = {},
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
     var backPressedTime by remember { mutableLongStateOf(0L) }
+    var showWelcomePetSetupDialog by remember(showPetSetupOnSignUp) { mutableStateOf(showPetSetupOnSignUp) }
 
     // 🔙 서브 탭(1: 예약, 2: 케어기록, 3: 마이페이지)에서 뒤로가기 누르면 홈 탭(0)으로 복귀
     BackHandler(enabled = (selectedTab != 0)) {
@@ -4614,6 +4622,41 @@ fun ForPetMainScreen(
     var savedPetSymptoms by remember { mutableStateOf(PersistentStorageManager.loadPetSymptoms(context, "구토 및 식욕 부진, 슬개골 탈구 2기")) }
     var savedBirthMillis by remember { mutableStateOf(PersistentStorageManager.loadPetBirthMillis(context)) }
     val userReferralCode = remember { "K7TB94" }
+
+    if (showWelcomePetSetupDialog) {
+        AlertDialog(
+            onDismissRequest = { showWelcomePetSetupDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🎉", fontSize = 22.sp)
+                    Text("회원가입을 환영합니다!", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🎁 신규 가입 웰컴 1,000 포인트 적립 완료!", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
+                    Text("원활한 1:1 방문 케어 서비스 이용 및 맞춤 혜택을 위해 [마이페이지 ➔ 내 반려동물 설정]에서 우리 아이의 프로필을 등록해 보세요 🐾", fontSize = 12.5.sp, color = Color(0xFF334155), lineHeight = 18.sp)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showWelcomePetSetupDialog = false
+                        selectedTab = 3
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("🐾 내 반려동물 설정하러 가기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWelcomePetSetupDialog = false }) {
+                    Text("나중에 하기", color = Color.Gray, fontSize = 12.sp)
+                }
+            }
+        )
+    }
 
     val bookingList = remember(currentUserId) {
         mutableStateListOf<BookingItem>().apply {
@@ -17372,27 +17415,14 @@ fun MyPetDetailScreen(
                         }
                     }
 
-                    Row(
+                    OutlinedTextField(
+                        value = petName,
+                        onValueChange = { petName = it },
+                        label = { Text("반려동물 이름") },
+                        placeholder = { Text("예: 초코") },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedTextField(
-                            value = petName,
-                            onValueChange = { petName = it },
-                            label = { Text("반려동물 이름") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-
-                        OutlinedTextField(
-                            value = ownerRealName,
-                            onValueChange = { ownerRealName = it },
-                            label = { Text("보호자 실명") },
-                            placeholder = { Text("예: 홍길동") },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true
-                        )
-                    }
+                        singleLine = true
+                    )
 
                     OutlinedTextField(
                         value = petType,
