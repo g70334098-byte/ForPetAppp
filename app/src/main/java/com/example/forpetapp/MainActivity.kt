@@ -12032,7 +12032,7 @@ fun HomeScreenContent(
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
         val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구")
-        val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "덕계/평산", "석계/상북", "남양산/중앙")
+        val yangsanDistricts = listOf("전체", "덕계/서창/평산", "물금읍", "증산/범어", "사송/동면", "석계/상북", "중부/남양산")
 
         val filteredHospitals = hospitals.filter { item ->
             val addr = item.address + " " + item.region
@@ -12063,11 +12063,12 @@ fun HomeScreenContent(
                 }
             } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {
                 when (selectedSubDistrict) {
-                    "물금읍" -> addr.contains("물금")
+                    "덕계/서창/평산" -> addr.contains("덕계") || addr.contains("서창") || addr.contains("삼호") || addr.contains("평산") || addr.contains("소주") || addr.contains("명동") || addr.contains("주진")
+                    "물금읍" -> addr.contains("물금") || addr.contains("가촌")
                     "증산/범어" -> addr.contains("증산") || addr.contains("범어")
-                    "덕계/평산" -> addr.contains("덕계") || addr.contains("평산")
-                    "석계/상북" -> addr.contains("석계") || addr.contains("상북")
-                    "남양산/중앙" -> addr.contains("남양산") || addr.contains("중앙") || addr.contains("삼호") || addr.contains("동면") || addr.contains("양산")
+                    "사송/동면" -> addr.contains("사송") || addr.contains("동면") || addr.contains("석산") || addr.contains("내송")
+                    "석계/상북" -> addr.contains("석계") || addr.contains("상북") || addr.contains("하북")
+                    "중부/남양산" -> addr.contains("중부") || addr.contains("남부") || addr.contains("북부") || addr.contains("남양산") || addr.contains("다방") || addr.contains("신기")
                     else -> true
                 }
             } else {
@@ -17663,7 +17664,7 @@ fun BusanHospitalPickerDialog(
     }
 
     val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구")
-    val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "덕계/평산", "석계/상북", "남양산/중앙")
+    val yangsanDistricts = listOf("전체", "덕계/서창/평산", "물금읍", "증산/범어", "사송/동면", "석계/상북", "중부/남양산")
 
     val filteredHospitals = hospitals.filter { item ->
         val addr = item.address + " " + item.region
@@ -17694,11 +17695,12 @@ fun BusanHospitalPickerDialog(
             }
         } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {
             when (selectedSubDistrict) {
-                "물금읍" -> addr.contains("물금")
+                "덕계/서창/평산" -> addr.contains("덕계") || addr.contains("서창") || addr.contains("삼호") || addr.contains("평산") || addr.contains("소주") || addr.contains("명동") || addr.contains("주진")
+                "물금읍" -> addr.contains("물금") || addr.contains("가촌")
                 "증산/범어" -> addr.contains("증산") || addr.contains("범어")
-                "덕계/평산" -> addr.contains("덕계") || addr.contains("평산")
-                "석계/상북" -> addr.contains("석계") || addr.contains("상북")
-                "남양산/중앙" -> addr.contains("남양산") || addr.contains("중앙") || addr.contains("삼호") || addr.contains("동면") || addr.contains("양산")
+                "사송/동면" -> addr.contains("사송") || addr.contains("동면") || addr.contains("석산") || addr.contains("내송")
+                "석계/상북" -> addr.contains("석계") || addr.contains("상북") || addr.contains("하북")
+                "중부/남양산" -> addr.contains("중부") || addr.contains("남부") || addr.contains("북부") || addr.contains("남양산") || addr.contains("다방") || addr.contains("신기")
                 else -> true
             }
         } else {
