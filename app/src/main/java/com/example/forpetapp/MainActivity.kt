@@ -3907,6 +3907,42 @@ object PersistentStorageManager {
                 additionalServices = listOf("월~수,금 평일 밤 22:00까지 야간 진료", "토/일요일 10:00~18:00 진료 운영", "토끼/페릿/조류/파충류 특수동물 진료 지원"),
                 businessHours = "⏰ 월~수,금: 10:00 - 22:00 (마감 21:30)\n⏰ 토,일: 10:00 - 18:00 (마감 17:30)",
                 parkingInfo = "🚗 병원 앞 전용 주차장 무료 이용 (만차시 진영주차장 주차비 지원)"
+            ),
+            HospitalInfo(
+                name = "레알피부전문동물병원",
+                region = "부산 동래구",
+                type = "알러지 115종 / 동래 피부전문",
+                address = "부산 동래구 안락동 946-7",
+                phone = "0507-1446-8275",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부전문센터", "알러지클리닉", "내과", "예방의학과"),
+                additionalServices = listOf("피부/아토피/외이염 전문 진료", "알러지 115종 정밀 검사", "맞은편 충렬주차장(반송로 244) 2시간 주차비 지원"),
+                businessHours = "⏰ 월,화,목,금: 10:00 - 19:00 (휴게 13:00 - 14:00 / 마감 17:30)\n⏰ 토: 10:00 - 17:00 (마감 15:30)\n🚫 수,일: 정기휴무 (매주 수요일, 일요일 휴진)",
+                parkingInfo = "🚗 맞은편 충렬주차장 최초 120분 무료 주차 지원"
+            ),
+            HospitalInfo(
+                name = "온정동물병원",
+                region = "부산 동래구",
+                type = "동래 안락동 주간진료",
+                address = "부산 동래구 안락동 633-4",
+                phone = "051-531-8275",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("안락동 지역 안심 진료", "슬개골, 백신부작용, 식이알레르기, 췌장염"),
+                businessHours = "⏰ 월~수,금: 10:00 - 19:00 (휴게 13:00 - 14:00 / 마감 18:30)\n⏰ 토: 10:00 - 14:00 (마감 13:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 동물병원 바로 앞/뒤 무료 주차 가능"
+            ),
+            HospitalInfo(
+                name = "부산 24시 더휴동물의료센터",
+                region = "부산 동래구",
+                type = "365일 24시간 응급 / 조류진료 / 메리츠",
+                address = "부산 동래구 온천동 456-29",
+                phone = "0507-1355-6060",
+                targetSpecies = listOf("개", "고양이", "조류"),
+                departments = listOf("24시응급센터", "내과", "안과", "영상의학과", "예방의학과", "외과", "산과"),
+                additionalServices = listOf("365일 24시간 수의사 상주 응급센터", "강아지, 고양이, 조류 진료 가능", "메리츠화재 펫보험 자동 간편 청구 지원"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 / 회진 09:00 - 10:00 응급전용)",
+                parkingInfo = "🚗 전용 주차장 2시간 무료 주차 가능"
             )
         )
         if (jsonStr == null) return defaultList
