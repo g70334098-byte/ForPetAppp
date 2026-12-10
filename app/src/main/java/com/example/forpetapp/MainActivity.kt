@@ -3763,6 +3763,114 @@ object PersistentStorageManager {
                 additionalServices = listOf("백내장 검사/진단/수술, 각막궤양 비수술 치료", "고양이 치과 및 치아골절/신경치료/보철치료", "아토피/만성 재발성 외이도염 전문"),
                 businessHours = "⏰ 월~화,목~토: 10:00 - 20:30 (병원 운영 22:00까지 / 휴게 13:00-14:00, 18:00-19:00)\n⏰ 수,공휴일: 10:00 - 17:00\n🚫 일: 정기휴무 (매주 일요일)",
                 parkingInfo = "🚗 상가 주차장 이용 무료"
+            ),
+            HospitalInfo(
+                name = "신비한동물병원 인센텀",
+                region = "부산 해운대구",
+                type = "메리츠 펫보험 / 원내미용실",
+                address = "부산 해운대구 우동 1459",
+                phone = "051-744-7500",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("메리츠화재 펫보험 간편 청구 지원 병원", "강아지/고양이 대기실·진료실 완전분리", "원내 전문 미용실 운영", "행동교정, 배놋미용, 중성화, 스케일링"),
+                businessHours = "⏰ 월~수,금: 10:00 - 18:30 (휴게 12:30 - 14:00 / 마감 18:00)\n⏰ 토: 10:00 - 16:00 (마감 15:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 내 지하주차장 이용"
+            ),
+            HospitalInfo(
+                name = "박창언동물병원",
+                region = "부산 해운대구",
+                type = "해운대 재송동 주간진료",
+                address = "부산 해운대구 재송동 369-1",
+                phone = "0507-1401-7275",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("동백전/지역화폐 가맹점"),
+                businessHours = "⏰ 월~금: 10:00 - 19:00 (휴게 12:30 - 13:30 / 마감 18:30)\n⏰ 토: 10:00 - 17:00 (휴게 12:30 - 13:30 / 마감 16:30)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 옆 3자리 전용 주차 가능"
+            ),
+            HospitalInfo(
+                name = "갑을동물병원",
+                region = "부산 해운대구",
+                type = "해운대 재송동 주간진료",
+                address = "부산 해운대구 재송동 1145-32",
+                phone = "051-784-7844",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("임시공휴일 토요일 진료시간 동일 정상진료"),
+                businessHours = "⏰ 월~금: 09:30 - 18:50 (휴게 12:30 - 13:30 / 마감 18:40)\n⏰ 토: 09:30 - 17:00 (휴게 12:30 - 13:30 / 마감 16:50)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 병원 문 앞 전용 주차 (클락션 누르면 직원 안내 지원)"
+            ),
+            HospitalInfo(
+                name = "장산동물병원",
+                region = "부산 해운대구",
+                type = "해운대 반여동 주간진료",
+                address = "부산 해운대구 반여동 1629-5",
+                phone = "051-529-5388",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "예방의학과"),
+                additionalServices = listOf("반여동 안심 진료"),
+                businessHours = "⏰ 월~금: 09:30 - 18:00 (휴게 12:00 - 13:00)\n⏰ 토: 09:30 - 17:00 (휴게 12:00 - 13:00)\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 앞 2자리 주차 가능"
+            ),
+            HospitalInfo(
+                name = "오션동물메디컬센터",
+                region = "부산 해운대구",
+                type = "평일/토 밤 20시 진료 / 일요일 수술입원",
+                address = "부산 해운대구 반여동 1441-85",
+                phone = "0507-1412-6000",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "임상병리학과", "영상의학과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("평일 및 토요일 밤 20:00까지 야간 진료", "일요일 10:30~17:00 수술 및 입원 치료 전용 운영", "호텔 및 대형 입원실"),
+                businessHours = "⏰ 월~토: 09:30 - 20:00\n⏰ 일: 10:30 - 17:00 (일요일은 수술/입원 전용)",
+                parkingInfo = "🚗 건물 뒤편 전용 주차장 무료 이용"
+            ),
+            HospitalInfo(
+                name = "반여착한동물병원",
+                region = "부산 해운대구",
+                type = "일요일 진료 / 노령동물 / 피부특화",
+                address = "부산 해운대구 반여동 1465-57",
+                phone = "0507-1375-7578",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "임상병리학과", "영상의학과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("일요일 10:00~15:30 진료", "난치성 피부/귀질환, 노령동물 내과심화", "호텔 및 미용"),
+                businessHours = "⏰ 월~금: 10:00 - 19:00 (휴게 13:00 - 14:00 / 마감 18:30)\n⏰ 토: 10:00 - 18:00 (휴게 13:00 - 14:00 / 마감 17:30)\n⏰ 일: 10:00 - 15:30 (휴게 13:00 - 14:00 / 마감 15:00)",
+                parkingInfo = "🚗 건물 앞 전용 주차 가능"
+            ),
+            HospitalInfo(
+                name = "부산 24시다솜동물메디컬센터 금정점",
+                region = "부산 금정구",
+                type = "365일 24시간 연중무휴 응급센터",
+                address = "부산 금정구 남산동 81",
+                phone = "0507-1328-7601",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급센터", "피부과", "예방의학과", "내과", "이비인후과", "안과", "치과", "임상병리학과", "비뇨기과", "외과", "정형외과", "산과", "영상의학과"),
+                additionalServices = listOf("365일 24시간 연중무휴 응급진료 및 입원케어", "지상 및 지하 대형 주차장 구비 및 무료 발렛파킹"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 / 금요일 오후 14:30 진료)",
+                parkingInfo = "🚗 지상 및 지하 대형 주차장 구비 (무료 발렛파킹 지원)"
+            ),
+            HospitalInfo(
+                name = "제일2차동물메디컬센터",
+                region = "부산 금정구",
+                type = "365일 24시간 응급 / 메리츠 펫보험",
+                address = "부산 금정구 부곡동 24-6",
+                phone = "0507-1428-1195",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급센터", "피부과", "내과", "안과", "치과", "임상병리학과", "영상의학과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("메리츠화재 펫보험 자동 간편 청구 지원 병원", "365일 24시간 응급진료", "심장초음파, 복부초음파, 흉요추디스크, 췌장염, 당뇨"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 24시간 연중무휴 응급진료)",
+                parkingInfo = "🚗 건물 앞 전용 주차 공간 무료 이용"
+            ),
+            HospitalInfo(
+                name = "지동범동물병원",
+                region = "부산 금정구",
+                type = "대한민국 대표 수의안과 / 치과 전문",
+                address = "부산 금정구 부곡동 225-37",
+                phone = "051-581-4567",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("수의안과전문센터", "수의치과전문센터"),
+                additionalServices = listOf("대한민국 대표 수의안과 및 수의치과 전문병원", "토요일 아침 08:00~17:00 진료", "발렛파킹 및 무료 주차 지원"),
+                businessHours = "⏰ 월~수,금: 09:00 - 18:00\n⏰ 토: 08:00 - 17:00\n🚫 목,일: 정기휴무 (매주 목요일, 일요일 및 매월 마지막주 수/목 휴진)",
+                parkingInfo = "🚗 전용 주차장 무료 주차 및 무료 발렛 지원"
             )
         )
         if (jsonStr == null) return defaultList
@@ -11638,7 +11746,7 @@ fun HomeScreenContent(
         var newHospDepts by remember { mutableStateOf("피부과, 예방의학과, 내과, 이비인후과, 안과, 비뇨기과, 치과, 외과, 임상병리학과, 영상의학과, 정형외과, 산과") }
         var newHospSvcs by remember { mutableStateOf("입원, 미용") }
 
-        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "기타구")
+        val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "금정구", "기장군", "기타구")
         val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
         val filteredHospitals = hospitals.filter { item ->
@@ -17258,7 +17366,7 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "기장군", "기타구")
+    val busanDistricts = listOf("전체", "사상구", "북구", "부산진구", "사하구", "연제구", "동래구", "강서구", "남구", "해운대구", "금정구", "기장군", "기타구")
     val yangsanDistricts = listOf("전체", "물금읍", "증산/범어", "기타")
 
     val filteredHospitals = hospitals.filter { item ->
