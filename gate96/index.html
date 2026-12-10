@@ -672,7 +672,13 @@
 
             <div class="guard-layout">
                 <!-- 공식 구글 맵(Google Maps) 실시간 HD 관제 지도 (마우스 휠 스크롤 줌 지원) -->
-                <div class="map-container">
+                <div class="map-container" style="position: relative;">
+                    <!-- 📍 지점 마커 스마트 필터바 (둘 다 보기 / 가드 위치만 / 병원 위치만) -->
+                    <div class="map-filter-bar">
+                        <button class="filter-btn active" id="admin-btn-filter-all" onclick="filterAdminMapMarkers('all')">📍 둘 다 보기</button>
+                        <button class="filter-btn" id="admin-btn-filter-guard" onclick="filterAdminMapMarkers('guard')">🚘 가드 위치만</button>
+                        <button class="filter-btn" id="admin-btn-filter-hosp" onclick="filterAdminMapMarkers('hosp')">🏥 병원 위치만</button>
+                    </div>
                     <div id="google-map" style="width: 100%; height: 100%; border-radius: 12px; z-index: 1;"></div>
                 </div>
 
@@ -1742,8 +1748,51 @@
             { key: "hosp52", name: "서창사랑동물의료센터", is24h: false, lat: 35.4055120, lng: 129.1685100, badge: "야간/일요일 진료", addr: "경남 양산시 삼호동 1010-8", phone: "055-785-2275" }
         ];
 
+        var adminHospitalMarkers = [];
+        var currentAdminFilterMode = 'all';
+
+        function filterAdminMapMarkers(mode) {
+            currentAdminFilterMode = mode;
+            var btnAll = document.getElementById('admin-btn-filter-all');
+            var btnGuard = document.getElementById('admin-btn-filter-guard');
+            var btnHosp = document.getElementById('admin-btn-filter-hosp');
+
+            if (btnAll) btnAll.className = 'filter-btn' + (mode === 'all' ? ' active' : '');
+            if (btnGuard) btnGuard.className = 'filter-btn' + (mode === 'guard' ? ' active' : '');
+            if (btnHosp) btnHosp.className = 'filter-btn' + (mode === 'hosp' ? ' active' : '');
+
+            // 1. 가드 마커 표시/숨김
+            Object.keys(guardMarkers).forEach(id => {
+                var m = guardMarkers[id];
+                if (m && googleMap) {
+                    if (mode === 'all' || mode === 'guard') {
+                        if (!googleMap.hasLayer(m)) googleMap.addLayer(m);
+                    } else {
+                        if (googleMap.hasLayer(m)) googleMap.removeLayer(m);
+                    }
+                }
+            });
+
+            // 2. 동물병원 마커 표시/숨김
+            adminHospitalMarkers.forEach(m => {
+                if (m && googleMap) {
+                    if (mode === 'all' || mode === 'hosp') {
+                        if (!googleMap.hasLayer(m)) googleMap.addLayer(m);
+                    } else {
+                        if (googleMap.hasLayer(m)) googleMap.removeLayer(m);
+                    }
+                }
+            });
+        }
+
         function renderAllHospitalMarkersOnAdminMap() {
             if (typeof L === 'undefined' || !googleMap) return;
+            // 기존 병원 마커 제거 후 재배치
+            adminHospitalMarkers.forEach(m => {
+                if (googleMap.hasLayer(m)) googleMap.removeLayer(m);
+            });
+            adminHospitalMarkers = [];
+
             ALL_ADMIN_HOSPITALS.forEach(h => {
                 const bgGrad = h.is24h ? "linear-gradient(135deg, #ef4444, #dc2626)" : "linear-gradient(135deg, #059669, #0284c7)";
                 const badgeBg = "#ffffff";
@@ -1761,11 +1810,15 @@
                 });
 
                 const initialCoord = (savedPinCoords && savedPinCoords[h.key]) ? savedPinCoords[h.key] : [h.lat, h.lng];
-                const marker = L.marker(initialCoord, { icon: icon, draggable: true }).addTo(googleMap);
+                const marker = L.marker(initialCoord, { icon: icon, draggable: true });
+                if (currentAdminFilterMode === 'all' || currentAdminFilterMode === 'hosp') {
+                    marker.addTo(googleMap);
+                }
                 marker.on('dragend', function(e) {
                     var pos = e.target.getLatLng();
                     savePinCoord(h.key, pos.lat, pos.lng);
                 });
+                adminHospitalMarkers.push(marker);
             });
         }
 

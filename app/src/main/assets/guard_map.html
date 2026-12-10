@@ -25,6 +25,43 @@
             background: #f8fafc;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         }
+        /* 📍 지점 마커 스마트 필터바 (둘 다 보기 / 가드 위치만 / 병원 위치만) */
+        .map-filter-bar {
+            position: fixed;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10000;
+            display: flex;
+            gap: 4px;
+            background: rgba(15, 23, 42, 0.88);
+            padding: 4px 8px;
+            border-radius: 20px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(8px);
+        }
+        .filter-btn {
+            background: transparent;
+            color: #94a3b8;
+            border: none;
+            padding: 4px 10px;
+            border-radius: 14px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
+        .filter-btn:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.12);
+        }
+        .filter-btn.active {
+            background: #0284c7;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(2, 132, 199, 0.4);
+        }
         #map {
             width: 100vw;
             height: 100vh;
@@ -278,6 +315,12 @@
     </style>
 </head>
 <body>
+    <!-- 📍 지점 마커 스마트 필터바 (둘 다 보기 / 가드 위치만 / 병원 위치만) -->
+    <div class="map-filter-bar">
+        <button class="filter-btn active" id="btn-filter-all" onclick="filterMapMarkers('all')">📍 둘 다 보기</button>
+        <button class="filter-btn" id="btn-filter-guard" onclick="filterMapMarkers('guard')">🚘 가드 위치만</button>
+        <button class="filter-btn" id="btn-filter-hosp" onclick="filterMapMarkers('hosp')">🏥 병원 위치만</button>
+    </div>
     <div id="loading-indicator">🗺️ 고화질 관제 지도를 불러오는 중...</div>
     <div id="map"></div>
     <script>
@@ -1545,16 +1588,50 @@
             }
         }
 
+        var currentFilterMode = 'all';
+
+        function filterMapMarkers(mode) {
+            currentFilterMode = mode;
+            var btnAll = document.getElementById('btn-filter-all');
+            var btnGuard = document.getElementById('btn-filter-guard');
+            var btnHosp = document.getElementById('btn-filter-hosp');
+
+            if (btnAll) btnAll.className = 'filter-btn' + (mode === 'all' ? ' active' : '');
+            if (btnGuard) btnGuard.className = 'filter-btn' + (mode === 'guard' ? ' active' : '');
+            if (btnHosp) btnHosp.className = 'filter-btn' + (mode === 'hosp' ? ' active' : '');
+
+            // 1. 가드 마커 표시/숨김
+            if (markers.car) {
+                if (mode === 'all' || mode === 'guard') {
+                    if (!map.hasLayer(markers.car)) map.addLayer(markers.car);
+                } else {
+                    if (map.hasLayer(markers.car)) map.removeLayer(markers.car);
+                }
+            }
+
+            // 2. 동물병원 마커 표시/숨김
+            for (var key in markers) {
+                if (key !== 'car' && key !== 'userHome' && markers[key]) {
+                    if (mode === 'all' || mode === 'hosp') {
+                        if (!map.hasLayer(markers[key])) map.addLayer(markers[key]);
+                    } else {
+                        if (map.hasLayer(markers[key])) map.removeLayer(markers[key]);
+                    }
+                }
+            }
+        }
+
         function updateNearbyHospitalsForGuard(lat, lng) {
             if (!lat || !lng || lat < 1.0 || lng < 1.0 || !map) return;
+            if (currentFilterMode === 'guard') return; // 가드 위치만 보기 모드일 때는 병원 노출 금지
             var guardLoc = L.latLng(lat, lng);
             for (var key in markers) {
                 if (key !== 'car' && key !== 'userHome' && markers[key]) {
                     try {
                         var distKm = guardLoc.distanceTo(markers[key].getLatLng()) / 1000.0;
-                        if (distKm <= 8.0) { // 가드 현재 GPS 위치 기준 반경 8km 이내 근처 병원만 스마트 노출!
+                        if (distKm <= 8.0) {
                             if (!map.hasLayer(markers[key])) {
-                                markers[key].addTo(map);
+                                map.addLayer(markers[key]);
                             }
                         } else {
                             if (map.hasLayer(markers[key])) {
