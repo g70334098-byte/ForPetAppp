@@ -12228,29 +12228,31 @@ fun HomeScreenContent(
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(72.dp)
                                         .clickable { selectedHospital = item },
-                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF1F5F9))
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                 ) {
-                                    Column(
+                                    Row(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            .fillMaxSize()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.Center
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.weight(1f)
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
                                                     text = item.name,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp,
+                                                    fontSize = 13.5.sp,
                                                     color = Color(0xFF0F172A),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
@@ -12265,14 +12267,14 @@ fun HomeScreenContent(
                                                 ) {
                                                     Text(
                                                         text = item.type,
-                                                        fontSize = 10.sp,
+                                                        fontSize = 9.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = when {
                                                             item.type.contains("24시") -> Color(0xFFE11D48)
                                                             item.type.contains("메디컬") -> Color(0xFF6D28D9)
                                                             else -> Color(0xFF059669)
                                                         },
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
                                                         softWrap = false,
                                                         maxLines = 1
                                                     )
@@ -12284,24 +12286,26 @@ fun HomeScreenContent(
                                                     ) {
                                                         Text(
                                                             text = "📍 $distStr",
-                                                            fontSize = 10.sp,
+                                                            fontSize = 9.5.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             color = Color(0xFF0284C7),
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp),
+                                                            softWrap = false,
+                                                            maxLines = 1
                                                         )
                                                     }
                                                 }
                                             }
-                                            Text("상세보기 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "📍 ${item.address} (📞 ${item.phone})",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF64748B),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
-
-                                        Text(
-                                            text = "📍 ${item.address} (📞 ${item.phone})",
-                                            fontSize = 11.sp,
-                                            color = Color(0xFF475569),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Text("상세보기 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -17856,6 +17860,7 @@ fun BusanHospitalPickerDialog(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(72.dp)
                                     .clickable { tempSelectedHospital = item },
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isChecked) accentColor.copy(alpha = 0.12f) else Color(0xFFF8FAFC),
@@ -17863,8 +17868,8 @@ fun BusanHospitalPickerDialog(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
