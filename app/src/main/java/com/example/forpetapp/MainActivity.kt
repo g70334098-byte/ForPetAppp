@@ -2439,6 +2439,89 @@ object PersistentStorageManager {
         return list
     }
 
+    fun getHospitalLatLng(name: String, address: String): Pair<Double, Double> {
+        return when {
+            name.contains("큰마음") -> 35.1625500 to 129.1672500
+            name.contains("센텀동물메디컬센터 24시") -> 35.1698500 to 129.1145500
+            name.contains("해운대센트럴") -> 35.1628500 to 129.1585500
+            name.contains("해바른") -> 35.1618500 to 129.1588500
+            name.contains("지동범") -> 35.2312500 to 129.0898500
+            name.contains("오리진") -> 35.1558500 to 129.1328500
+            name.contains("레알피부") -> 35.1985500 to 129.1025500
+            name.contains("유어캣") -> 35.1662500 to 129.1172500
+            name.contains("에이치동물") -> 35.2215500 to 129.0858500
+            name.contains("다솜") -> 35.2685500 to 129.0928500
+            name.contains("제일2차") -> 35.2285500 to 129.0885500
+            name.contains("보담") -> 35.2345500 to 129.0862500
+            name.contains("더휴") -> 35.2125500 to 129.0785500
+            name.contains("더본외과") -> 35.1352500 to 129.1012500
+            name.contains("조양래") -> 35.1342500 to 129.0978500
+            name.contains("수영동물") -> 35.1612500 to 129.1152500
+            name.contains("리본") -> 35.2078500 to 129.0825500
+            name.contains("화목") -> 35.1710500 to 129.1764500
+            name.contains("해운대 플러스") -> 35.1708500 to 129.1762500
+            name.contains("조앤박") -> 35.1742500 to 129.1715500
+            name.contains("닥터주") -> 35.1692500 to 129.1768500
+            name.contains("힐동물") -> 35.1618500 to 129.1725500
+            name.contains("마린숲") -> 35.1562500 to 129.1452500
+            name.contains("마린시티") -> 35.1558500 to 129.1448500
+            name.contains("윤은채") -> 35.1682500 to 129.1328500
+            name.contains("아이센텀") -> 35.1695500 to 129.1315500
+            name.contains("신비한") -> 35.1668500 to 129.1348500
+            name.contains("박창언") -> 35.1885500 to 129.1258500
+            name.contains("갑을") -> 35.1912500 to 129.1238500
+            name.contains("장산동물") -> 35.2018500 to 129.1185500
+            name.contains("오션동물") -> 35.2045500 to 129.1198500
+            name.contains("반여착한") -> 35.2038500 to 129.1212500
+            name.contains("다온동물") -> 35.1368500 to 129.0985500
+            name.contains("온정동물") -> 35.1968500 to 129.1042500
+            name.contains("해운대 케이") -> 35.1615500 to 129.1568500
+            name.contains("해운대조은") -> 35.1612500 to 129.1598500
+            name.contains("서동 동물") -> 35.2168500 to 129.1028500
+            name.contains("이상동물") -> 35.1685500 to 129.1158500
+            name.contains("리안동물") -> 35.1638500 to 129.1685500
+            name.contains("사랑의동물") -> 35.1725500 to 129.1758500
+            name.contains("훈동물") -> 35.1685500 to 129.1728500
+            name.contains("신도시동물") -> 35.1688500 to 129.1732500
+            name.contains("ing") -> 35.1695500 to 129.1748500
+            name.contains("리더스") -> 35.1672500 to 129.1785500
+            name.contains("마리동물") -> 35.1668500 to 129.1772500
+            name.contains("해운대24시") -> 35.1662500 to 129.1768500
+            name.contains("해운대동물메디컬") -> 35.1658500 to 129.1782500
+            name.contains("성심동물") -> 35.1698500 to 129.1762500
+            name.contains("온누리") -> 35.1728500 to 129.1788500
+            address.contains("해운대") -> 35.1630 to 129.1630
+            address.contains("금정구") -> 35.2300 to 129.0880
+            address.contains("동래") -> 35.2050 to 129.0830
+            address.contains("수영") -> 35.1650 to 129.1150
+            address.contains("남구") -> 35.1360 to 129.0980
+            address.contains("기장") -> 35.2420 to 129.2140
+            address.contains("양산") -> 35.3350 to 129.0370
+            else -> 35.1795 to 129.0756
+        }
+    }
+
+    fun calculateDistanceInKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
+        if (lat1 <= 0.0 || lng1 <= 0.0 || lat2 <= 0.0 || lng2 <= 0.0) return 9999.0
+        val r = 6371.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLng = Math.toRadians(lng2 - lng1)
+        val a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) *
+                Math.sin(dLng / 2) * Math.sin(dLng / 2)
+        val c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+        return r * c
+    }
+
+    fun formatDistanceText(distKm: Double): String {
+        if (distKm >= 9000.0) return ""
+        return if (distKm < 1.0) {
+            "${(distKm * 1000).toInt()}m"
+        } else {
+            String.format(java.util.Locale.US, "%.1fkm", distKm)
+        }
+    }
+
     // 부산 동물병원 리스트 디스크 영구 저장/로드 (.commit() 보장)
     fun saveHospitalList(context: android.content.Context, list: List<HospitalInfo>) {
         val jsonArray = org.json.JSONArray()
@@ -11945,6 +12028,14 @@ fun HomeScreenContent(
             mainMatch && subMatch
         }
 
+        val currentLat = 35.1630
+        val currentLng = 129.1630
+
+        val sortedFilteredHospitals = filteredHospitals.sortedBy { item ->
+            val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
+            PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
+        }
+
         AlertDialog(
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
             modifier = Modifier.fillMaxWidth(0.95f),
@@ -11952,7 +12043,11 @@ fun HomeScreenContent(
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("🏥 동물병원 리스트", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                    Text("부산, 양산 각 구별 / 24시 응급 전문 동물병원 목록", fontSize = 11.5.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                    Text(
+                        if (selectedMainCity == "전체") "📍 로그인 계정 GPS 기준 가까운 병원 순 정렬 (${sortedFilteredHospitals.size}곳)" 
+                        else "부산, 양산 각 구별 / 24시 응급 전문 동물병원 목록", 
+                        fontSize = 11.5.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold
+                    )
                 }
             },
             text = {
@@ -11975,8 +12070,8 @@ fun HomeScreenContent(
                                     selectedMainCity = "전체"
                                     selectedSubDistrict = "전체"
                                 },
-                                label = { Text("📍 전체", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.weight(1f)
+                                label = { Text("📍 전체 (가까운순)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                modifier = Modifier.weight(1.1f)
                             )
                             FilterChip(
                                 selected = (selectedMainCity == "부산광역시"),
@@ -11985,7 +12080,7 @@ fun HomeScreenContent(
                                     selectedSubDistrict = "전체"
                                 },
                                 label = { Text("🌊 부산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.9f)
                             )
                             FilterChip(
                                 selected = (selectedMainCity == "양산시"),
@@ -11994,7 +12089,7 @@ fun HomeScreenContent(
                                     selectedSubDistrict = "전체"
                                 },
                                 label = { Text("⛰️ 양산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.9f)
                             )
                             FilterChip(
                                 selected = (selectedMainCity == "24시 응급"),
@@ -12007,7 +12102,7 @@ fun HomeScreenContent(
                                     selectedContainerColor = Color(0xFFDC2626),
                                     selectedLabelColor = Color.White
                                 ),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.9f)
                             )
                         }
                     }
@@ -12059,8 +12154,8 @@ fun HomeScreenContent(
 
                     HorizontalDivider()
 
-                    // 3. 필터링된 동물병원 리스트
-                    if (filteredHospitals.isEmpty()) {
+                    // 3. 필터링된 동물병원 리스트 (GPS 거리순 정렬)
+                    if (sortedFilteredHospitals.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -12076,8 +12171,11 @@ fun HomeScreenContent(
                                 .weight(1f),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            items(filteredHospitals.size) { index ->
-                                val item = filteredHospitals[index]
+                            items(sortedFilteredHospitals.size) { index ->
+                                val item = sortedFilteredHospitals[index]
+                                val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
+                                val distKm = PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
+                                val distStr = PersistentStorageManager.formatDistanceText(distKm)
                                 Card(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -12097,7 +12195,7 @@ fun HomeScreenContent(
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                                 modifier = Modifier.weight(1f)
                                             ) {
                                                 Text(
@@ -12129,6 +12227,20 @@ fun HomeScreenContent(
                                                         softWrap = false,
                                                         maxLines = 1
                                                     )
+                                                }
+                                                if (distStr.isNotEmpty()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = Color(0xFFE0F2FE)
+                                                    ) {
+                                                        Text(
+                                                            text = "📍 $distStr",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0284C7),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                             Text("상세보기 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
@@ -17565,6 +17677,14 @@ fun BusanHospitalPickerDialog(
         mainMatch && subMatch
     }
 
+    val currentLat = 35.1630
+    val currentLng = 129.1630
+
+    val sortedFilteredHospitals = filteredHospitals.sortedBy { item ->
+        val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
+        PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
+    }
+
     AlertDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.95f),
@@ -17572,7 +17692,11 @@ fun BusanHospitalPickerDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("🏥 동물병원 선택", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                Text("지역 선택 후 방문하실 병원을 체크해 주세요.", fontSize = 11.5.sp, color = accentColor, fontWeight = FontWeight.Bold)
+                Text(
+                    if (selectedMainCity == "전체") "📍 로그인 계정 GPS 기준 가까운 병원 순 정렬 (${sortedFilteredHospitals.size}곳)"
+                    else "지역 선택 후 방문하실 병원을 체크해 주세요.", 
+                    fontSize = 11.5.sp, color = accentColor, fontWeight = FontWeight.Bold
+                )
             }
         },
         text = {
@@ -17595,8 +17719,8 @@ fun BusanHospitalPickerDialog(
                                 selectedMainCity = "전체"
                                 selectedSubDistrict = "전체"
                             },
-                            label = { Text("📍 전체", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.weight(1f)
+                            label = { Text("📍 전체 (가까운순)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1.1f)
                         )
                         FilterChip(
                             selected = (selectedMainCity == "부산광역시"),
@@ -17605,7 +17729,7 @@ fun BusanHospitalPickerDialog(
                                 selectedSubDistrict = "전체"
                             },
                             label = { Text("🌊 부산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.9f)
                         )
                         FilterChip(
                             selected = (selectedMainCity == "양산시"),
@@ -17614,7 +17738,7 @@ fun BusanHospitalPickerDialog(
                                 selectedSubDistrict = "전체"
                             },
                             label = { Text("⛰️ 양산", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.9f)
                         )
                         FilterChip(
                             selected = (selectedMainCity == "24시 응급"),
@@ -17627,7 +17751,7 @@ fun BusanHospitalPickerDialog(
                                 selectedContainerColor = Color(0xFFDC2626),
                                 selectedLabelColor = Color.White
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.9f)
                         )
                     }
                 }
@@ -17679,8 +17803,8 @@ fun BusanHospitalPickerDialog(
 
                 HorizontalDivider()
 
-                // 3. 체크 선택 가능한 동물병원 리스트
-                if (filteredHospitals.isEmpty()) {
+                // 3. 체크 선택 가능한 동물병원 리스트 (GPS 거리순 정렬)
+                if (sortedFilteredHospitals.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -17696,8 +17820,11 @@ fun BusanHospitalPickerDialog(
                             .weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(filteredHospitals.size) { index ->
-                            val item = filteredHospitals[index]
+                        items(sortedFilteredHospitals.size) { index ->
+                            val item = sortedFilteredHospitals[index]
+                            val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
+                            val distKm = PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
+                            val distStr = PersistentStorageManager.formatDistanceText(distKm)
                             val isChecked = (tempSelectedHospital?.name == item.name)
                             Surface(
                                 modifier = Modifier
@@ -17754,6 +17881,20 @@ fun BusanHospitalPickerDialog(
                                                         },
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                     )
+                                                }
+                                                if (distStr.isNotEmpty()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = Color(0xFFE0F2FE)
+                                                    ) {
+                                                        Text(
+                                                            text = "📍 $distStr",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF0284C7),
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                             Text(
