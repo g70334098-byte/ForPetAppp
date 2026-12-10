@@ -3691,6 +3691,78 @@ object PersistentStorageManager {
                 additionalServices = listOf("해운대 우동 구남로 입구 위치", "입원실 운영"),
                 businessHours = "⏰ 월~금: 09:30 - 19:00 (휴게 13:00 - 14:00 / 마감 18:30)\n⏰ 토: 09:30 - 14:00 (마감 13:30)\n🚫 일: 정기휴무 (매주 일요일)",
                 parkingInfo = "🚗 맞은편 펠릭스호텔(CGV영화관) 주차장 2시간 무료 주차"
+            ),
+            HospitalInfo(
+                name = "해바른동물메디컬센터",
+                region = "부산 해운대구",
+                type = "365일 24시간 응급수술/재활",
+                address = "부산 해운대구 우동 524-5",
+                phone = "051-998-0075",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("24시응급센터", "골관절외과", "소화기내과", "신경내과", "심장내과", "종양내과", "신장내과", "고양이의학"),
+                additionalServices = listOf("365일 24시간 수의사 및 응급 테크니션 상주", "TPLO/고관절/디스크/소화기내시경", "수중재활/레이저재활 치료 및 심장초음파", "고양이 대기실/진료실 분리 (요로계 수술 특화)"),
+                businessHours = "⏰ 매일 00:00 - 24:00 (365일 연중무휴 / 주간 10:00-21:00 / 야간 21:00-09:00)",
+                parkingInfo = "🚗 지하 1층 주차장 무료 주차 (만차 시 지하 2층 이하 개방 지원)"
+            ),
+            HospitalInfo(
+                name = "해운대 케이 동물병원",
+                region = "부산 해운대구",
+                type = "부민병원 옆 4층 / 대형견수술",
+                address = "부산 해운대구 우동 641-7 4층",
+                phone = "0507-1414-7584",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("외과", "정형외과", "치과", "난치성피부클리닉"),
+                additionalServices = listOf("슬개골 및 십자인대 수술, 대형견 수술 전문", "고양이 수술, 건강검진, 난치성 피부병", "월/화요일 18시 이후 사전예약시 야간진료 가능"),
+                businessHours = "⏰ 월,화: 09:00 - 21:00 (18시 이후 사전예약 야간진료)\n⏰ 수~금: 09:00 - 18:00 (휴게 12:30 - 13:30)\n⏰ 토: 09:00 - 15:00\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 건물 1층 상가 옆 전용 주차장 무료 주차"
+            ),
+            HospitalInfo(
+                name = "마린시티동물병원",
+                region = "부산 해운대구",
+                type = "마린시티 오렌지프라자",
+                address = "부산 해운대구 우동 1435 오렌지프라자",
+                phone = "051-747-7407",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("내과", "외과", "피부과", "예방의학과"),
+                additionalServices = listOf("마린시티 오렌지프라자 상가 안심 진료"),
+                businessHours = "⏰ 월~금: 09:30 - 18:00\n⏰ 토: 09:30 - 14:00\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 오렌지프라자 유료 주차장 이용"
+            ),
+            HospitalInfo(
+                name = "마린숲 동물병원",
+                region = "부산 해운대구",
+                type = "마린시티 일요일진료 / 호텔 / 미용",
+                address = "부산 해운대구 우동 1435-3 한일 오르듀 2층",
+                phone = "051-742-7585",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("피부과", "내과", "안과", "치과", "예방의학과", "이비인후과", "비뇨기과", "외과", "정형외과", "산과"),
+                additionalServices = listOf("마린시티 일요일 진료 운영 (10:00 - 14:00)", "호텔, 애견미용 및 입원실 완비", "한일 오르듀 상가 건물 주차"),
+                businessHours = "⏰ 월~금: 10:00 - 19:00 (휴게 12:30 - 14:00)\n⏰ 토: 10:00 - 17:00 (휴게 12:30 - 14:00)\n⏰ 일: 10:00 - 14:00",
+                parkingInfo = "🚗 한일 오르듀 상가 건물 주차장 무료 지원"
+            ),
+            HospitalInfo(
+                name = "윤은채재활한방동물병원",
+                region = "부산 해운대구",
+                type = "센텀시티 재활한방 / 고관절 / 슬개골",
+                address = "부산 해운대구 우동 1498 트럼프월드센텀 상가 C동 2층",
+                phone = "0507-1445-6029",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("재활한방클리닉", "정형외과", "피부과", "내과", "안과", "치과"),
+                additionalServices = listOf("재활한방, 슬개골탈구, 고관절 이형성증 정밀 치료", "제로페이/지역화폐 가맹점"),
+                businessHours = "⏰ 화~토: 09:00 - 18:00 (휴게 13:00 - 14:00 / 마감 17:00)\n🚫 일,월: 정기휴무 (매주 일요일, 월요일 휴진)",
+                parkingInfo = "🚗 트럼프월드센텀 C동 상가주차장 진료시간 주차비 전체 무료 지원"
+            ),
+            HospitalInfo(
+                name = "아이센텀 동물메디컬센터",
+                region = "부산 해운대구",
+                type = "센텀시티 백내장수술 / 고양이치과",
+                address = "부산 해운대구 우동 1488 (센텀시티)",
+                phone = "051-746-0075",
+                targetSpecies = listOf("개", "고양이"),
+                departments = listOf("안과센터", "치과센터", "외과센터", "피부과센터", "고양이의학센터"),
+                additionalServices = listOf("백내장 검사/진단/수술, 각막궤양 비수술 치료", "고양이 치과 및 치아골절/신경치료/보철치료", "아토피/만성 재발성 외이도염 전문"),
+                businessHours = "⏰ 월~화,목~토: 10:00 - 20:30 (병원 운영 22:00까지 / 휴게 13:00-14:00, 18:00-19:00)\n⏰ 수,공휴일: 10:00 - 17:00\n🚫 일: 정기휴무 (매주 일요일)",
+                parkingInfo = "🚗 상가 주차장 이용 무료"
             )
         )
         if (jsonStr == null) return defaultList
