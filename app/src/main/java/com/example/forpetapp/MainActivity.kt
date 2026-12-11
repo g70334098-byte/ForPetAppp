@@ -5547,29 +5547,7 @@ fun BodycamStreamDialog(
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-
-                        val twitchIframeHtml = """
-                            <!DOCTYPE html>
-                            <html>
-                            <head>
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-                            <style>
-                              * { margin:0; padding:0; box-sizing:border-box; }
-                              html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
-                              iframe { width:100%; height:100%; border:none; display:block; }
-                            </style>
-                            </head>
-                            <body>
-                            <iframe
-                              src="https://player.twitch.tv/?channel=$twitchChannel&parent=www.twitch.tv&parent=twitch.tv&parent=com.baldong.app&parent=localhost&parent=github.io&muted=false&autoplay=true"
-                              height="100%"
-                              width="100%"
-                              allow="autoplay; fullscreen; encrypted-media"
-                              allowfullscreen>
-                            </iframe>
-                            </body>
-                            </html>
-                        """.trimIndent()
+                        val twitchDirectPlayerUrl = "https://player.twitch.tv/?channel=$twitchChannel&parent=player.twitch.tv&muted=false&autoplay=true"
 
                         AndroidView(
                             factory = { ctx ->
@@ -5580,6 +5558,8 @@ fun BodycamStreamDialog(
                                     settings.databaseEnabled = true
                                     settings.allowFileAccess = true
                                     settings.allowContentAccess = true
+                                    settings.useWideViewPort = true
+                                    settings.loadWithOverviewMode = true
                                     settings.mediaPlaybackRequiresUserGesture = false
                                     settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; SM-S926N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
                                     @Suppress("DEPRECATION")
@@ -5590,7 +5570,7 @@ fun BodycamStreamDialog(
                                             return false
                                         }
                                     }
-                                    loadDataWithBaseURL("https://www.twitch.tv", twitchIframeHtml, "text/html", "UTF-8", null)
+                                    loadUrl(twitchDirectPlayerUrl)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
