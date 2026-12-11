@@ -5300,7 +5300,7 @@ fun LiveGpsMapDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text("🛵", fontSize = 20.sp)
+                    Text("🚘", fontSize = 20.sp)
                     Text("담당 가드 실시간 위치 관제", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
                 }
                 Surface(
@@ -6952,7 +6952,7 @@ fun BookingHistoryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // 🛵 지정된 담당 가드 실시간 위치 확인 메인 버튼
+                                    // 🚘 지정된 담당 가드 실시간 위치 확인 메인 버튼
                                     Button(
                                         onClick = { showGpsMapForBooking = booking },
                                         modifier = Modifier
@@ -6968,7 +6968,7 @@ fun BookingHistoryScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Text("🛵", fontSize = 15.sp)
+                                            Text("🚘", fontSize = 15.sp)
                                             Text("담당 가드 실시간 위치 확인", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                         }
                                     }
