@@ -5547,15 +5547,15 @@ fun BodycamStreamDialog(
                         }
                         val liveStreamUrl = booking.bodycamLiveUrl?.takeIf { it.isNotBlank() }
                             ?: "http://138.2.63.201:8080/live/$guardCode.m3u8"
-                        val youtubeLiveUrl = liveStreamUrl.takeIf { it.contains("youtu", ignoreCase = true) }
+                        val isYoutube = liveStreamUrl.contains("youtu", ignoreCase = true)
 
-                        if (!youtubeLiveUrl.isNullOrBlank()) {
-                            val videoId = remember(youtubeLiveUrl) {
+                        if (isYoutube) {
+                            val videoId = remember(liveStreamUrl) {
                                 val pattern = "(?<=watch\\?v=|/videos/|embed/|youtu.be/|/v/|/e/|watch\\?v%3D|watch\\?feature=player_embedded&v=)[^#&?\\s]*"
-                                val matcher = java.util.regex.Pattern.compile(pattern).matcher(youtubeLiveUrl)
+                                val matcher = java.util.regex.Pattern.compile(pattern).matcher(liveStreamUrl)
                                 if (matcher.find()) matcher.group() else null
                             }
-                            val embedUrl = if (videoId != null) "https://www.youtube.com/embed/$videoId?autoplay=1&mute=0&controls=1" else youtubeLiveUrl
+                            val embedUrl = if (videoId != null) "https://www.youtube.com/embed/$videoId?autoplay=1&mute=0&controls=1" else liveStreamUrl
 
                             AndroidView(
                                 factory = { ctx ->
@@ -5565,6 +5565,53 @@ fun BodycamStreamDialog(
                                         settings.mediaPlaybackRequiresUserGesture = false
                                         webViewClient = android.webkit.WebViewClient()
                                         loadUrl(embedUrl)
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (liveStreamUrl.contains(".m3u8") || liveStreamUrl.contains("138.2.63.201") || liveStreamUrl.contains("http")) {
+                            val hlsPlayerHtml = """
+                                <!DOCTYPE html>
+                                <html>
+                                <head>
+                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                                <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+                                <style>
+                                  body, html { margin:0; padding:0; width:100%; height:100%; background:#0F172A; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+                                  video { width:100%; height:100%; object-fit:cover; }
+                                </style>
+                                </head>
+                                <body>
+                                <video id="video" autoplay muted playsinline controls></video>
+                                <script>
+                                  var video = document.getElementById('video');
+                                  var videoSrc = '$liveStreamUrl';
+                                  if (Hls.isSupported()) {
+                                    var hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+                                    hls.loadSource(videoSrc);
+                                    hls.attachMedia(video);
+                                    hls.on(Hls.Events.MANIFEST_PARSED, function() { video.play(); });
+                                  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+                                    video.src = videoSrc;
+                                    video.addEventListener('loadedmetadata', function() { video.play(); });
+                                  }
+                                </script>
+                                </body>
+                                </html>
+                            """.trimIndent()
+
+                            AndroidView(
+                                factory = { ctx ->
+                                    android.webkit.WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.allowFileAccess = true
+                                        settings.allowContentAccess = true
+                                        settings.mediaPlaybackRequiresUserGesture = false
+                                        @Suppress("DEPRECATION")
+                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                        webViewClient = android.webkit.WebViewClient()
+                                        loadDataWithBaseURL("http://138.2.63.201:8080/", hlsPlayerHtml, "text/html", "UTF-8", null)
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize()
