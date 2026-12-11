@@ -5545,11 +5545,33 @@ fun BodycamStreamDialog(
                             booking.ownerName.contains("지훈") -> "baldong003"
                             else -> "baldong001"
                         }
-                        val twitchLiveUrl = "https://m.twitch.tv/$twitchChannel"
+
+                        val twitchIframeHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head>
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+                            <style>
+                              * { margin:0; padding:0; box-sizing:border-box; }
+                              html, body { width:100%; height:100%; background:#0F172A; overflow:hidden; }
+                              iframe { width:100%; height:100%; border:none; display:block; }
+                            </style>
+                            </head>
+                            <body>
+                            <iframe
+                              src="https://player.twitch.tv/?channel=$twitchChannel&parent=localhost&parent=com.baldong.app&muted=false&autoplay=true"
+                              height="100%"
+                              width="100%"
+                              allowfullscreen>
+                            </iframe>
+                            </body>
+                            </html>
+                        """.trimIndent()
 
                         AndroidView(
                             factory = { ctx ->
                                 android.webkit.WebView(ctx).apply {
+                                    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.allowFileAccess = true
@@ -5559,7 +5581,7 @@ fun BodycamStreamDialog(
                                     @Suppress("DEPRECATION")
                                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     webViewClient = android.webkit.WebViewClient()
-                                    loadUrl(twitchLiveUrl)
+                                    loadDataWithBaseURL("https://localhost", twitchIframeHtml, "text/html", "UTF-8", null)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
@@ -5584,51 +5606,19 @@ fun BodycamStreamDialog(
                                     Text(currentMillisTime, fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
                                 }
                             }
-
-                            // 오디오 이퀄라이저 파형
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                audioLevels.forEach { level ->
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.dp)
-                                            .height(level.dp)
-                                            .background(if (isMuted) Color.Gray else Color(0xFF22C55E), RoundedCornerShape(1.dp))
-                                    )
-                                }
-                            }
                         }
                     }
                 }
 
-                // 2. 실시간 조작 버튼: 캡처 저장 & 차내 음성 토글
-                Row(
+                // 2. 실시간 조작 버튼: 캡처 저장
+                OutlinedButton(
+                    onClick = {
+                        com.example.forpetapp.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
+                    },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    shape = RoundedCornerShape(8.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            com.example.forpetapp.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("📸 순간 캡처 (갤러리 저장)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Button(
-                        onClick = {
-                            isMuted = !isMuted
-                            Toast.makeText(context, if (isMuted) "🔇 음성이 소거되었습니다." else "🔊 차내 라이브 음성이 연결되었습니다.", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (isMuted) Color(0xFF64748B) else Color(0xFF0284C7))
-                    ) {
-                        Text(if (isMuted) "🔇 음소거 해제" else "🔊 라이브 청취", fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
+                    Text("📸 순간 캡처 (갤러리 저장)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
 
                 // 3. 차내 안심 안내 정보
