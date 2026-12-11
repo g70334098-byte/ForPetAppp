@@ -5529,102 +5529,39 @@ fun BodycamStreamDialog(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. 바디캠 비디오 화면 (실시간 타임코드 & 텔레메트리 오버레이)
+                // 1. 세로 바디캠 비디오 화면 (트위치 baldong001 실시간 생중계)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp),
-                    shape = RoundedCornerShape(12.dp),
+                        .height(400.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF0F172A),
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val guardCode = when {
-                            booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "guard001"
-                            booking.ownerName.contains("성수") -> "guard002"
-                            booking.ownerName.contains("지훈") -> "guard003"
-                            else -> "guard001"
+                        val twitchChannel = when {
+                            booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "baldong001"
+                            booking.ownerName.contains("성수") -> "baldong002"
+                            booking.ownerName.contains("지훈") -> "baldong003"
+                            else -> "baldong001"
                         }
-                        val liveStreamUrl = booking.bodycamLiveUrl?.takeIf { it.isNotBlank() }
-                            ?: "http://138.2.63.201:8080/live/$guardCode.m3u8"
-                        val isYoutube = liveStreamUrl.contains("youtu", ignoreCase = true)
+                        val twitchEmbedUrl = "https://player.twitch.tv/?channel=$twitchChannel&parent=localhost&parent=com.baldong.app&parent=github.io&muted=false&autoplay=true"
 
-                        if (isYoutube) {
-                            val videoId = remember(liveStreamUrl) {
-                                val pattern = "(?<=watch\\?v=|/videos/|embed/|youtu.be/|/v/|/e/|watch\\?v%3D|watch\\?feature=player_embedded&v=)[^#&?\\s]*"
-                                val matcher = java.util.regex.Pattern.compile(pattern).matcher(liveStreamUrl)
-                                if (matcher.find()) matcher.group() else null
-                            }
-                            val embedUrl = if (videoId != null) "https://www.youtube.com/embed/$videoId?autoplay=1&mute=0&controls=1" else liveStreamUrl
-
-                            AndroidView(
-                                factory = { ctx ->
-                                    android.webkit.WebView(ctx).apply {
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
-                                        settings.mediaPlaybackRequiresUserGesture = false
-                                        webViewClient = android.webkit.WebViewClient()
-                                        loadUrl(embedUrl)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else if (liveStreamUrl.contains(".m3u8") || liveStreamUrl.contains("138.2.63.201") || liveStreamUrl.contains("http")) {
-                            val hlsPlayerHtml = """
-                                <!DOCTYPE html>
-                                <html>
-                                <head>
-                                <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                                <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
-                                <style>
-                                  body, html { margin:0; padding:0; width:100%; height:100%; background:#0F172A; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-                                  video { width:100%; height:100%; object-fit:cover; }
-                                </style>
-                                </head>
-                                <body>
-                                <video id="video" autoplay muted playsinline controls></video>
-                                <script>
-                                  var video = document.getElementById('video');
-                                  var videoSrc = '$liveStreamUrl';
-                                  if (Hls.isSupported()) {
-                                    var hls = new Hls({ enableWorker: true, lowLatencyMode: true });
-                                    hls.loadSource(videoSrc);
-                                    hls.attachMedia(video);
-                                    hls.on(Hls.Events.MANIFEST_PARSED, function() { video.play(); });
-                                  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-                                    video.src = videoSrc;
-                                    video.addEventListener('loadedmetadata', function() { video.play(); });
-                                  }
-                                </script>
-                                </body>
-                                </html>
-                            """.trimIndent()
-
-                            AndroidView(
-                                factory = { ctx ->
-                                    android.webkit.WebView(ctx).apply {
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
-                                        settings.allowFileAccess = true
-                                        settings.allowContentAccess = true
-                                        settings.mediaPlaybackRequiresUserGesture = false
-                                        @Suppress("DEPRECATION")
-                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                        webViewClient = android.webkit.WebViewClient()
-                                        loadDataWithBaseURL("http://138.2.63.201:8080/", hlsPlayerHtml, "text/html", "UTF-8", null)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else if (bodycamBmp != null) {
-                            androidx.compose.foundation.Image(
-                                bitmap = bodycamBmp.asImageBitmap(),
-                                contentDescription = "실시간 바디캠 캡처",
-                                modifier = Modifier.fillMaxSize(),
-                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                            )
-                            Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
-                        }
+                        AndroidView(
+                            factory = { ctx ->
+                                android.webkit.WebView(ctx).apply {
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.allowFileAccess = true
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                    @Suppress("DEPRECATION")
+                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                                    webViewClient = android.webkit.WebViewClient()
+                                    loadUrl(twitchEmbedUrl)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
 
                         // 중앙 비디오 뷰
                         Column(
