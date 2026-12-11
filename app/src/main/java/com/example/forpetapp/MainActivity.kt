@@ -5382,7 +5382,8 @@ fun LiveGpsMapDialog(
                                             val startLat = if (userLat > 1.0) userLat else 35.0830
                                             val startLng = if (userLng > 1.0) userLng else 128.8950
                                             val addrSafe = booking.pickupAddress.replace("'", "\\'").replace("\n", " ")
-                                            view?.evaluateJavascript("if (typeof initMapEngine === 'function') { initMapEngine(); } if (typeof hideHospitalMarkers === 'function') { hideHospitalMarkers(); } if (typeof setUserHomeLocation === 'function') { setUserHomeLocation($startLat, $startLng, '$addrSafe'); } if (typeof setMapCenter === 'function') { setMapCenter($startLat, $startLng, 14); } if ($guardLat > 1.0) { updateCarGps($guardLat, $guardLng); }", null)
+                                            val hospSafe = booking.hospitalName.replace("'", "\\'").replace("\n", " ")
+                                            view?.evaluateJavascript("if (typeof initMapEngine === 'function') { initMapEngine(); } if (typeof setBookedHospital === 'function') { setBookedHospital('$hospSafe'); } if (typeof setUserHomeLocation === 'function') { setUserHomeLocation($startLat, $startLng, '$addrSafe'); } if (typeof setMapCenter === 'function') { setMapCenter($startLat, $startLng, 14); } if ($guardLat > 1.0) { updateCarGps($guardLat, $guardLng); }", null)
                                         } catch (_: Exception) {}
                                     }
                                 }

@@ -1894,6 +1894,34 @@
         }
 
         var currentFilterMode = 'all';
+        var bookedHospitalName = null;
+
+        function setBookedHospital(name) {
+            if (!name) return;
+            bookedHospitalName = name.trim();
+            showOnlyBookedHospital(bookedHospitalName);
+        }
+
+        function showOnlyBookedHospital(hospName) {
+            if (!hospName) return;
+            var cleanTarget = hospName.replace("동물병원", "").replace("메디컬센터", "").replace("의료센터", "").trim().toLowerCase();
+            for (var key in markers) {
+                if (key !== 'car' && key !== 'userHome' && markers[key]) {
+                    try {
+                        var popupText = markers[key].getPopup() ? markers[key].getPopup().getContent().toLowerCase() : '';
+                        if (popupText.indexOf(cleanTarget) !== -1 || cleanTarget.indexOf(key) !== -1) {
+                            if (map && !map.hasLayer(markers[key])) {
+                                map.addLayer(markers[key]);
+                            }
+                        } else {
+                            if (map && map.hasLayer(markers[key])) {
+                                map.removeLayer(markers[key]);
+                            }
+                        }
+                    } catch (_) {}
+                }
+            }
+        }
 
         function filterMapMarkers(mode) {
             currentFilterMode = mode;
@@ -1914,11 +1942,15 @@
                 }
             }
 
-            // 2. 동물병원 마커 표시/숨김
+            // 2. 동물병원 마커 표시/숨김 (예약된 목적지 병원 우선 단독 노출)
             for (var key in markers) {
                 if (key !== 'car' && key !== 'userHome' && markers[key]) {
                     if (mode === 'all' || mode === 'hosp') {
-                        if (!map.hasLayer(markers[key])) map.addLayer(markers[key]);
+                        if (bookedHospitalName) {
+                            showOnlyBookedHospital(bookedHospitalName);
+                        } else {
+                            if (!map.hasLayer(markers[key])) map.addLayer(markers[key]);
+                        }
                     } else {
                         if (map.hasLayer(markers[key])) map.removeLayer(markers[key]);
                     }
@@ -1929,6 +1961,10 @@
         function updateNearbyHospitalsForGuard(lat, lng) {
             if (!lat || !lng || lat < 1.0 || lng < 1.0 || !map) return;
             if (currentFilterMode === 'guard') return; // 가드 위치만 보기 모드일 때는 병원 노출 금지
+            if (bookedHospitalName) {
+                showOnlyBookedHospital(bookedHospitalName);
+                return;
+            }
             var guardLoc = L.latLng(lat, lng);
             for (var key in markers) {
                 if (key !== 'car' && key !== 'userHome' && markers[key]) {
