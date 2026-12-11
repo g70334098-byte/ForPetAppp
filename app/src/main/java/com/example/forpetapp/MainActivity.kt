@@ -5545,7 +5545,27 @@ fun BodycamStreamDialog(
                             booking.ownerName.contains("지훈") -> "baldong003"
                             else -> "baldong001"
                         }
-                        val twitchEmbedUrl = "https://player.twitch.tv/?channel=$twitchChannel&parent=localhost&parent=com.baldong.app&parent=github.io&muted=false&autoplay=true"
+
+                        val twitchHtml = """
+                            <!DOCTYPE html>
+                            <html>
+                            <head>
+                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+                            <style>
+                              body, html { margin:0; padding:0; width:100%; height:100%; background:#0F172A; overflow:hidden; }
+                              iframe { width:100%; height:100%; border:none; }
+                            </style>
+                            </head>
+                            <body>
+                            <iframe
+                                src="https://player.twitch.tv/?channel=$twitchChannel&parent=com.baldong.app&parent=localhost&parent=github.io&parent=g70334098-byte.github.io&muted=false&autoplay=true"
+                                height="100%"
+                                width="100%"
+                                allowfullscreen>
+                            </iframe>
+                            </body>
+                            </html>
+                        """.trimIndent()
 
                         AndroidView(
                             factory = { ctx ->
@@ -5553,36 +5573,36 @@ fun BodycamStreamDialog(
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.allowFileAccess = true
+                                    settings.allowContentAccess = true
                                     settings.mediaPlaybackRequiresUserGesture = false
+                                    settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; SM-S926N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
                                     @Suppress("DEPRECATION")
                                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     webViewClient = android.webkit.WebViewClient()
-                                    loadUrl(twitchEmbedUrl)
+                                    loadDataWithBaseURL("https://com.baldong.app", twitchHtml, "text/html", "UTF-8", null)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // 중앙 비디오 뷰
-                        Column(
-                            modifier = Modifier.align(Alignment.Center),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        // 하단 쾌적 환경 센서 오버레이
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(8.dp)
+                                .align(Alignment.BottomCenter),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("📹 🐾", fontSize = 36.sp)
-                            Text("'${booking.petName}' 아이 전용 펫시트 안심 탑승 중", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 13.sp)
-                            Text("발동 케어카 전용 안심 바디캠 가동 중", fontSize = 10.sp, color = Color(0xFF38BDF8))
-
-                            // 쾌적 환경 센서 뱃지
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF1E293B)) {
-                                    Text("🌡️ 22.4°C (쾌적)", fontSize = 10.sp, color = Color(0xFF4ADE80), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                }
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF1E293B)) {
-                                    Text("💧 습도 48%", fontSize = 10.sp, color = Color(0xFF38BDF8), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                }
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF1E293B)) {
-                                    Text("🚗 42 km/h", fontSize = 10.sp, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.65f)) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("🌡️ 22.4°C", fontSize = 10.sp, color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold)
+                                    Text("💧 습도 48%", fontSize = 10.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
+                                    Text("🚗 42 km/h", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
