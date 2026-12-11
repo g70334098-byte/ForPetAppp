@@ -5539,7 +5539,15 @@ fun BodycamStreamDialog(
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val youtubeLiveUrl = booking.bodycamLiveUrl?.takeIf { it.contains("youtu", ignoreCase = true) }
+                        val guardCode = when {
+                            booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "guard001"
+                            booking.ownerName.contains("성수") -> "guard002"
+                            booking.ownerName.contains("지훈") -> "guard003"
+                            else -> "guard001"
+                        }
+                        val liveStreamUrl = booking.bodycamLiveUrl?.takeIf { it.isNotBlank() }
+                            ?: "http://138.2.63.201:8080/live/$guardCode.m3u8"
+                        val youtubeLiveUrl = liveStreamUrl.takeIf { it.contains("youtu", ignoreCase = true) }
 
                         if (!youtubeLiveUrl.isNullOrBlank()) {
                             val videoId = remember(youtubeLiveUrl) {
