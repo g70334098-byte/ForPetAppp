@@ -2444,7 +2444,17 @@ object PersistentStorageManager {
         return list
     }
 
+    private val customPinCoordsMap = java.util.concurrent.ConcurrentHashMap<String, Pair<Double, Double>>()
+
+    fun updateCustomPinCoords(coords: Map<String, Pair<Double, Double>>) {
+        customPinCoordsMap.putAll(coords)
+    }
+
     fun getHospitalLatLng(name: String, address: String): Pair<Double, Double> {
+        customPinCoordsMap[name]?.let { return it }
+        for ((k, v) in customPinCoordsMap) {
+            if (k.length > 2 && (name.contains(k) || k.contains(name))) return v
+        }
         return when {
             name.contains("큰마음") -> 35.1625500 to 129.1672500
             name.contains("센텀동물메디컬센터 24시") -> 35.1698500 to 129.1145500
@@ -4583,6 +4593,16 @@ fun ForPetMainScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var backPressedTime by remember { mutableLongStateOf(0L) }
     var showWelcomePetSetupDialog by remember(showPetSetupOnSignUp) { mutableStateOf(showPetSetupOnSignUp) }
+
+    // 🗺️ 관리자가 수동 수정한 동물병원 핀 좌표 Firestore 실시간 클라우드 수신
+    DisposableEffect(Unit) {
+        val pinListener = com.example.forpetapp.data.firebase.FirebaseSyncManager.listenToHospitalPinCoords { coords ->
+            PersistentStorageManager.updateCustomPinCoords(coords)
+        }
+        onDispose {
+            pinListener?.remove()
+        }
+    }
 
     // 🔙 서브 탭(1: 예약, 2: 케어기록, 3: 마이페이지)에서 뒤로가기 누르면 홈 탭(0)으로 복귀
     BackHandler(enabled = (selectedTab != 0)) {

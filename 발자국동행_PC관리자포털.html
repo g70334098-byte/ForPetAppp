@@ -1381,9 +1381,14 @@
 
         var savedPinCoords = Object.assign({}, defaultPinCoords, JSON.parse(localStorage.getItem('baljaguk_pin_coords_v217') || '{}'));
 
-        function savePinCoord(key, lat, lng) {
+        function savePinCoord(key, lat, lng, name) {
             savedPinCoords[key] = [lat, lng];
             localStorage.setItem('baljaguk_pin_coords_v217', JSON.stringify(savedPinCoords));
+            if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                var payload = { key: key, lat: lat, lng: lng, updatedAt: Date.now() };
+                if (name) payload.name = name;
+                firebase.firestore().collection("hospital_pin_coords").doc(key).set(payload, { merge: true }).catch(function(e) { console.warn("Pin sync error:", e); });
+            }
         }
 
         function resetPinCoords() {

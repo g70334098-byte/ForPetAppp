@@ -530,6 +530,35 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 🗺️ 관리자가 수동 조정한 동물병원 핀 좌표 실시간 클라우드 동기화 리스너
+     */
+    fun listenToHospitalPinCoords(onCoordsUpdated: (Map<String, Pair<Double, Double>>) -> Unit): ListenerRegistration? {
+        return try {
+            firestore.collection("hospital_pin_coords")
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val map = mutableMapOf<String, Pair<Double, Double>>()
+                    for (doc in snapshot.documents) {
+                        val key = doc.id
+                        val lat = doc.getDouble("lat")
+                        val lng = doc.getDouble("lng")
+                        val name = doc.getString("name") ?: ""
+                        if (lat != null && lng != null && lat > 1.0 && lng > 1.0) {
+                            map[key] = Pair(lat, lng)
+                            if (name.isNotBlank()) {
+                                map[name] = Pair(lat, lng)
+                            }
+                        }
+                    }
+                    onCoordsUpdated(map)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "listenToHospitalPinCoords error: ${e.message}")
+            null
+        }
+    }
+
+    /**
      * 🔔 관리자 전용 FCM 푸시 알림 브로드캐스트 전송 (Firestore 저장 및 푸시 알림 발송)
      */
     fun sendFcmBroadcastNotification(
