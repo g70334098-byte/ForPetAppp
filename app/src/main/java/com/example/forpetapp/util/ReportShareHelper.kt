@@ -59,6 +59,76 @@ object ReportShareHelper {
     }
 
     /**
+     * 0-1. 📸 실시간 바디캠 화면 스냅샷 갤러리 저장
+     */
+    fun saveBodycamSnapshotToGallery(context: Context, booking: BookingItem, rawBmp: android.graphics.Bitmap?) {
+        try {
+            val width = 1080
+            val height = 720
+            val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bmp)
+
+            if (rawBmp != null) {
+                val srcRect = android.graphics.Rect(0, 0, rawBmp.width, rawBmp.height)
+                val dstRect = android.graphics.Rect(0, 0, width, height)
+                canvas.drawBitmap(rawBmp, srcRect, dstRect, null)
+            } else {
+                canvas.drawColor(android.graphics.Color.parseColor("#0F172A"))
+            }
+
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+            // 상단 오버레이 바
+            paint.color = android.graphics.Color.parseColor("#CC000000")
+            canvas.drawRect(0f, 0f, width.toFloat(), 80f, paint)
+
+            // REC 빨간 점 및 시각 타임스탬프
+            paint.color = android.graphics.Color.parseColor("#EF4444")
+            canvas.drawCircle(40f, 40f, 12f, paint)
+
+            paint.color = android.graphics.Color.WHITE
+            paint.textSize = 28f
+            paint.isFakeBoldText = true
+            val timeStr = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.KOREAN).format(Date())
+            canvas.drawText("● REC  $timeStr", 65f, 49f, paint)
+
+            // 하단 오버레이 바
+            paint.color = android.graphics.Color.parseColor("#E60F172A")
+            canvas.drawRect(0f, height - 110f, width.toFloat(), height.toFloat(), paint)
+
+            paint.color = android.graphics.Color.parseColor("#38BDF8")
+            paint.textSize = 30f
+            paint.isFakeBoldText = true
+            canvas.drawText("🐾 [발자국동행] '${booking.petName}' 아이 안심 바디캠 캡처", 35f, height - 60f, paint)
+
+            paint.color = android.graphics.Color.LTGRAY
+            paint.textSize = 22f
+            paint.isFakeBoldText = false
+            canvas.drawText("🚙 케어카 | 🏡 ${booking.pickupAddress.ifBlank { "자택" }} ➔ 🏥 ${booking.hospitalName}", 35f, height - 22f, paint)
+
+            saveBitmapToGallery(context, bmp)
+        } catch (e: Exception) {
+            Toast.makeText(context, "캡처 저장 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 0-2. 🖼️ 이미지 URI 문자열을 갤러리에 저장
+     */
+    fun saveUriToGallery(context: Context, imageUriStr: String?, title: String = "안심사진") {
+        if (imageUriStr.isNullOrBlank()) {
+            Toast.makeText(context, "저장할 사진 정보가 없습니다.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val bmp = com.example.forpetapp.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, imageUriStr)
+        if (bmp != null) {
+            saveBitmapToGallery(context, bmp)
+        } else {
+            Toast.makeText(context, "사진 불러오기 실패", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
      * 1. 카카오톡 / 메시지 텍스트 진료 리포트 공유하기
      */
     fun shareReportViaKakaoOrSms(context: Context, booking: BookingItem) {

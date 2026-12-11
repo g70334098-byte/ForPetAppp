@@ -5500,6 +5500,12 @@ fun BodycamStreamDialog(
             }
         },
         text = {
+            val bodycamBmp = remember(booking.bodycamPhotoUri) {
+                booking.bodycamPhotoUri?.takeIf { it.isNotBlank() }?.let { uriStr ->
+                    FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
+                }
+            }
+
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -5515,11 +5521,6 @@ fun BodycamStreamDialog(
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
                         val youtubeLiveUrl = booking.bodycamLiveUrl?.takeIf { it.contains("youtu", ignoreCase = true) }
-                        val bodycamBmp = remember(booking.bodycamPhotoUri) {
-                            booking.bodycamPhotoUri?.takeIf { it.isNotBlank() }?.let { uriStr ->
-                                FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
-                            }
-                        }
 
                         if (!youtubeLiveUrl.isNullOrBlank()) {
                             val videoId = remember(youtubeLiveUrl) {
@@ -5620,12 +5621,12 @@ fun BodycamStreamDialog(
                 ) {
                     OutlinedButton(
                         onClick = {
-                            Toast.makeText(context, "📸 [아이 안심 캡처] '${booking.petName}' 아이의 실시간 화면이 갤러리에 저장되었습니다!", Toast.LENGTH_SHORT).show()
+                            com.example.forpetapp.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("📸 순간 캡처", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("📸 순간 캡처 (갤러리 저장)", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -8377,11 +8378,14 @@ fun PetSafetyGalleryScreen(
                         ) {
                             OutlinedButton(
                                 onClick = {
-                                    Toast.makeText(context, "📥 [$title] 원본 고화질 사진이 갤러리에 저장되었습니다!", Toast.LENGTH_SHORT).show()
+                                    val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, R.drawable.official_logo)
+                                    if (bmp != null) {
+                                        com.example.forpetapp.util.ReportShareHelper.saveBitmapToGallery(context, bmp)
+                                    }
                                 },
                                 shape = RoundedCornerShape(10.dp)
                             ) {
-                                Text("📥 고화질 다운로드", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                Text("📥 고화질 갤러리 다운로드", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                             }
                         }
                     }
