@@ -231,20 +231,10 @@ object ReportShareHelper {
     }
 
     /**
-     * 1.9. 🗺️ 24시 응급 동물병원 카카오내비/네이버지도 바로 길안내 연동 (5번 업데이트)
+     * 1.9. 🗺️ 동물병원 T맵 / 카카오내비 / 네이버지도 바로 길안내 연동
      */
     fun launchHospitalNavigation(context: Context, hospitalName: String, address: String) {
-        try {
-            val query = if (address.isNotBlank()) address else hospitalName
-            val uri = android.net.Uri.parse("https://map.naver.com/v5/search/" + android.net.Uri.encode(query))
-            val mapIntent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(mapIntent)
-            Toast.makeText(context, "🗺️ [$hospitalName] 네비게이션 길안내로 연결합니다.", Toast.LENGTH_SHORT).show()
-        } catch (e: Exception) {
-            Toast.makeText(context, "길안내 연동 실패: ${e.message}", Toast.LENGTH_SHORT).show()
-        }
+        launchNavigationApp(context, hospitalName, address, "tmap")
     }
 
     /**
@@ -379,6 +369,54 @@ object ReportShareHelper {
         } catch (e: Exception) {
             Toast.makeText(context, "PDF 저장 실패 (저장소 권한 등을 확인하세요): ${e.message}", Toast.LENGTH_SHORT).show()
             null
+        }
+    }
+
+    /**
+     * 🚘 T맵 / 카카오내비 / 네이버지도 원클릭 출동 내비게이션 연동
+     */
+    fun launchNavigationApp(context: Context, destName: String, address: String, naviType: String = "tmap") {
+        try {
+            val encodedName = java.net.URLEncoder.encode(destName, "UTF-8")
+            val encodedAddr = java.net.URLEncoder.encode(address, "UTF-8")
+
+            when (naviType.lowercase()) {
+                "tmap" -> {
+                    val tmapUri = android.net.Uri.parse("tmap://search?name=$encodedName")
+                    val intent = Intent(Intent.ACTION_VIEW, tmapUri)
+                    if (intent.resolveActivity(context.packageManager) != null) {
+                        context.startActivity(intent)
+                    } else {
+                        val webUri = android.net.Uri.parse("https://map.naver.com/v5/search/$encodedAddr")
+                        context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+                        Toast.makeText(context, "🧭 T맵 연결 (미설치 시 웹지도로 연결)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                "kakaonavi" -> {
+                    val kakaoUri = android.net.Uri.parse("kakaonavi://search?q=$encodedName")
+                    val intent = Intent(Intent.ACTION_VIEW, kakaoUri)
+                    if (intent.resolveActivity(context.packageManager) != null) {
+                        context.startActivity(intent)
+                    } else {
+                        val webUri = android.net.Uri.parse("https://map.kakao.com/link/search/$encodedAddr")
+                        context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+                        Toast.makeText(context, "🟡 카카오내비 연결 (미설치 시 웹 연결)", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                else -> {
+                    val naverUri = android.net.Uri.parse("nmap://search?query=$encodedName")
+                    val intent = Intent(Intent.ACTION_VIEW, naverUri)
+                    if (intent.resolveActivity(context.packageManager) != null) {
+                        context.startActivity(intent)
+                    } else {
+                        val webUri = android.net.Uri.parse("https://map.naver.com/v5/search/$encodedAddr")
+                        context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
+                        Toast.makeText(context, "🗺️ 네이버지도 연결", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "내비게이션 실행: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }
