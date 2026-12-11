@@ -5533,7 +5533,7 @@ fun BodycamStreamDialog(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(400.dp),
+                        .height(420.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF0F172A),
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
@@ -5545,27 +5545,7 @@ fun BodycamStreamDialog(
                             booking.ownerName.contains("지훈") -> "baldong003"
                             else -> "baldong001"
                         }
-
-                        val twitchHtml = """
-                            <!DOCTYPE html>
-                            <html>
-                            <head>
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                            <style>
-                              body, html { margin:0; padding:0; width:100%; height:100%; background:#0F172A; overflow:hidden; }
-                              iframe { width:100%; height:100%; border:none; }
-                            </style>
-                            </head>
-                            <body>
-                            <iframe
-                                src="https://player.twitch.tv/?channel=$twitchChannel&parent=com.baldong.app&parent=localhost&parent=github.io&parent=g70334098-byte.github.io&muted=false&autoplay=true"
-                                height="100%"
-                                width="100%"
-                                allowfullscreen>
-                            </iframe>
-                            </body>
-                            </html>
-                        """.trimIndent()
+                        val twitchLiveUrl = "https://m.twitch.tv/$twitchChannel"
 
                         AndroidView(
                             factory = { ctx ->
@@ -5579,33 +5559,11 @@ fun BodycamStreamDialog(
                                     @Suppress("DEPRECATION")
                                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     webViewClient = android.webkit.WebViewClient()
-                                    loadDataWithBaseURL("https://com.baldong.app", twitchHtml, "text/html", "UTF-8", null)
+                                    loadUrl(twitchLiveUrl)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
                         )
-
-                        // 하단 쾌적 환경 센서 오버레이
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                                .align(Alignment.BottomCenter),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(shape = RoundedCornerShape(6.dp), color = Color.Black.copy(alpha = 0.65f)) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("🌡️ 22.4°C", fontSize = 10.sp, color = Color(0xFF4ADE80), fontWeight = FontWeight.Bold)
-                                    Text("💧 습도 48%", fontSize = 10.sp, color = Color(0xFF38BDF8), fontWeight = FontWeight.Bold)
-                                    Text("🚗 42 km/h", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
 
                         // 상단 좌측: REC 배너 및 밀리초 타임스탬프
                         Row(
