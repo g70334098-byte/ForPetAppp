@@ -5524,6 +5524,14 @@ fun BodycamStreamDialog(
                     FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
                 }
             }
+            val twitchChannel = remember(booking) {
+                when {
+                    booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "baldong001"
+                    booking.ownerName.contains("성수") -> "baldong002"
+                    booking.ownerName.contains("지훈") -> "baldong003"
+                    else -> "baldong001"
+                }
+            }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -5539,12 +5547,6 @@ fun BodycamStreamDialog(
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val twitchChannel = when {
-                            booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "baldong001"
-                            booking.ownerName.contains("성수") -> "baldong002"
-                            booking.ownerName.contains("지훈") -> "baldong003"
-                            else -> "baldong001"
-                        }
 
                         val twitchIframeHtml = """
                             <!DOCTYPE html>
@@ -5553,15 +5555,16 @@ fun BodycamStreamDialog(
                             <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
                             <style>
                               * { margin:0; padding:0; box-sizing:border-box; }
-                              html, body { width:100%; height:100%; background:#0F172A; overflow:hidden; }
+                              html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
                               iframe { width:100%; height:100%; border:none; display:block; }
                             </style>
                             </head>
                             <body>
                             <iframe
-                              src="https://player.twitch.tv/?channel=$twitchChannel&parent=localhost&parent=com.baldong.app&muted=false&autoplay=true"
+                              src="https://player.twitch.tv/?channel=$twitchChannel&parent=www.twitch.tv&parent=twitch.tv&parent=com.baldong.app&parent=localhost&parent=github.io&muted=false&autoplay=true"
                               height="100%"
                               width="100%"
+                              allow="autoplay; fullscreen; encrypted-media"
                               allowfullscreen>
                             </iframe>
                             </body>
@@ -5574,14 +5577,20 @@ fun BodycamStreamDialog(
                                     setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
+                                    settings.databaseEnabled = true
                                     settings.allowFileAccess = true
                                     settings.allowContentAccess = true
                                     settings.mediaPlaybackRequiresUserGesture = false
                                     settings.userAgentString = "Mozilla/5.0 (Linux; Android 14; SM-S926N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Mobile Safari/537.36"
                                     @Suppress("DEPRECATION")
                                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                                    webViewClient = android.webkit.WebViewClient()
-                                    loadDataWithBaseURL("https://localhost", twitchIframeHtml, "text/html", "UTF-8", null)
+                                    webChromeClient = android.webkit.WebChromeClient()
+                                    webViewClient = object : android.webkit.WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                                            return false
+                                        }
+                                    }
+                                    loadDataWithBaseURL("https://www.twitch.tv", twitchIframeHtml, "text/html", "UTF-8", null)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
@@ -5610,15 +5619,36 @@ fun BodycamStreamDialog(
                     }
                 }
 
-                // 2. 실시간 조작 버튼: 캡처 저장
-                OutlinedButton(
-                    onClick = {
-                        com.example.forpetapp.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
-                    },
+                // 2. 실시간 조작 버튼: 캡처 저장 & 트위치 앱/브라우저 직통
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("📸 순간 캡처 (갤러리 저장)", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    OutlinedButton(
+                        onClick = {
+                            com.example.forpetapp.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("📸 순간 캡처 (갤러리)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Button(
+                        onClick = {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, "https://www.twitch.tv/$twitchChannel".toUri())
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "트위치 연동 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(8.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9146FF))
+                    ) {
+                        Text("📺 트위치 크게 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 // 3. 차내 안심 안내 정보
