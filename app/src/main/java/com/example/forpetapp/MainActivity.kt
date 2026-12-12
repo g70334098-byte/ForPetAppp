@@ -5547,7 +5547,7 @@ fun BodycamStreamDialog(
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val twitchDirectPlayerUrl = "https://player.twitch.tv/?channel=$twitchChannel&parent=player.twitch.tv&muted=false&autoplay=true"
+                        val twitchMobileUrl = "https://m.twitch.tv/$twitchChannel"
 
                         AndroidView(
                             factory = { ctx ->
@@ -5569,8 +5569,21 @@ fun BodycamStreamDialog(
                                         override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                                             return false
                                         }
+
+                                        override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                                            super.onPageFinished(view, url)
+                                            try {
+                                                val hideCss = "javascript:(function() { " +
+                                                        "var style = document.createElement('style'); " +
+                                                        "style.innerHTML = 'nav, header, footer, .top-nav, .chat-room, .channel-header, .whisper-box { display: none !important; } video { width: 100vw !important; height: 100vh !important; object-fit: cover !important; }'; " +
+                                                        "document.head.appendChild(style); " +
+                                                        "var v = document.querySelector('video'); if (v) { v.play(); } " +
+                                                        "})()"
+                                                view?.evaluateJavascript(hideCss, null)
+                                            } catch (_: Exception) {}
+                                        }
                                     }
-                                    loadUrl(twitchDirectPlayerUrl)
+                                    loadUrl(twitchMobileUrl)
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
