@@ -84,6 +84,8 @@ data class BookingItem(
     val selectedPetList: String? = null,
     val familyPhone: String = "",
     val petTags: String = "",
+    val vetQuestions: String = "",
+    val vetAnswers: String = "",
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스

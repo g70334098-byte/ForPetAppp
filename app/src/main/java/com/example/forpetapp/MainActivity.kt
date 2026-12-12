@@ -13058,6 +13058,7 @@ fun HomeScreenContent(
         var selectedSpecies by remember(activePet) { mutableStateOf(activePet.species) }
         var bookingPetName by remember(activePet) { mutableStateOf(activePet.name) }
         var bookingOwnerName by remember(userNickname) { mutableStateOf(userNickname) }
+        var vetQuestionsInput by remember { mutableStateOf("") }
         var usePointsAmount by remember { mutableIntStateOf(0) }
         val userCoupons = remember {
             mutableStateListOf<CouponItem>().apply {
@@ -13658,6 +13659,58 @@ fun HomeScreenContent(
                                 value = customSymptomNote,
                                 onValueChange = { customSymptomNote = it },
                                 placeholder = { Text("예: 중성화 수술 전 마취 사전 검사를 희망하며, 치과 스케일링도 함께 가능한지 확인해주세요.") },
+                                modifier = Modifier.fillMaxWidth(),
+                                minLines = 2
+                            )
+                        }
+                    }
+
+                    // 6-1. 📝 수의사 1:1 사전 진료 질문함 (가드 1:1 전달 & 수의사 소견서 답변 수속)
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("6-1. 수의사 사전 진료 질문함 (가드 1:1 전달) 📝", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
+                                    Text("수의사 1:1 답변 ✍️", fontSize = 10.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                }
+                            }
+
+                            val quickVetQuestions = listOf(
+                                "귀를 자주 긁는데 외이도염 검진 부탁드려요 귓",
+                                "슬개골 방사선 X-Ray 촬영 비용 문의해 주세요 🦵",
+                                "식욕 부진 및 구토 원인 정밀 검사 부탁드려요 🩺",
+                                "스케일링 및 구강 검진 가능 여부 확인해 주세요 🦷"
+                            )
+
+                            Text("자주 묻는 추천 질문 칩 (터치 시 자동 입력):", fontSize = 11.sp, color = Color.Gray)
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(quickVetQuestions.size) { qIdx ->
+                                    val qText = quickVetQuestions[qIdx]
+                                    SuggestionChip(
+                                        onClick = {
+                                            if (vetQuestionsInput.isBlank()) {
+                                                vetQuestionsInput = qText
+                                            } else {
+                                                vetQuestionsInput += "\n• " + qText
+                                            }
+                                        },
+                                        label = { Text(qText, fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = vetQuestionsInput,
+                                onValueChange = { vetQuestionsInput = it },
+                                label = { Text("수의사 선생님께 물어볼 질문 (가드가 수의사에게 직접 전달 후 리포트에 기재)") },
+                                placeholder = { Text("예: 귀 염증 유무 확인, 무이자 할부 가능 여부 등") },
                                 modifier = Modifier.fillMaxWidth(),
                                 minLines = 2
                             )
@@ -14613,7 +14666,8 @@ fun HomeScreenContent(
                                     encryptedDoorlock = encryptedDoorlock,
                                     doorlockPurged = false,
                                     usedPoints = usePointsAmount,
-                                    couponId = selectedCoupon?.id
+                                    couponId = selectedCoupon?.id,
+                                    vetQuestions = vetQuestionsInput.trim()
                                 )
                                 Toast.makeText(context, "⚡ $selectedPaymentMethod 사전 가결제 승인이 완료되었습니다!", Toast.LENGTH_SHORT).show()
                                 if (usePointsAmount > 0) {
