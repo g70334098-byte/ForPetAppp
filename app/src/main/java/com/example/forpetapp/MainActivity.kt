@@ -5540,10 +5540,10 @@ fun BodycamStreamDialog(
                 }
             }
             val twitchChannel = remember(booking) {
+                val info = booking.vehicleInfo + " " + booking.status
                 when {
-                    booking.vehicleInfo.contains("38가") || booking.ownerName.contains("찬헌") -> "baldong001"
-                    booking.ownerName.contains("성수") -> "baldong002"
-                    booking.ownerName.contains("지훈") -> "baldong003"
+                    info.contains("지은") || info.contains("3호") || info.contains("5396") -> "baldong003"
+                    info.contains("민수") || info.contains("2호") || info.contains("5395") -> "baldong002"
                     else -> "baldong001"
                 }
             }
