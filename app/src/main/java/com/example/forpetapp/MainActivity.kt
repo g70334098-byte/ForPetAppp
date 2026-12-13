@@ -11119,7 +11119,7 @@ fun PetFuneralBookingDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text("🕊️", fontSize = 20.sp)
-                    Text("반려동물 장례식장 동행 & 안심 운구 신청", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF1E293B))
+                    Text("반려동물 장례식장 패키지 & 안심 운구 신청", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF1E293B))
                 }
                 Text("아이의 마지막 길, 정성과 존엄을 다해 경건하고 따뜻하게 함께합니다.", fontSize = 11.sp, color = Color(0xFF475569))
             }
@@ -11531,7 +11531,7 @@ fun HomeScreenContent(
                 DetailedServiceCard(
                     modifier = Modifier.weight(1f),
                     badgeText = "⏳ 오픈 준비 중",
-                    title = "반려동물 장례식장 동행",
+                    title = "반려동물 장례식장 패키지",
                     carModelText = "",
                     features = listOf(
                         "• 부산 전 지역/경남 장례식장 연계",
@@ -11544,7 +11544,7 @@ fun HomeScreenContent(
                     buttonTextColor = Color(0xFF64748B),
                     enabled = false,
                     onButtonClick = {
-                        Toast.makeText(context, "⏳ 반려동물 장례식장 동행 서비스는 현재 정식 오픈 준비 중입니다.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
