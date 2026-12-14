@@ -2322,43 +2322,8 @@
             }
         }
 
-        function bindSidebarEvents() {
-            const items = [
-                { id: 'menu-orders', panel: 'orders' },
-                { id: 'menu-guard', panel: 'guard' },
-                { id: 'menu-guards', panel: 'guards' },
-                { id: 'menu-users', panel: 'users' },
-                { id: 'menu-points', panel: 'points' },
-                { id: 'menu-sales', panel: 'sales' },
-                { id: 'menu-expenses', panel: 'expenses' }
-            ];
-            items.forEach(item => {
-                const el = document.getElementById(item.id);
-                if (el) {
-                    el.style.pointerEvents = 'auto';
-                    el.style.cursor = 'pointer';
-                    el.onclick = function(e) {
-                        if (e) { e.preventDefault(); e.stopPropagation(); }
-                        switchPanel(item.panel);
-                    };
-                }
-            });
-        }
-
-        document.addEventListener('click', function(e) {
-            if (!e || !e.target) return;
-            const navItem = e.target.closest('.nav-item');
-            if (navItem && navItem.id) {
-                const panelName = navItem.id.replace('menu-', '');
-                if (panelName && ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'].includes(panelName)) {
-                    switchPanel(panelName);
-                }
-            }
-        });
-
         function initializeAdminDashboard() {
             try {
-                bindSidebarEvents();
                 // 1. 기본/캐시 데이터 즉시 테이블 & 대시보드 렌더링 (DB 연결 전에도 100% 즉시 표출 보장!)
                 renderOrdersTable();
                 renderUsersTable();
