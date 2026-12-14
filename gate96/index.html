@@ -627,6 +627,7 @@
                     <span>📱 앱 필수 버전:</span>
                     <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.219 (Code 219)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
+                    <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
 
                 <div id="db-status-badge" style="background:#ffffff; border:1px solid var(--border-color); padding:10px 16px; border-radius:12px; font-size:12px; font-weight:700; color:#0f172a; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
@@ -1556,6 +1557,20 @@
 
         var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
         var expensesData = Object.assign([], defaultExpensesData, JSON.parse(localStorage.getItem('baljaguk_expenses_data') || '[]'));
+
+        if (!usersData || usersData.length === 0) usersData = defaultUsers;
+        if (!ordersData || ordersData.length === 0) ordersData = defaultOrders;
+        if (!salesData || salesData.length === 0) salesData = defaultSales;
+        if (!guardsData || guardsData.length === 0) guardsData = defaultGuardsData;
+        if (!expensesData || expensesData.length === 0) expensesData = defaultExpensesData;
+
+        function resetAllAdminCacheData() {
+            if (confirm("DB 및 로컬 캐시를 1초 강제 초기화하여 64명 회원 DB, 114개 동물병원 지도, 3개 가드 플릿 및 모든 오더 데이터를 100% 복구하시겠습니까?")) {
+                localStorage.clear();
+                sessionStorage.clear();
+                location.reload();
+            }
+        }
 
         // 시계 가동 (초단위 실시간 갱신)
         function updateClock() {
