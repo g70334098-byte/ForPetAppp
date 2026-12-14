@@ -69,6 +69,9 @@
             display: flex;
             flex-direction: column;
             gap: 8px;
+            position: relative;
+            z-index: 100;
+            pointer-events: auto !important;
         }
 
         .nav-item {
@@ -80,8 +83,10 @@
             font-size: 13px;
             font-weight: 600;
             color: #94a3b8;
-            cursor: pointer;
+            cursor: pointer !important;
+            pointer-events: auto !important;
             transition: all 0.2s ease;
+            user-select: none;
         }
 
         .nav-item:hover, .nav-item.active {
@@ -1326,19 +1331,44 @@
         updateClock();
         window.updateClock = updateClock;
 
-        // 패널 스위칭 (왼쪽 메뉴 네비게이션)
+        // 패널 스위칭 (왼쪽 메뉴 네비게이션 100% 확실한 클릭 보장)
         function switchPanel(panelName) {
             try {
+                console.log("▶ switchPanel called:", panelName);
                 const panels = ['orders', 'guard', 'users', 'points', 'sales'];
                 panels.forEach(p => {
                     const el = document.getElementById('panel-' + p);
-                    if (el) el.style.display = (p === panelName) ? 'block' : 'none';
+                    if (el) {
+                        el.style.display = (p === panelName) ? 'block' : 'none';
+                    }
                     const menu = document.getElementById('menu-' + p);
-                    if (menu) menu.classList.toggle('active', p === panelName);
+                    if (menu) {
+                        if (p === panelName) {
+                            menu.classList.add('active');
+                            menu.style.backgroundColor = '#0284c7';
+                            menu.style.color = '#ffffff';
+                        } else {
+                            menu.classList.remove('active');
+                            menu.style.backgroundColor = 'transparent';
+                            menu.style.color = '#94a3b8';
+                        }
+                    }
                 });
 
-                if (panelName === 'points') {
+                if (panelName === 'points' && typeof renderPointsDashboard === 'function') {
                     renderPointsDashboard();
+                }
+
+                if (panelName === 'sales' && typeof renderSalesTable === 'function') {
+                    renderSalesTable();
+                }
+
+                if (panelName === 'users' && typeof renderUsersTable === 'function') {
+                    renderUsersTable();
+                }
+
+                if (panelName === 'orders' && typeof renderOrdersTable === 'function') {
+                    renderOrdersTable();
                 }
 
                 if (panelName === 'guard') {
