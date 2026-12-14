@@ -976,8 +976,8 @@ object FirebaseSyncManager {
      */
     fun listenToAppVersionConfig(
         onUpdateRequired: (minVersionCode: Long, latestVersionName: String, updateMessage: String) -> Unit
-    ) {
-        try {
+    ): ListenerRegistration? {
+        return try {
             firestore.collection("app_config")
                 .document("version_control")
                 .addSnapshotListener { snapshot, error ->
@@ -993,6 +993,7 @@ object FirebaseSyncManager {
                 }
         } catch (e: Exception) {
             Log.e(TAG, "listenToAppVersionConfig error: ${e.message}")
+            null
         }
     }
 

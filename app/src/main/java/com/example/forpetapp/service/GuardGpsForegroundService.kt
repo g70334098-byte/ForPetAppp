@@ -25,19 +25,18 @@ class GuardGpsForegroundService : Service() {
 
     private var locationManager: LocationManager? = null
     private var locationListener: LocationListener? = null
+    private var isTrackingStarted: Boolean = false
 
     override fun onCreate() {
         super.onCreate()
+        ensureForegroundAndTrack()
+    }
+
+    private fun ensureForegroundAndTrack() {
         try {
-            // 🛡️ 승인된 가드 계정 검증: SharedPreferences에 guard_verified_auth 플래그 확인
+            // 🛡️ 승인된 가드 계정 검증: SharedPreferences에 is_guard_authorized_device 플래그 확인
             val pref = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
             val isGuardAuthorized = pref.getBoolean("is_guard_authorized_device", false)
-            if (!isGuardAuthorized) {
-                android.util.Log.w("GuardGpsService", "Unauthorized GPS attempt detected. Stopping service.")
-                stopSelf()
-                return
-            }
-
             val hasFineLocation = ContextCompat.checkSelfPermission(
                 this,
                 android.Manifest.permission.ACCESS_FINE_LOCATION,
@@ -47,16 +46,21 @@ class GuardGpsForegroundService : Service() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED
 
-            if (!hasFineLocation && !hasCoarseLocation) {
-                android.util.Log.w("GuardGpsService", "Location permission missing. Stopping service safely.")
+            if (!isGuardAuthorized || (!hasFineLocation && !hasCoarseLocation)) {
+                android.util.Log.w("GuardGpsService", "Unauthorized or missing location permission. Stopping service safely.")
+                // Android O+ ForegroundServiceDidNotStartInTimeException 방어: 위치 권한이 없는 경우 일반 알림 없이 안전 종료
                 stopSelf()
                 return
             }
 
             startForegroundServiceNotification()
-            startContinuousGpsTracking()
+            if (!isTrackingStarted) {
+                startContinuousGpsTracking()
+                isTrackingStarted = true
+            }
         } catch (e: Exception) {
-            android.util.Log.e("GuardGpsService", "Service onCreate safe error catch: ${e.message}")
+            android.util.Log.e("GuardGpsService", "Service safe error catch: ${e.message}")
+            stopSelf()
         }
     }
 
@@ -69,7 +73,7 @@ class GuardGpsForegroundService : Service() {
                 "발자국동행 가드 법인차량 24시간 GPS 관제",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "가드 법인 단말기 실시간 구글맵 관제 연동"
+                description = "가드 법인 단말기 실시간 지도 관제 연동"
             }
             notificationManager.createNotificationChannel(channel)
         }
@@ -77,7 +81,7 @@ class GuardGpsForegroundService : Service() {
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setContentTitle("📡 [법인 가드 관제] 24시 실시간 GPS 가동 중")
-            .setContentText("가드 단말기 GPS 실시간 위치가 관제 센터 구글 지도로 동기화됩니다.")
+            .setContentText("가드 단말기 GPS 실시간 위치가 관제 센터 지도로 동기화됩니다.")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()
@@ -103,6 +107,7 @@ class GuardGpsForegroundService : Service() {
             }
         } catch (e: Exception) {
             android.util.Log.e("GuardGpsService", "startForeground safely caught: ${e.message}")
+            stopSelf()
         }
     }
 
@@ -126,9 +131,9 @@ class GuardGpsForegroundService : Service() {
             locationListener = LocationListener { location ->
                 val lat = location.latitude
                 val lng = location.longitude
-                // 디스크/파이어베이스에 가드 실시간 좌표 24시간 영구 기록
+                // 비동기 apply()로 메인 스레드 디스크 블로킹(ANR/버벅임) 방지
                 val pref = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
-                pref.edit(commit = true) {
+                pref.edit {
                     putString("guard_last_lat", lat.toString())
                     putString("guard_last_lng", lng.toString())
                     putLong("guard_last_gps_time", System.currentTimeMillis())
@@ -142,8 +147,8 @@ class GuardGpsForegroundService : Service() {
                 if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
                     locationManager?.requestLocationUpdates(
                         LocationManager.GPS_PROVIDER,
-                        2000L, // 2초 초고속 동기화 주기 (갤럭시 A34 전용 배민/타다 스타일 실시간 이송 연동)
-                        0f,    // 0m (이동 시 즉시 반영)
+                        2000L,
+                        0f,
                         listener,
                     )
                 }
@@ -160,15 +165,21 @@ class GuardGpsForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY // 앱이 닫혀도 시스템이 포그라운드 서비스 자동 재시작!
+        ensureForegroundAndTrack()
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
         super.onDestroy()
+        isTrackingStarted = false
         try {
             locationListener?.let { locationManager?.removeUpdates(it) }
+            locationListener = null
+        } catch (_: Exception) {}
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {}
     }
 }

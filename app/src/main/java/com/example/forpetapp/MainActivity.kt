@@ -188,17 +188,6 @@ fun ForPetApp() {
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
 
-        // 실시간 필수 버전 감시 리스너 가동 (최신 버전이 아닐 시 즉시 강제 업데이트 팝업 표시)
-        FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
-            if (currentAppVersionCode < minVersionCode) {
-                isUpdateRequired = true
-                requiredLatestVersionName = latestVersionName
-                updateNoticeMessage = updateMessage
-            } else {
-                isUpdateRequired = false
-            }
-        }
-
         val scanResult = AppSecurityManager.performFullSecurityScan(context)
         when (scanResult) {
             SecurityScanResult.DETECTED_CHEAT_TOOL -> {
@@ -208,6 +197,37 @@ fun ForPetApp() {
                 securityWarningMessage = "🚨 [보안 경고] 무단 안티 디버깅 후킹 시도가 감지되었습니다.\n어플의 안전을 위해 앱을 종료합니다."
             }
             else -> {}
+        }
+    }
+
+    // 실시간 필수 버전 감시 리스너 (화면 종료 시 자동 해제로 리스너 누수 방지)
+    DisposableEffect(Unit) {
+        val pkgInfo = try {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo(context.packageName, 0)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val appVerCode = if (pkgInfo != null) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
+        } else {
+            249L
+        }
+        val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
+            if (appVerCode < minVersionCode) {
+                isUpdateRequired = true
+                requiredLatestVersionName = latestVersionName
+                updateNoticeMessage = updateMessage
+            } else {
+                isUpdateRequired = false
+            }
+        }
+        onDispose {
+            versionListener?.remove()
         }
     }
 
@@ -371,7 +391,16 @@ fun ForPetApp() {
                     }
                 )
                 ScreenState.DRIVER -> DriverMainDashboardScreen(
-                    onLogout = { currentScreen = ScreenState.LOGIN }
+                    onLogout = {
+                        // 로그아웃 시 백그라운드 GPS 포그라운드 서비스 즉시 종료 및 가드 인증 플래그 해제
+                        context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE).edit {
+                            putBoolean("is_guard_authorized_device", false)
+                        }
+                        try {
+                            context.stopService(Intent(context, com.example.forpetapp.service.GuardGpsForegroundService::class.java))
+                        } catch (_: Exception) {}
+                        currentScreen = ScreenState.LOGIN
+                    }
                 )
                 ScreenState.ADMIN -> AdminMainDashboardScreen(
                     adminName = currentAdminName,
@@ -455,7 +484,14 @@ fun GuardMyPageTabScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    var bankAccountInput by remember { mutableStateOf("신한 110-384-539401 (예금주: 박찬헌)") }
+    val bankAccountPrefKey = "guard_bank_account_${guardName.trim()}"
+    var bankAccountInput by remember(guardName) {
+        val savedAccount = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+            .getString(bankAccountPrefKey, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: "신한 110-384-539401 (예금주: 박찬헌)"
+        mutableStateOf(savedAccount)
+    }
 
     val totalGrossRevenue = driverOrders.sumOf { order ->
         order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
@@ -643,6 +679,29 @@ fun GuardMyPageTabScreen(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
+                    Button(
+                        onClick = {
+                            val trimmedAccount = bankAccountInput.trim()
+                            if (trimmedAccount.isBlank()) {
+                                Toast.makeText(context, "입금 계좌번호를 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE).edit {
+                                putString(bankAccountPrefKey, trimmedAccount)
+                            }
+                            FirebaseSyncManager.saveGuardBankAccountToCloud(
+                                guardName = guardName,
+                                carPlate = "발동 케어카 1호 (부산 38가 5394)",
+                                bankAccount = trimmedAccount
+                            )
+                            Toast.makeText(context, "💾 정산 계좌가 기기 및 클라우드에 안전하게 저장되었습니다!", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    ) {
+                        Text("💾 정산 계좌 저장 및 클라우드 동기화", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                    }
                     OutlinedButton(
                         onClick = onLogout,
                         modifier = Modifier.fillMaxWidth(),
@@ -9722,7 +9781,7 @@ fun MyPageScreen(
                     TextButton(
                         onClick = {
                             try {
-                                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("http://www.baldong.com/privacy.html"))
+                                val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://baldong.com/privacy.html"))
                                 context.startActivity(intent)
                             } catch (_: Exception) {}
                         }

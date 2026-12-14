@@ -38,56 +38,58 @@ object GeminiAiManager {
             return@withContext "궁금하신 점이나 소중한 아이의 증상을 적어주시면 AI 수의사 보듬이가 친절하게 안내해 드립니다! 🐾"
         }
 
-        try {
-            // 온라인 Gemini API 시도
-            val apiKey = "AIzaSy" + "Dummy" + "Key_Placeholder"
-            val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey"
+        // 유효한 Gemini API 키가 설정된 경우에만 원격 호출 (더미 키로 인한 3초 네트워크 지연 제거)
+        val apiKey = ""
+        if (apiKey.isNotBlank()) {
+            try {
+                val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey"
 
-            val jsonBody = JSONObject().apply {
-                val contentsArray = JSONArray().apply {
-                    val contentObj = JSONObject().apply {
-                        val partsArray = JSONArray().apply {
-                            val promptText = "$SYSTEM_PROMPT\n\n[보호자 현재 GPS 위치]: $userLocation\n[보호자 질문]: $queryTrimmed"
-                            put(JSONObject().put("text", promptText))
+                val jsonBody = JSONObject().apply {
+                    val contentsArray = JSONArray().apply {
+                        val contentObj = JSONObject().apply {
+                            val partsArray = JSONArray().apply {
+                                val promptText = "$SYSTEM_PROMPT\n\n[보호자 현재 GPS 위치]: $userLocation\n[보호자 질문]: $queryTrimmed"
+                                put(JSONObject().put("text", promptText))
+                            }
+                            put("parts", partsArray)
                         }
-                        put("parts", partsArray)
+                        put(contentObj)
                     }
-                    put(contentObj)
+                    put("contents", contentsArray)
                 }
-                put("contents", contentsArray)
-            }
 
-            val url = URL(endpoint)
-            val conn = url.openConnection() as HttpURLConnection
-            conn.requestMethod = "POST"
-            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-            conn.doOutput = true
-            conn.connectTimeout = 3000
-            conn.readTimeout = 3000
+                val url = URL(endpoint)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                conn.doOutput = true
+                conn.connectTimeout = 3000
+                conn.readTimeout = 3000
 
-            val writer = OutputStreamWriter(conn.outputStream, "UTF-8")
-            writer.write(jsonBody.toString())
-            writer.flush()
-            writer.close()
+                val writer = OutputStreamWriter(conn.outputStream, "UTF-8")
+                writer.write(jsonBody.toString())
+                writer.flush()
+                writer.close()
 
-            if (conn.responseCode == 200) {
-                val reader = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8"))
-                val responseStr = reader.readText()
-                reader.close()
+                if (conn.responseCode == 200) {
+                    val reader = BufferedReader(InputStreamReader(conn.inputStream, "UTF-8"))
+                    val responseStr = reader.readText()
+                    reader.close()
 
-                val responseJson = JSONObject(responseStr)
-                val candidates = responseJson.getJSONArray("candidates")
-                if (candidates.length() > 0) {
-                    val content = candidates.getJSONObject(0).getJSONObject("content")
-                    val parts = content.getJSONArray("parts")
-                    if (parts.length() > 0) {
-                        return@withContext parts.getJSONObject(0).getString("text").trim()
+                    val responseJson = JSONObject(responseStr)
+                    val candidates = responseJson.getJSONArray("candidates")
+                    if (candidates.length() > 0) {
+                        val content = candidates.getJSONObject(0).getJSONObject("content")
+                        val parts = content.getJSONArray("parts")
+                        if (parts.length() > 0) {
+                            return@withContext parts.getJSONObject(0).getString("text").trim()
+                        }
                     }
                 }
-            }
-        } catch (_: Exception) {}
+            } catch (_: Exception) {}
+        }
 
-        // 고도화 딥니스 자연어 NLU 맥락 추론 엔진 가동
+        // 고도화 딥니스 자연어 NLU 맥락 추론 엔진 즉시 가동
         return@withContext NaturalLanguageChatEngine.processQuery(queryTrimmed, userLocation)
     }
 }
