@@ -191,6 +191,11 @@
             padding: 20px;
             margin-bottom: 24px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+            display: none !important;
+        }
+
+        .content-panel.active-panel {
+            display: block !important;
         }
 
         .panel-header {
@@ -613,7 +618,7 @@
         </div>
 
         <!-- Tab 1: 📋 오더 관제 & 배차 패널 -->
-        <div id="panel-orders" class="content-panel">
+        <div id="panel-orders" class="content-panel active-panel">
             <div class="panel-header">
                 <div class="panel-title">📋 실시간 오더 관제 & 가드 배차 현황</div>
                 <div class="search-box">
@@ -1306,18 +1311,22 @@
                 panels.forEach(p => {
                     const el = document.getElementById('panel-' + p);
                     if (el) {
-                        el.style.display = (p === panelName) ? 'block' : 'none';
+                        if (p === panelName) {
+                            el.classList.add('active-panel');
+                        } else {
+                            el.classList.remove('active-panel');
+                        }
                     }
                     const menu = document.getElementById('menu-' + p);
                     if (menu) {
                         if (p === panelName) {
                             menu.classList.add('active');
-                            menu.style.backgroundColor = '#0284c7';
-                            menu.style.color = '#ffffff';
+                            menu.style.setProperty('background-color', '#0284c7', 'important');
+                            menu.style.setProperty('color', '#ffffff', 'important');
                         } else {
                             menu.classList.remove('active');
-                            menu.style.backgroundColor = 'transparent';
-                            menu.style.color = '#94a3b8';
+                            menu.style.setProperty('background-color', 'transparent', 'important');
+                            menu.style.setProperty('color', '#94a3b8', 'important');
                         }
                     }
                 });
@@ -1344,7 +1353,7 @@
 
                 if (panelName === 'guard') {
                     setTimeout(function() {
-                        if (typeof googleMap !== 'undefined' && googleMap) {
+                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
                             googleMap.invalidateSize();
                         }
                     }, 100);
