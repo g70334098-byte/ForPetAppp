@@ -526,7 +526,7 @@
                 <div class="nav-item active" id="menu-orders" onclick="switchPanel('orders')">📋 실시간 오더 관제 & 배차</div>
                 <div class="nav-item" id="menu-guard" onclick="switchPanel('guard')">🗺️ 가드 실시간 GPS 위치 (Google Maps)</div>
                 <div class="nav-item" id="menu-guards" onclick="switchPanel('guards')">👨‍✈️ 가드 관리 & 수입 정산</div>
-                <div class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB & 포인트 관리</div>
+                <div class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB</div>
                 <div class="nav-item" id="menu-points" onclick="switchPanel('points')">🎁 DB 포인트 & 후기/이벤트 검수</div>
                 <div class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출 관리 & 결제 정산 내역</div>
             </div>
@@ -2092,6 +2092,17 @@
                 }
             });
         }
+
+        document.addEventListener('click', function(e) {
+            if (!e || !e.target) return;
+            const navItem = e.target.closest('.nav-item');
+            if (navItem && navItem.id) {
+                const panelName = navItem.id.replace('menu-', '');
+                if (panelName && ['orders', 'guard', 'guards', 'users', 'points', 'sales'].includes(panelName)) {
+                    switchPanel(panelName);
+                }
+            }
+        });
 
         function initializeAdminDashboard() {
             try {
