@@ -589,12 +589,12 @@
                 modal.style.display = 'none';
                 modal.style.pointerEvents = 'none';
             }
-            try {
-                if (typeof initializeAdminDashboard === 'function') {
-                    initializeAdminDashboard();
-                }
-            } catch (e) {
-                console.warn("initializeAdminDashboard error:", e);
+            if (typeof initializeAdminDashboard === 'function') {
+                initializeAdminDashboard();
+            } else {
+                window.addEventListener('load', function() {
+                    if (typeof initializeAdminDashboard === 'function') initializeAdminDashboard();
+                });
             }
         }
 
@@ -603,8 +603,14 @@
                 unlockAdminDashboard();
             }
         }
-        window.addEventListener('DOMContentLoaded', checkAutoUnlock);
-        window.addEventListener('load', checkAutoUnlock);
+        window.addEventListener('DOMContentLoaded', function() {
+            if (typeof initializeAdminDashboard === 'function') initializeAdminDashboard();
+            checkAutoUnlock();
+        });
+        window.addEventListener('load', function() {
+            if (typeof initializeAdminDashboard === 'function') initializeAdminDashboard();
+            checkAutoUnlock();
+        });
     </script>
 
     <!-- 사이드바 -->
