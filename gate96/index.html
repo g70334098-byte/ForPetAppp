@@ -2283,9 +2283,12 @@
         }
 
         function initGoogleMapEngine() {
-            if (googleMap) return;
             const mapContainer = document.getElementById('google-map');
             if (!mapContainer) return;
+            if (googleMap) {
+                try { googleMap.invalidateSize(true); } catch(_) {}
+                return;
+            }
             try {
                 if (typeof L !== 'undefined') {
                     googleMap = L.map('google-map', {
@@ -2295,7 +2298,7 @@
                     }).setView([35.2200000, 128.9950000], 11);
 
                     L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ko', {
-                        attribution: '&copy; 지도 데이터',
+                        attribution: '&copy; 한국어 지도 데이터',
                         maxZoom: 20
                     }).addTo(googleMap);
 
@@ -2312,6 +2315,7 @@
 
                     renderGuardMarkersOnMap();
                     renderAllHospitalMarkersOnAdminMap();
+                    setTimeout(function() { if (googleMap) googleMap.invalidateSize(true); }, 150);
                 }
             } catch (mapErr) {
                 console.warn("initGoogleMapEngine error:", mapErr);
@@ -3170,14 +3174,11 @@
             const tbody = document.getElementById('user-table-body');
             if (!tbody) return;
             const searchInput = document.getElementById('user-search');
-            const query = searchInput ? searchInput.value.toLowerCase() : '';
+            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             tbody.innerHTML = '';
 
             usersData.forEach((user, index) => {
-                let displayMemberName = "발자국보호자";
-                const userReal = user.realName || user.ownerRealName || user.name || "";
-
-                if (userReal && userReal.trim() && !userReal.includes("발자국동행보호자") && !userReal.includes("발자국보호자") && userReal !== "홍길동" && userReal !== "회원") {
+                const displayMemberName = user.name || user.realName || user.ownerRealName || "안심회원님";
                     displayMemberName = userReal.trim();
                 } else {
                     const phoneClean = (user.phone || "").replace(/[^0-9]/g, "");
