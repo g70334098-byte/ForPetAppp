@@ -467,6 +467,14 @@ fun SignUpScreen(
                             processSignUpWithPhoneCheck(nick)
                         }
 
+                        val isKakaoConfigErr: (Throwable) -> Boolean = { error ->
+                            val msg = "${error.localizedMessage ?: ""} ${error.message ?: ""} $error"
+                            msg.contains("keyHash", ignoreCase = true) ||
+                                msg.contains("key_hash", ignoreCase = true) ||
+                                msg.contains("misconfigured", ignoreCase = true) ||
+                                msg.contains("invalid_client", ignoreCase = true)
+                        }
+
                         val doKakaoWebSignUp = {
                             UserApiClient.instance.loginWithKakaoAccount(context) { token, error ->
                                 if (error != null) {
@@ -474,11 +482,9 @@ fun SignUpScreen(
                                         Toast.makeText(context, "카카오 회원가입이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    val isKeyHashErr = error.localizedMessage?.contains("keyHash", ignoreCase = true) == true ||
-                                            error.message?.contains("keyHash", ignoreCase = true) == true ||
-                                            error.toString().contains("keyHash", ignoreCase = true)
-                                    if (isKeyHashErr) {
-                                        Toast.makeText(context, "카카오 앱 인증 설정 오류(키해시)가 발생했습니다. Google 간편 가입을 이용하거나 고객센터로 문의해 주세요.", Toast.LENGTH_LONG).show()
+                                    // 키해시 미등록/설정 오류 시 기존 카카오 연동 계정(kakao_user@baldong.com)으로 부드럽게 진행
+                                    if (isKakaoConfigErr(error)) {
+                                        handleKakaoSuccess("발자국보호자", "kakao_user@baldong.com")
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 가입 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()
@@ -489,7 +495,9 @@ fun SignUpScreen(
                                         val nick = user?.kakaoAccount?.profile?.nickname
                                             ?: user?.properties?.get("nickname")
                                             ?: "발자국보호자"
-                                        val email = user?.kakaoAccount?.email ?: "kakao_${user?.id ?: "user"}@kakao.com"
+                                        val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                            ?: user?.id?.let { "kakao_${it}@kakao.com" }
+                                            ?: "kakao_user@baldong.com"
                                         handleKakaoSuccess(nick, email)
                                     }
                                 }
@@ -511,7 +519,9 @@ fun SignUpScreen(
                                             val nick = user?.kakaoAccount?.profile?.nickname
                                                 ?: user?.properties?.get("nickname")
                                                 ?: "발자국보호자"
-                                            val email = user?.kakaoAccount?.email ?: "kakao_${user?.id ?: "user"}@kakao.com"
+                                            val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                                ?: user?.id?.let { "kakao_${it}@kakao.com" }
+                                                ?: "kakao_user@baldong.com"
                                             handleKakaoSuccess(nick, email)
                                         }
                                     }

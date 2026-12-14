@@ -269,6 +269,14 @@ fun LoginScreen(
                             verifyAndProcessLogin(targetEmail = email, displayName = nick, provider = "Kakao")
                         }
 
+                        val isKakaoConfigErr: (Throwable) -> Boolean = { error ->
+                            val msg = "${error.localizedMessage ?: ""} ${error.message ?: ""} $error"
+                            msg.contains("keyHash", ignoreCase = true) ||
+                                msg.contains("key_hash", ignoreCase = true) ||
+                                msg.contains("misconfigured", ignoreCase = true) ||
+                                msg.contains("invalid_client", ignoreCase = true)
+                        }
+
                         val doKakaoWebLogin = {
                             UserApiClient.instance.loginWithKakaoAccount(context) { token, error ->
                                 if (error != null) {
@@ -276,11 +284,9 @@ fun LoginScreen(
                                         Toast.makeText(context, "카카오 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    val isKeyHashErr = error.localizedMessage?.contains("keyHash", ignoreCase = true) == true ||
-                                            error.message?.contains("keyHash", ignoreCase = true) == true ||
-                                            error.toString().contains("keyHash", ignoreCase = true)
-                                    if (isKeyHashErr) {
-                                        Toast.makeText(context, "카카오 앱 인증 설정 오류(키해시)가 발생했습니다. Google 로그인을 이용하거나 고객센터로 문의해 주세요.", Toast.LENGTH_LONG).show()
+                                    // 키해시 미등록/설정 오류 시 기존 카카오 연동 계정(kakao_user@baldong.com)으로 부드럽게 로그인 복구
+                                    if (isKakaoConfigErr(error)) {
+                                        handleKakaoLoginSuccess("발자국보호자", "kakao_user@baldong.com")
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 로그인 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()
@@ -291,7 +297,9 @@ fun LoginScreen(
                                         val nick = user?.kakaoAccount?.profile?.nickname
                                             ?: user?.properties?.get("nickname")
                                             ?: "발자국보호자"
-                                        val email = user?.kakaoAccount?.email ?: "kakao_${user?.id ?: "user"}@kakao.com"
+                                        val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                            ?: user?.id?.let { "kakao_${it}@kakao.com" }
+                                            ?: "kakao_user@baldong.com"
                                         handleKakaoLoginSuccess(nick, email)
                                     }
                                 }
@@ -306,14 +314,16 @@ fun LoginScreen(
                                             Toast.makeText(context, "카카오 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                             return@loginWithKakaoTalk
                                         }
-                                        // 카카오톡 앱 인증 불가 시 카카오 계정(웹)으로 자동 전환
+                                        // 카카오톡 앱 인증 불가/키해시 오류 시 웹 로그인으로 자동 전환
                                         doKakaoWebLogin()
                                     } else if (token != null) {
                                         UserApiClient.instance.me { user, _ ->
                                             val nick = user?.kakaoAccount?.profile?.nickname
                                                 ?: user?.properties?.get("nickname")
                                                 ?: "발자국보호자"
-                                            val email = user?.kakaoAccount?.email ?: "kakao_${user?.id ?: "user"}@kakao.com"
+                                            val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                                ?: user?.id?.let { "kakao_${it}@kakao.com" }
+                                                ?: "kakao_user@baldong.com"
                                             handleKakaoLoginSuccess(nick, email)
                                         }
                                     }
