@@ -228,6 +228,10 @@
             display: none;
         }
 
+        .content-panel.active-panel {
+            display: block !important;
+        }
+
         .panel-header {
             display: flex;
             justify-content: space-between;
@@ -649,7 +653,7 @@
         </div>
 
         <!-- Tab 1: 📋 오더 관제 & 배차 패널 -->
-        <div id="panel-orders" class="content-panel active-panel">
+        <div id="panel-orders" class="content-panel active-panel" style="display: block !important;">
             <div class="panel-header">
                 <div class="panel-title">📋 실시간 오더 관제 & 가드 배차 현황</div>
                 <div class="search-box">
