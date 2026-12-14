@@ -2236,39 +2236,38 @@
         }
 
         function initGoogleMapEngine() {
-            if (typeof L !== 'undefined') {
-                googleMap = L.map('google-map', {
-                    minZoom: 10, // ⚡ 최소 줌 레벨 10 제한 (부산/경남 권역 이하로 과도한 축소 차단 -> 핀 위치 오차 0%)
-                    maxZoom: 19,
-                    scrollWheelZoom: true
-                }).setView([35.2200000, 128.9950000], 11); // 부산 & 양산 통합 광역 권역 중심
+            if (googleMap) return;
+            const mapContainer = document.getElementById('google-map');
+            if (!mapContainer) return;
+            try {
+                if (typeof L !== 'undefined') {
+                    googleMap = L.map('google-map', {
+                        minZoom: 10,
+                        maxZoom: 19,
+                        scrollWheelZoom: true
+                    }).setView([35.2200000, 128.9950000], 11);
 
-                // 🗺️ 한국어 정밀 지적도 타일 레이어 (회색 화면 방지 & 100% 선명도 보장)
-                L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ko', {
-                    attribution: '&copy; 지도 데이터',
-                    maxZoom: 20
-                }).addTo(googleMap);
+                    L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ko', {
+                        attribution: '&copy; 지도 데이터',
+                        maxZoom: 20
+                    }).addTo(googleMap);
 
-                googleMap.on('zoomend', function() {
-                    var container = document.getElementById('google-map');
-                    if (container) {
-                        if (googleMap.getZoom() < 13) {
-                            container.classList.add('map-zoomed-out');
-                        } else {
-                            container.classList.remove('map-zoomed-out');
+                    googleMap.on('zoomend', function() {
+                        var container = document.getElementById('google-map');
+                        if (container && googleMap) {
+                            if (googleMap.getZoom() < 13) {
+                                container.classList.add('map-zoomed-out');
+                            } else {
+                                container.classList.remove('map-zoomed-out');
+                            }
                         }
-                    }
-                });
-                if (googleMap.getZoom() < 13) {
-                    var container = document.getElementById('google-map');
-                    if (container) container.classList.add('map-zoomed-out');
+                    });
+
+                    renderGuardMarkersOnMap();
+                    renderAllHospitalMarkersOnAdminMap();
                 }
-
-                // 복수 가드 마커 핀 일괄 생성 및 등록
-                renderGuardMarkersOnMap();
-
-                // 부산/양산 제휴 동물병원 전체 40개 마커 핀 일괄 생성 및 관제 지도 등록
-                renderAllHospitalMarkersOnAdminMap();
+            } catch (mapErr) {
+                console.warn("initGoogleMapEngine error:", mapErr);
             }
         }
 
