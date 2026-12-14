@@ -108,20 +108,26 @@ import java.util.Locale
 @Composable
 fun GuardEarningsDialog(
     guardName: String = "박찬헌 가드",
+    carPlate: String = "",
     driverOrders: List<BookingItem>,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-
-    val totalGrossRevenue = driverOrders.sumOf { order ->
-        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+    val resolvedCarPlate = carPlate.ifBlank {
+        com.example.forpetapp.util.AuthSecurityHelper.resolveGuardForBooking(guardName, null).vehicleLabel
     }
+    val eligibleOrders = remember(driverOrders, guardName) {
+        filterEligibleGuardOrders(driverOrders, guardName)
+    }
+
+    val totalGrossRevenue = eligibleOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) }
     val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
     val companyFeeTotal = totalGrossRevenue - guardNetEarnings
 
     val formattedGross = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(totalGrossRevenue)
     val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
     val formattedFee = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(companyFeeTotal)
+    var isSubmitting by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -137,8 +143,8 @@ fun GuardEarningsDialog(
                 ) {
                     Text("💰", fontSize = 22.sp)
                     Column {
-                        Text("$guardName 수입 정산 마이페이지", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                        Text("플랫폼 수수료 15% 차감 후 85% 가드 즉시 적립", fontSize = 11.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
+                        Text("$guardName 수입 정산 내역", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("환불·거절·타가드 콜 제외 / 85% 실수령액 기준", fontSize = 11.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -150,7 +156,6 @@ fun GuardEarningsDialog(
                     .height(440.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. 총 정산 수익 요약 카드 (85% 적립)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFDCFCE7),
@@ -161,7 +166,7 @@ fun GuardEarningsDialog(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("💵 7일간 내 누적 정산 수입 (85% 적립)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
+                        Text("💵 내 누적 정산 수입 (85% 적립 · ${eligibleOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
                         Text(
                             text = "${formattedNet}원",
                             fontWeight = FontWeight.ExtraBold,
@@ -170,7 +175,7 @@ fun GuardEarningsDialog(
                         )
                         HorizontalDivider(color = Color(0xFFBBF7D0))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("총 콜 결제액 (100%):", fontSize = 11.sp, color = Color(0xFF334155))
+                            Text("총 유효 콜 결제액 (100%):", fontSize = 11.sp, color = Color(0xFF334155))
                             Text("${formattedGross}원", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -180,21 +185,20 @@ fun GuardEarningsDialog(
                     }
                 }
 
-                Text("📅 최근 7일간 운행 콜 내역 & 건별 정산 (총 ${driverOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                Text("📅 내 담당 유효 콜 정산 내역 (총 ${eligibleOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
 
-                // 2. 7일간 콜 내역 리스트
-                if (driverOrders.isEmpty()) {
+                if (eligibleOrders.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("최근 7일간 운행한 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                        Text("정산 대상 운행 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(driverOrders.size) { idx ->
-                            val order = driverOrders[idx]
-                            val orderPrice = order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+                        items(eligibleOrders.size) { idx ->
+                            val order = eligibleOrders[idx]
+                            val orderPrice = parseGuardOrderWonAmount(order.estimatedPrice)
                             val guardEarn = (orderPrice * 0.85).toInt()
                             val feeAmt = orderPrice - guardEarn
 
@@ -215,7 +219,7 @@ fun GuardEarningsDialog(
                                     ) {
                                         Text(order.serviceType, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0284C7))
                                         Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
-                                            Text("85% 적립완료 ✓", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                            Text("85% 적립 ✓", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                         }
                                     }
                                     Text("🐾 ${order.petName} | 🏥 ${order.hospitalName}", fontSize = 11.5.sp, color = Color(0xFF334155))
@@ -226,7 +230,7 @@ fun GuardEarningsDialog(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("콜 결제 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(orderPrice)}원 (수수료 15% -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(feeAmt)}원)", fontSize = 10.5.sp, color = Color.Gray)
+                                        Text("콜 결제 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(orderPrice)}원 (수수료 -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(feeAmt)}원)", fontSize = 10.5.sp, color = Color.Gray)
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF15803D))
                                     }
                                 }
@@ -238,15 +242,35 @@ fun GuardEarningsDialog(
         },
         confirmButton = {
             Button(
+                enabled = !isSubmitting && guardNetEarnings > 0,
                 onClick = {
-                    Toast.makeText(context, "💸 주간 정산 입금 신청이 접수되었습니다! (매주 월요일 등록된 계좌로 정기 입금됩니다)", Toast.LENGTH_LONG).show()
-                    onDismiss()
+                    val savedAccount = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+                        .getString("guard_bank_account_${guardName.trim()}", null)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "계좌 미등록 (마이페이지에서 등록 필요)"
+                    isSubmitting = true
+                    FirebaseSyncManager.submitGuardSettlementRequest(
+                        guardName = guardName,
+                        carPlate = resolvedCarPlate,
+                        bankAccount = savedAccount,
+                        grossAmount = totalGrossRevenue,
+                        netAmount = guardNetEarnings,
+                        orderCount = eligibleOrders.size
+                    ) { ok, msg ->
+                        isSubmitting = false
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                        if (ok) onDismiss()
+                    }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534))
             ) {
-                Text("💸 주간 정산 계좌 입금 신청", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(
+                    if (isSubmitting) "⏳ 정산 신청 접수 중..." else "💸 주간 정산 계좌 입금 신청 (${formattedNet}원)",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
             }
         },
         dismissButton = {

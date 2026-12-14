@@ -138,8 +138,21 @@ class GuardGpsForegroundService : Service() {
                     putString("guard_last_lng", lng.toString())
                     putLong("guard_last_gps_time", System.currentTimeMillis())
                 }
+                val guardName = pref.getString("last_logged_guard_name", null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: pref.getString("logged_guard_name", null)?.takeIf { it.isNotBlank() }
+                    ?: "전담 가드"
+                val carPlate = pref.getString("logged_guard_plate", null)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: com.example.forpetapp.util.AuthSecurityHelper.resolveGuardForBooking(guardName, null).plateNumber
                 try {
-                    com.example.forpetapp.data.firebase.FirebaseSyncManager.updateGuardLiveGps(lat, lng)
+                    com.example.forpetapp.data.firebase.FirebaseSyncManager.updateGuardLiveGps(
+                        lat = lat,
+                        lng = lng,
+                        guardName = guardName,
+                        carPlate = carPlate,
+                        isOnline = true
+                    )
                 } catch (_: Exception) {}
             }
 

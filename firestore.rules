@@ -218,7 +218,28 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // ===== 8. 관리자 전용 컬렉션 (fcm_broadcasts, expenses) =====
+    // ===== 8. 가드 주간 정산 신청 & 현장 응급 SOS (settlement_requests, guard_sos_alerts) =====
+    match /settlement_requests/{reqId} {
+      allow read: if isAdmin() || isGuard();
+      allow create: if isGuard()
+        && request.resource.data.keys().size() <= 15
+        && validStr(request.resource.data.guardName, 60)
+        && validStr(request.resource.data.bankAccount, 120)
+        && request.resource.data.netAmount is number
+        && request.resource.data.netAmount >= 0
+        && request.resource.data.status == '입금 대기';
+      allow update, delete: if isAdmin();
+    }
+
+    match /guard_sos_alerts/{alertId} {
+      allow read: if isAdmin() || isGuard();
+      allow create: if isGuard()
+        && request.resource.data.keys().size() <= 15
+        && validStr(request.resource.data.guardName, 60);
+      allow update, delete: if isAdmin();
+    }
+
+    // ===== 9. 관리자 전용 컬렉션 (fcm_broadcasts, expenses) =====
     match /fcm_broadcasts/{broadcastId} {
       allow read: if isSignedIn();
       allow write: if isAdmin();

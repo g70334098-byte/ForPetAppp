@@ -31,106 +31,258 @@
 
 package com.example.forpetapp
 
-import com.example.forpetapp.ui.auth.LoginScreen
-import com.example.forpetapp.ui.auth.SignUpScreen
-import com.example.forpetapp.ai.GeminiAiManager
-import com.example.forpetapp.data.firebase.FirebaseSyncManager
-import com.example.forpetapp.data.model.*
-import com.example.forpetapp.service.ForPetFirebaseMessagingService
-import com.example.forpetapp.util.ReportShareHelper
-import kotlinx.coroutines.launch
-import com.example.forpetapp.security.AppSecurityManager
-import com.example.forpetapp.security.SecurityScanResult
-import android.app.Activity
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
-import androidx.core.content.edit
-import androidx.core.net.toUri
-import android.os.Bundle
+import android.os.Build
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import com.kakao.sdk.common.KakaoSdk
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import android.content.ClipboardManager
-import android.content.ClipData
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.animation.core.*
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.sp
-import com.example.forpetapp.ui.auth.OnboardingScreen
-import com.example.forpetapp.ui.auth.TermsAgreementScreen
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import com.example.forpetapp.data.firebase.FirebaseSyncManager
+import com.example.forpetapp.data.model.BookingItem
+import com.example.forpetapp.data.model.ChatMessage
+import com.example.forpetapp.service.ForPetFirebaseMessagingService
+import com.example.forpetapp.service.GuardGpsForegroundService
+import com.example.forpetapp.util.AuthSecurityHelper
+import com.example.forpetapp.util.ReportShareHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.NumberFormat
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-// 👤 가드 전용 쿠팡이츠 배달파트너 스타일 마이페이지 & 수입 정산 대시보드 화면
+// =========================================================================
+// 🛠️ 가드 워크스페이스 공용 정산/필터/길안내/카메라 헬퍼
+// =========================================================================
+
+/** 금액 문자열에서 첫 번째 '원' 단위 금액만 안전 파싱 (포인트 문구 합산 폭증 방지) */
+internal fun parseGuardOrderWonAmount(priceText: String): Int {
+    val match = Regex("""([\d,]+)\s*원""").find(priceText)
+    val parsed = match?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
+    if (parsed != null && parsed > 0) return parsed
+    return priceText.replace("[^0-9]".toRegex(), "").take(7).toIntOrNull()?.takeIf { it > 0 } ?: 33000
+}
+
+/** 가드 본인의 정산 대상 유효 콜만 필터링 (환불/취소/거절/타 가드 배정 오더 제외) */
+internal fun filterEligibleGuardOrders(orders: List<BookingItem>, guardName: String): List<BookingItem> {
+    val cleanGuard = guardName.replace("가드", "").trim()
+    return orders.filter { order ->
+        val isRefundOrCancel = order.status.contains("환불") || order.status.contains("취소")
+        val isRejected = order.dispatchStatus == "배차 거절" || order.status.contains("거절")
+        val assigned = order.assignedGuardName.trim()
+        val isMineOrAccepted = when {
+            assigned.isBlank() -> order.dispatchStatus == "배차 수락" || order.isCompleted
+            cleanGuard.isBlank() -> true
+            else -> assigned.contains(cleanGuard) || cleanGuard.contains(assigned.replace("가드", "").trim())
+        }
+        !isRefundOrCancel && !isRejected && isMineOrAccepted
+    }
+}
+
+internal fun extractOwnerPhoneNumber(ownerName: String): String? {
+    val regex = Regex("""0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}""")
+    return regex.find(ownerName)?.value?.replace("-", "")?.replace(" ", "")
+}
+
+internal fun dialPhoneSafely(context: Context, phone: String) {
+    val digits = phone.replace("[^0-9+]".toRegex(), "")
+    if (digits.isBlank()) {
+        Toast.makeText(context, "연결할 전화번호가 없습니다.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$digits".toUri()))
+    } catch (_: Exception) {
+        Toast.makeText(context, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+internal fun launchExternalNavApp(context: Context, provider: String, destination: String) {
+    val query = destination.trim()
+    if (query.isBlank()) {
+        Toast.makeText(context, "목적지 주소가 비어 있습니다.", Toast.LENGTH_SHORT).show()
+        return
+    }
+    val encoded = Uri.encode(query)
+    val uriCandidates = when (provider) {
+        "tmap" -> listOf(
+            "tmap://search?name=$encoded",
+            "https://map.naver.com/p/search/$encoded"
+        )
+        "kakao" -> listOf(
+            "kakaomap://search?q=$encoded",
+            "https://map.kakao.com/link/search/$encoded"
+        )
+        "naver" -> listOf(
+            "nmap://search?query=$encoded&appname=com.baldong.app",
+            "https://map.naver.com/p/search/$encoded"
+        )
+        else -> listOf("https://map.naver.com/p/search/$encoded")
+    }
+    for (u in uriCandidates) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, u.toUri()).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            return
+        } catch (_: Exception) {}
+    }
+    Toast.makeText(context, "설치된 내비게이션 또는 브라우저를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+}
+
+internal fun createGuardCameraImageUri(context: Context, prefix: String): Uri? {
+    return try {
+        val dir = File(context.cacheDir, "camera").apply { if (!exists()) mkdirs() }
+        val file = File(dir, "${prefix}_${System.currentTimeMillis()}.jpg")
+        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+    } catch (_: Exception) {
+        null
+    }
+}
+
+internal fun loadGuardPreviewBitmap(context: Context, uri: Uri?): Bitmap? {
+    if (uri == null) return null
+    return try {
+        val optsBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, optsBounds) }
+        var sample = 1
+        while (optsBounds.outWidth / sample > 640 || optsBounds.outHeight / sample > 640) {
+            sample *= 2
+        }
+        val optsDecode = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, optsDecode) }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+@Suppress("MissingPermission")
+private fun readBestLastLocation(context: Context): Location? {
+    val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    if (!hasFine && !hasCoarse) return null
+    return try {
+        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return null
+        val gps = if (lm.isProviderEnabled(LocationManager.GPS_PROVIDER)) lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) else null
+        val net = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) else null
+        when {
+            gps != null && net != null -> if (gps.time >= net.time) gps else net
+            gps != null -> gps
+            else -> net
+        }
+    } catch (_: Exception) {
+        null
+    }
+}
+
+private fun startOrStopGuardGpsService(context: Context, start: Boolean) {
+    val intent = Intent(context, GuardGpsForegroundService::class.java)
+    try {
+        if (start) {
+            context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE).edit {
+                putBoolean("is_guard_authorized_device", true)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(context, intent)
+            } else {
+                context.startService(intent)
+            }
+        } else {
+            context.stopService(intent)
+        }
+    } catch (_: Exception) {}
+}
+
+// =========================================================================
+// 👤 1. 가드 전용 마이페이지 & 주간 정산 신청 대시보드 (실제 로그인 가드 연동)
+// =========================================================================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GuardMyPageTabScreen(
-    guardName: String = "박찬헌 가드",
+    guardName: String,
+    carPlate: String,
     driverOrders: List<BookingItem>,
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val pref = remember { context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE) }
     val bankAccountPrefKey = "guard_bank_account_${guardName.trim()}"
     var bankAccountInput by remember(guardName) {
-        val savedAccount = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
-            .getString(bankAccountPrefKey, null)
-            ?.takeIf { it.isNotBlank() }
-            ?: "신한 110-384-539401 (예금주: 박찬헌)"
+        val savedAccount = pref.getString(bankAccountPrefKey, null)?.takeIf { it.isNotBlank() } ?: ""
         mutableStateOf(savedAccount)
     }
 
-    val totalGrossRevenue = driverOrders.sumOf { order ->
-        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+    val eligibleOrders = remember(driverOrders, guardName) {
+        filterEligibleGuardOrders(driverOrders, guardName)
+    }
+    val completedCount = remember(eligibleOrders) {
+        eligibleOrders.count { it.isCompleted || it.status.contains("완료") }
+    }
+    val totalGrossRevenue = remember(eligibleOrders) {
+        eligibleOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) }
     }
     val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
     val companyFeeTotal = totalGrossRevenue - guardNetEarnings
 
-    val formattedGross = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(totalGrossRevenue)
-    val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
-    val formattedFee = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(companyFeeTotal)
+    val wonFmt = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
+    val formattedGross = wonFmt.format(totalGrossRevenue)
+    val formattedNet = wonFmt.format(guardNetEarnings)
+    val formattedFee = wonFmt.format(companyFeeTotal)
+
+    var isSubmittingSettlement by remember { mutableStateOf(false) }
+    val settlementHistory = remember { mutableStateListOf<FirebaseSyncManager.GuardSettlementRequest>() }
+
+    DisposableEffect(guardName) {
+        val listener = FirebaseSyncManager.listenToGuardSettlementRequests(guardName) { list ->
+            settlementHistory.clear()
+            settlementHistory.addAll(list)
+        }
+        onDispose { listener?.remove() }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -139,7 +291,7 @@ fun GuardMyPageTabScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 1. 가드 프로필 카드 (쿠팡이츠 파트너 스타일)
+        // 1. 실제 로그인 가드 프로필 카드 (하드코딩 제거)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -156,24 +308,34 @@ fun GuardMyPageTabScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Surface(shape = CircleShape, color = Color(0xFF0284C7)) {
                                 Text("👨‍✈️", fontSize = 24.sp, modifier = Modifier.padding(10.dp))
                             }
                             Column {
                                 Text(guardName, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
-                                Text("발동 케어카 1호 (부산 38가 5394 / 레이)", fontSize = 11.5.sp, color = Color(0xFF38BDF8))
+                                Text(carPlate, fontSize = 11.5.sp, color = Color(0xFF38BDF8))
                             }
                         }
                         Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF166534)) {
-                            Text("⭐ 4.95 (128건)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Text(
+                                "✅ 완료 ${completedCount}건",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                         }
                     }
                 }
             }
         }
 
-        // 2. 이번 주 수입 정산 상자 (85% 가드 적립)
+        // 2. 이번 주 수입 정산 상자 (환불/거절/타가드 제외, 85% 실수령액)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -193,10 +355,10 @@ fun GuardMyPageTabScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("💵", fontSize = 18.sp)
-                            Text("이번 주 누적 정산 수입 (85% 적립)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF166534))
+                            Text("내 누적 정산 수입 (85% 적립)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF166534))
                         }
                         Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF166534)) {
-                            Text("주간 정산 85%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Text("유효 ${eligibleOrders.size}건", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
                     }
 
@@ -210,7 +372,7 @@ fun GuardMyPageTabScreen(
                     HorizontalDivider(color = Color(0xFFBBF7D0))
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("총 콜 결제액 (100%):", fontSize = 12.sp, color = Color(0xFF334155))
+                        Text("유효 콜 결제액 (100%):", fontSize = 12.sp, color = Color(0xFF334155))
                         Text("${formattedGross}원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -219,8 +381,29 @@ fun GuardMyPageTabScreen(
                     }
 
                     Button(
+                        enabled = !isSubmittingSettlement,
                         onClick = {
-                            Toast.makeText(context, "💸 주간 정산 입금 신청이 접수되었습니다! (매주 월요일 등록된 계좌로 정기 입금됩니다)", Toast.LENGTH_LONG).show()
+                            val trimmedAcc = bankAccountInput.trim()
+                            if (trimmedAcc.isBlank()) {
+                                Toast.makeText(context, "먼저 아래에서 입금 계좌번호를 입력·저장해 주세요.", Toast.LENGTH_LONG).show()
+                                return@Button
+                            }
+                            if (guardNetEarnings <= 0) {
+                                Toast.makeText(context, "정산 신청할 유효 운행 수입이 없습니다.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            isSubmittingSettlement = true
+                            FirebaseSyncManager.submitGuardSettlementRequest(
+                                guardName = guardName,
+                                carPlate = carPlate,
+                                bankAccount = trimmedAcc,
+                                grossAmount = totalGrossRevenue,
+                                netAmount = guardNetEarnings,
+                                orderCount = eligibleOrders.size
+                            ) { _, msg ->
+                                isSubmittingSettlement = false
+                                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                            }
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -228,27 +411,78 @@ fun GuardMyPageTabScreen(
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534))
                     ) {
-                        Text("💸 주간 정산 계좌 입금 신청", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Text(
+                            if (isSubmittingSettlement) "⏳ 클라우드 정산 신청 접수 중..." else "💸 주간 정산 계좌 입금 신청 (DB 저장)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
         }
 
-        // 3. 7일간 콜 내역 & 건별 수입 리스트
-        item {
-            Text("📅 최근 7일간 운행 콜 내역 & 건별 정산 (총 ${driverOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+        // 2-1. 실제 Firestore 주간 정산 신청 이력
+        if (settlementHistory.isNotEmpty()) {
+            item {
+                Text("🧾 내 주간 정산 입금 신청 이력 (${settlementHistory.size}건)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+            }
+            items(settlementHistory.take(5), key = { it.id }) { req ->
+                val dateText = SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(Date(req.requestedAt))
+                val isPaid = req.status.contains("완료")
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, if (isPaid) Color(0xFF86EFAC) else Color(0xFFFDE68A))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("${wonFmt.format(req.netAmount)}원 (${req.orderCount}건)", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                            Text("🏦 ${req.bankAccount}", fontSize = 11.sp, color = Color(0xFF475569), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("🕒 신청: $dateText", fontSize = 10.5.sp, color = Color.Gray)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isPaid) Color(0xFFDCFCE7) else Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                if (isPaid) "✅ ${req.status}" else "⏳ ${req.status}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isPaid) Color(0xFF15803D) else Color(0xFFB45309),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        if (driverOrders.isEmpty()) {
+        // 3. 내 담당 유효 콜 정산 내역
+        item {
+            Text("📅 내 담당 유효 운행 콜 정산 내역 (총 ${eligibleOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+        }
+
+        if (eligibleOrders.isEmpty()) {
             item {
-                Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
-                    Text("최근 7일간 운행한 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("정산 대상 운행 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
                 }
             }
         } else {
-            items(driverOrders.size) { idx ->
-                val order = driverOrders[idx]
-                val orderPrice = order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+            items(eligibleOrders, key = { it.id }) { order ->
+                val orderPrice = parseGuardOrderWonAmount(order.estimatedPrice)
                 val guardEarn = (orderPrice * 0.85).toInt()
                 val feeAmt = orderPrice - guardEarn
 
@@ -267,7 +501,7 @@ fun GuardMyPageTabScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(order.serviceType, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                            Text(order.serviceType, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0284C7), modifier = Modifier.weight(1f))
                             Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
                                 Text("85% 적립 ✓", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                             }
@@ -280,15 +514,15 @@ fun GuardMyPageTabScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("콜 결제 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(orderPrice)}원 (수수료 15% -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(feeAmt)}원)", fontSize = 11.sp, color = Color.Gray)
-                            Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF15803D))
+                            Text("결제 ${wonFmt.format(orderPrice)}원 (수수료 -${wonFmt.format(feeAmt)}원)", fontSize = 11.sp, color = Color.Gray)
+                            Text("+${wonFmt.format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF15803D))
                         }
                     }
                 }
             }
         }
 
-        // 4. 정산 계좌 등록 및 관리자 로그아웃
+        // 4. 정산 계좌 등록 및 로그아웃
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -305,6 +539,7 @@ fun GuardMyPageTabScreen(
                         value = bankAccountInput,
                         onValueChange = { bankAccountInput = it },
                         label = { Text("입금 은행 및 계좌번호 (예금주)") },
+                        placeholder = { Text("예: 신한 110-123-456789 (예금주: 홍길동)") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -315,12 +550,10 @@ fun GuardMyPageTabScreen(
                                 Toast.makeText(context, "입금 계좌번호를 입력해 주세요.", Toast.LENGTH_SHORT).show()
                                 return@Button
                             }
-                            context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE).edit {
-                                putString(bankAccountPrefKey, trimmedAccount)
-                            }
+                            pref.edit { putString(bankAccountPrefKey, trimmedAccount) }
                             FirebaseSyncManager.saveGuardBankAccountToCloud(
                                 guardName = guardName,
-                                carPlate = "발동 케어카 1호 (부산 38가 5394)",
+                                carPlate = carPlate,
                                 bankAccount = trimmedAccount
                             )
                             Toast.makeText(context, "💾 정산 계좌가 기기 및 클라우드에 안전하게 저장되었습니다!", Toast.LENGTH_SHORT).show()
@@ -332,7 +565,10 @@ fun GuardMyPageTabScreen(
                         Text("💾 정산 계좌 저장 및 클라우드 동기화", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                     }
                     OutlinedButton(
-                        onClick = onLogout,
+                        onClick = {
+                            startOrStopGuardGpsService(context, false)
+                            onLogout()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red)
@@ -345,7 +581,9 @@ fun GuardMyPageTabScreen(
     }
 }
 
-// 👨‍✈️ 담당 가드 전용 메인 대시보드 화면
+// =========================================================================
+// 👨‍✈️ 2. 담당 가드 전용 메인 대시보드 화면
+// =========================================================================
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DriverMainDashboardScreen(
@@ -356,15 +594,32 @@ fun DriverMainDashboardScreen(
     val activeGuardProfile = remember {
         val savedName = guardPrefs.getString("last_logged_guard_name", null)
             ?: guardPrefs.getString("logged_guard_name", null)
-        com.example.forpetapp.util.AuthSecurityHelper.resolveGuardForBooking(savedName, null)
+        AuthSecurityHelper.resolveGuardForBooking(savedName, null)
     }
     val activeGuardName = activeGuardProfile.name
     val activeCarPlate = remember {
         guardPrefs.getString("logged_guard_plate", null)?.takeIf { it.isNotBlank() }?.let { "발동 케어카 ($it)" }
             ?: activeGuardProfile.vehicleLabel
     }
+    val activeRawPlate = remember {
+        guardPrefs.getString("logged_guard_plate", null)?.takeIf { it.isNotBlank() }
+            ?: activeGuardProfile.plateNumber
+    }
+
+    // 🟢 출근/운행 가능 ON·OFF 상태 & 실시간 GPS 상태
+    var isOnDuty by remember {
+        mutableStateOf(guardPrefs.getBoolean("guard_is_on_duty", true))
+    }
     var isBodycamActive by remember { mutableStateOf(true) }
+    var liveLat by remember { mutableDoubleStateOf(guardPrefs.getString("guard_last_lat", null)?.toDoubleOrNull() ?: 35.0957) }
+    var liveLng by remember { mutableDoubleStateOf(guardPrefs.getString("guard_last_lng", null)?.toDoubleOrNull() ?: 128.9182) }
+    var liveAreaLabel by remember { mutableStateOf("GPS 위치 확인 중...") }
+    var lastGpsSyncText by remember { mutableStateOf("대기 중") }
+
+    // 모달/다이얼로그 상태
     var showGuardEarningsDialog by remember { mutableStateOf(false) }
+    var showSosDialog by remember { mutableStateOf(false) }
+    var navChooserTarget by remember { mutableStateOf<Pair<String, String>?>(null) } // (title, query)
     var selectedOrderForGpsMap by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForChat by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForReport by remember { mutableStateOf<BookingItem?>(null) }
@@ -373,7 +628,24 @@ fun DriverMainDashboardScreen(
     var selectedOrderForReject by remember { mutableStateOf<BookingItem?>(null) }
     var unlockedDoorlockId by remember { mutableStateOf<String?>(null) }
 
-    // 🔔 가드 로그인 시 FCM 토큰 및 guards 토픽 자동 등록 (신규 배차 원격 푸시 수신용)
+    // 📋 오더 상태별 필터 탭 (0=수락 대기, 1=내 진행 중, 2=완료, 3=전체)
+    var selectedOrderFilter by remember { mutableIntStateOf(3) }
+
+    // 위치 권한 요청 런처 (출근 ON 시 권한 없으면 요청)
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        val granted = result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted && isOnDuty) {
+            startOrStopGuardGpsService(context, true)
+            Toast.makeText(context, "📡 위치 권한 허용됨! 실시간 GPS 자동 송출을 시작합니다.", Toast.LENGTH_SHORT).show()
+        } else if (!granted) {
+            Toast.makeText(context, "위치 권한이 거부되어 실시간 GPS 전송이 제한됩니다.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // 🔔 가드 로그인 시 FCM 토큰 등록
     LaunchedEffect(activeGuardName) {
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().token
@@ -385,57 +657,106 @@ fun DriverMainDashboardScreen(
         } catch (_: Exception) {}
     }
 
+    // 📡 출근 ON 상태일 때 실제 휴대폰 GPS 주기적 자동 송출 + 역지오코딩 동네명 표시
+    LaunchedEffect(isOnDuty, activeGuardName, activeRawPlate) {
+        guardPrefs.edit { putBoolean("guard_is_on_duty", isOnDuty) }
+        if (!isOnDuty) {
+            startOrStopGuardGpsService(context, false)
+            FirebaseSyncManager.updateGuardDutyStatus(
+                guardName = activeGuardName,
+                carPlate = activeRawPlate,
+                isOnline = false,
+                lat = liveLat,
+                lng = liveLng
+            )
+            lastGpsSyncText = "휴식 중 (송출 중단)"
+            return@LaunchedEffect
+        }
+
+        val hasFine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
+            startOrStopGuardGpsService(context, true)
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+            )
+        }
+
+        while (isOnDuty) {
+            val loc = readBestLastLocation(context)
+            val prefLat = guardPrefs.getString("guard_last_lat", null)?.toDoubleOrNull()
+            val prefLng = guardPrefs.getString("guard_last_lng", null)?.toDoubleOrNull()
+            val targetLat = loc?.latitude ?: prefLat ?: liveLat
+            val targetLng = loc?.longitude ?: prefLng ?: liveLng
+
+            if (targetLat > 1.0 && targetLng > 1.0) {
+                liveLat = targetLat
+                liveLng = targetLng
+                guardPrefs.edit {
+                    putString("guard_last_lat", targetLat.toString())
+                    putString("guard_last_lng", targetLng.toString())
+                    putLong("guard_last_gps_time", System.currentTimeMillis())
+                }
+                FirebaseSyncManager.updateGuardDutyStatus(
+                    guardName = activeGuardName,
+                    carPlate = activeRawPlate,
+                    isOnline = true,
+                    lat = targetLat,
+                    lng = targetLng
+                )
+                lastGpsSyncText = SimpleDateFormat("HH:mm:ss", Locale.KOREA).format(Date())
+
+                val area = withContext(Dispatchers.IO) {
+                    try {
+                        val geocoder = Geocoder(context, Locale.KOREA)
+                        @Suppress("DEPRECATION")
+                        val addrs = geocoder.getFromLocation(targetLat, targetLng, 1)
+                        val a = addrs?.firstOrNull()
+                        val parts = listOfNotNull(a?.adminArea?.replace("광역시", ""), a?.subLocality ?: a?.locality, a?.thoroughfare)
+                            .distinct()
+                            .filter { it.isNotBlank() }
+                        if (parts.isNotEmpty()) parts.joinToString(" ") else String.format(Locale.US, "%.5f, %.5f", targetLat, targetLng)
+                    } catch (_: Exception) {
+                        String.format(Locale.US, "%.5f, %.5f", targetLat, targetLng)
+                    }
+                }
+                liveAreaLabel = area
+            }
+            delay(8000L)
+        }
+    }
+
     val driverOrders = remember {
         mutableStateListOf<BookingItem>().apply {
             val savedList = PersistentStorageManager.loadBookingList(context, "DRIVER_ALL")
             if (savedList.isNotEmpty()) {
                 addAll(savedList)
-            } else {
-                add(
-                    BookingItem(
-                        id = "order_01",
-                        serviceType = "🏥 병원 진료 동행 (병원 예약 완료건)",
-                        species = "강아지",
-                        petName = "초코",
-                        ownerName = "홍길동 (010-1234-5678)",
-                        hospitalName = "명지24시온누리메디컬센터",
-                        time = "오늘 오전 10:00",
-                        status = "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                        vehicleInfo = "발동 케어카 펫전용차 (부산 38가 5394)",
-                        symptomNote = "슬개골 검진 및 귀 세정 처방 요청 / 출입: 도어락 비밀번호",
-                        estimatedPrice = "35,000원 (가결제)"
-                    )
-                )
             }
         }
     }
 
-    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너 (가드 워크스페이스)
+    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너
     DisposableEffect(Unit) {
         val listener = FirebaseSyncManager.listenToCloudOrders { cloudOrders ->
-            if (cloudOrders.isNotEmpty()) {
-                driverOrders.clear()
-                driverOrders.addAll(cloudOrders)
-                PersistentStorageManager.saveBookingList(context, cloudOrders, "DRIVER_ALL")
-            }
+            driverOrders.clear()
+            driverOrders.addAll(cloudOrders)
+            PersistentStorageManager.saveBookingList(context, cloudOrders, "DRIVER_ALL")
         }
-        onDispose {
-            listener?.remove()
-        }
+        onDispose { listener?.remove() }
     }
 
     var currentGuardTab by remember { mutableIntStateOf(0) }
     var lastGuardBackPressTime by remember { mutableLongStateOf(0L) }
 
-    // 뒤로가기 제스처 방어: 관제 지도 탭에서 뒤로가기 누르면 오더 관리로 복귀 (앱 종료/튕김 방지)
     BackHandler(enabled = (currentGuardTab != 0)) {
         currentGuardTab = 0
     }
 
-    // 오더 관리 탭에서 뒤로가기 누르면 2초 내 재입력 시 안전하게 로그아웃
     BackHandler(enabled = (currentGuardTab == 0)) {
         val now = System.currentTimeMillis()
         if (now - lastGuardBackPressTime < 2000L) {
+            startOrStopGuardGpsService(context, false)
             onLogout()
         } else {
             lastGuardBackPressTime = now
@@ -443,42 +764,83 @@ fun DriverMainDashboardScreen(
         }
     }
 
+    // 유효 정산 수입 계산 (환불/거절/타가드 오더 제외)
+    val myEligibleOrders = remember(driverOrders.toList(), activeGuardName) {
+        filterEligibleGuardOrders(driverOrders, activeGuardName)
+    }
+    val myNetEarnings = remember(myEligibleOrders) {
+        (myEligibleOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.85).toInt()
+    }
+    val formattedMyNet = remember(myNetEarnings) {
+        NumberFormat.getNumberInstance(Locale.KOREA).format(myNetEarnings)
+    }
+
+    // 오더 상태별 분류 카운트
+    val cleanMyGuard = remember(activeGuardName) { activeGuardName.replace("가드", "").trim() }
+    val pendingOrders = driverOrders.filter { o ->
+        !o.isCompleted &&
+            !o.status.contains("환불") && !o.status.contains("취소") &&
+            o.dispatchStatus != "배차 수락" && o.assignedGuardName.isBlank()
+    }
+    val activeMyOrders = driverOrders.filter { o ->
+        !o.isCompleted &&
+            !o.status.contains("환불") && !o.status.contains("취소") &&
+            (o.dispatchStatus == "배차 수락" || o.assignedGuardName.isNotBlank()) &&
+            (o.assignedGuardName.isBlank() || o.assignedGuardName.contains(cleanMyGuard) || cleanMyGuard.contains(o.assignedGuardName.replace("가드", "").trim()))
+    }
+    val completedOrders = driverOrders.filter { o ->
+        o.isCompleted || o.status.contains("귀가 완료") || o.status.contains("정산 완료")
+    }
+    val displayedOrders = when (selectedOrderFilter) {
+        0 -> pendingOrders
+        1 -> activeMyOrders
+        2 -> completedOrders
+        else -> driverOrders.toList()
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text("👨‍✈️ 담당 가드 워크스페이스", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                        Text("$activeGuardName ($activeCarPlate)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
+                        Text("👨‍✈️ 가드 워크스페이스", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("$activeGuardName · $activeRawPlate", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
                     }
                 },
                 actions = {
-                    val totalGrossRevenue = driverOrders.sumOf { order ->
-                        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+                    // 🚨 현장 응급 SOS 버튼
+                    Surface(
+                        modifier = Modifier
+                            .clickable { showSosDialog = true }
+                            .padding(end = 4.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFFDC2626)
+                    ) {
+                        Text(
+                            "🚨 SOS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
-                    val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
-                    val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
 
+                    // 💰 정확한 85% 실수령액 뱃지
                     Surface(
                         modifier = Modifier
                             .clickable { showGuardEarningsDialog = true }
-                            .padding(end = 6.dp),
-                        shape = RoundedCornerShape(20.dp),
+                            .padding(end = 4.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = Color(0xFFDCFCE7),
                         border = BorderStroke(1.dp, Color(0xFF86EFAC))
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text("💰", fontSize = 12.sp)
-                            Text("수입 ${formattedNet}원 ➔", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
-                        }
-                    }
-
-                    TextButton(onClick = onLogout) {
-                        Text("로그아웃", color = Color.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "💰 ${formattedMyNet}원",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF15803D),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFEFE5D5))
@@ -531,125 +893,214 @@ fun DriverMainDashboardScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
                     .background(Color(0xFFEFE5D5))
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-            // 1. 드라이버 상태 및 바디캠 스위치 컨트롤 배너
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A))
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                // 1. 🟢 출근/운행 가능 ON·OFF 스위치 + 실시간 GPS 자동 송출 배너
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isOnDuty) Color(0xFF0F172A) else Color(0xFF334155)
+                    )
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("📹", fontSize = 20.sp)
-                            Text("바디캠 라이브 스트리밍", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.sp)
-                        }
-
-                        Switch(
-                            checked = isBodycamActive,
-                            onCheckedChange = {
-                                isBodycamActive = it
-                                Toast.makeText(context, if (it) "📹 바디캠 송출이 시작되었습니다." else "📹 바디캠 송출이 일시 정지되었습니다.", Toast.LENGTH_SHORT).show()
-                            }
-                        )
-                    }
-
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("📍 실시간 GPS: 정상 (부산 강서구 명지동)", fontSize = 11.sp, color = Color(0xFF38BDF8))
-                        Text("🌡️ 차내 온도: 22.5℃", fontSize = 11.sp, color = Color(0xFF38BDF8))
-                    }
-                }
-            }
-
-            Text("🚘 담당 배차 오더 및 동선 관리 (${driverOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(driverOrders.size) { index ->
-                    val order = driverOrders[index]
-                    val isDoorlockUnlocked = unlockedDoorlockId == order.id
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFE0F2FE)
-                                ) {
-                                    Text(
-                                        text = order.serviceType,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0284C7),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                    )
-                                }
-
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = order.status,
-                                    fontSize = 11.sp,
+                                    if (isOnDuty) "🟢 출근 · 운행 대기 중 (GPS 자동 송출)" else "⚪ 휴식 · 퇴근 상태 (오프라인)",
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0284C7)
+                                    color = if (isOnDuty) Color(0xFF4ADE80) else Color(0xFFCBD5E1),
+                                    fontSize = 13.5.sp
+                                )
+                                Text(
+                                    if (isOnDuty) "📍 $liveAreaLabel · 최근 송출 $lastGpsSyncText"
+                                    else "운행 스위치를 켜면 실시간 위치가 고객·관리자 지도에 연동됩니다.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF94A3B8),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Switch(
+                                checked = isOnDuty,
+                                onCheckedChange = { checked ->
+                                    isOnDuty = checked
+                                    Toast.makeText(
+                                        context,
+                                        if (checked) "🟢 출근 처리됨! 실시간 GPS 자동 송출을 시작합니다." else "⚪ 휴식 전환됨! 백그라운드 GPS 송출을 중단합니다.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = Color(0xFF16A34A)
+                                )
+                            )
+                        }
 
-                            HorizontalDivider()
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
 
-                            val isDispatchAccepted = order.dispatchStatus == "배차 수락" || order.assignedGuardName.isNotBlank()
-                            val isDispatchRejected = order.dispatchStatus == "배차 거절"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("📹", fontSize = 15.sp)
+                                Text(
+                                    if (isBodycamActive) "바디캠 라이브 ON" else "바디캠 대기",
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    fontSize = 12.sp
+                                )
+                                Switch(
+                                    checked = isBodycamActive,
+                                    onCheckedChange = {
+                                        isBodycamActive = it
+                                        Toast.makeText(context, if (it) "📹 바디캠 송출 시작" else "📹 바디캠 일시 정지", Toast.LENGTH_SHORT).show()
+                                    },
+                                    modifier = Modifier.height(24.dp)
+                                )
+                            }
+                            Text(
+                                String.format(Locale.US, "%.4f, %.4f", liveLat, liveLng),
+                                fontSize = 10.5.sp,
+                                color = Color(0xFF38BDF8)
+                            )
+                        }
+                    }
+                }
 
-                            if (!order.isCompleted && !isDispatchAccepted) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isDispatchRejected) Color(0xFFFEF2F2) else Color(0xFFFEF3C7),
-                                    border = BorderStroke(1.dp, if (isDispatchRejected) Color(0xFFFECACA) else Color(0xFFFDE68A))
+                // 2. 📋 오더 상태별 필터 탭 (🚨 수락 대기 / 🚘 내 진행 중 / ✅ 완료 / 전체)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FilterChip(
+                        selected = (selectedOrderFilter == 0),
+                        onClick = { selectedOrderFilter = 0 },
+                        label = { Text("🚨 수락 대기 (${pendingOrders.size})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    )
+                    FilterChip(
+                        selected = (selectedOrderFilter == 1),
+                        onClick = { selectedOrderFilter = 1 },
+                        label = { Text("🚘 내 진행 중 (${activeMyOrders.size})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    )
+                    FilterChip(
+                        selected = (selectedOrderFilter == 2),
+                        onClick = { selectedOrderFilter = 2 },
+                        label = { Text("✅ 완료 (${completedOrders.size})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    )
+                    FilterChip(
+                        selected = (selectedOrderFilter == 3),
+                        onClick = { selectedOrderFilter = 3 },
+                        label = { Text("📋 전체 (${driverOrders.size})", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) }
+                    )
+                }
+
+                // 3. 오더 카드 리스트
+                if (displayedOrders.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("📭", fontSize = 32.sp)
+                            Text("해당 상태의 배차 오더가 없습니다.", fontSize = 13.5.sp, color = Color(0xFF475569), fontWeight = FontWeight.Medium)
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(displayedOrders, key = { it.id }) { order ->
+                            val isDoorlockUnlocked = unlockedDoorlockId == order.id
+                            val ownerPhone = remember(order.ownerName) { extractOwnerPhoneNumber(order.ownerName) }
+                            val pickupAddrText = order.pickupAddress.trim()
+
+                            fun updateOrderInList(updated: BookingItem) {
+                                val realIdx = driverOrders.indexOfFirst { it.id == order.id }
+                                if (realIdx != -1) {
+                                    driverOrders[realIdx] = updated
+                                    PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                                }
+                            }
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    // 헤더: 서비스 타입 & 상태
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
+                                        Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFE0F2FE)) {
+                                            Text(
+                                                text = order.serviceType,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0284C7),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = order.status,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (order.isCompleted) Color(0xFF15803D) else Color(0xFF0284C7),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+
+                                    HorizontalDivider()
+
+                                    val isDispatchAccepted = order.dispatchStatus == "배차 수락" || order.assignedGuardName.isNotBlank()
+                                    val isDispatchRejected = order.dispatchStatus == "배차 거절"
+
+                                    // 신규 배차 수락/거절 배너
+                                    if (!order.isCompleted && !isDispatchAccepted) {
+                                        Surface(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isDispatchRejected) Color(0xFFFEF2F2) else Color(0xFFFEF3C7),
+                                            border = BorderStroke(1.dp, if (isDispatchRejected) Color(0xFFFECACA) else Color(0xFFFDE68A))
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
                                                 Text(
                                                     if (isDispatchRejected) "❌ 배차 거절됨 (재배차 대기)" else "🚨 신규 배차 수락 대기 중",
                                                     fontWeight = FontWeight.Bold,
@@ -659,313 +1110,466 @@ fun DriverMainDashboardScreen(
                                                 Text(
                                                     if (isDispatchRejected) "사유: ${order.dispatchRejectReason.ifBlank { "일정 불가" }} (재수락 가능)"
                                                     else "수락 즉시 고객 앱·가족 추적 링크에 담당 가드($activeGuardName)가 배정됩니다.",
-                                                    fontSize = 10.sp,
+                                                    fontSize = 10.5.sp,
                                                     color = if (isDispatchRejected) Color(0xFF991B1B) else Color(0xFF92400E)
                                                 )
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                ) {
+                                                    Button(
+                                                        onClick = {
+                                                            val updatedOrder = order.copy(
+                                                                dispatchStatus = "배차 수락",
+                                                                assignedGuardName = activeGuardName,
+                                                                vehicleInfo = "$activeCarPlate ($activeGuardName)",
+                                                                status = "배차 확정 ($activeGuardName 수락)",
+                                                                dispatchRejectReason = ""
+                                                            )
+                                                            updateOrderInList(updatedOrder)
+                                                            FirebaseSyncManager.respondToGuardDispatch(
+                                                                context = context,
+                                                                booking = updatedOrder,
+                                                                accept = true,
+                                                                guardName = activeGuardName,
+                                                                carPlate = activeCarPlate
+                                                            )
+                                                            Toast.makeText(context, "✅ [${order.petName}] 배차를 수락했습니다!", Toast.LENGTH_SHORT).show()
+                                                        },
+                                                        modifier = Modifier.weight(1f),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        contentPadding = PaddingValues(vertical = 8.dp)
+                                                    ) {
+                                                        Text("✅ 배차 수락", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = { selectedOrderForReject = order },
+                                                        modifier = Modifier.weight(1f),
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                                                        contentPadding = PaddingValues(vertical = 8.dp)
+                                                    ) {
+                                                        Text("❌ 배차 거절", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFDC2626))
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if (isDispatchAccepted && !order.isCompleted) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFFECFDF5),
+                                            border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    "✅ 배차 확정 · 담당: ${order.assignedGuardName.ifBlank { activeGuardName }}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF047857)
+                                                )
+                                                TextButton(
+                                                    onClick = { ReportShareHelper.shareFamilyLiveTrackingLink(context, order) },
+                                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                                ) {
+                                                    Text("🔗 가족추적 링크", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // 고객·반려동물·픽업주소·병원·증상메모 정보 (Bug #6 해결)
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Text(if (order.species == "강아지") "🐶" else "🐱", fontSize = 24.sp)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text("${order.petName} (보호자: ${order.ownerName})", fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = Color(0xFF0F172A))
+                                                Text("⏰ 예약 일시: ${order.time}", fontSize = 11.5.sp, color = Color(0xFF64748B))
+                                            }
+                                        }
+                                        if (pickupAddrText.isNotBlank()) {
+                                            Text("📍 픽업 자택: $pickupAddrText", fontSize = 12.sp, color = Color(0xFF1E293B), fontWeight = FontWeight.Medium)
+                                        }
+                                        Text("🏥 목적지 병원: ${order.hospitalName}", fontSize = 12.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
+                                        if (order.symptomNote.isNotBlank()) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFF8FAFC),
+                                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                            ) {
+                                                Text(
+                                                    "📝 특이사항/요청: ${order.symptomNote}",
+                                                    fontSize = 11.5.sp,
+                                                    color = Color(0xFF334155),
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // 🧭 원터치 길안내 (픽업지/병원) + 📞 보호자 바로 전화
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                val dest = pickupAddrText.ifBlank { order.hospitalName }
+                                                navChooserTarget = "📍 픽업 자택 길안내" to dest
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("🧭 픽업 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                navChooserTarget = "🏥 목적지 병원 길안내" to order.hospitalName
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF059669)),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("🏥 병원 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669), maxLines = 1)
+                                        }
+                                        Button(
+                                            onClick = {
+                                                if (ownerPhone != null) {
+                                                    dialPhoneSafely(context, ownerPhone)
+                                                } else {
+                                                    Toast.makeText(context, "예약 정보에 보호자 전화번호가 없습니다.", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                            modifier = Modifier.weight(0.95f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("📞 보호자 전화", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                        }
+                                    }
+
+                                    // 🔑 자택 도어락/출입키 보안 열람 카드 (6단계 안전 귀가 완료 시에만 영구 파기!)
+                                    val isDoorlockPurged = order.doorlockPurged || order.isCompleted || order.status.contains("안전 귀가 완료")
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
+                                        border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    Text(if (isDoorlockPurged) "🔒" else "🔑", fontSize = 14.sp)
+                                                    Text(
+                                                        if (isDoorlockPurged) "자택 출입키 정보 (영구 파기됨)" else "자택 출입 & 도어락 보안 정보",
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp,
+                                                        color = if (isDoorlockPurged) Color(0xFF64748B) else Color(0xFF92400E)
+                                                    )
+                                                }
+                                                if (!isDoorlockPurged) {
+                                                    TextButton(
+                                                        onClick = { unlockedDoorlockId = if (isDoorlockUnlocked) null else order.id },
+                                                        contentPadding = PaddingValues(0.dp)
+                                                    ) {
+                                                        Text(
+                                                            if (isDoorlockUnlocked) "🔒 보안 잠금" else "🔓 출입키 암호 해제",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFFD97706)
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            if (isDoorlockPurged) {
+                                                Text("✅ 6단계 안전 귀가 완료로 비밀번호 및 현관 사진이 DB에서 영구 파기되었습니다.", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
+                                            } else if (isDoorlockUnlocked) {
+                                                val decryptedPassword = remember(order.encryptedDoorlock) {
+                                                    if (!order.encryptedDoorlock.isNullOrBlank()) {
+                                                        com.example.forpetapp.security.DoorlockSecurityManager.decrypt(order.encryptedDoorlock)
+                                                    } else null
+                                                }
+                                                if (!decryptedPassword.isNullOrBlank()) {
+                                                    Text("• 복호화된 자택 도어락 비번: $decryptedPassword", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
+                                                } else {
+                                                    Text("• 세대 출입: 보호자 직접 인계 또는 사전 전달된 출입키", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                                }
+                                                if (!order.doorlockPhotoUri.isNullOrBlank()) {
+                                                    Text("• 현관 위치 사진 첨부됨 (인계 서명 시 확인 가능)", fontSize = 11.sp, color = Color(0xFF0284C7))
+                                                }
+                                                Text("※ 6단계(안전 귀가 완료) 처리 전까지 귀가 출입을 위해 안전하게 유지되며, 귀가 완료 시 즉시 영구 파기됩니다.", fontSize = 10.sp, color = Color.Gray)
+
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
+                                                            updateOrderInList(updatedOrder)
+                                                            FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
+                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                            Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
+                                                        },
+                                                        contentPadding = PaddingValues(0.dp)
+                                                    ) {
+                                                        Text("🗑️ 즉시 수동 파기", fontSize = 10.5.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                                                    }
+                                                }
+                                            } else {
+                                                Text("🔒 AES-256 암호화 보관 중 ('출입키 암호 해제' 클릭 시 확인 가능)", fontSize = 11.sp, color = Color.Gray)
+                                            }
+                                        }
+                                    }
+
+                                    // 📍 동선 단계 실시간 업데이트 스위치 (1~6단계)
+                                    Text("📍 실시간 동선 상태 변경 스위치", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf(
+                                            "1. 픽업 출동 (운행 시작) 🚗",
+                                            "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
+                                            "3. 병원 도착 및 진료 동행 접수 🏥",
+                                            "4. 진료 완료 & 영수증/처방전 등록 🧾",
+                                            "5. 귀가 이송 출발 🏠",
+                                            "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
+                                        ).forEach { statusStep ->
+                                            val isSelected = order.status.contains(statusStep.take(2))
+                                            FilterChip(
+                                                selected = isSelected,
+                                                onClick = {
+                                                    when {
+                                                        statusStep.contains("2. 자택 도착") -> selectedOrderForHandOff = order
+                                                        statusStep.contains("4. 진료 완료 & 영수증") -> selectedOrderForReport = order
+                                                        statusStep.contains("6. 안전 귀가 완료") -> {
+                                                            val updatedOrder = order.copy(
+                                                                status = "6. 안전 귀가 완료 🎉",
+                                                                isCompleted = true,
+                                                                doorlockPurged = true,
+                                                                encryptedDoorlock = null,
+                                                                doorlockPhotoUri = null
+                                                            )
+                                                            updateOrderInList(updatedOrder)
+                                                            FirebaseSyncManager.updateOrderStatus(context, order.id, "6. 안전 귀가 완료 🎉", order.petName)
+                                                            FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
+                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                            sendSystemPushNotification(
+                                                                context,
+                                                                "🎉 [발자국동행] 안전 귀가 완료 & 콜 마감",
+                                                                "[${order.petName}] 아이의 안심 이송이 완료되었습니다. 도어락 비번이 영구 파기되었습니다."
+                                                            )
+                                                            Toast.makeText(context, "🔒 6단계 안전 귀가 완료: 도어락 비번이 영구 파기되었습니다.", Toast.LENGTH_LONG).show()
+                                                        }
+                                                        else -> {
+                                                            val updatedOrder = order.copy(status = statusStep)
+                                                            updateOrderInList(updatedOrder)
+                                                            FirebaseSyncManager.updateOrderStatus(context, order.id, statusStep, order.petName)
+                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                            when {
+                                                                statusStep.contains("1. 픽업 출동") -> {
+                                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발", "[${order.petName}] 아이를 만나러 발동 케어카가 출발했습니다.")
+                                                                    Toast.makeText(context, "🚗 픽업 출동 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                                statusStep.contains("3. 병원 도착") -> {
+                                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 도착하여 진료 접수 중입니다.")
+                                                                    Toast.makeText(context, "🏥 병원 도착 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                                statusStep.contains("5. 귀가 이송") -> {
+                                                                    sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료를 마치고 안전하게 자택으로 귀가 중입니다.")
+                                                                    Toast.makeText(context, "🏠 귀가 이송 출발 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                },
+                                                label = { Text(statusStep, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                    }
+
+                                    // 깔끔한 2줄 액션 버튼 그리드 (글자 깨짐/잘림 0건 — Bug #6 해결)
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Button(
+                                                onClick = { selectedOrderForHandOff = order },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            ) {
+                                                Text("✍️ 안심 서명", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White, maxLines = 1)
+                                            }
+                                            Button(
+                                                onClick = { selectedOrderForGpsMap = order },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            ) {
+                                                Text("🗺️ 이동 지도", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White, maxLines = 1)
+                                            }
+                                            Button(
+                                                onClick = { selectedOrderForChat = order },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            ) {
+                                                Text("💬 보호자 톡", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White, maxLines = 1)
                                             }
                                         }
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Button(
-                                                onClick = {
-                                                    val updatedOrder = order.copy(
-                                                        dispatchStatus = "배차 수락",
-                                                        assignedGuardName = activeGuardName,
-                                                        vehicleInfo = "$activeCarPlate ($activeGuardName)",
-                                                        status = "배차 확정 ($activeGuardName 수락)",
-                                                        dispatchRejectReason = ""
-                                                    )
-                                                    driverOrders[index] = updatedOrder
-                                                    PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                                                    FirebaseSyncManager.respondToGuardDispatch(
-                                                        context = context,
-                                                        booking = updatedOrder,
-                                                        accept = true,
-                                                        guardName = activeGuardName,
-                                                        carPlate = activeCarPlate
-                                                    )
-                                                    Toast.makeText(context, "✅ [${order.petName}] 배차를 수락했습니다! 고객에게 알림이 전송됩니다.", Toast.LENGTH_SHORT).show()
-                                                },
+                                                onClick = { selectedOrderForQuickNotify = order },
                                                 modifier = Modifier.weight(1f),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                                shape = RoundedCornerShape(8.dp),
-                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1)),
+                                                contentPadding = PaddingValues(vertical = 9.dp)
                                             ) {
-                                                Text("✅ 배차 수락", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                                                Text("📱 원터치 알림/문자", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
                                             }
-                                            OutlinedButton(
-                                                onClick = { selectedOrderForReject = order },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(8.dp),
-                                                border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            Button(
+                                                onClick = { selectedOrderForReport = order },
+                                                modifier = Modifier.weight(1.15f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
+                                                contentPadding = PaddingValues(vertical = 9.dp)
                                             ) {
-                                                Text("❌ 배차 거절", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFDC2626))
+                                                Text("🧾 영수증·처방전/소견", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
                                             }
                                         }
                                     }
-                                }
-                            } else if (isDispatchAccepted && !order.isCompleted) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color(0xFFECFDF5),
-                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0))
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            "✅ 배차 수락 확정 · 담당: ${order.assignedGuardName.ifBlank { activeGuardName }}",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF047857)
-                                        )
-                                        TextButton(
-                                            onClick = { ReportShareHelper.shareFamilyLiveTrackingLink(context, order) },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                                        ) {
-                                            Text("🔗 가족추적 링크", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                        }
-                                    }
-                                }
-                            }
-
-                            // 고객 및 환묘/환견 정보
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(if (order.species == "강아지") "🐶" else "🐱", fontSize = 24.sp)
-                                Column {
-                                    Text("${order.petName} (보호자: ${order.ownerName})", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                                    Text("🏥 목적지: ${order.hospitalName}", fontSize = 12.sp, color = Color(0xFF334155))
-                                    Text("⏰ 예약 시간: ${order.time}", fontSize = 12.sp, color = Color.Gray)
-                                }
-                            }
-
-                            // 🔑 자택 도어락/출입키 보안 열람 카드
-                            val isDoorlockPurged = order.doorlockPurged || order.isCompleted || order.status.contains("안전 귀가 완료")
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
-                                border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text(if (isDoorlockPurged) "🔒" else "🔑", fontSize = 14.sp)
-                                            Text(
-                                                if (isDoorlockPurged) "자택 출입키 정보 (영구 파기됨)" else "자택 출입 & 도어락 보안 정보",
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 12.sp,
-                                                color = if (isDoorlockPurged) Color(0xFF64748B) else Color(0xFF92400E)
-                                            )
-                                        }
-                                        if (!isDoorlockPurged) {
-                                            TextButton(
-                                                onClick = {
-                                                    unlockedDoorlockId = if (isDoorlockUnlocked) null else order.id
-                                                },
-                                                contentPadding = PaddingValues(0.dp)
-                                            ) {
-                                                Text(if (isDoorlockUnlocked) "🔒 보안 잠금" else "🔓 출입키 암호 해제", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                                            }
-                                        }
-                                    }
-
-                                    if (isDoorlockPurged) {
-                                        Text("✅ 케어 완료로 비밀번호 및 현관 사진이 DB에서 영구 파기(삭제)되었습니다. (개인정보보호법 준수)", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
-                                    } else if (isDoorlockUnlocked) {
-                                        val decryptedPassword = remember(order.encryptedDoorlock) {
-                                            if (!order.encryptedDoorlock.isNullOrBlank()) {
-                                                com.example.forpetapp.security.DoorlockSecurityManager.decrypt(order.encryptedDoorlock)
-                                            } else null
-                                        }
-
-                                        if (!decryptedPassword.isNullOrBlank()) {
-                                            Text("• 복호화된 자택 도어락 비번: $decryptedPassword", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
-                                        } else {
-                                            Text("• 세대 출입: 보호자 직접 인계 또는 사전 전달된 출입키", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                                        }
-                                        if (!order.doorlockPhotoUri.isNullOrBlank()) {
-                                            Text("• 현관 위치 사진 첨부됨 (인계 서명 시 확인 가능)", fontSize = 11.sp, color = Color(0xFF0284C7))
-                                        }
-                                        Text("※ 출동 중에만 암호 해제되며 안심 귀가 완료 시 클라우드에서 즉시 영구 파기(삭제)됩니다.", fontSize = 10.sp, color = Color.Gray)
-
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                            TextButton(
-                                                onClick = {
-                                                    val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
-                                                    driverOrders[index] = updatedOrder
-                                                    PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                                                    FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
-                                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                                                    Toast.makeText(context, "🗑️ 고객님의 자택 도어락 정보가 즉시 영구 파기(삭제)되었습니다.", Toast.LENGTH_SHORT).show()
-                                                },
-                                                contentPadding = PaddingValues(0.dp)
-                                            ) {
-                                                Text("🗑️ 도어락 정보 즉시 수동 파기", fontSize = 10.5.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                                            }
-                                        }
-                                    } else {
-                                        Text("🔒 AES-256 금융급 암호화 보관 중 ('출입키 암호 해제' 클릭 시 확인 가능)", fontSize = 11.sp, color = Color.Gray)
-                                    }
-                                }
-                            }
-
-                            // 📍 동선 단계 실시간 업데이트 버튼
-                            Text("📍 실시간 동선 상태 변경 스위치", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                listOf(
-                                    "1. 픽업 출동 (운행 시작) 🚗",
-                                    "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                                    "3. 병원 도착 및 진료 동행 접수 🏥",
-                                    "4. 진료 완료 & 영수증/처방전 등록 🧾",
-                                    "5. 귀가 이송 출발 🏠",
-                                    "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
-                                ).forEach { statusStep ->
-                                    val isSelected = order.status.contains(statusStep.take(2))
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            if (statusStep.contains("2. 자택 도착")) {
-                                                selectedOrderForHandOff = order
-                                            } else if (statusStep.contains("4. 진료 완료 & 영수증")) {
-                                                selectedOrderForReport = order
-                                            } else if (statusStep.contains("6. 안전 귀가 완료")) {
-                                                val updatedOrder = order.copy(
-                                                    status = "6. 안전 귀가 완료 🎉",
-                                                    isCompleted = true,
-                                                    doorlockPurged = true,
-                                                    encryptedDoorlock = null,
-                                                    doorlockPhotoUri = null
-                                                )
-                                                driverOrders[index] = updatedOrder
-                                                PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                                                FirebaseSyncManager.updateOrderStatus(context, order.id, "6. 안전 귀가 완료 🎉", order.petName)
-                                                FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
-                                                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                                                sendSystemPushNotification(context, "🎉 [발자국동행] 안전 귀가 완료 & 콜 마감", "[${order.petName}] 아이의 안심 이송이 완료되었습니다. 도어락 비번 등 개인정보가 100% 영구 파기되었으며 가드 바디캠이 종료되었습니다.")
-                                                Toast.makeText(context, "🔒 안심 귀가 완료: 도어락 비번이 영구 파기되었으며 가드 바디캠이 자동 OFF 종료되었습니다.", Toast.LENGTH_LONG).show()
-                                            } else {
-                                                val updatedOrder = order.copy(status = statusStep)
-                                                driverOrders[index] = updatedOrder
-                                                PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                                                FirebaseSyncManager.updateOrderStatus(context, order.id, statusStep, order.petName)
-                                                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-
-                                                if (statusStep.contains("1. 픽업 출동")) {
-                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발 / 운행 시작", "[${order.petName}] 아이를 만나러 보호자님 댁으로 안심 발동 케어카가 출발했습니다.")
-                                                    Toast.makeText(context, "🚗 픽업 출동 및 운행 시작 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
-                                                } else if (statusStep.contains("3. 병원 도착")) {
-                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 안전하게 도착하여 진료 동행 접수 중입니다.")
-                                                    Toast.makeText(context, "🏥 병원 도착 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
-                                                } else if (statusStep.contains("5. 귀가 이송")) {
-                                                    sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료 및 처방약 수령을 마치고 안전하게 자택으로 귀가 이동 중입니다.")
-                                                    Toast.makeText(context, "🏠 귀가 이송 출발 알림이 보호자님께 전송되었습니다.", Toast.LENGTH_SHORT).show()
-                                                } else {
-                                                    sendSystemPushNotification(context, "📹 [발자국동행] 바디캠 자동 가동 ON", "[${order.petName}] 아이 이송 중: 가드 바디캠 라이브 송출 가동 ON")
-                                                    Toast.makeText(context, "📹 오더 수행 중: 바디캠 라이브 송출 가동 ON", Toast.LENGTH_SHORT).show()
-                                                }
-                                            }
-                                        },
-                                        label = { Text(statusStep, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-
-                            // ✍️ 안심 서명, 🗺️ 이동 지도, 💬 톡, 🧾 영수증/소견 버튼
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Button(
-                                    onClick = { selectedOrderForHandOff = order },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B))
-                                ) {
-                                    Text("✍️ 서명", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
-                                }
-
-                                Button(
-                                    onClick = { selectedOrderForGpsMap = order },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
-                                ) {
-                                    Text("🗺️ 지도", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                }
-
-                                Button(
-                                    onClick = { selectedOrderForChat = order },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-                                ) {
-                                    Text("💬 톡", fontWeight = FontWeight.Bold, fontSize = 11.sp)
-                                }
-
-                                Button(
-                                    onClick = { selectedOrderForQuickNotify = order },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1))
-                                ) {
-                                    Text("📱 알림", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
-                                }
-
-                                Button(
-                                    onClick = { selectedOrderForReport = order },
-                                    modifier = Modifier.weight(1.3f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-                                ) {
-                                    Text("🧾 영수증/소견", fontWeight = FontWeight.Bold, fontSize = 10.5.sp, color = Color.White)
                                 }
                             }
                         }
                     }
                 }
             }
-        }
-    } else if (currentGuardTab == 1) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            GuardMapScreen()
-        }
-    } else if (currentGuardTab == 2) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            GuardMyPageTabScreen(
-                guardName = "박찬헌 가드",
-                driverOrders = driverOrders,
-                onLogout = onLogout
-            )
+        } else if (currentGuardTab == 1) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                GuardMapScreen(
+                    guardLat = liveLat,
+                    guardLng = liveLng
+                )
+            }
+        } else if (currentGuardTab == 2) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                GuardMyPageTabScreen(
+                    guardName = activeGuardName,
+                    carPlate = activeCarPlate,
+                    driverOrders = driverOrders,
+                    onLogout = onLogout
+                )
+            }
         }
     }
-}
+
+    // 🧭 원터치 길안내 앱 선택 다이얼로그 (티맵 / 카카오내비·맵 / 네이버지도 / 주소 복사)
+    navChooserTarget?.let { (title, destQuery) ->
+        AlertDialog(
+            onDismissRequest = { navChooserTarget = null },
+            title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("목적지: $destQuery", fontSize = 12.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
+                    Button(
+                        onClick = {
+                            launchExternalNavApp(context, "tmap", destQuery)
+                            navChooserTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("🚙 T-Map (티맵) 바로 길안내", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    Button(
+                        onClick = {
+                            launchExternalNavApp(context, "kakao", destQuery)
+                            navChooserTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFACC15)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("🚕 카카오맵 / 카카오내비 길안내", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                    }
+                    Button(
+                        onClick = {
+                            launchExternalNavApp(context, "naver", destQuery)
+                            navChooserTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("🗺️ 네이버 지도 길안내", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("destination", destQuery))
+                            Toast.makeText(context, "📋 주소가 클립보드에 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                            navChooserTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("📋 목적지 주소 복사", fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { navChooserTarget = null }) { Text("닫기") }
+            }
+        )
+    }
+
+    // 🚨 현장 응급 SOS 다이얼로그
+    if (showSosDialog) {
+        GuardEmergencySosDialog(
+            guardName = activeGuardName,
+            carPlate = activeCarPlate,
+            lat = liveLat,
+            lng = liveLng,
+            areaLabel = liveAreaLabel,
+            onDismiss = { showSosDialog = false }
+        )
+    }
 
     // 실시간 GPS 지도 다이얼로그
     selectedOrderForGpsMap?.let { order ->
@@ -977,15 +1581,22 @@ fun DriverMainDashboardScreen(
         DriverChatDialog(booking = order, isGuardSide = true, onDismiss = { selectedOrderForChat = null })
     }
 
-    // 수의사 진료 소견 및 정산 영수증/처방전 작성 팝업 (가드 전용)
+    // 📸 수의사 진료 소견 및 영수증/처방전 카메라 즉시 촬영 + 갤러리 + 썸네일 미리보기 팝업
     selectedOrderForReport?.let { order ->
-        var doctorNoteText by remember { mutableStateOf(order.doctorNote) }
-        var prescriptionText by remember { mutableStateOf(order.prescription) }
+        var doctorNoteText by remember(order.id) { mutableStateOf(order.doctorNote) }
+        var prescriptionText by remember(order.id) { mutableStateOf(order.prescription) }
 
-        val initialReceiptUri: Uri? = order.receiptImageUri?.let { try { it.toUri() } catch(_: Exception) { null } }
-        var uploadedReceiptUri by remember { mutableStateOf(initialReceiptUri) }
-        val initialPrescriptionUri: Uri? = order.prescriptionImageUri?.let { try { it.toUri() } catch(_: Exception) { null } }
-        var uploadedPrescriptionUri by remember { mutableStateOf(initialPrescriptionUri) }
+        val initialReceiptUri: Uri? = order.receiptImageUri?.let { try { it.toUri() } catch (_: Exception) { null } }
+        var uploadedReceiptUri by remember(order.id) { mutableStateOf(initialReceiptUri) }
+        val initialPrescriptionUri: Uri? = order.prescriptionImageUri?.let { try { it.toUri() } catch (_: Exception) { null } }
+        var uploadedPrescriptionUri by remember(order.id) { mutableStateOf(initialPrescriptionUri) }
+
+        var pendingReceiptCameraUri by remember { mutableStateOf<Uri?>(null) }
+        var pendingPrescriptionCameraUri by remember { mutableStateOf<Uri?>(null) }
+        var pendingCameraTarget by remember { mutableStateOf<String?>(null) }
+
+        val receiptBitmap = remember(uploadedReceiptUri) { loadGuardPreviewBitmap(context, uploadedReceiptUri) }
+        val prescriptionBitmap = remember(uploadedPrescriptionUri) { loadGuardPreviewBitmap(context, uploadedPrescriptionUri) }
 
         val receiptPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
@@ -995,19 +1606,74 @@ fun DriverMainDashboardScreen(
             contract = ActivityResultContracts.GetContent()
         ) { uri -> if (uri != null) uploadedPrescriptionUri = uri }
 
+        val receiptCameraLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.TakePicture()
+        ) { success ->
+            if (success && pendingReceiptCameraUri != null) {
+                uploadedReceiptUri = pendingReceiptCameraUri
+                Toast.makeText(context, "📸 영수증 사진이 촬영되었습니다!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val prescriptionCameraLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.TakePicture()
+        ) { success ->
+            if (success && pendingPrescriptionCameraUri != null) {
+                uploadedPrescriptionUri = pendingPrescriptionCameraUri
+                Toast.makeText(context, "📸 처방전 사진이 촬영되었습니다!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun launchCameraFor(target: String) {
+            val uri = createGuardCameraImageUri(context, target)
+            if (uri == null) {
+                Toast.makeText(context, "카메라 임시 파일 생성에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            if (target == "receipt") {
+                pendingReceiptCameraUri = uri
+                receiptCameraLauncher.launch(uri)
+            } else {
+                pendingPrescriptionCameraUri = uri
+                prescriptionCameraLauncher.launch(uri)
+            }
+        }
+
+        val cameraPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            val target = pendingCameraTarget
+            pendingCameraTarget = null
+            if (granted && target != null) {
+                launchCameraFor(target)
+            } else {
+                Toast.makeText(context, "카메라 권한을 허용해야 바로 촬영할 수 있습니다.", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        fun requestCameraOrLaunch(target: String) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                launchCameraFor(target)
+            } else {
+                pendingCameraTarget = target
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+
         AlertDialog(
             onDismissRequest = { selectedOrderForReport = null },
             title = {
-                Text("📄 수의사 소견 및 영수증/처방전 업로드", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("📄 수의사 소견 및 영수증/처방전 등록", fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
             },
             text = {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp),
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("환묘/환견: ${order.petName} (${order.hospitalName})", fontSize = 12.sp, color = Color.Gray)
+                    Text("환묘/환견: ${order.petName} (${order.hospitalName})", fontSize = 12.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
 
                     OutlinedTextField(
                         value = doctorNoteText,
@@ -1029,45 +1695,115 @@ fun DriverMainDashboardScreen(
 
                     HorizontalDivider()
 
-                    // 1. 동물병원 영수증 촬영/첨부 버튼
-                    Text("🧾 동물병원 정산 영수증 첨부 (보호자 펫보험 청구용)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                    // 1. 영수증 촬영 / 갤러리 + 썸네일 미리보기
+                    Text("🧾 동물병원 정산 영수증 (펫보험 청구용)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
-                            onClick = { receiptPickerLauncher.launch("image/*") },
+                            onClick = { requestCameraOrLaunch("receipt") },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                         ) {
-                            Text("🧾 영수증 사진 촬영/선택", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("📸 바로 촬영", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
-                        if (uploadedReceiptUri != null) {
-                            Text("✓ 영수증 첨부됨", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = { receiptPickerLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                        ) {
+                            Text("🖼️ 갤러리 선택", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
+                    }
+                    if (receiptBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFF1F5F9))
+                        ) {
+                            Image(
+                                bitmap = receiptBitmap.asImageBitmap(),
+                                contentDescription = "영수증 미리보기",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xCC16A34A),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                            ) {
+                                Text("✓ 영수증 첨부됨", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        }
+                    } else if (uploadedReceiptUri != null) {
+                        Text("✓ 영수증 이미지 첨부됨", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
                     }
 
-                    // 2. 처방전 / 약 봉투 촬영/첨부 버튼
-                    Text("💊 처방전 / 약 사진 첨부", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                    // 2. 처방전 촬영 / 갤러리 + 썸네일 미리보기
+                    Text("💊 처방전 / 약 봉투 사진", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Button(
-                            onClick = { prescriptionPickerLauncher.launch("image/*") },
+                            onClick = { requestCameraOrLaunch("prescription") },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                         ) {
-                            Text("💊 처방전 사진 촬영/선택", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("📸 바로 촬영", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
-                        if (uploadedPrescriptionUri != null) {
-                            Text("✓ 처방전 첨부됨", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = { prescriptionPickerLauncher.launch("image/*") },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                        ) {
+                            Text("🖼️ 갤러리 선택", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                    if (prescriptionBitmap != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFF1F5F9))
+                        ) {
+                            Image(
+                                bitmap = prescriptionBitmap.asImageBitmap(),
+                                contentDescription = "처방전 미리보기",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xCC16A34A),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                            ) {
+                                Text("✓ 처방전 첨부됨", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        }
+                    } else if (uploadedPrescriptionUri != null) {
+                        Text("✓ 처방전 이미지 첨부됨", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+                    }
+
+                    Text(
+                        "※ 4단계 리포트 전송 후에도 귀가 출입을 위해 자택 도어락 비번은 유지되며, 6단계(안전 귀가 완료) 처리 시 영구 파기됩니다.",
+                        fontSize = 10.5.sp,
+                        color = Color(0xFF64748B)
+                    )
                 }
             },
             confirmButton = {
@@ -1075,16 +1811,16 @@ fun DriverMainDashboardScreen(
                     onClick = {
                         val currentReportOrder = selectedOrderForReport
                         if (currentReportOrder != null) {
+                            // 🛡️ Bug #1 해결: 4단계에서는 isCompleted를 true로 조기 종료하지 않음! (6단계 안전 귀가 완료 시 종료 및 비번 파기)
                             val updatedOrder = currentReportOrder.copy(
-                                status = "4. 진료 완료 & 수의사 리포트 전송 완료 🎉",
+                                status = "4. 진료 완료 & 수의사 리포트 전송 완료 🧾",
                                 doctorNote = doctorNoteText.ifEmpty { "진료 결과 이상 소견 없이 건강한 상태입니다." },
                                 prescription = prescriptionText.ifEmpty { "처방약 및 안심 홈케어 안내 전달 완료." },
                                 receiptImageUri = uploadedReceiptUri?.toString() ?: currentReportOrder.receiptImageUri,
                                 prescriptionImageUri = uploadedPrescriptionUri?.toString() ?: currentReportOrder.prescriptionImageUri,
-                                isCompleted = true
+                                isCompleted = currentReportOrder.isCompleted
                             )
 
-                            // 1. 가드 대시보드 리스트 업데이트
                             val index = driverOrders.indexOfFirst { it.id == currentReportOrder.id }
                             if (index != -1) {
                                 driverOrders[index] = updatedOrder
@@ -1092,27 +1828,25 @@ fun DriverMainDashboardScreen(
                                 driverOrders.add(0, updatedOrder)
                             }
 
-                            // 2. 디스크 저장소 저장 + 영수증/처방전 Firebase Storage 영구 업로드 및 Firestore 동기화!
                             PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
                             FirebaseSyncManager.uploadMedicalAssetsToStorageAndSync(context, updatedOrder) { syncedOrder, _ ->
                                 val idx2 = driverOrders.indexOfFirst { it.id == syncedOrder.id }
                                 if (idx2 != -1) driverOrders[idx2] = syncedOrder
                             }
 
-                            // 3. 실시간 푸시 알림 발송
                             ForPetFirebaseMessagingService.sendLocalNotification(
                                 context,
                                 "📄 [발자국동행] 수의사 진료 리포트 & 영수증 도착!",
                                 "[${currentReportOrder.petName}] 아이의 진료 리포트 및 영수증 사진이 전송되었습니다."
                             )
 
-                            Toast.makeText(context, "📤 수의사 진료 리포트 및 영수증/처방전 사진이 클라우드에 영구 저장되었으며 보호자 앱으로 즉시 전송되었습니다!", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "📤 진료 리포트·영수증 전송 완료! 이제 5단계(귀가 출발)로 진행해 주세요.", Toast.LENGTH_LONG).show()
                             selectedOrderForReport = null
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                 ) {
-                    Text("리포트 전송 및 영구 저장 ➔", fontWeight = FontWeight.Bold)
+                    Text("리포트 전송 ➔", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1123,7 +1857,7 @@ fun DriverMainDashboardScreen(
         )
     }
 
-    // ✍️ 2번: 현장 아이 안심 인계 '전자 서명' & OTP 안심 핀코드 인증 다이얼로그 호출
+    // ✍️ 현장 아이 안심 인계 전자 서명 다이얼로그
     selectedOrderForHandOff?.let { order ->
         PetHandOffSignatureDialog(
             booking = order,
@@ -1131,9 +1865,7 @@ fun DriverMainDashboardScreen(
                 val updatedStatus = "2. 자택 도착 및 아이 안심 픽업 완료 (서명 인증 됨) 🐶"
                 val updatedOrder = order.copy(status = updatedStatus)
                 val idx = driverOrders.indexOfFirst { it.id == order.id }
-                if (idx != -1) {
-                    driverOrders[idx] = updatedOrder
-                }
+                if (idx != -1) driverOrders[idx] = updatedOrder
                 PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
                 FirebaseSyncManager.updateOrderStatus(context, order.id, updatedStatus, order.petName)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
@@ -1149,7 +1881,7 @@ fun DriverMainDashboardScreen(
         )
     }
 
-    // 📱 5번: 가드 전용 '원터치 안심 문자 / 알림톡' 발송 다이얼로그 호출
+    // 📱 원터치 안심 문자 / 알림톡 발송 다이얼로그
     selectedOrderForQuickNotify?.let { order ->
         GuardQuickNotificationDialog(
             order = order,
@@ -1157,7 +1889,7 @@ fun DriverMainDashboardScreen(
         )
     }
 
-    // ❌ 배차 거절 사유 선택 다이얼로그 (거절 시 관리자 포털로 즉시 재배차 요청 동기화)
+    // ❌ 배차 거절 사유 선택 다이얼로그
     selectedOrderForReject?.let { rejectOrder ->
         val rejectReasons = listOf(
             "타 동행 운행 중 (일정 중복)",
@@ -1187,10 +1919,7 @@ fun DriverMainDashboardScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            RadioButton(
-                                selected = (chosenReason == reason),
-                                onClick = { chosenReason = reason }
-                            )
+                            RadioButton(selected = (chosenReason == reason), onClick = { chosenReason = reason })
                             Text(reason, fontSize = 12.5.sp, color = Color(0xFF0F172A))
                         }
                     }
@@ -1233,9 +1962,7 @@ fun DriverMainDashboardScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { selectedOrderForReject = null }) {
-                    Text("취소")
-                }
+                TextButton(onClick = { selectedOrderForReject = null }) { Text("취소") }
             }
         )
     }
@@ -1243,13 +1970,170 @@ fun DriverMainDashboardScreen(
     if (showGuardEarningsDialog) {
         GuardEarningsDialog(
             guardName = activeGuardName,
+            carPlate = activeCarPlate,
             driverOrders = driverOrders,
             onDismiss = { showGuardEarningsDialog = false }
         )
     }
 }
 
-// 📱 가드 전용 '원터치 안심 문자 / 알림톡' 발송 팝업
+// =========================================================================
+// 🚨 3. 현장 응급 호출 (SOS) 다이얼로그
+// =========================================================================
+@Composable
+fun GuardEmergencySosDialog(
+    guardName: String,
+    carPlate: String,
+    lat: Double,
+    lng: Double,
+    areaLabel: String,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    var sosReason by remember { mutableStateOf("이송 중 반려동물 응급 증상 발생") }
+    var isSendingSos by remember { mutableStateOf(false) }
+
+    val emergencyHospitals = listOf(
+        Triple("부산 24시 동행동물의료센터 (북구 덕천)", "0507-1481-7599", "부산 북구 덕천동 561-2"),
+        Triple("부산 24시 연산동물의료센터 (연제구)", "051-791-0175", "부산 연제구 연산동 1953-1"),
+        Triple("24시 이솔동물의료센터 (사하구 하단)", "051-711-7566", "부산 사하구 하단동 534-7"),
+        Triple("해바른동물메디컬센터 24시 (해운대)", "051-998-0075", "부산 해운대구 우동 524-5"),
+        Triple("24시 리본동물의료센터 (동래 명륜)", "051-711-0006", "부산 동래구 명륜동 506-13")
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🚨", fontSize = 22.sp)
+                Text("현장 응급 호출 (SOS)", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = Color(0xFFDC2626))
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("📍 현재 GPS: $areaLabel", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF991B1B))
+                        OutlinedTextField(
+                            value = sosReason,
+                            onValueChange = { sosReason = it },
+                            label = { Text("긴급 상황 내용", fontSize = 11.sp) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                        Button(
+                            enabled = !isSendingSos,
+                            onClick = {
+                                isSendingSos = true
+                                FirebaseSyncManager.sendGuardSosAlert(
+                                    guardName = guardName,
+                                    carPlate = carPlate,
+                                    lat = lat,
+                                    lng = lng,
+                                    reason = sosReason.ifBlank { "긴급 호출" }
+                                ) { ok ->
+                                    isSendingSos = false
+                                    Toast.makeText(
+                                        context,
+                                        if (ok) "🚨 현재 GPS 위치와 함께 본사 관제실에 긴급 SOS가 접수되었습니다!"
+                                        else "SOS 클라우드 전송 실패 — 아래 직통 전화로 즉시 연락하세요!",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                if (isSendingSos) "⏳ 긴급 위치 전송 중..." else "📡 본사 관제실 긴급 SOS 알림 전송",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                // 본사 관제실 & 119 직통 전화
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(
+                        onClick = { dialPhoneSafely(context, AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE) },
+                        modifier = Modifier.weight(1.3f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F172A)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("📞 본사 관제실 직통", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                    OutlinedButton(
+                        onClick = { dialPhoneSafely(context, "119") },
+                        modifier = Modifier.weight(0.7f),
+                        border = BorderStroke(1.dp, Color(0xFFDC2626)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("🚑 119", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                    }
+                }
+
+                Text("🏥 부산 24시 응급 거점 동물병원 즉시 연결", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0F172A))
+
+                emergencyHospitals.forEach { (name, phone, addr) ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(name, fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF0F172A))
+                                Text(phone, fontSize = 10.5.sp, color = Color(0xFF0284C7))
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(
+                                    onClick = { dialPhoneSafely(context, phone) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("📞 전화", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16A34A))
+                                }
+                                TextButton(
+                                    onClick = { launchExternalNavApp(context, "tmap", addr) },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("🧭 내비", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF2563EB))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("닫기", fontWeight = FontWeight.Bold) }
+        }
+    )
+}
+
+// =========================================================================
+// 📱 4. 가드 전용 원터치 안심 문자 / 알림톡 발송 팝업
+// =========================================================================
 @Composable
 fun GuardQuickNotificationDialog(
     order: BookingItem,
@@ -1257,8 +2141,7 @@ fun GuardQuickNotificationDialog(
 ) {
     val context = LocalContext.current
     val phone = remember(order.ownerName) {
-        val regex = Regex("""010[- ]?\d{4}[- ]?\d{4}""")
-        regex.find(order.ownerName)?.value?.replace("-", "")?.replace(" ", "") ?: "01012345678"
+        extractOwnerPhoneNumber(order.ownerName) ?: ""
     }
 
     val templates = listOf(
@@ -1277,7 +2160,11 @@ fun GuardQuickNotificationDialog(
                     Text("📱", fontSize = 20.sp)
                     Text("원터치 안심 문자 / 알림톡", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
-                Text("수신: ${order.ownerName} ($phone)", fontSize = 11.sp, color = Color(0xFF0284C7))
+                Text(
+                    "수신: ${order.ownerName}" + if (phone.isNotBlank()) " ($phone)" else " (전화번호 미등록)",
+                    fontSize = 11.sp,
+                    color = Color(0xFF0284C7)
+                )
             }
         },
         text = {
@@ -1320,9 +2207,9 @@ fun GuardQuickNotificationDialog(
                                             senderName = senderGuardName,
                                             isDriver = true,
                                             messageText = text,
-                                            timestamp = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREA).format(java.util.Date())
+                                            timestamp = SimpleDateFormat("a hh:mm", Locale.KOREA).format(Date())
                                         )
-                                        com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(order.id, chatMsg)
+                                        FirebaseSyncManager.sendChatMessage(order.id, chatMsg)
                                         sendSystemPushNotification(context, "📱 [발자국동행 $stage]", text)
                                         Toast.makeText(context, "💬 보호자 안심 톡으로 자동 발송되었습니다!", Toast.LENGTH_SHORT).show()
                                         onDismiss()
@@ -1337,6 +2224,10 @@ fun GuardQuickNotificationDialog(
 
                                 Button(
                                     onClick = {
+                                        if (phone.isBlank()) {
+                                            Toast.makeText(context, "보호자 전화번호가 등록되어 있지 않습니다.", Toast.LENGTH_SHORT).show()
+                                            return@Button
+                                        }
                                         try {
                                             val smsIntent = Intent(Intent.ACTION_SENDTO).apply {
                                                 data = Uri.parse("smsto:$phone")
@@ -1373,23 +2264,50 @@ fun GuardQuickNotificationDialog(
     )
 }
 
+// =========================================================================
+// 🗺️ 5. 가드 전용 114개 병원 실시간 관제 지도 (내비 스킴 연동 + 실시간 GPS 반영)
+// =========================================================================
 @Composable
-fun GuardMapScreen() {
+fun GuardMapScreen(
+    guardLat: Double = 35.0957,
+    guardLng: Double = 128.9182
+) {
     val context = LocalContext.current
-    val pref = remember { context.getSharedPreferences("BaljagukAppDiskPrefs", android.content.Context.MODE_PRIVATE) }
-    val carLat = remember {
-        pref.getString("guard_last_lat", null)?.toDoubleOrNull() ?: 35.0830000
+    val pref = remember { context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE) }
+    var carLat by remember {
+        mutableDoubleStateOf(if (guardLat > 1.0) guardLat else pref.getString("guard_last_lat", null)?.toDoubleOrNull() ?: 35.0830000)
     }
-    val carLng = remember {
-        pref.getString("guard_last_lng", null)?.toDoubleOrNull() ?: 128.8950000
+    var carLng by remember {
+        mutableDoubleStateOf(if (guardLng > 1.0) guardLng else pref.getString("guard_last_lng", null)?.toDoubleOrNull() ?: 128.8950000)
     }
 
     var webViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
     var selectedLocationKey by remember { mutableStateOf("all") }
 
-    // 🛡️ 컴포저블 이탈 시 WebView 메모리 해제 및 백그라운드 렌더러 크래시 100% 방지
+    // 실시간 가드 GPS 변경 시 지도 차량 핀 자동 갱신
+    LaunchedEffect(guardLat, guardLng) {
+        if (guardLat > 1.0 && guardLng > 1.0) {
+            carLat = guardLat
+            carLng = guardLng
+            try {
+                webViewRef?.evaluateJavascript("if (typeof updateCarGps === 'function') { updateCarGps($carLat, $carLng); }", null)
+            } catch (_: Exception) {}
+        }
+    }
+
+    // 🛡️ 컴포저블 이탈 시 WebView 메모리 안전 해제
     DisposableEffect(Unit) {
+        val gpsListener = FirebaseSyncManager.listenToGuardGps { lat, lng ->
+            if (lat > 1.0 && lng > 1.0) {
+                carLat = lat
+                carLng = lng
+                try {
+                    webViewRef?.evaluateJavascript("if (typeof updateCarGps === 'function') { updateCarGps($lat, $lng); }", null)
+                } catch (_: Exception) {}
+            }
+        }
         onDispose {
+            gpsListener?.remove()
             try {
                 webViewRef?.apply {
                     stopLoading()
@@ -1410,7 +2328,7 @@ fun GuardMapScreen() {
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 관제 헤더 카드
+        // 관제 헤더 카드 (114개 전체 병원 현행화)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
@@ -1425,15 +2343,12 @@ fun GuardMapScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("🗺️ 가드 전용 4대 병원 실시간 관제 지도", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 15.sp)
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF10B981)
-                    ) {
-                        Text("🟢 관리자 지도 100% 연동", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
+                    Text("🗺️ 가드 전용 114개 병원 실시간 관제 지도", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.5.sp)
+                    Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF10B981)) {
+                        Text("🟢 관리자 지도 연동", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 }
-                Text("관리자 PC 관제 포털과 동일한 Google Maps HD 타일 및 4대 거점 동물병원 실시간 좌표가 동기화됩니다.", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                Text("부산·양산 114개 제휴 병원 정밀 좌표 및 T-Map 길안내가 실시간 GPS와 연동됩니다.", fontSize = 11.sp, color = Color(0xFF94A3B8))
             }
         }
 
@@ -1444,109 +2359,33 @@ fun GuardMapScreen() {
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            FilterChip(
-                selected = (selectedLocationKey == "car"),
-                onClick = {
-                    selectedLocationKey = "car"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('car');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🚙 발동 케어카", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp1"),
-                onClick = {
-                    selectedLocationKey = "hosp1"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp1');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 덕천 동행", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp2"),
-                onClick = {
-                    selectedLocationKey = "hosp2"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp2');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 연산 연산", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp3"),
-                onClick = {
-                    selectedLocationKey = "hosp3"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp3');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 하단 이솔", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp4"),
-                onClick = {
-                    selectedLocationKey = "hosp4"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp4');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 하단오거리", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp5"),
-                onClick = {
-                    selectedLocationKey = "hosp5"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp5');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 명지 이로운", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp6"),
-                onClick = {
-                    selectedLocationKey = "hosp6"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp6');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 양산 에스", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp7"),
-                onClick = {
-                    selectedLocationKey = "hosp7"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp7');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 양산 힐스", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "hosp8"),
-                onClick = {
-                    selectedLocationKey = "hosp8"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('hosp8');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🏥 동래 리본", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
-            FilterChip(
-                selected = (selectedLocationKey == "all"),
-                onClick = {
-                    selectedLocationKey = "all"
-                    try {
-                        webViewRef?.evaluateJavascript("focusLocation('all');", null)
-                    } catch (_: Exception) {}
-                },
-                label = { Text("🗺️ 전체 보기", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-            )
+            listOf(
+                "car" to "🚙 내 케어카",
+                "hosp1" to "🏥 덕천 동행",
+                "hosp2" to "🏥 연산 연산",
+                "hosp3" to "🏥 하단 이솔",
+                "hosp4" to "🏥 하단오거리",
+                "hosp5" to "🏥 명지 이로운",
+                "hosp6" to "🏥 양산 에스",
+                "hosp7" to "🏥 양산 힐스",
+                "hosp8" to "🏥 동래 리본",
+                "hosp86" to "🏥 해운대 해바른",
+                "all" to "🗺️ 전체 보기"
+            ).forEach { (key, label) ->
+                FilterChip(
+                    selected = (selectedLocationKey == key),
+                    onClick = {
+                        selectedLocationKey = key
+                        try {
+                            webViewRef?.evaluateJavascript("focusLocation('$key');", null)
+                        } catch (_: Exception) {}
+                    },
+                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                )
+            }
         }
 
-        // 고화질 실시간 관제 구글 지도 뷰어
+        // 고화질 실시간 관제 지도 뷰어
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1583,7 +2422,6 @@ fun GuardMapScreen() {
                             }
                         }
                         webViewClient = object : android.webkit.WebViewClient() {
-                            // 🛡️ 크로미움 렌더러 프로세스 비정상 종료 시 앱 전체 튕김 100% 방어
                             override fun onRenderProcessGone(view: android.webkit.WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                                 try {
                                     view?.let {
@@ -1601,18 +2439,35 @@ fun GuardMapScreen() {
                                 } catch (_: Exception) {}
                             }
 
+                            // 🧭 Bug #5 해결: tel:, tmap://, kakaomap://, kakaonavi://, nmap:// 모두 외부 앱/폴백 실행
                             override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                                 val url = request?.url?.toString() ?: return false
-                                if (url.startsWith("tel:")) {
-                                    try {
-                                        val dialIntent = Intent(Intent.ACTION_DIAL, url.toUri())
-                                        ctx.startActivity(dialIntent)
-                                    } catch (_: Exception) {
-                                        Toast.makeText(ctx, "전화 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                return when {
+                                    url.startsWith("tel:") -> {
+                                        dialPhoneSafely(ctx, url.removePrefix("tel:"))
+                                        true
                                     }
-                                    return true
+                                    url.startsWith("tmap://") || url.startsWith("kakaomap://") ||
+                                        url.startsWith("kakaonavi://") || url.startsWith("nmap://") -> {
+                                        try {
+                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            })
+                                        } catch (_: Exception) {
+                                            val nameParam = request.url.getQueryParameter("name")
+                                                ?: request.url.getQueryParameter("q")
+                                                ?: request.url.getQueryParameter("query")
+                                                ?: ""
+                                            if (nameParam.isNotBlank()) {
+                                                launchExternalNavApp(ctx, "naver", nameParam)
+                                            } else {
+                                                Toast.makeText(ctx, "내비게이션 앱이 설치되어 있지 않습니다.", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        true
+                                    }
+                                    else -> false
                                 }
-                                return false
                             }
                         }
                         loadUrl("file:///android_asset/guard_map.html")

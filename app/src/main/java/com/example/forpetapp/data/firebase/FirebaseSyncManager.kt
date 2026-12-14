@@ -425,13 +425,20 @@ object FirebaseSyncManager {
     /**
      * 3. 가드 실시간 GPS 좌표를 Firestore로 영구 전송 (관리자 포털 & 보호자 지도 실시간 수신)
      */
-    fun updateGuardLiveGps(lat: Double, lng: Double, guardName: String = "박찬헌 가드", carPlate: String = "부산 38가 5394") {
+    fun updateGuardLiveGps(
+        lat: Double,
+        lng: Double,
+        guardName: String = "박찬헌 가드",
+        carPlate: String = "부산 38가 5394",
+        isOnline: Boolean = true
+    ) {
         try {
             val gpsData = hashMapOf(
                 "lat" to lat,
                 "lng" to lng,
                 "guardName" to guardName,
                 "carPlate" to carPlate,
+                "isOnline" to isOnline,
                 "updatedAt" to System.currentTimeMillis(),
             )
 
@@ -439,10 +446,58 @@ object FirebaseSyncManager {
                 .document(CAR_DOC_ID)
                 .set(gpsData, SetOptions.merge())
                 .addOnSuccessListener {
-                    Log.d(TAG, "Guard GPS synced: $lat, $lng")
+                    Log.d(TAG, "Guard GPS synced: $lat, $lng (online=$isOnline)")
                 }
         } catch (e: Exception) {
             Log.e(TAG, "Guard GPS sync failed: ${e.message}")
+        }
+    }
+
+    /**
+     * 🟢 가드 출근/운행 가능 상태(ON/OFF) 및 최근 위치 동기화
+     */
+    fun updateGuardDutyStatus(
+        guardName: String,
+        carPlate: String,
+        isOnline: Boolean,
+        lat: Double,
+        lng: Double,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        try {
+            val now = System.currentTimeMillis()
+            val liveData = hashMapOf(
+                "lat" to lat,
+                "lng" to lng,
+                "guardName" to guardName,
+                "carPlate" to carPlate,
+                "isOnline" to isOnline,
+                "updatedAt" to now
+            )
+            firestore.collection(GUARD_LIVE_COLLECTION)
+                .document(CAR_DOC_ID)
+                .set(liveData, SetOptions.merge())
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "updateGuardDutyStatus live error: ${e.message}")
+                    onComplete?.invoke(false)
+                }
+
+            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            firestore.collection("guard_accounts")
+                .document(sanitizedDocId)
+                .set(
+                    hashMapOf(
+                        "guardName" to guardName,
+                        "carPlate" to carPlate,
+                        "isOnline" to isOnline,
+                        "updatedAt" to now
+                    ),
+                    SetOptions.merge()
+                )
+        } catch (e: Exception) {
+            Log.e(TAG, "updateGuardDutyStatus error: ${e.message}")
+            onComplete?.invoke(false)
         }
     }
 
@@ -605,6 +660,125 @@ object FirebaseSyncManager {
                 .set(data, SetOptions.merge())
         } catch (e: Exception) {
             Log.e(TAG, "saveGuardBankAccountToCloud error: ${e.message}")
+        }
+    }
+
+    /**
+     * 💸 가드 주간 정산 입금 신청 (Firestore settlement_requests 컬렉션 영구 저장)
+     */
+    data class GuardSettlementRequest(
+        val id: String = "",
+        val guardName: String = "",
+        val carPlate: String = "",
+        val bankAccount: String = "",
+        val grossAmount: Int = 0,
+        val netAmount: Int = 0,
+        val orderCount: Int = 0,
+        val status: String = "입금 대기",
+        val requestedAt: Long = 0L
+    )
+
+    fun submitGuardSettlementRequest(
+        guardName: String,
+        carPlate: String,
+        bankAccount: String,
+        grossAmount: Int,
+        netAmount: Int,
+        orderCount: Int,
+        onComplete: (Boolean, String) -> Unit
+    ) {
+        try {
+            val reqId = "settle_${System.currentTimeMillis()}"
+            val payload = hashMapOf(
+                "id" to reqId,
+                "guardName" to guardName,
+                "carPlate" to carPlate,
+                "bankAccount" to bankAccount,
+                "grossAmount" to grossAmount,
+                "netAmount" to netAmount,
+                "orderCount" to orderCount,
+                "status" to "입금 대기",
+                "requestedAt" to System.currentTimeMillis()
+            )
+            firestore.collection("settlement_requests")
+                .document(reqId)
+                .set(payload)
+                .addOnSuccessListener {
+                    onComplete(true, "💸 주간 정산 입금 신청(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(netAmount)}원)이 클라우드에 정상 접수되었습니다!")
+                }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "submitGuardSettlementRequest error: ${e.message}")
+                    onComplete(false, "정산 신청 저장 실패: ${e.localizedMessage ?: "네트워크/권한 오류"}")
+                }
+        } catch (e: Exception) {
+            onComplete(false, "정산 신청 오류: ${e.localizedMessage ?: "알 수 없는 오류"}")
+        }
+    }
+
+    fun listenToGuardSettlementRequests(
+        guardName: String,
+        onUpdated: (List<GuardSettlementRequest>) -> Unit
+    ): ListenerRegistration? {
+        return try {
+            firestore.collection("settlement_requests")
+                .whereEqualTo("guardName", guardName)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    val list = snapshot.documents.map { doc ->
+                        GuardSettlementRequest(
+                            id = doc.id,
+                            guardName = doc.getString("guardName") ?: guardName,
+                            carPlate = doc.getString("carPlate") ?: "",
+                            bankAccount = doc.getString("bankAccount") ?: "",
+                            grossAmount = (doc.getLong("grossAmount") ?: 0L).toInt(),
+                            netAmount = (doc.getLong("netAmount") ?: 0L).toInt(),
+                            orderCount = (doc.getLong("orderCount") ?: 0L).toInt(),
+                            status = doc.getString("status") ?: "입금 대기",
+                            requestedAt = doc.getLong("requestedAt") ?: 0L
+                        )
+                    }.sortedByDescending { it.requestedAt }
+                    onUpdated(list)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "listenToGuardSettlementRequests error: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * 🚨 가드 현장 응급 SOS 알림 클라우드 기록 (현재 GPS 포함)
+     */
+    fun sendGuardSosAlert(
+        guardName: String,
+        carPlate: String,
+        lat: Double,
+        lng: Double,
+        reason: String,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        try {
+            val alertId = "sos_${System.currentTimeMillis()}"
+            val payload = hashMapOf(
+                "id" to alertId,
+                "guardName" to guardName,
+                "carPlate" to carPlate,
+                "lat" to lat,
+                "lng" to lng,
+                "reason" to reason,
+                "status" to "긴급 접수",
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("guard_sos_alerts")
+                .document(alertId)
+                .set(payload)
+                .addOnSuccessListener { onComplete?.invoke(true) }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "sendGuardSosAlert error: ${e.message}")
+                    onComplete?.invoke(false)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "sendGuardSosAlert exception: ${e.message}")
+            onComplete?.invoke(false)
         }
     }
 
