@@ -3116,7 +3116,9 @@
         // 오더 테이블 렌더링
         function renderOrdersTable() {
             const tbody = document.getElementById('order-table-body');
-            const query = document.getElementById('order-search').value.toLowerCase();
+            if (!tbody) return;
+            const searchInput = document.getElementById('order-search');
+            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             tbody.innerHTML = '';
 
             let filtered = ordersData.filter(o =>
