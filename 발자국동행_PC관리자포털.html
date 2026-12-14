@@ -542,7 +542,8 @@
                 <button type="button" class="nav-item" id="menu-guards" onclick="switchPanel('guards')">👨‍✈️ 가드 관리 & 수입 정산</button>
                 <button type="button" class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB</button>
                 <button type="button" class="nav-item" id="menu-points" onclick="switchPanel('points')">🎁 DB 포인트 & 후기/이벤트 검수</button>
-                <button type="button" class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출/정산/매입</button>
+                <button type="button" class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출/정산</button>
+                <button type="button" class="nav-item" id="menu-expenses" onclick="switchPanel('expenses')">💸 지출 내역</button>
             </div>
         </div>
 
@@ -1403,31 +1404,33 @@
         function switchPanel(panelName) {
             try {
                 console.log("▶ switchPanel called:", panelName);
-                const panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales'];
+                const panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'];
                 panels.forEach(p => {
                     const el = document.getElementById('panel-' + p);
                     if (el) {
                         if (p === panelName) {
                             el.classList.add('active-panel');
-                            el.style.setProperty('display', 'block', 'important');
+                            el.style.cssText = 'display: block !important;';
                         } else {
                             el.classList.remove('active-panel');
-                            el.style.setProperty('display', 'none', 'important');
+                            el.style.cssText = 'display: none !important;';
                         }
                     }
                     const menu = document.getElementById('menu-' + p);
                     if (menu) {
                         if (p === panelName) {
                             menu.classList.add('active');
-                            menu.style.setProperty('background-color', '#0284c7', 'important');
-                            menu.style.setProperty('color', '#ffffff', 'important');
+                            menu.style.cssText = 'background-color: #0284c7 !important; color: #ffffff !important;';
                         } else {
                             menu.classList.remove('active');
-                            menu.style.setProperty('background-color', 'transparent', 'important');
-                            menu.style.setProperty('color', '#94a3b8', 'important');
+                            menu.style.cssText = 'background-color: transparent !important; color: #94a3b8 !important;';
                         }
                     }
                 });
+
+                if (panelName === 'expenses' && typeof renderExpensesTable === 'function') {
+                    renderExpensesTable();
+                }
 
                 if (panelName === 'guards' && typeof renderGuardsManagementTable === 'function') {
                     renderGuardsManagementTable();
