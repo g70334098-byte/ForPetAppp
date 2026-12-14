@@ -454,6 +454,7 @@ fun DriverMainDashboardScreen(
 ) {
     val context = LocalContext.current
     var isBodycamActive by remember { mutableStateOf(true) }
+    var showGuardEarningsDialog by remember { mutableStateOf(false) }
     var selectedOrderForGpsMap by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForChat by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForReport by remember { mutableStateOf<BookingItem?>(null) }
@@ -529,8 +530,32 @@ fun DriverMainDashboardScreen(
                     }
                 },
                 actions = {
+                    val totalGrossRevenue = driverOrders.sumOf { order ->
+                        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+                    }
+                    val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
+                    val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
+
+                    Surface(
+                        modifier = Modifier
+                            .clickable { showGuardEarningsDialog = true }
+                            .padding(end = 6.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFDCFCE7),
+                        border = BorderStroke(1.dp, Color(0xFF86EFAC))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("💰", fontSize = 12.sp)
+                            Text("수입 ${formattedNet}원 ➔", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF15803D))
+                        }
+                    }
+
                     TextButton(onClick = onLogout) {
-                        Text("로그아웃", color = Color.Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("로그아웃", color = Color.Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFFEFE5D5))
@@ -1111,6 +1136,14 @@ fun DriverMainDashboardScreen(
         GuardQuickNotificationDialog(
             order = order,
             onDismiss = { selectedOrderForQuickNotify = null }
+        )
+    }
+
+    if (showGuardEarningsDialog) {
+        GuardEarningsDialog(
+            guardName = "박찬헌 가드",
+            driverOrders = driverOrders,
+            onDismiss = { showGuardEarningsDialog = false }
         )
     }
 }
@@ -5260,6 +5293,157 @@ fun ForPetMainScreen(
             onDismiss = { showDisplaySettingsDialog = false }
         )
     }
+}
+
+// 💰 가드 기사님 전용 마이페이지 & 7일간 운행 콜 수입 정산 다이얼로그 (수수료 85% 적립)
+@Composable
+fun GuardEarningsDialog(
+    guardName: String = "박찬헌 가드",
+    driverOrders: List<BookingItem>,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+
+    val totalGrossRevenue = driverOrders.sumOf { order ->
+        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+    }
+    val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
+    val companyFeeTotal = totalGrossRevenue - guardNetEarnings
+
+    val formattedGross = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(totalGrossRevenue)
+    val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
+    val formattedFee = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(companyFeeTotal)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("💰", fontSize = 22.sp)
+                    Column {
+                        Text("$guardName 수입 정산 마이페이지", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("플랫폼 수수료 15% 차감 후 85% 가드 즉시 적립", fontSize = 11.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // 1. 총 정산 수익 요약 카드 (85% 적립)
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFDCFCE7),
+                    border = BorderStroke(1.dp, Color(0xFF86EFAC)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("💵 7일간 내 누적 정산 수입 (85% 적립)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
+                        Text(
+                            text = "${formattedNet}원",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp,
+                            color = Color(0xFF15803D)
+                        )
+                        HorizontalDivider(color = Color(0xFFBBF7D0))
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("총 콜 결제액 (100%):", fontSize = 11.sp, color = Color(0xFF334155))
+                            Text("${formattedGross}원", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("회사 플랫폼 수수료 (15%):", fontSize = 11.sp, color = Color(0xFFDC2626))
+                            Text("-${formattedFee}원", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                        }
+                    }
+                }
+
+                Text("📅 최근 7일간 운행 콜 내역 & 건별 정산 (총 ${driverOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+
+                // 2. 7일간 콜 내역 리스트
+                if (driverOrders.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("최근 7일간 운행한 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(driverOrders.size) { idx ->
+                            val order = driverOrders[idx]
+                            val orderPrice = order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+                            val guardEarn = (orderPrice * 0.85).toInt()
+                            val feeAmt = orderPrice - guardEarn
+
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
+                                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(order.serviceType, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0284C7))
+                                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
+                                            Text("85% 적립완료 ✓", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                        }
+                                    }
+                                    Text("🐾 ${order.petName} | 🏥 ${order.hospitalName}", fontSize = 11.5.sp, color = Color(0xFF334155))
+                                    Text("⏰ 일시: ${order.time}", fontSize = 11.sp, color = Color.Gray)
+                                    HorizontalDivider(color = Color(0xFFF1F5F9))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("콜 결제 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(orderPrice)}원 (수수료 15% -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(feeAmt)}원)", fontSize = 10.5.sp, color = Color.Gray)
+                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF15803D))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    Toast.makeText(context, "💸 주간 정산 입금 신청이 접수되었습니다! (매주 월요일 등록된 계좌로 정기 입금됩니다)", Toast.LENGTH_LONG).show()
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534))
+            ) {
+                Text("💸 주간 정산 계좌 입금 신청", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("닫기", color = Color.Gray) }
+        }
+    )
 }
 
 
