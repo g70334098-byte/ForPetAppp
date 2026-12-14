@@ -77,7 +77,14 @@ fun LoginScreen(
 
         FirebaseSyncManager.checkUserExistsInCloud(
             userId = targetEmail,
-            email = targetEmail
+            email = targetEmail,
+            onError = { errMsg ->
+                Toast.makeText(
+                    context,
+                    "서버 연결 확인에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요. ($errMsg)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         ) { exists, userData ->
             if (!exists) {
                 // 탈퇴했거나 미가입된 계정 -> 로그인 차단 및 회원가입 유도

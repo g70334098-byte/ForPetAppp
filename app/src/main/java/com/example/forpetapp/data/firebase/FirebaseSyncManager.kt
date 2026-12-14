@@ -915,6 +915,23 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 🔐 Firebase Auth 세션이 비어 있을 때(로그아웃 직후·앱 콜드 스타트 직후 등) 익명 세션을 보장한 뒤 콜백 실행
+     */
+    private fun ensureFirebaseAuthSession(onReady: () -> Unit) {
+        try {
+            val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+            if (auth.currentUser != null) {
+                onReady()
+            } else {
+                auth.signInAnonymously()
+                    .addOnCompleteListener { onReady() }
+            }
+        } catch (_: Exception) {
+            onReady()
+        }
+    }
+
+    /**
      * 8. 회원 정보(구글/카카오/휴대폰 인증) Cloud Firestore users 컬렉션 동기화
      */
     fun syncUserProfileToCloud(
@@ -930,64 +947,70 @@ object FirebaseSyncManager {
         profileImageUrl: String? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        try {
-            val targetId = userId.ifBlank { email.ifBlank { phone } }.trim()
-            if (targetId.isBlank()) {
-                onComplete?.invoke(false)
-                return
-            }
-            val userMap = hashMapOf<String, Any>(
-                "userId" to targetId,
-                "name" to name,
-                "phone" to phone,
-                "email" to email,
-                "provider" to provider,
-                "address" to address,
-                "detailAddress" to detailAddress,
-                "role" to "USER",
-                "lastLoginAt" to System.currentTimeMillis()
-            )
-            if (points >= 0) {
-                userMap["points"] = points
-            }
-            if (!petSummary.isNullOrBlank()) {
-                userMap["pet"] = petSummary
-            }
-            if (!profileImageUrl.isNullOrBlank()) {
-                userMap["profileImageUrl"] = profileImageUrl
-                userMap["photoUrl"] = profileImageUrl
-            }
+        val targetId = userId.ifBlank { email.ifBlank { phone } }.trim()
+        if (targetId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        ensureFirebaseAuthSession {
+            try {
+                val authUid = try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                } catch (_: Exception) { "" }
+                val userMap = hashMapOf<String, Any>(
+                    "userId" to targetId,
+                    "name" to name,
+                    "phone" to phone,
+                    "email" to email,
+                    "provider" to provider,
+                    "address" to address,
+                    "detailAddress" to detailAddress,
+                    "role" to "USER",
+                    "authUid" to authUid,
+                    "lastLoginAt" to System.currentTimeMillis()
+                )
+                if (points >= 0) {
+                    userMap["points"] = points
+                }
+                if (!petSummary.isNullOrBlank()) {
+                    userMap["pet"] = petSummary
+                }
+                if (!profileImageUrl.isNullOrBlank()) {
+                    userMap["profileImageUrl"] = profileImageUrl
+                    userMap["photoUrl"] = profileImageUrl
+                }
 
-            val docRef = firestore.collection(USERS_COLLECTION).document(targetId)
-            docRef.get().addOnSuccessListener { doc ->
-                if (!doc.exists()) {
+                val docRef = firestore.collection(USERS_COLLECTION).document(targetId)
+                docRef.get().addOnSuccessListener { doc ->
+                    if (!doc.exists()) {
+                        userMap["createdAt"] = System.currentTimeMillis()
+                        if (points < 0) {
+                            userMap["points"] = 1000
+                        }
+                    } else if (points < 0 && !doc.contains("points")) {
+                        userMap["points"] = 1000
+                    }
+                    docRef.set(userMap, SetOptions.merge())
+                        .addOnSuccessListener {
+                            Log.d(TAG, "User profile successfully synced to Firestore: $targetId ($name)")
+                            onComplete?.invoke(true)
+                        }
+                        .addOnFailureListener { e ->
+                            Log.e(TAG, "Failed to sync user profile: ${e.message}")
+                            onComplete?.invoke(false)
+                        }
+                }.addOnFailureListener {
                     userMap["createdAt"] = System.currentTimeMillis()
                     if (points < 0) {
                         userMap["points"] = 1000
                     }
-                } else if (points < 0 && !doc.contains("points")) {
-                    userMap["points"] = 1000
+                    docRef.set(userMap, SetOptions.merge())
+                        .addOnCompleteListener { onComplete?.invoke(it.isSuccessful) }
                 }
-                docRef.set(userMap, SetOptions.merge())
-                    .addOnSuccessListener {
-                        Log.d(TAG, "User profile successfully synced to Firestore: $targetId ($name)")
-                        onComplete?.invoke(true)
-                    }
-                    .addOnFailureListener { e ->
-                        Log.e(TAG, "Failed to sync user profile: ${e.message}")
-                        onComplete?.invoke(false)
-                    }
-            }.addOnFailureListener {
-                userMap["createdAt"] = System.currentTimeMillis()
-                if (points < 0) {
-                    userMap["points"] = 1000
-                }
-                docRef.set(userMap, SetOptions.merge())
-                    .addOnCompleteListener { onComplete?.invoke(it.isSuccessful) }
+            } catch (e: Exception) {
+                Log.e(TAG, "syncUserProfileToCloud error: ${e.message}")
+                onComplete?.invoke(false)
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "syncUserProfileToCloud error: ${e.message}")
-            onComplete?.invoke(false)
         }
     }
 
@@ -998,51 +1021,61 @@ object FirebaseSyncManager {
         userId: String,
         email: String = "",
         phone: String = "",
+        onError: ((String) -> Unit)? = null,
         onResult: (exists: Boolean, userData: Map<String, Any>?) -> Unit
     ) {
-        try {
-            val validUserId = userId.trim()
-            val validEmail = email.trim()
-            val validPhone = phone.trim()
+        val validUserId = userId.trim()
+        val validEmail = email.trim()
+        val validPhone = phone.trim()
 
-            if (validUserId.isBlank() && validEmail.isBlank() && validPhone.isBlank()) {
-                onResult(false, null)
-                return
-            }
-
-            val targetDocId = if (validUserId.isNotBlank()) validUserId else validEmail
-            firestore.collection(USERS_COLLECTION).document(targetDocId).get()
-                .addOnSuccessListener { doc ->
-                    if (doc.exists() && doc.data != null) {
-                        onResult(true, doc.data)
-                    } else if (validEmail.isNotBlank() && validEmail != targetDocId) {
-                        firestore.collection(USERS_COLLECTION).document(validEmail).get()
-                            .addOnSuccessListener { emailDoc ->
-                                if (emailDoc.exists() && emailDoc.data != null) {
-                                    onResult(true, emailDoc.data)
-                                } else {
-                                    checkByFieldQuery(validEmail, validPhone, onResult)
-                                }
-                            }
-                            .addOnFailureListener {
-                                checkByFieldQuery(validEmail, validPhone, onResult)
-                            }
-                    } else {
-                        checkByFieldQuery(validEmail, validPhone, onResult)
-                    }
-                }
-                .addOnFailureListener {
-                    checkByFieldQuery(validEmail, validPhone, onResult)
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "checkUserExistsInCloud error: ${e.message}")
+        if (validUserId.isBlank() && validEmail.isBlank() && validPhone.isBlank()) {
             onResult(false, null)
+            return
+        }
+
+        ensureFirebaseAuthSession {
+            try {
+                val targetDocId = if (validUserId.isNotBlank()) validUserId else validEmail
+                firestore.collection(USERS_COLLECTION).document(targetDocId).get()
+                    .addOnSuccessListener { doc ->
+                        if (doc.exists() && doc.data != null) {
+                            onResult(true, doc.data)
+                        } else if (validEmail.isNotBlank() && validEmail != targetDocId) {
+                            firestore.collection(USERS_COLLECTION).document(validEmail).get()
+                                .addOnSuccessListener { emailDoc ->
+                                    if (emailDoc.exists() && emailDoc.data != null) {
+                                        onResult(true, emailDoc.data)
+                                    } else {
+                                        checkByFieldQuery(validEmail, validPhone, onError, onResult)
+                                    }
+                                }
+                                .addOnFailureListener { err ->
+                                    Log.w(TAG, "checkUserExistsInCloud emailDoc error: ${err.message}")
+                                    checkByFieldQuery(validEmail, validPhone, onError, onResult)
+                                }
+                        } else {
+                            checkByFieldQuery(validEmail, validPhone, onError, onResult)
+                        }
+                    }
+                    .addOnFailureListener { err ->
+                        Log.w(TAG, "checkUserExistsInCloud doc error: ${err.message}")
+                        checkByFieldQuery(validEmail, validPhone, onError, onResult)
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "checkUserExistsInCloud error: ${e.message}")
+                if (onError != null) {
+                    onError(e.localizedMessage ?: "서버 연결 오류")
+                } else {
+                    onResult(false, null)
+                }
+            }
         }
     }
 
     private fun checkByFieldQuery(
         email: String,
         phone: String,
+        onError: ((String) -> Unit)? = null,
         onResult: (exists: Boolean, userData: Map<String, Any>?) -> Unit
     ) {
         if (email.isNotBlank()) {
@@ -1065,12 +1098,18 @@ object FirebaseSyncManager {
                                     onResult(false, null)
                                 }
                             }
-                            .addOnFailureListener { onResult(false, null) }
+                            .addOnFailureListener { err ->
+                                Log.w(TAG, "checkByFieldQuery phone error: ${err.message}")
+                                if (onError != null) onError(err.localizedMessage ?: "서버 조회 실패") else onResult(false, null)
+                            }
                     } else {
                         onResult(false, null)
                     }
                 }
-                .addOnFailureListener { onResult(false, null) }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "checkByFieldQuery email error: ${err.message}")
+                    if (onError != null) onError(err.localizedMessage ?: "서버 조회 실패") else onResult(false, null)
+                }
         } else if (phone.isNotBlank()) {
             firestore.collection(USERS_COLLECTION)
                 .whereEqualTo("phone", phone)
@@ -1083,7 +1122,10 @@ object FirebaseSyncManager {
                         onResult(false, null)
                     }
                 }
-                .addOnFailureListener { onResult(false, null) }
+                .addOnFailureListener { err ->
+                    Log.w(TAG, "checkByFieldQuery phone-only error: ${err.message}")
+                    if (onError != null) onError(err.localizedMessage ?: "서버 조회 실패") else onResult(false, null)
+                }
         } else {
             onResult(false, null)
         }
@@ -1098,44 +1140,46 @@ object FirebaseSyncManager {
         phone: String = "",
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        try {
-            val docIds = listOf(userId, email, phone).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-            docIds.forEach { id ->
-                firestore.collection(USERS_COLLECTION).document(id).delete()
-            }
+        ensureFirebaseAuthSession {
+            try {
+                val docIds = listOf(userId, email, phone).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                docIds.forEach { id ->
+                    firestore.collection(USERS_COLLECTION).document(id).delete()
+                }
 
-            // 1. users 컬렉션에서 userId, email, phone 일치 문서 전수 삭제
-            if (userId.isNotBlank()) {
-                firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
-            if (phone.isNotBlank()) {
-                firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
-            if (email.isNotBlank()) {
-                firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
+                // 1. users 컬렉션에서 userId, email, phone 일치 문서 전수 삭제 (보안 규칙 limit<=10 준수)
+                if (userId.isNotBlank()) {
+                    firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).limit(10).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
+                if (phone.isNotBlank()) {
+                    firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).limit(10).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
+                if (email.isNotBlank()) {
+                    firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).limit(10).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
 
-            // 2. orders 컬렉션에서도 탈퇴 회원의 예약/오더 내역 전수 삭제 (DB 및 홈페이지 완전 파기)
-            if (userId.isNotBlank()) {
-                firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
-            if (email.isNotBlank()) {
-                firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
-            if (phone.isNotBlank()) {
-                firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()
-                    .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
-            }
+                // 2. orders 컬렉션에서도 탈퇴 회원의 예약/오더 내역 전수 삭제 (DB 및 홈페이지 완전 파기)
+                if (userId.isNotBlank()) {
+                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
+                if (email.isNotBlank()) {
+                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
+                if (phone.isNotBlank()) {
+                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()
+                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                }
 
-            onComplete?.invoke(true)
-        } catch (e: Exception) {
-            Log.e(TAG, "deleteUserProfileFromCloud error: ${e.message}")
-            onComplete?.invoke(false)
+                onComplete?.invoke(true)
+            } catch (e: Exception) {
+                Log.e(TAG, "deleteUserProfileFromCloud error: ${e.message}")
+                onComplete?.invoke(false)
+            }
         }
     }
 
