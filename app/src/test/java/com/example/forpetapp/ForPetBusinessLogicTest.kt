@@ -137,4 +137,27 @@ class ForPetBusinessLogicTest {
         assertTrue(id1.startsWith("BALDONG_"))
         assertNotEquals(id1, id2)
     }
+
+    @Test
+    fun multiPaymentGateway_routesEachOfFourProvidersIndependently() {
+        val naver = TossPaymentsConfig.resolveProvider("네이버페이")
+        val kakao = TossPaymentsConfig.resolveProvider("카카오페이")
+        val toss = TossPaymentsConfig.resolveProvider("토스페이")
+        val card = TossPaymentsConfig.resolveProvider("신용/체크카드")
+
+        assertEquals("네이버페이", naver.displayName)
+        assertEquals("카카오페이", kakao.displayName)
+        assertEquals("토스페이", toss.displayName)
+        assertEquals("신용/체크카드", card.displayName)
+
+        assertTrue(TossPaymentsConfig.isProviderSandbox(naver))
+        assertTrue(TossPaymentsConfig.isProviderSandbox(kakao))
+        assertTrue(TossPaymentsConfig.isProviderSandbox(toss))
+        assertTrue(TossPaymentsConfig.isProviderSandbox(card))
+
+        assertTrue(TossPaymentsConfig.generateOrderIdFor(naver).startsWith("NPAY_"))
+        assertTrue(TossPaymentsConfig.generateOrderIdFor(kakao).startsWith("KPAY_"))
+        assertTrue(TossPaymentsConfig.generateOrderIdFor(toss).startsWith("BALDONG_"))
+        assertTrue(TossPaymentsConfig.generateOrderIdFor(card).startsWith("CARD_"))
+    }
 }

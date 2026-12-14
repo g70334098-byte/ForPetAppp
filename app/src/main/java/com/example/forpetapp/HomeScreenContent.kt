@@ -3658,8 +3658,9 @@ fun HomeScreenContent(
                                 val finalPhone = if (verifiedPhone.isNotBlank()) verifiedPhone else userPhone
                                 val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentPickupAddr)
                                 val pgAuditNote = pgResult?.let { res ->
-                                    val modeTag = if (res.isSandbox) "테스트결제(Sandbox)" else "실결제승인"
-                                    " | 💳 토스페이먼츠 $modeTag [${res.orderId}]"
+                                    val modeTag = if (res.isSandbox) "미결제테스트(0원)" else "실결제승인"
+                                    val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
+                                    " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
                                 }.orEmpty()
 
                                 val newBooking = BookingItem(
@@ -3679,7 +3680,7 @@ fun HomeScreenContent(
                                     assignedGuardName = aiGuardName,
                                     symptomNote = combinedNote + pgAuditNote,
                                     estimatedPrice = if (pgResult?.isSandbox == true) {
-                                        "[$selectedPaymentMethod · 테스트] ${formattedPriceStr}원"
+                                        "[$selectedPaymentMethod · 미결제] ${formattedPriceStr}원"
                                     } else {
                                         "[$selectedPaymentMethod] ${formattedPriceStr}원"
                                     },
@@ -3764,13 +3765,22 @@ fun HomeScreenContent(
                                 launchPgThenSubmit(bookingOwnerName, userPhone)
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0064FF))
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(
+                                com.example.forpetapp.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod).brandColor
+                            ),
+                            contentColor = Color(
+                                com.example.forpetapp.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod).onBrandColor
+                            )
+                        )
                     ) {
+                        val activeProvider = com.example.forpetapp.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod)
+                        val isActiveSandbox = com.example.forpetapp.ui.payment.TossPaymentsConfig.isProviderSandbox(activeProvider)
                         Text(
-                            if (com.example.forpetapp.ui.payment.TossPaymentsConfig.IS_SANDBOX)
-                                "${formattedPriceStr}원 테스트 결제창 열기 (0원 청구) 💳"
+                            if (isActiveSandbox)
+                                "${activeProvider.icon} ${activeProvider.displayName} 미결제 진행 (${formattedPriceStr}원 · 0원)"
                             else
-                                "${formattedPriceStr}원 결제 승인 및 예약 확정 🔒",
+                                "${activeProvider.icon} ${activeProvider.displayName} ${formattedPriceStr}원 결제 확정 🔒",
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -3983,6 +3993,8 @@ fun HomeScreenContent(
         var selectedDispatchTime by remember { mutableStateOf("🚨 즉시 긴급 출동") }
         var customEmergencyNote by remember { mutableStateOf("") }
         var selectedEmergencyPaymentMethod by remember { mutableStateOf("토스페이") }
+        var showEmergencyPaymentDialog by remember { mutableStateOf(false) }
+        var pendingEmergencySubmit by remember { mutableStateOf<((com.example.forpetapp.ui.payment.TossPaymentResult) -> Unit)?>(null) }
 
         AlertDialog(
             onDismissRequest = { showEmergencyDialog = false },
@@ -4447,33 +4459,44 @@ fun HomeScreenContent(
                         val currentUserId = PersistentStorageManager.loadUserId(context)
                         val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
 
-                        val newEmergencyBooking = BookingItem(
-                            userId = currentUserId,
-                            userEmail = currentUserEmail,
-                            serviceTrim = "🚨 긴급출동 (운영시간 내 09:00~19:00)",
-                            serviceType = "긴급출동 (운영시간 내)",
-                            species = emergencySpecies,
-                            petName = emergencyPetName,
-                            ownerName = emergencyOwnerName,
-                            ownerPhone = emergencyPhone.ifEmpty { userPhone },
-                            pickupAddress = currentEmergencyPickup,
-                            hospitalName = finalEmergencyHospital,
-                            time = selectedDispatchTime,
-                            status = "🚨 긴급 배차 중 (최단거리 속응차)",
-                            vehicleInfo = "발자국동행 케어카 (운영시간 내 최우선 속응 차량 배차)",
-                            symptomNote = combinedEmergencyNote,
-                            estimatedPrice = "[$selectedEmergencyPaymentMethod] 55,000원"
-                        )
-                        Toast.makeText(context, "⚡ $selectedEmergencyPaymentMethod 긴급 가결제 승인이 완료되었습니다!", Toast.LENGTH_SHORT).show()
-                        onAddBooking(newEmergencyBooking)
-                        com.example.forpetapp.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context)
-                        Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동 배차가 시작되었습니다!", Toast.LENGTH_LONG).show()
-                        showEmergencyDialog = false
-                        onNavigateToBookingTab()
+                        pendingEmergencySubmit = { pgRes ->
+                            val modeTag = if (pgRes.isSandbox) "미결제테스트(0원)" else "실결제승인"
+                            val detailSuffix = if (pgRes.detailLabel.isNotBlank()) " · ${pgRes.detailLabel}" else ""
+                            val pgAuditNote = " | 💳 ${pgRes.providerDisplayName}$detailSuffix $modeTag [${pgRes.orderId}]"
+                            val newEmergencyBooking = BookingItem(
+                                userId = currentUserId,
+                                userEmail = currentUserEmail,
+                                serviceTrim = "🚨 긴급출동 (운영시간 내 09:00~19:00)",
+                                serviceType = "긴급출동 (운영시간 내)",
+                                species = emergencySpecies,
+                                petName = emergencyPetName,
+                                ownerName = emergencyOwnerName,
+                                ownerPhone = emergencyPhone.ifEmpty { userPhone },
+                                pickupAddress = currentEmergencyPickup,
+                                hospitalName = finalEmergencyHospital,
+                                time = selectedDispatchTime,
+                                status = "🚨 긴급 배차 중 (최단거리 속응차)",
+                                vehicleInfo = "발자국동행 케어카 (운영시간 내 최우선 속응 차량 배차)",
+                                symptomNote = combinedEmergencyNote + pgAuditNote,
+                                estimatedPrice = if (pgRes.isSandbox) {
+                                    "[$selectedEmergencyPaymentMethod · 미결제] 55,000원"
+                                } else {
+                                    "[$selectedEmergencyPaymentMethod] 55,000원"
+                                }
+                            )
+                            Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} 긴급 미결제 예약 승인이 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                            onAddBooking(newEmergencyBooking)
+                            com.example.forpetapp.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context)
+                            Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동 배차가 시작되었습니다!", Toast.LENGTH_LONG).show()
+                            showEmergencyPaymentDialog = false
+                            showEmergencyDialog = false
+                            onNavigateToBookingTab()
+                        }
+                        showEmergencyPaymentDialog = true
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                 ) {
-                    Text("🚨 긴급출동 예약하기 (09:00~19:00)", fontWeight = FontWeight.Bold)
+                    Text("🚨 $selectedEmergencyPaymentMethod 긴급출동 예약 (미결제)", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -4482,6 +4505,29 @@ fun HomeScreenContent(
                 }
             }
         )
+
+        if (showEmergencyPaymentDialog) {
+            com.example.forpetapp.ui.payment.TossSandboxPaymentDialog(
+                orderName = "발자국동행 긴급출동 ($emergencyPetName · ${selectedEmergencyHospital.ifBlank { "응급 동물병원" }})",
+                amount = 55000,
+                customerName = emergencyOwnerName,
+                selectedMethod = selectedEmergencyPaymentMethod,
+                onPaymentSuccess = { pgResult ->
+                    val action = pendingEmergencySubmit
+                    pendingEmergencySubmit = null
+                    action?.invoke(pgResult)
+                },
+                onPaymentFail = { errMsg ->
+                    showEmergencyPaymentDialog = false
+                    pendingEmergencySubmit = null
+                    Toast.makeText(context, "결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
+                },
+                onDismiss = {
+                    showEmergencyPaymentDialog = false
+                    pendingEmergencySubmit = null
+                }
+            )
+        }
 
         if (showEmergencyHospitalPicker) {
             BusanHospitalPickerDialog(
