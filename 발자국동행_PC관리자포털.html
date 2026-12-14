@@ -3122,10 +3122,10 @@
             const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             tbody.innerHTML = '';
 
-            let filtered = ordersData.filter(o =>
-                o.pet.toLowerCase().includes(query) ||
-                o.owner.toLowerCase().includes(query) ||
-                o.hospital.toLowerCase().includes(query)
+            let filtered = (ordersData || []).filter(o =>
+                (o.pet || "").toLowerCase().includes(query) ||
+                (o.owner || "").toLowerCase().includes(query) ||
+                (o.hospital || "").toLowerCase().includes(query)
             );
 
             filtered.forEach((item, index) => {
@@ -3136,19 +3136,20 @@
 
                 const phoneDisplay = item.phone || "010-3786-5394";
                 const pickupDisplay = item.pickup || (item.address ? item.address : "보호자 자택");
+                const statusStr = item.status || "1. 배차 대기 중";
 
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td><b>${item.id}</b></td>
-                    <td><span class="badge ${trimBadgeClass}">${trimText}</span><br><span style="font-size:11px;">${item.type}</span></td>
-                    <td><b>${item.pet}</b><br><span style="font-size:11px; color:#64748b;">${item.owner}</span></td>
+                    <td><b>${item.id || 'ORD'}</b></td>
+                    <td><span class="badge ${trimBadgeClass}">${trimText}</span><br><span style="font-size:11px;">${item.type || '강아지'}</span></td>
+                    <td><b>${item.pet || '아이'}</b><br><span style="font-size:11px; color:#64748b;">${item.owner || '보호자'}</span></td>
                     <td><b style="color:#0284c7; cursor:pointer;" onclick="alert('📞 보호자 직통 전화 걸기: ${phoneDisplay}')">${phoneDisplay} 📞</b></td>
                     <td style="font-size:12px; max-width:180px;"><span style="color:#0f172a; font-weight:600;">📍 ${pickupDisplay}</span></td>
-                    <td><b>${item.hospital}</b></td>
-                    <td>${item.time}</td>
-                    <td><span class="badge ${item.status.includes('완료') ? 'badge-active' : 'badge-pending'}">${item.status}</span></td>
-                    <td><span class="badge badge-blue">${item.guard}</span></td>
-                    <td><b style="color:#d97706;">${item.price}</b></td>
+                    <td><b>${item.hospital || '동물병원'}</b></td>
+                    <td>${item.time || '시간미정'}</td>
+                    <td><span class="badge ${statusStr.includes('완료') ? 'badge-active' : 'badge-pending'}">${statusStr}</span></td>
+                    <td><span class="badge badge-blue">${item.guard || '발동 케어카'}</span></td>
+                    <td><b style="color:#d97706;">${item.price || '30,000원'}</b></td>
                     <td>
                         <div style="display:flex; gap:4px;">
                             <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0284c7;" onclick="openBodycamModal('${item.id}')">📹 바디캠 시청</button>
@@ -3161,7 +3162,8 @@
                 tbody.appendChild(tr);
             });
 
-            document.getElementById('kpi-today-orders').innerText = ordersData.length + " 건";
+            const kpiOrders = document.getElementById('kpi-today-orders');
+            if (kpiOrders) kpiOrders.innerText = (ordersData || []).length + " 건";
         }
 
         // 매출 정산 테이블 렌더링 (삭제 기능 및 동적 매출 합계 반영)
@@ -3172,21 +3174,22 @@
 
             let grandTotal = 0;
 
-            salesData.forEach((sale, index) => {
-                grandTotal += sale.final;
+            (salesData || []).forEach((sale, index) => {
+                const finalVal = typeof sale.final === 'number' ? sale.final : (parseInt(String(sale.final || sale.price || 0).replace(/[^0-9]/g, ''), 10) || 30000);
+                grandTotal += finalVal;
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
-                    <td>${sale.date}</td>
-                    <td><b>${sale.id}</b></td>
-                    <td>${sale.type}</td>
-                    <td><b>${sale.owner}</b></td>
-                    <td>${sale.price}</td>
-                    <td><span style="color:#ef4444; font-weight:bold;">${sale.discount}</span></td>
-                    <td><b style="color:#f59e0b;">${sale.final.toLocaleString()} 원</b></td>
-                    <td>${sale.method}</td>
+                    <td>${sale.date || '-'}</td>
+                    <td><b>${sale.id || 'ORD'}</b></td>
+                    <td>${sale.type || '🏥 병원 진료 동행'}</td>
+                    <td><b>${sale.owner || '보호자'}</b></td>
+                    <td>${sale.price || '30,000원'}</td>
+                    <td><span style="color:#ef4444; font-weight:bold;">${sale.discount || '0원'}</span></td>
+                    <td><b style="color:#f59e0b;">${finalVal.toLocaleString()} 원</b></td>
+                    <td>${sale.method || '💳 카드 가결제'}</td>
                     <td>
                         <div style="display:flex; align-items:center; gap:8px;">
-                            <span class="badge badge-active">${sale.status}</span>
+                            <span class="badge badge-active">${sale.status || '정산 완료'}</span>
                             <button class="btn-action btn-danger" style="padding:4px 8px; font-size:11px;" onclick="deleteSaleItem(${index})">🗑️ 삭제</button>
                         </div>
                     </td>
@@ -3194,7 +3197,8 @@
                 tbody.appendChild(tr);
             });
 
-            document.getElementById('kpi-total-sales').innerText = grandTotal.toLocaleString() + " 원";
+            const kpiSales = document.getElementById('kpi-total-sales');
+            if (kpiSales) kpiSales.innerText = grandTotal.toLocaleString() + " 원";
         }
 
         function deleteSaleItem(index) {
