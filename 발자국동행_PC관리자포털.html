@@ -3179,25 +3179,11 @@
 
             usersData.forEach((user, index) => {
                 const displayMemberName = user.name || user.realName || user.ownerRealName || "안심회원님";
-                    displayMemberName = userReal.trim();
-                } else {
-                    const phoneClean = (user.phone || "").replace(/[^0-9]/g, "");
-                    const matchedOrder = (ordersData || []).find(o => {
-                        const oPhoneClean = (o.phone || o.owner || "").replace(/[^0-9]/g, "");
-                        return (phoneClean && oPhoneClean && (phoneClean.includes(oPhoneClean) || oPhoneClean.includes(phoneClean))) ||
-                               (o.userId && (o.userId === user.docId || o.userId === user.id)) ||
-                               (o.userEmail && user.email && o.userEmail === user.email);
-                    });
-                    if (matchedOrder && matchedOrder.owner) {
-                        let extracted = matchedOrder.owner.split('(')[0].replace("보호자님", "").replace("대표님", "").trim();
-                        if (extracted && !extracted.includes("발자국") && extracted !== "홍길동" && extracted !== "보호자") {
-                            displayMemberName = extracted;
-                        }
-                    }
-                }
 
                 const match = displayMemberName.toLowerCase().includes(query) ||
                     (user.phone && user.phone.includes(query)) ||
+                    (user.provider && user.provider.toLowerCase().includes(query));
+                if (!match) return;
                     (user.provider && user.provider.toLowerCase().includes(query));
                 if (!match) return;
 
