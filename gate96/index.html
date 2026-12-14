@@ -34,15 +34,19 @@
             overflow: hidden;
         }
 
-        /* 사이드바 메인 메뉴 */
-        sidebar {
+        /* 사이드바 메인 메뉴 (표준 HTML5 규격) */
+        aside, .sidebar, sidebar {
             width: 260px;
+            min-width: 260px;
             background-color: #0f172a;
             border-right: 1px solid #1e293b;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
             padding: 24px 16px;
+            position: relative;
+            z-index: 500;
+            pointer-events: auto !important;
         }
 
         .brand-logo {
@@ -514,7 +518,7 @@
 <body>
 
     <!-- 사이드바 -->
-    <sidebar>
+    <aside class="sidebar">
         <div>
             <div class="brand-logo">
                 <img id="main-brand-logo" src="official_logo.png" style="width: 180px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); display: block; margin: 0 auto 8px auto;" alt="발자국동행 로고">
@@ -524,7 +528,7 @@
 
             <div class="nav-menu">
                 <div class="nav-item active" id="menu-orders" onclick="switchPanel('orders')">📋 실시간 오더 관제 & 배차</div>
-                <div class="nav-item" id="menu-guard" onclick="switchPanel('guard')">🗺️ 가드 실시간 GPS 위치 (Google Maps)</div>
+                <div class="nav-item" id="menu-guard" onclick="switchPanel('guard')">🗺️ 가드 실시간 GPS 위치</div>
                 <div class="nav-item" id="menu-guards" onclick="switchPanel('guards')">👨‍✈️ 가드 관리 & 수입 정산</div>
                 <div class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB</div>
                 <div class="nav-item" id="menu-points" onclick="switchPanel('points')">🎁 DB 포인트 & 후기/이벤트 검수</div>
@@ -539,7 +543,7 @@
             </div>
             <span class="badge badge-active" style="font-size:11px;">🔒 관제 시스템 가동 중</span>
         </div>
-    </sidebar>
+    </aside>
 
     <!-- 메인 콘텐츠 -->
     <main>
