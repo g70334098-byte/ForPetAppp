@@ -14,6 +14,31 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 
+    <!-- Android 11(API 30)+ 패키지 가시성: T맵/카카오내비/카카오맵/네이버지도/카카오톡 앱 직접 연동 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tmap" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="kakaonavi" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="kakaomap" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="nmap" />
+        </intent>
+        <package android:name="com.skt.tmap.ku" />
+        <package android:name="com.locnall.KimGiSa" />
+        <package android:name="net.daum.android.map" />
+        <package android:name="com.nhn.android.nmap" />
+        <package android:name="com.kakao.talk" />
+    </queries>
+
     <application
         android:allowBackup="false"
         android:usesCleartextTraffic="true"

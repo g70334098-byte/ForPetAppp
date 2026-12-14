@@ -21,6 +21,14 @@ import java.util.Locale
 object ReportShareHelper {
 
     /**
+     * 배차 차량 정보 문자열에서 실제 배정된 담당 가드명을 추출 (미포함 시 기본 문구 반환)
+     */
+    fun extractAssignedGuardName(vehicleInfo: String, fallback: String = "발자국동행 전담 가드"): String {
+        val match = Regex("([가-힣]{2,4}\\s*가드)").find(vehicleInfo)
+        return match?.value?.replace(Regex("\\s+"), " ")?.trim() ?: fallback
+    }
+
+    /**
      * 0. 갤러리에 이미지 저장 (병원 영수증/처방전 등)
      */
     fun saveBitmapToGallery(context: Context, bitmap: android.graphics.Bitmap) {
@@ -62,10 +70,10 @@ object ReportShareHelper {
      * 0-1. 📸 실시간 바디캠 화면 스냅샷 갤러리 저장
      */
     fun saveBodycamSnapshotToGallery(context: Context, booking: BookingItem, rawBmp: android.graphics.Bitmap?) {
+        val width = 1080
+        val height = 720
+        val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
         try {
-            val width = 1080
-            val height = 720
-            val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
             val canvas = android.graphics.Canvas(bmp)
 
             if (rawBmp != null) {
@@ -109,6 +117,8 @@ object ReportShareHelper {
             saveBitmapToGallery(context, bmp)
         } catch (e: Exception) {
             Toast.makeText(context, "캡처 저장 실패: ${e.message}", Toast.LENGTH_SHORT).show()
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
         }
     }
 
@@ -208,12 +218,13 @@ object ReportShareHelper {
      */
     fun shareReportToInstagramOrSns(context: Context, booking: BookingItem) {
         try {
+            val guardLabel = extractAssignedGuardName(booking.vehicleInfo)
             val snsShareText = """
                 🐶🐾 [발자국동행] 오늘 ${booking.petName}의 병원 안심 케어 완수! ❤️
                 
                 🏥 방문 병원: ${booking.hospitalName}
                 🚘 이동 차량: ${booking.vehicleInfo}
-                👨‍✈️ 담당 가드: 박찬헌 가드님
+                👨‍✈️ 담당 가드: ${guardLabel}님
                 
                 🩺 진료 소견: ${booking.doctorNote.ifEmpty { "이상 없이 씩씩하고 건강하게 잘 마쳤어요! 🐶✨" }}
                 
@@ -280,7 +291,8 @@ object ReportShareHelper {
             canvas.drawText("• 보호자 성함: ${booking.ownerName}", 50f, y, subPaint); y += 20f
             canvas.drawText("• 진료 동물병원: ${booking.hospitalName}", 50f, y, subPaint); y += 20f
             canvas.drawText("• 안심 이송 차량: ${booking.vehicleInfo}", 50f, y, subPaint); y += 20f
-            canvas.drawText("• 담당 가드: 박찬헌 가드 (1:1 안심 모니터링 수행)", 50f, y, subPaint); y += 30f
+            val assignedGuardName = extractAssignedGuardName(booking.vehicleInfo)
+            canvas.drawText("• 담당 가드: $assignedGuardName (1:1 안심 모니터링 수행)", 50f, y, subPaint); y += 30f
 
             canvas.drawLine(40f, y, 555f, y, linePaint); y += 25f
 
@@ -384,34 +396,34 @@ object ReportShareHelper {
                 "tmap" -> {
                     val tmapUri = android.net.Uri.parse("tmap://search?name=$encodedName")
                     val intent = Intent(Intent.ACTION_VIEW, tmapUri)
-                    if (intent.resolveActivity(context.packageManager) != null) {
+                    try {
                         context.startActivity(intent)
-                    } else {
+                    } catch (_: android.content.ActivityNotFoundException) {
                         val webUri = android.net.Uri.parse("https://map.naver.com/v5/search/$encodedAddr")
                         context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
-                        Toast.makeText(context, "🧭 T맵 연결 (미설치 시 웹지도로 연결)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "🧭 T맵 미설치로 웹지도로 연결합니다.", Toast.LENGTH_SHORT).show()
                     }
                 }
                 "kakaonavi" -> {
                     val kakaoUri = android.net.Uri.parse("kakaonavi://search?q=$encodedName")
                     val intent = Intent(Intent.ACTION_VIEW, kakaoUri)
-                    if (intent.resolveActivity(context.packageManager) != null) {
+                    try {
                         context.startActivity(intent)
-                    } else {
+                    } catch (_: android.content.ActivityNotFoundException) {
                         val webUri = android.net.Uri.parse("https://map.kakao.com/link/search/$encodedAddr")
                         context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
-                        Toast.makeText(context, "🟡 카카오내비 연결 (미설치 시 웹 연결)", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "🟡 카카오내비 미설치로 웹지도로 연결합니다.", Toast.LENGTH_SHORT).show()
                     }
                 }
                 else -> {
                     val naverUri = android.net.Uri.parse("nmap://search?query=$encodedName")
                     val intent = Intent(Intent.ACTION_VIEW, naverUri)
-                    if (intent.resolveActivity(context.packageManager) != null) {
+                    try {
                         context.startActivity(intent)
-                    } else {
+                    } catch (_: android.content.ActivityNotFoundException) {
                         val webUri = android.net.Uri.parse("https://map.naver.com/v5/search/$encodedAddr")
                         context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
-                        Toast.makeText(context, "🗺️ 네이버지도 연결", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "🗺️ 네이버지도 미설치로 웹지도로 연결합니다.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }

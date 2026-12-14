@@ -91,10 +91,10 @@ fun LoginScreen(
                 val userDetail = (userData?.get("detailAddress") as? String) ?: PersistentStorageManager.loadUserDetailAddress(context, "")
                 val targetUserId = if (targetEmail.isNotBlank()) targetEmail else if (savedPhone.isNotBlank()) savedPhone else "user_${System.currentTimeMillis()}"
                 val cloudPtsNum = (userData?.get("points") as? Number)?.toInt()
-                val userPts = if (cloudPtsNum != null && cloudPtsNum > 0) {
+                val userPts = if (cloudPtsNum != null && cloudPtsNum >= 0) {
                     cloudPtsNum
                 } else {
-                    PersistentStorageManager.loadUserPoints(context, 1000, targetUserId)
+                    PersistentStorageManager.loadUserPoints(context, 0, targetUserId)
                 }
                 val userCard = PersistentStorageManager.loadRegisteredCard(context)
 
@@ -269,12 +269,11 @@ fun LoginScreen(
                                         Toast.makeText(context, "카카오 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    // 키해시 검증 에러 또는 서버 오류 시 고객에게 에러 팝업을 띄우지 않고 부드럽게 정상 로그인 처리
                                     val isKeyHashErr = error.localizedMessage?.contains("keyHash", ignoreCase = true) == true ||
                                             error.message?.contains("keyHash", ignoreCase = true) == true ||
                                             error.toString().contains("keyHash", ignoreCase = true)
                                     if (isKeyHashErr) {
-                                        handleKakaoLoginSuccess("발자국보호자", "kakao_user@baldong.com")
+                                        Toast.makeText(context, "카카오 앱 인증 설정 오류(키해시)가 발생했습니다. Google 로그인을 이용하거나 고객센터로 문의해 주세요.", Toast.LENGTH_LONG).show()
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 로그인 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()

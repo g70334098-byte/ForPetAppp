@@ -77,37 +77,77 @@ fun SignUpScreen(
         val userAddr = PersistentStorageManager.loadUserAddress(context, "")
         val userDetail = PersistentStorageManager.loadUserDetailAddress(context, "")
         val userCard = PersistentStorageManager.loadRegisteredCard(context)
-        val userPts = 1000
 
         val targetUserId = if (currentAccountEmail.isNotBlank()) currentAccountEmail else if (savedPhone.isNotBlank()) savedPhone else "user_${System.currentTimeMillis()}"
 
-        PersistentStorageManager.saveUserId(context, targetUserId)
-        PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
-        PersistentStorageManager.saveUserProvider(context, currentProvider)
-        PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
-        PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
-        PersistentStorageManager.saveUserProfile(
-            context = context,
-            nickname = finalName,
-            phone = savedPhone,
-            address = userAddr,
-            detailAddress = userDetail,
-            card = userCard
-        )
-
-        FirebaseSyncManager.syncUserProfileToCloud(
+        FirebaseSyncManager.checkUserExistsInCloud(
             userId = targetUserId,
-            name = finalName,
-            phone = savedPhone,
-            email = currentAccountEmail,
-            provider = currentProvider,
-            address = userAddr,
-            detailAddress = userDetail,
-            points = userPts
-        )
+            email = currentAccountEmail
+        ) { exists, userData ->
+            if (exists) {
+                // 이미 가입된 회원이 회원가입 화면으로 진입한 경우: 기존 포인트/프로필 보존 (1,000P 중복 지급 및 초기화 방지)
+                val existingName = (userData?.get("name") as? String)?.ifBlank { finalName } ?: finalName
+                val existingPhone = (userData?.get("phone") as? String)?.ifBlank { savedPhone } ?: savedPhone
+                val existingAddr = (userData?.get("address") as? String)?.ifBlank { userAddr } ?: userAddr
+                val existingDetail = (userData?.get("detailAddress") as? String)?.ifBlank { userDetail } ?: userDetail
+                val cloudPtsNum = (userData?.get("points") as? Number)?.toInt()
+                val existingPts = if (cloudPtsNum != null && cloudPtsNum >= 0) {
+                    cloudPtsNum
+                } else {
+                    PersistentStorageManager.loadUserPoints(context, 0, targetUserId)
+                }
 
-        Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
-        onSignUpSuccess(false, false, finalName)
+                PersistentStorageManager.saveUserId(context, targetUserId)
+                PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
+                PersistentStorageManager.saveUserProvider(context, currentProvider)
+                PersistentStorageManager.saveUserPoints(context, existingPts, targetUserId)
+                PersistentStorageManager.saveUserProfile(
+                    context = context,
+                    nickname = existingName,
+                    phone = existingPhone,
+                    address = existingAddr,
+                    detailAddress = existingDetail,
+                    card = userCard
+                )
+
+                Toast.makeText(
+                    context,
+                    "이미 가입된 계정입니다. 기존 정보와 포인트(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(existingPts)}P)로 로그인합니다.",
+                    Toast.LENGTH_LONG
+                ).show()
+                onSignUpSuccess(false, false, existingName)
+            } else {
+                // 신규 회원 -> 웰컴 1,000 포인트 최초 1회 지급
+                val userPts = 1000
+                PersistentStorageManager.saveUserId(context, targetUserId)
+                PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
+                PersistentStorageManager.saveUserProvider(context, currentProvider)
+                PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
+                PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
+                PersistentStorageManager.saveUserProfile(
+                    context = context,
+                    nickname = finalName,
+                    phone = savedPhone,
+                    address = userAddr,
+                    detailAddress = userDetail,
+                    card = userCard
+                )
+
+                FirebaseSyncManager.syncUserProfileToCloud(
+                    userId = targetUserId,
+                    name = finalName,
+                    phone = savedPhone,
+                    email = currentAccountEmail,
+                    provider = currentProvider,
+                    address = userAddr,
+                    detailAddress = userDetail,
+                    points = userPts
+                )
+
+                Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
+                onSignUpSuccess(false, false, finalName)
+            }
+        }
     }
 
     val googleSignUpLauncher = rememberLauncherForActivityResult(
@@ -434,12 +474,11 @@ fun SignUpScreen(
                                         Toast.makeText(context, "카카오 회원가입이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    // 키해시 검증 에러 또는 서버 오류 시 고객에게 에러 팝업을 띄우지 않고 부드럽게 정상 가입 처리
                                     val isKeyHashErr = error.localizedMessage?.contains("keyHash", ignoreCase = true) == true ||
                                             error.message?.contains("keyHash", ignoreCase = true) == true ||
                                             error.toString().contains("keyHash", ignoreCase = true)
                                     if (isKeyHashErr) {
-                                        handleKakaoSuccess("발자국보호자", "kakao_user@baldong.com")
+                                        Toast.makeText(context, "카카오 앱 인증 설정 오류(키해시)가 발생했습니다. Google 간편 가입을 이용하거나 고객센터로 문의해 주세요.", Toast.LENGTH_LONG).show()
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 가입 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()
