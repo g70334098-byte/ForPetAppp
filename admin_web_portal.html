@@ -191,7 +191,7 @@
             padding: 20px;
             margin-bottom: 24px;
             box-shadow: 0 4px 12px rgba(0,0,0,0.03);
-            display: none !important;
+            display: none;
         }
 
         .content-panel.active-panel {
@@ -542,7 +542,7 @@
                 <button type="button" class="nav-item" id="menu-guards" onclick="switchPanel('guards')">👨‍✈️ 가드 관리 & 수입 정산</button>
                 <button type="button" class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB</button>
                 <button type="button" class="nav-item" id="menu-points" onclick="switchPanel('points')">🎁 DB 포인트 & 후기/이벤트 검수</button>
-                <button type="button" class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출 관리 & 결제 정산 내역</button>
+                <button type="button" class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출/정산/매입</button>
             </div>
         </div>
 
@@ -1313,8 +1313,10 @@
                     if (el) {
                         if (p === panelName) {
                             el.classList.add('active-panel');
+                            el.style.setProperty('display', 'block', 'important');
                         } else {
                             el.classList.remove('active-panel');
+                            el.style.setProperty('display', 'none', 'important');
                         }
                     }
                     const menu = document.getElementById('menu-' + p);
