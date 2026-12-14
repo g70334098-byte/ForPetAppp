@@ -2411,6 +2411,8 @@
 
         window.onload = initializeAdminDashboard;
         window.addEventListener('DOMContentLoaded', initializeAdminDashboard);
+        initializeAdminDashboard();
+        setTimeout(initializeAdminDashboard, 300);
 
         function changeGuardGpsLocation(locKey) {
             const guard = guardsData.find(g => g.id === selectedGuardId);
