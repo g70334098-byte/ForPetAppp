@@ -194,10 +194,6 @@
             display: none;
         }
 
-        .content-panel.active-panel {
-            display: block !important;
-        }
-
         .panel-header {
             display: flex;
             justify-content: space-between;
@@ -1408,22 +1404,18 @@
                 panels.forEach(p => {
                     const el = document.getElementById('panel-' + p);
                     if (el) {
-                        if (p === panelName) {
-                            el.classList.add('active-panel');
-                            el.style.cssText = 'display: block !important;';
-                        } else {
-                            el.classList.remove('active-panel');
-                            el.style.cssText = 'display: none !important;';
-                        }
+                        el.style.display = (p === panelName) ? 'block' : 'none';
                     }
                     const menu = document.getElementById('menu-' + p);
                     if (menu) {
                         if (p === panelName) {
                             menu.classList.add('active');
-                            menu.style.cssText = 'background-color: #0284c7 !important; color: #ffffff !important;';
+                            menu.style.backgroundColor = '#0284c7';
+                            menu.style.color = '#ffffff';
                         } else {
                             menu.classList.remove('active');
-                            menu.style.cssText = 'background-color: transparent !important; color: #94a3b8 !important;';
+                            menu.style.backgroundColor = 'transparent';
+                            menu.style.color = '#94a3b8';
                         }
                     }
                 });
