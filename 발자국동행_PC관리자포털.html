@@ -1465,6 +1465,66 @@
     </div>
 
     <script>
+        // 초기 기본 데이터 선언 (전역 함수 호이스팅 안전 배치)
+        var defaultOrders = [
+            { id: "ORD-01", trim: "🚨 긴급출동 (운영시간 내)", type: "🐶 강아지", pet: "초코", owner: "최지훈", phone: "010-3786-5394", pickup: "부산 사하구 하단동 (보호자 자택)", hospital: "명지24시온누리메디컬센터 (응급실)", time: "오늘 오전 10:30", status: "2. 픽업 출발 및 완료 🐶", guard: "박찬헌 가드 (부산 38가 5394)", price: "50,000원", doctorNote: "슬개골 2기 관절 검진 진행하였으며 관절 영양제 복용 권장.", prescription: "하루 2회 식후 영양제 복용" },
+            { id: "ORD-02", trim: "🚗 미예약 이동 (당일)", type: "🐱 고양이", pet: "해피", owner: "이선하", phone: "010-7521-7399", pickup: "부산 사하구 낙동대로 550", hospital: "사상24시웰니스동물병원", time: "오늘 오후 02:00", status: "4. 진료 완료 & 리포트 전송 🎉", guard: "이가드 가드 (부산 60수 8888)", price: "35,000원", doctorNote: "소화불량 증상 완화 위장약 3일분 처방 완료.", prescription: "식후 30분 위장약 복용" },
+            { id: "ORD-03", trim: "📅 예약 진료 (예약 O)", type: "🐶 강아지", pet: "몽이", owner: "홍길동", phone: "010-1234-5678", pickup: "부산 사상구 괘법동", hospital: "하단24시동물메디컬센터", time: "오늘 오후 04:30", status: "1. 배차 대기 중", guard: "박찬헌 가드 (부산 38가 5394)", price: "30,000원", doctorNote: "", prescription: "" }
+        ];
+
+        var defaultUsers = [
+            { docId: "010-3786-5394", name: "최지훈 대표님", provider: "🔴 Google 계정 (g70334098@gmail.com)", phone: "010-3786-5394", address: "주소 미등록 (마이페이지 설정 필요)", pet: "초코 (말티즈, 3살)", points: 1000, pointLogs: [] },
+            { docId: "010-7521-7399", name: "이선하 대표님", provider: "🔐 ID/PW 계정 (seonha2525)", phone: "010-7521-7399", address: "부산 사하구 낙동대로 550 자이아파트 202동", pet: "해피 (푸들, 2살)", points: 1000, pointLogs: [] },
+            { docId: "010-1234-5678", name: "홍길동 보호자님", provider: "💛 카카오톡 계정 (kakao_hong_1004)", phone: "010-1234-5678", address: "부산 사상구 괘법동 센트럴아파트", pet: "몽이 (포메라니안, 4살)", points: 1000, pointLogs: [] }
+        ];
+
+        var defaultSales = [
+            { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 동행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
+            { date: "2026-11-05 14:00", id: "ORD-02", type: "🏥 병원 진료 동행", owner: "이선하 대표님 (해피)", price: "30,000 원", discount: "0 원", final: 30000, method: "💳 카드 자동 가결제", status: "정산 완료" }
+        ];
+
+        var defaultEventSubmissions = [
+            {
+                docId: "sample_review_1",
+                type: "PHOTO_REVIEW",
+                category: "📸 어플 내 생생후기 (사진+글 작성)",
+                userId: "010-1234-5678",
+                userName: "홍길동 보호자님",
+                userPhone: "010-1234-5678",
+                content: "[앱 내 포토후기] 발동 케어카로 안전하게 진료받고 수의사 소견서 리포트까지 전달받아서 너무 안심되었어요!",
+                rewardPoints: 3000,
+                status: "검토 대기중 (관리자 확인 후 3,000P 지급)",
+                submittedAt: Date.now() - 3600000
+            }
+        ];
+
+        var defaultGuardsData = [
+            { id: "guard1", name: "박찬헌 가드", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 명지국제8로 150", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
+            { id: "guard2", name: "김민수 가드", accountId: "guard2", phone: "010-9428-5395", address: "부산 동래구 명륜동 506", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", twitchChannel: "baldong002", lat: 35.2050, lng: 129.0830, gross: 77000, fee: 11550, net: 65450 },
+            { id: "guard3", name: "이지은 가드", accountId: "guard3", phone: "010-3847-5396", address: "부산 해운대구 우동 1400", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", twitchChannel: "baldong003", lat: 35.1630, lng: 129.1630, gross: 66000, fee: 9900, net: 56100 }
+        ];
+
+        var defaultExpensesData = [
+            { id: "exp_1", date: "2026-12-11", category: "🚙 차량 유류비 / 주유", title: "발동 케어카 1호 (부산 38가 5394) 주유비", amount: 65000, payment: "💳 법인 카드", author: "최지훈 대표님" },
+            { id: "exp_2", date: "2026-12-10", category: "📢 마케팅 / 바이럴 광고비", title: "네이버 키워드 및 SNS 안심케어 홍보비", amount: 120000, payment: "📑 세금 계산서", author: "이선하 대표님" },
+            { id: "exp_3", date: "2026-12-08", category: "🔧 케어카 정비 / 소모품", title: "케어카 1호~3호 실내 펫 소독 용품 및 파스너 구매", amount: 48000, payment: "💳 법인 카드", author: "박찬헌 가드" }
+        ];
+
+        var rawOrders = JSON.parse(localStorage.getItem('baljaguk_orders'));
+        var ordersData = (Array.isArray(rawOrders) && rawOrders.length > 0) ? rawOrders : defaultOrders;
+
+        var rawUsers = JSON.parse(localStorage.getItem('baljaguk_users'));
+        var usersData = (Array.isArray(rawUsers) && rawUsers.length > 0) ? rawUsers : defaultUsers;
+
+        var rawSales = JSON.parse(localStorage.getItem('baljaguk_sales'));
+        var salesData = (Array.isArray(rawSales) && rawSales.length > 0) ? rawSales : defaultSales;
+
+        var rawEvents = JSON.parse(localStorage.getItem('baljaguk_event_submissions'));
+        var eventSubmissionsData = (Array.isArray(rawEvents) && rawEvents.length > 0) ? rawEvents : defaultEventSubmissions;
+
+        var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
+        var expensesData = Object.assign([], defaultExpensesData, JSON.parse(localStorage.getItem('baljaguk_expenses_data') || '[]'));
+
         // 시계 가동 (초단위 실시간 갱신)
         function updateClock() {
             try {
@@ -2434,52 +2494,6 @@
             alert(`📡 [${guard.name}] 위치가 구글 지도상에 [${locName}]로 실시간 100% 동기화되었습니다!`);
         }
 
-        // 초기 기본 샘플 데이터 (3가지 서비스 트림 구분: 긴급 50,000원 / 당일미예약 35,000원 / 예약진료 30,000원)
-        const defaultOrders = [
-            { id: "ORD-01", trim: "🚨 긴급출동 (운영시간 내)", type: "🐶 강아지", pet: "초코", owner: "최지훈", phone: "010-3786-5394", pickup: "부산 사하구 하단동 (보호자 자택)", hospital: "명지24시온누리메디컬센터 (응급실)", time: "오늘 오전 10:30", status: "2. 픽업 출발 및 완료 🐶", guard: "박찬헌 가드 (부산 38가 5394)", price: "50,000원", doctorNote: "슬개골 2기 관절 검진 진행하였으며 관절 영양제 복용 권장.", prescription: "하루 2회 식후 영양제 복용" },
-            { id: "ORD-02", trim: "🚗 미예약 이동 (당일)", type: "🐱 고양이", pet: "해피", owner: "이선하", phone: "010-7521-7399", pickup: "부산 사하구 낙동대로 550", hospital: "사상24시웰니스동물병원", time: "오늘 오후 02:00", status: "4. 진료 완료 & 리포트 전송 🎉", guard: "이가드 가드 (부산 60수 8888)", price: "35,000원", doctorNote: "소화불량 증상 완화 위장약 3일분 처방 완료.", prescription: "식후 30분 위장약 복용" },
-            { id: "ORD-03", trim: "📅 예약 진료 (예약 O)", type: "🐶 강아지", pet: "몽이", owner: "홍길동", phone: "010-1234-5678", pickup: "부산 사상구 괘법동", hospital: "하단24시동물메디컬센터", time: "오늘 오후 04:30", status: "1. 배차 대기 중", guard: "박찬헌 가드 (부산 38가 5394)", price: "30,000원", doctorNote: "", prescription: "" }
-        ];
-
-        const defaultUsers = [
-            { docId: "010-3786-5394", name: "최지훈 대표님", provider: "🔴 Google 계정 (g70334098@gmail.com)", phone: "010-3786-5394", address: "주소 미등록 (마이페이지 설정 필요)", pet: "초코 (말티즈, 3살)", points: 1000, pointLogs: [] },
-            { docId: "010-7521-7399", name: "이선하 대표님", provider: "🔐 ID/PW 계정 (seonha2525)", phone: "010-7521-7399", address: "부산 사하구 낙동대로 550 자이아파트 202동", pet: "해피 (푸들, 2살)", points: 1000, pointLogs: [] },
-            { docId: "010-1234-5678", name: "홍길동 보호자님", provider: "💛 카카오톡 계정 (kakao_hong_1004)", phone: "010-1234-5678", address: "부산 사상구 괘법동 센트럴아파트", pet: "몽이 (포메라니안, 4살)", points: 1000, pointLogs: [] }
-        ];
-
-        const defaultSales = [
-            { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 동행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
-            { date: "2026-11-05 14:00", id: "ORD-02", type: "🏥 병원 진료 동행", owner: "이선하 대표님 (해피)", price: "30,000 원", discount: "0 원", final: 30000, method: "💳 카드 자동 가결제", status: "정산 완료" }
-        ];
-
-        const defaultEventSubmissions = [
-            {
-                docId: "sample_review_1",
-                type: "PHOTO_REVIEW",
-                category: "📸 어플 내 생생후기 (사진+글 작성)",
-                userId: "010-1234-5678",
-                userName: "홍길동 보호자님",
-                userPhone: "010-1234-5678",
-                content: "[앱 내 포토후기] 발동 케어카로 안전하게 진료받고 수의사 소견서 리포트까지 전달받아서 너무 안심되었어요!",
-                rewardPoints: 3000,
-                status: "검토 대기중 (관리자 확인 후 3,000P 지급)",
-                submittedAt: Date.now() - 3600000
-            }
-        ];
-
-        // LocalStorage 영구 로드 및 저장 (기본 데이터 보장)
-        let rawOrders = JSON.parse(localStorage.getItem('baljaguk_orders'));
-        let ordersData = (Array.isArray(rawOrders) && rawOrders.length > 0) ? rawOrders : defaultOrders;
-
-        let rawUsers = JSON.parse(localStorage.getItem('baljaguk_users'));
-        let usersData = (Array.isArray(rawUsers) && rawUsers.length > 0) ? rawUsers : defaultUsers;
-
-        let rawSales = JSON.parse(localStorage.getItem('baljaguk_sales'));
-        let salesData = (Array.isArray(rawSales) && rawSales.length > 0) ? rawSales : defaultSales;
-
-        let rawEvents = JSON.parse(localStorage.getItem('baljaguk_event_submissions'));
-        let eventSubmissionsData = (Array.isArray(rawEvents) && rawEvents.length > 0) ? rawEvents : defaultEventSubmissions;
-
         function persistData() {
             try {
                 localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
@@ -2488,6 +2502,12 @@
                 localStorage.setItem('baljaguk_event_submissions', JSON.stringify(eventSubmissionsData));
             } catch (storageErr) {
                 console.warn("Storage save error:", storageErr);
+            }
+            renderOrdersTable();
+            renderUsersTable();
+            renderPointsDashboard();
+            renderSalesTable();
+        }
             }
             renderOrdersTable();
             renderUsersTable();
