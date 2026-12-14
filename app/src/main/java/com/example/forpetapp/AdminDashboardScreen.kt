@@ -327,13 +327,23 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                 ) {
                                     Button(
                                         onClick = {
-                                            Toast.makeText(context, "👨‍✈️ 박찬헌 가드에게 배차 변경 명령이 전송되었습니다.", Toast.LENGTH_SHORT).show()
+                                            val guards = com.example.forpetapp.util.AuthSecurityHelper.guardDirectory
+                                            val currentIdx = guards.indexOfFirst { it.name == order.assignedGuardName }
+                                            val nextGuard = guards[(currentIdx + 1) % guards.size]
+                                            com.example.forpetapp.data.firebase.FirebaseSyncManager.respondToGuardDispatch(
+                                                context = context,
+                                                booking = order,
+                                                accept = true,
+                                                guardName = nextGuard.name,
+                                                carPlate = nextGuard.vehicleLabel
+                                            )
+                                            Toast.makeText(context, "👨‍✈️ ${nextGuard.name} (${nextGuard.plateNumber})에게 실시간 배차가 완료되었습니다!", Toast.LENGTH_SHORT).show()
                                         },
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(8.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                                     ) {
-                                        Text("👨‍✈️ 가드 강제배차", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text("👨‍✈️ 가드 배차/변경", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
 
                                     Button(

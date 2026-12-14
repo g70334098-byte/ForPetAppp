@@ -409,12 +409,11 @@ fun BookingHistoryScreen(
                                     }
                                 }
 
-                                val isCancellable = !booking.isCompleted &&
-                                        (booking.status.contains("대기") || booking.status.contains("접수") || booking.status == "예약 확정 (배차 완료)") &&
-                                        !booking.status.contains("출발") && !booking.status.contains("픽업") &&
-                                        !booking.status.contains("도착") && !booking.status.contains("진료") &&
-                                        !booking.status.contains("이동") && !booking.status.contains("귀가") &&
-                                        !booking.status.contains("수락") && !booking.status.contains("배차 확정 (가드 수락 완료)")
+                                val isCancellable = com.example.forpetapp.domain.BookingPricingEngine.isFreeCancellationAllowed(
+                                    status = booking.status,
+                                    isCompleted = booking.isCompleted,
+                                    dispatchStatus = booking.dispatchStatus
+                                )
 
                                 if (isCancellable) {
                                     Surface(
@@ -461,7 +460,7 @@ fun BookingHistoryScreen(
                                         ) {
                                             Text("🔒", fontSize = 11.sp)
                                             Text(
-                                                "가드가 승낙하여 배차 완료/운행 중입니다. (취소 문의: 고객센터 1588-0000)",
+                                                "가드가 승낙하여 배차 완료/운행 중입니다. (취소 문의: 고객센터 ${com.example.forpetapp.util.AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE})",
                                                 fontSize = 10.sp,
                                                 color = Color(0xFF166534),
                                                 fontWeight = FontWeight.Medium
@@ -647,14 +646,19 @@ fun BookingHistoryScreen(
         }
     }
 
-    // 1. 드라이버 및 차량 정보 팝업 다이얼로그
+    // 1. 드라이버 및 차량 정보 팝업 다이얼로그 (실제 배차 가드 정보 동적 바인딩)
     selectedBookingForDetail?.let { booking ->
-        val driverName = "박찬헌 가드"
-        val driverTitle = "발자국동행 담당 가드"
-        val driverPhone = "010-2654-5394"
-        val vehicleNumber = "60수 8888"
-        val driverGpsLocation = "부산 강서구 명지국제8로 230 인근"
-        val driverStatusMessage = "🚙 픽업 장소로 이동 중입니다 (약 7분 후 도착 예정)"
+        val guardProfile = com.example.forpetapp.util.AuthSecurityHelper.resolveGuardForBooking(
+            booking.assignedGuardName,
+            booking.vehicleInfo
+        )
+        val driverName = booking.assignedGuardName.ifBlank { guardProfile.name }
+        val driverTitle = guardProfile.title
+        val driverPhone = guardProfile.phone
+        val vehicleNumber = guardProfile.plateNumber
+        val vehicleNumberCompact = vehicleNumber.replace(" ", "")
+        val driverGpsLocation = booking.pickupAddress.ifBlank { "부산 전 지역 실시간 관제 중" }
+        val driverStatusMessage = "🚙 현재 상태: ${booking.status}"
 
         AlertDialog(
             onDismissRequest = { selectedBookingForDetail = null },
@@ -740,20 +744,20 @@ fun BookingHistoryScreen(
                                     onClick = {
                                         try {
                                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                            val clip = android.content.ClipData.newPlainText("차량번호", "60수8888")
+                                            val clip = android.content.ClipData.newPlainText("차량번호", vehicleNumberCompact)
                                             @Suppress("UsePropertyAccessSyntax")
                                             clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "📋 담당 가드 차량번호 [60수 8888]이 클립보드에 복사되었습니다! 아파트 앱/월패드에 사전 등록해 주세요.", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "📋 담당 가드 차량번호 [$vehicleNumber]이 클립보드에 복사되었습니다! 아파트 앱/월패드에 사전 등록해 주세요.", Toast.LENGTH_LONG).show()
                                         } catch (_: Exception) {}
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                     shape = RoundedCornerShape(6.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB))
                                 ) {
-                                    Text("📋 차번 [60수8888] 복사", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                    Text("📋 차번 [$vehicleNumberCompact] 복사", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            Text("※ 아파트 차단기 통과를 위해 아파트 앱/월패드에 [60수 8888]을 방문차량으로 사전 등록해 주시면 더 빠른 무인 픽업이 가능합니다.", fontSize = 10.sp, color = Color(0xFF1E40AF), lineHeight = 14.sp)
+                            Text("※ 아파트 차단기 통과를 위해 아파트 앱/월패드에 [$vehicleNumber]을 방문차량으로 사전 등록해 주시면 더 빠른 무인 픽업이 가능합니다.", fontSize = 10.sp, color = Color(0xFF1E40AF), lineHeight = 14.sp)
                             HorizontalDivider()
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

@@ -353,8 +353,16 @@ fun DriverMainDashboardScreen(
 ) {
     val context = LocalContext.current
     val guardPrefs = remember { context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE) }
-    val activeGuardName = remember { guardPrefs.getString("last_logged_guard_name", null)?.ifBlank { "박찬헌 가드" } ?: "박찬헌 가드" }
-    val activeCarPlate = remember { guardPrefs.getString("guard_car_plate", null)?.ifBlank { "발동 케어카 (부산 38가 5394)" } ?: "발동 케어카 (부산 38가 5394)" }
+    val activeGuardProfile = remember {
+        val savedName = guardPrefs.getString("last_logged_guard_name", null)
+            ?: guardPrefs.getString("logged_guard_name", null)
+        com.example.forpetapp.util.AuthSecurityHelper.resolveGuardForBooking(savedName, null)
+    }
+    val activeGuardName = activeGuardProfile.name
+    val activeCarPlate = remember {
+        guardPrefs.getString("logged_guard_plate", null)?.takeIf { it.isNotBlank() }?.let { "발동 케어카 ($it)" }
+            ?: activeGuardProfile.vehicleLabel
+    }
     var isBodycamActive by remember { mutableStateOf(true) }
     var showGuardEarningsDialog by remember { mutableStateOf(false) }
     var selectedOrderForGpsMap by remember { mutableStateOf<BookingItem?>(null) }
@@ -1304,8 +1312,12 @@ fun GuardQuickNotificationDialog(
                             ) {
                                 Button(
                                     onClick = {
+                                        val senderGuardName = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+                                            .getString("last_logged_guard_name", null)
+                                            ?.ifBlank { null }
+                                            ?: order.assignedGuardName.ifBlank { "전담 가드" }
                                         val chatMsg = ChatMessage(
-                                            senderName = "박찬헌 가드",
+                                            senderName = senderGuardName,
                                             isDriver = true,
                                             messageText = text,
                                             timestamp = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREA).format(java.util.Date())

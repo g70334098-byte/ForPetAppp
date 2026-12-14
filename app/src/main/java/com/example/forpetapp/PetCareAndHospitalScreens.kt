@@ -144,21 +144,52 @@ fun MedicationVaccineCalendarDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color(0xFFE0F2FE),
-                    modifier = Modifier.size(36.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(if (selectedTab == 0) "💊" else "💉", fontSize = 20.sp)
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFFE0F2FE),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(if (selectedTab == 0) "💊" else "💉", fontSize = 20.sp)
+                        }
+                    }
+                    Column {
+                        Text("복약 알리미 & 백신 캘린더", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                        Text("정시 휴대폰 알림 자동 예약 ON 🔔", fontSize = 10.5.sp, color = Color(0xFF0284C7))
                     }
                 }
-                Column {
-                    Text("복약 알리미 & 백신 캘린더", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                    Text("초코 아이 건강 케어 스케줄러", fontSize = 11.sp, color = Color(0xFF0284C7))
+                Surface(
+                    modifier = Modifier.clickable {
+                        com.example.forpetapp.service.CareReminderScheduler.scheduleMedicationReminders(context, medications)
+                        com.example.forpetapp.service.CareReminderScheduler.scheduleVaccineReminders(context, vaccines)
+                        com.example.forpetapp.service.CareReminderReceiver.showCareNotification(
+                            context = context,
+                            notificationId = 4999,
+                            title = "🔔 투약·예방접종 알림 예약 완료!",
+                            body = "복약 ${medications.size}건 · 예방접종 ${vaccines.size}건이 정시 휴대폰 알림으로 자동 예약되었습니다."
+                        )
+                        Toast.makeText(context, "🔔 정시 폰 알림 예약 및 테스트 알림이 발송되었습니다!", Toast.LENGTH_SHORT).show()
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFFEF3C7),
+                    border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                ) {
+                    Text(
+                        "🔔 알림 테스트",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309),
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
                 }
             }
         },
@@ -565,8 +596,9 @@ fun MedicationVaccineCalendarDialog(
                             )
                             medications.add(item)
                             PersistentStorageManager.saveMedicationList(context, medications)
+                            com.example.forpetapp.service.CareReminderScheduler.scheduleMedicationReminders(context, medications)
                             showAddMedDialog = false
-                            Toast.makeText(context, "💊 새로운 복약 알림이 등록되었습니다!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "💊 새 복약 일정 및 정시 폰 알림이 자동 예약되었습니다!", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {
@@ -725,8 +757,9 @@ fun MedicationVaccineCalendarDialog(
                             )
                             vaccines.add(item)
                             PersistentStorageManager.saveVaccineList(context, vaccines)
+                            com.example.forpetapp.service.CareReminderScheduler.scheduleVaccineReminders(context, vaccines)
                             showAddVacDialog = false
-                            Toast.makeText(context, "💉 새 예방접종/D-Day 일정이 등록되었습니다!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "💉 새 예방접종 일정 및 D-Day 폰 알림이 자동 예약되었습니다!", Toast.LENGTH_SHORT).show()
                         }
                     }
                 ) {

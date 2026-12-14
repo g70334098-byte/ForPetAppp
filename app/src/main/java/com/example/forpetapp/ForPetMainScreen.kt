@@ -611,13 +611,10 @@ fun ForPetMainScreen(
                         } catch (_: Exception) {}
 
                         // 💰 포인트 자동 환불 처리 (예약 시 차감된 포인트 전액 즉시 복원)
-                        var refundPoints = targetBooking.usedPoints
-                        if (refundPoints <= 0 && targetBooking.symptomNote.contains("포인트")) {
-                            val match = Regex("""포인트\s*([\d,]+)\s*P""").find(targetBooking.symptomNote)
-                            if (match != null) {
-                                refundPoints = match.groupValues[1].replace(",", "").toIntOrNull() ?: 0
-                            }
-                        }
+                        val refundPoints = com.example.forpetapp.domain.BookingPricingEngine.calculateRefundPoints(
+                            usedPoints = targetBooking.usedPoints,
+                            symptomNote = targetBooking.symptomNote
+                        )
 
                         if (refundPoints > 0) {
                             val restoredPoints = userPoints + refundPoints

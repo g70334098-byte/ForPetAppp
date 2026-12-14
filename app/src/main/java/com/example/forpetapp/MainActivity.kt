@@ -156,6 +156,9 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        // ⏰ 투약·예방접종 정시 로컬 휴대폰 알림 스케줄 자동 동기화
+        com.example.forpetapp.service.CareReminderScheduler.scheduleAllCareReminders(applicationContext)
+
         setContent {
             com.example.forpetapp.ui.theme.ForpetappTheme {
                 ForPetApp()
@@ -252,7 +255,7 @@ fun ForPetApp() {
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            251L
+            252L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {

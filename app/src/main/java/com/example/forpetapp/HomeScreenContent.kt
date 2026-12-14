@@ -1985,10 +1985,15 @@ fun HomeScreenContent(
         }
 
         // 💳 간편결제 수단 선택 (네이버페이 / 카카오페이 / 토스페이 / 일반 신용카드)
-        var selectedPaymentMethod by remember { mutableStateOf("네이버페이") }
+        var selectedPaymentMethod by remember { mutableStateOf("토스페이") }
         var bookingStep by remember { mutableIntStateOf(1) }
         var showIdentityVerificationDialog by remember { mutableStateOf(false) }
         var pendingVerificationAction by remember { mutableStateOf<((String, String) -> Unit)?>(null) }
+        var showTossSandboxDialog by remember { mutableStateOf(false) }
+        var pendingTossOrderName by remember { mutableStateOf("") }
+        var pendingTossAmount by remember { mutableIntStateOf(0) }
+        var pendingTossCustomerName by remember { mutableStateOf("") }
+        var pendingTossSuccessAction by remember { mutableStateOf<((com.example.forpetapp.ui.payment.TossPaymentResult?) -> Unit)?>(null) }
         var isMultiPetSelected by remember { mutableStateOf(false) }
         var multiPetCount by remember { mutableIntStateOf(2) }
 
@@ -3648,10 +3653,14 @@ fun HomeScreenContent(
                                 com.example.forpetapp.security.DoorlockSecurityManager.encrypt(doorlockPassword.trim())
                             } else null
 
-                            val processBookingSubmission = { verifiedName: String, verifiedPhone: String ->
+                            val processBookingSubmission = { verifiedName: String, verifiedPhone: String, pgResult: com.example.forpetapp.ui.payment.TossPaymentResult? ->
                                 val finalOwnerName = if (verifiedName.isNotBlank()) verifiedName else bookingOwnerName
                                 val finalPhone = if (verifiedPhone.isNotBlank()) verifiedPhone else userPhone
                                 val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentPickupAddr)
+                                val pgAuditNote = pgResult?.let { res ->
+                                    val modeTag = if (res.isSandbox) "테스트결제(Sandbox)" else "실결제승인"
+                                    " | 💳 토스페이먼츠 $modeTag [${res.orderId}]"
+                                }.orEmpty()
 
                                 val newBooking = BookingItem(
                                     userId = currentUserId,
@@ -3667,8 +3676,13 @@ fun HomeScreenContent(
                                     time = "오늘 $selectedBookingTime",
                                     status = "접수 대기 (AI 배차 완료: $aiGuardName)",
                                     vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
-                                    symptomNote = combinedNote,
-                                    estimatedPrice = "[$selectedPaymentMethod] ${formattedPriceStr}원",
+                                    assignedGuardName = aiGuardName,
+                                    symptomNote = combinedNote + pgAuditNote,
+                                    estimatedPrice = if (pgResult?.isSandbox == true) {
+                                        "[$selectedPaymentMethod · 테스트] ${formattedPriceStr}원"
+                                    } else {
+                                        "[$selectedPaymentMethod] ${formattedPriceStr}원"
+                                    },
                                     waitingPackageHours = selectedWaitingPackage,
                                     doorlockPhotoUri = doorlockPhotoUri?.toString(),
                                     encryptedDoorlock = encryptedDoorlock,
@@ -3727,18 +3741,62 @@ fun HomeScreenContent(
                                 onNavigateToBookingTab()
                             }
 
+                            val launchPgThenSubmit = { verifiedName: String, verifiedPhone: String ->
+                                if (finalPrice <= 0) {
+                                    processBookingSubmission(verifiedName, verifiedPhone, null)
+                                } else {
+                                    pendingTossOrderName = "발자국동행 ($bookingPetName · $finalHospital)"
+                                    pendingTossAmount = finalPrice
+                                    pendingTossCustomerName = verifiedName.ifBlank { bookingOwnerName }
+                                    pendingTossSuccessAction = { result ->
+                                        showTossSandboxDialog = false
+                                        processBookingSubmission(verifiedName, verifiedPhone, result)
+                                    }
+                                    showTossSandboxDialog = true
+                                }
+                            }
+
                             val isVerified = PersistentStorageManager.isUserIdentityVerified(context, currentUserId)
                             if (!isVerified) {
-                                pendingVerificationAction = processBookingSubmission
+                                pendingVerificationAction = launchPgThenSubmit
                                 showIdentityVerificationDialog = true
                             } else {
-                                processBookingSubmission(bookingOwnerName, userPhone)
+                                launchPgThenSubmit(bookingOwnerName, userPhone)
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0064FF))
                     ) {
-                        Text("${formattedPriceStr}원 가결제 승인 및 예약 확정 🔒", fontWeight = FontWeight.Bold)
+                        Text(
+                            if (com.example.forpetapp.ui.payment.TossPaymentsConfig.IS_SANDBOX)
+                                "${formattedPriceStr}원 테스트 결제창 열기 (0원 청구) 💳"
+                            else
+                                "${formattedPriceStr}원 결제 승인 및 예약 확정 🔒",
+                            fontWeight = FontWeight.Bold
+                        )
                     }
+                }
+
+                if (showTossSandboxDialog) {
+                    com.example.forpetapp.ui.payment.TossSandboxPaymentDialog(
+                        orderName = pendingTossOrderName,
+                        amount = pendingTossAmount,
+                        customerName = pendingTossCustomerName,
+                        selectedMethod = selectedPaymentMethod,
+                        onPaymentSuccess = { pgResult ->
+                            val action = pendingTossSuccessAction
+                            pendingTossSuccessAction = null
+                            action?.invoke(pgResult)
+                        },
+                        onPaymentFail = { errMsg ->
+                            showTossSandboxDialog = false
+                            pendingTossSuccessAction = null
+                            Toast.makeText(context, "결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
+                        },
+                        onDismiss = {
+                            showTossSandboxDialog = false
+                            pendingTossSuccessAction = null
+                        }
+                    )
                 }
 
                 if (showIdentityVerificationDialog) {
