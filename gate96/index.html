@@ -61,11 +61,42 @@
                         }
                     }, 300);
                 }
+
+                // 📱 모바일 퀵탭 동기화 & 서랍 메뉴 자동 닫기
+                for (var j = 0; j < panels.length; j++) {
+                    var qtab = document.getElementById('mqtab-' + panels[j]);
+                    if (qtab) {
+                        if (panels[j] === panelName) {
+                            qtab.classList.add('active');
+                            if (qtab.scrollIntoView) {
+                                try { qtab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+                            }
+                        } else {
+                            qtab.classList.remove('active');
+                        }
+                    }
+                }
+                if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(true);
             } catch (err) {
                 console.error("switchPanel error:", err);
             }
         }
         window.switchPanel = switchPanel;
+
+        function toggleMobileSidebar(forceClose) {
+            var sidebar = document.querySelector('aside.sidebar');
+            var backdrop = document.getElementById('mobile-sidebar-backdrop');
+            if (!sidebar) return;
+            var shouldOpen = (forceClose === true) ? false : !sidebar.classList.contains('mobile-open');
+            if (shouldOpen) {
+                sidebar.classList.add('mobile-open');
+                if (backdrop) backdrop.classList.add('open');
+            } else {
+                sidebar.classList.remove('mobile-open');
+                if (backdrop) backdrop.classList.remove('open');
+            }
+        }
+        window.toggleMobileSidebar = toggleMobileSidebar;
     </script>
     <style>
         :root {
@@ -580,6 +611,301 @@
         }
 
         .btn-group { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+
+        /* 📱 모바일 전용 상단 바 & 퀵탭 (PC 화면에서는 완전 숨김) */
+        .mobile-topbar,
+        .mobile-quick-tabs,
+        #mobile-sidebar-backdrop,
+        .mobile-drawer-close {
+            display: none;
+        }
+
+        /* 📱 스마트폰 / 태블릿 반응형 최적화 (1024px 이하) */
+        @media (max-width: 1024px) {
+            body {
+                display: block !important;
+                height: auto !important;
+                min-height: 100vh;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+            }
+
+            .mobile-topbar {
+                display: flex !important;
+                align-items: center;
+                justify-content: space-between;
+                position: sticky;
+                top: 0;
+                z-index: 600;
+                background: #0f172a;
+                color: #ffffff;
+                padding: 10px 12px;
+                border-bottom: 1px solid #1e293b;
+                box-shadow: 0 2px 8px rgba(0,0,0,0.18);
+            }
+
+            .mobile-menu-btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                background: #1e293b;
+                color: #ffffff;
+                border: 1px solid #334155;
+                border-radius: 8px;
+                padding: 7px 11px;
+                font-size: 13px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            .mobile-brand-label {
+                font-size: 14px;
+                font-weight: 800;
+                color: #ffffff;
+                letter-spacing: -0.3px;
+            }
+
+            .mobile-quick-tabs {
+                display: flex !important;
+                gap: 6px;
+                overflow-x: auto;
+                -webkit-overflow-scrolling: touch;
+                position: sticky;
+                top: 50px;
+                z-index: 590;
+                background: #1e293b;
+                padding: 8px 10px;
+                border-bottom: 1px solid #334155;
+                scrollbar-width: none;
+            }
+            .mobile-quick-tabs::-webkit-scrollbar { display: none; }
+
+            .mobile-qtab {
+                flex-shrink: 0;
+                background: #334155;
+                color: #cbd5e1;
+                border: none;
+                border-radius: 20px;
+                padding: 7px 12px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+
+            .mobile-qtab.active {
+                background: #0284c7;
+                color: #ffffff;
+            }
+
+            #mobile-sidebar-backdrop.open {
+                display: block !important;
+                position: fixed;
+                inset: 0;
+                background: rgba(15, 23, 42, 0.6);
+                z-index: 900;
+                backdrop-filter: blur(2px);
+            }
+
+            aside, .sidebar, sidebar {
+                position: fixed !important;
+                top: 0;
+                left: 0;
+                width: 270px !important;
+                min-width: 0 !important;
+                max-width: 82vw !important;
+                height: 100dvh !important;
+                z-index: 950 !important;
+                transform: translateX(-105%);
+                transition: transform 0.25s ease;
+                overflow-y: auto;
+                padding: 18px 14px !important;
+            }
+
+            aside.mobile-open, .sidebar.mobile-open {
+                transform: translateX(0) !important;
+            }
+
+            .mobile-drawer-close {
+                display: inline-flex !important;
+                align-items: center;
+                justify-content: center;
+                width: 100%;
+                margin-bottom: 12px;
+                padding: 8px;
+                background: #1e293b;
+                color: #e2e8f0;
+                border: 1px solid #334155;
+                border-radius: 8px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            main {
+                width: 100% !important;
+                padding: 14px 12px 32px !important;
+                overflow-y: visible !important;
+            }
+
+            .header-bar {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 10px !important;
+                margin-bottom: 14px !important;
+            }
+
+            .header-title h1 {
+                font-size: 18px !important;
+            }
+
+            .header-title p {
+                font-size: 11px !important;
+                line-height: 1.45;
+            }
+
+            .header-bar > div:last-child {
+                flex-wrap: wrap !important;
+                gap: 8px !important;
+            }
+
+            .header-bar > div:last-child > div {
+                flex: 1 1 100%;
+                flex-wrap: wrap;
+                font-size: 11px !important;
+                padding: 8px 10px !important;
+            }
+
+            .live-clock {
+                justify-content: center;
+            }
+
+            .kpi-grid {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 10px !important;
+                margin-bottom: 16px !important;
+            }
+
+            .kpi-card {
+                padding: 12px !important;
+                border-radius: 12px !important;
+            }
+
+            .kpi-title { font-size: 11px !important; }
+            .kpi-value { font-size: 18px !important; }
+            .kpi-sub { font-size: 10px !important; }
+
+            .content-panel {
+                padding: 14px 12px !important;
+                border-radius: 12px !important;
+                margin-bottom: 16px !important;
+            }
+
+            .panel-header {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 10px !important;
+                margin-bottom: 12px !important;
+            }
+
+            .panel-title {
+                font-size: 15px !important;
+                line-height: 1.35;
+            }
+
+            .search-box {
+                flex-wrap: wrap !important;
+                width: 100% !important;
+                gap: 6px !important;
+            }
+
+            .search-box input[type="text"],
+            .search-box select {
+                flex: 1 1 100%;
+                width: 100% !important;
+                max-width: 100% !important;
+                font-size: 13px !important;
+            }
+
+            .search-box .btn-action {
+                flex: 1 1 auto;
+                justify-content: center;
+                padding: 9px 10px !important;
+                font-size: 12px !important;
+            }
+
+            /* 모든 데이터 테이블 가로 터치 스크롤 보장 */
+            table {
+                display: block !important;
+                width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                white-space: nowrap;
+            }
+
+            th, td {
+                padding: 9px 10px !important;
+                font-size: 12px !important;
+            }
+
+            /* 포인트 5열 & 지출 3열 요약 카드 모바일 2열/1열 정리 */
+            [style*="grid-template-columns:repeat(5"] {
+                grid-template-columns: repeat(2, 1fr) !important;
+                gap: 8px !important;
+            }
+            [style*="grid-template-columns: repeat(3"] {
+                grid-template-columns: 1fr !important;
+                gap: 10px !important;
+            }
+
+            /* 가드 실시간 위치 지도 & 우측 정보 패널 세로 배치 */
+            .guard-layout {
+                flex-direction: column !important;
+                height: auto !important;
+                gap: 14px !important;
+            }
+
+            .map-container {
+                width: 100% !important;
+                height: 420px !important;
+                min-height: 420px !important;
+                flex: none !important;
+            }
+
+            .guard-sidebar {
+                width: 100% !important;
+                padding: 14px !important;
+            }
+
+            .guard-fleet-card {
+                min-width: 185px !important;
+                padding: 10px 12px !important;
+            }
+
+            .map-filter-bar {
+                top: 8px !important;
+                left: 8px !important;
+                right: 8px !important;
+                transform: none !important;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 4px !important;
+                padding: 4px 6px !important;
+            }
+
+            .filter-btn {
+                font-size: 11px !important;
+                padding: 5px 8px !important;
+            }
+
+            /* 팝업 모달 모바일 화면 맞춤 */
+            .modal-box {
+                width: 94vw !important;
+                max-width: 94vw !important;
+                padding: 18px !important;
+                max-height: 88dvh !important;
+            }
+        }
     </style>
 </head>
 <body>
@@ -647,9 +973,27 @@
         })();
     </script>
 
+    <!-- 📱 모바일 전용 상단 바 & 퀵탭 네비게이션 -->
+    <div id="mobile-sidebar-backdrop" onclick="toggleMobileSidebar(true)"></div>
+    <header class="mobile-topbar">
+        <button type="button" class="mobile-menu-btn" onclick="toggleMobileSidebar()">☰ 메뉴</button>
+        <span class="mobile-brand-label">🐾 발자국동행 관리자</span>
+        <button type="button" onclick="lockAdminDashboard()" style="background:#334155; color:#f8fafc; border:1px solid #475569; border-radius:8px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer;">🔒 잠금</button>
+    </header>
+    <nav class="mobile-quick-tabs" aria-label="모바일 빠른 메뉴">
+        <button type="button" class="mobile-qtab active" id="mqtab-orders" onclick="switchPanel('orders')">📋 오더관제</button>
+        <button type="button" class="mobile-qtab" id="mqtab-guard" onclick="switchPanel('guard')">🗺️ 가드위치</button>
+        <button type="button" class="mobile-qtab" id="mqtab-guards" onclick="switchPanel('guards')">👨‍✈️ 가드관리</button>
+        <button type="button" class="mobile-qtab" id="mqtab-users" onclick="switchPanel('users')">👥 회원DB</button>
+        <button type="button" class="mobile-qtab" id="mqtab-points" onclick="switchPanel('points')">🎁 포인트</button>
+        <button type="button" class="mobile-qtab" id="mqtab-sales" onclick="switchPanel('sales')">📊 매출정산</button>
+        <button type="button" class="mobile-qtab" id="mqtab-expenses" onclick="switchPanel('expenses')">💸 지출내역</button>
+    </nav>
+
     <!-- 사이드바 -->
     <aside class="sidebar">
         <div>
+            <button type="button" class="mobile-drawer-close" onclick="toggleMobileSidebar(true)">✕ 메뉴 닫기</button>
             <div class="brand-logo">
                 <img id="main-brand-logo" src="official_logo.png" style="width: 180px; max-width: 100%; height: auto; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.5); display: block; margin: 0 auto 8px auto;" alt="발자국동행 로고">
                 <div style="font-size: 11px; color: #f97316; font-weight: 700;">PC 공식 관제 포털</div>
@@ -1710,6 +2054,22 @@
                         }
                     }, 300);
                 }
+
+                // 📱 모바일 퀵탭 동기화 & 서랍 메뉴 자동 닫기
+                panels.forEach(p => {
+                    const qtab = document.getElementById('mqtab-' + p);
+                    if (qtab) {
+                        if (p === panelName) {
+                            qtab.classList.add('active');
+                            if (qtab.scrollIntoView) {
+                                try { qtab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
+                            }
+                        } else {
+                            qtab.classList.remove('active');
+                        }
+                    }
+                });
+                if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(true);
             } catch (err) {
                 console.error("switchPanel error:", err);
             }
