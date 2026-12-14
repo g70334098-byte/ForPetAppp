@@ -3184,8 +3184,6 @@
                     (user.phone && user.phone.includes(query)) ||
                     (user.provider && user.provider.toLowerCase().includes(query));
                 if (!match) return;
-                    (user.provider && user.provider.toLowerCase().includes(query));
-                if (!match) return;
 
                 const providerStr = user.provider || "🔴 Google 계정";
                 const badgeClass = providerStr.includes('Google') ? 'badge-red' : (providerStr.includes('카카오') ? 'badge-yellow' : 'badge-blue');
