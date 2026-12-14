@@ -922,10 +922,10 @@
             </div>
         </div>
 
-        <!-- Tab 4: 📊 매출 관리 & 결제 정산 내역 패널 -->
+        <!-- Tab 5: 📊 매출/정산 패널 -->
         <div id="panel-sales" class="content-panel" style="display:none;">
             <div class="panel-header">
-                <div class="panel-title">📊 매출 관리 & 결제 정산 내역</div>
+                <div class="panel-title">📊 매출/정산 내역</div>
                 <div class="search-box">
                     <button class="btn-action btn-green" onclick="alert('매출 엑셀 보고서(CSV)가 정상 다운로드되었습니다.')">📥 매출 엑셀 보고서 다운로드</button>
                 </div>
@@ -946,6 +946,47 @@
                     </tr>
                 </thead>
                 <tbody id="sales-table-body"></tbody>
+            </table>
+        </div>
+
+        <!-- Tab 6: 💸 지출 내역 패널 (관리자 수동 작성 & 손익 계산기) -->
+        <div id="panel-expenses" class="content-panel" style="display:none;">
+            <div class="panel-header">
+                <div class="panel-title">💸 회계 지출 내역 관리 & 당월 손익 계산기</div>
+                <div class="search-box">
+                    <button class="btn-action btn-green" onclick="openAddExpenseModal()">➕ 신규 지출 항목 직접 작성</button>
+                </div>
+            </div>
+
+            <!-- 💰 손익 계산 KPI 현황 카드 -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px;">
+                <div style="background: #eff6ff; border: 1.5px solid #bfdbfe; border-radius: 14px; padding: 16px;">
+                    <div style="font-size: 12px; color: #1e40af; font-weight: bold; margin-bottom: 4px;">📈 당월 총 매출액</div>
+                    <div style="font-size: 22px; font-weight: 800; color: #1e3a8a;" id="kpi-expense-gross-sales">0 원</div>
+                </div>
+                <div style="background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 14px; padding: 16px;">
+                    <div style="font-size: 12px; color: #991b1b; font-weight: bold; margin-bottom: 4px;">📉 당월 총 지출액</div>
+                    <div style="font-size: 22px; font-weight: 800; color: #dc2626;" id="kpi-expense-total">0 원</div>
+                </div>
+                <div style="background: #dcfce7; border: 1.5px solid #86efac; border-radius: 14px; padding: 16px;">
+                    <div style="font-size: 12px; color: #166534; font-weight: bold; margin-bottom: 4px;">💵 당월 순이익 (매출 - 지출)</div>
+                    <div style="font-size: 22px; font-weight: 800; color: #15803d;" id="kpi-expense-net-profit">0 원</div>
+                </div>
+            </div>
+
+            <table>
+                <thead>
+                    <tr>
+                        <th>지출 일시</th>
+                        <th>지출 카테고리</th>
+                        <th>지출 항목명 및 상세 내용</th>
+                        <th>지출 금액 (원)</th>
+                        <th>결제 수단 / 증빙</th>
+                        <th>작성자 / 비고</th>
+                        <th>관리 작업</th>
+                    </tr>
+                </thead>
+                <tbody id="expenses-table-body"></tbody>
             </table>
         </div>
     </main>
@@ -1277,6 +1318,61 @@
             <div class="btn-group">
                 <button class="btn-action btn-green" style="padding:10px 18px;" onclick="submitPointAdjustModal()">💾 DB 포인트 즉시 반영</button>
                 <button class="btn-action btn-danger" style="padding:10px 18px;" onclick="closeModal('point-adjust-modal')">취소</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 💸 8. 신규 회계 지출 항목 직접 작성 모달 -->
+    <div class="modal-overlay" id="expense-form-modal">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="expense-modal-title">💸 신규 회계 지출 항목 직접 작성</h3>
+                <span class="modal-close" onclick="closeModal('expense-form-modal')">✕</span>
+            </div>
+
+            <input type="hidden" id="edit-expense-index">
+
+            <div class="form-group">
+                <label>지출 일시</label>
+                <input type="date" id="form-expense-date" style="padding:10px; border-radius:8px; border:1px solid #cbd5e1; outline:none;">
+            </div>
+
+            <div class="form-group">
+                <label>지출 카테고리</label>
+                <select id="form-expense-category">
+                    <option value="🚙 차량 유류비 / 주유">🚙 차량 유류비 / 주유</option>
+                    <option value="🔧 케어카 정비 / 소모품">🔧 케어카 정비 / 소모품</option>
+                    <option value="🏥 동물병원 협약 / 부대비용">🏥 동물병원 협약 / 부대비용</option>
+                    <option value="📢 마케팅 / 바이럴 광고비">📢 마케팅 / 바이럴 광고비</option>
+                    <option value="🏢 사무실 임대료 / 공과금">🏢 사무실 임대료 / 공과금</option>
+                    <option value="💼 가드 수수료 / 인건비">💼 가드 수수료 / 인건비</option>
+                    <option value="기타 지출">기타 지출</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>지출 항목명 및 상세 내용</label>
+                <input type="text" id="form-expense-title" placeholder="예: 레이 1호차 주유비 (명지 주유소)">
+            </div>
+
+            <div class="form-group">
+                <label>지출 금액 (원)</label>
+                <input type="number" id="form-expense-amount" placeholder="예: 65000">
+            </div>
+
+            <div class="form-group">
+                <label>결제 수단 / 영수증 증빙</label>
+                <select id="form-expense-payment">
+                    <option value="💳 법인 카드">💳 법인 카드</option>
+                    <option value="🏦 계좌 이체">🏦 계좌 이체</option>
+                    <option value="📑 세금 계산서">📑 세금 계산서</option>
+                    <option value="💵 현금 영수증">💵 현금 영수증</option>
+                </select>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn-action btn-green" style="padding:10px 18px;" onclick="saveExpenseForm()">💾 지출 저장 및 장부 반영</button>
+                <button class="btn-action btn-danger" style="padding:10px 18px;" onclick="closeModal('expense-form-modal')">취소</button>
             </div>
         </div>
     </div>
@@ -2098,7 +2194,8 @@
                 { id: 'menu-guards', panel: 'guards' },
                 { id: 'menu-users', panel: 'users' },
                 { id: 'menu-points', panel: 'points' },
-                { id: 'menu-sales', panel: 'sales' }
+                { id: 'menu-sales', panel: 'sales' },
+                { id: 'menu-expenses', panel: 'expenses' }
             ];
             items.forEach(item => {
                 const el = document.getElementById(item.id);
@@ -2118,7 +2215,7 @@
             const navItem = e.target.closest('.nav-item');
             if (navItem && navItem.id) {
                 const panelName = navItem.id.replace('menu-', '');
-                if (panelName && ['orders', 'guard', 'guards', 'users', 'points', 'sales'].includes(panelName)) {
+                if (panelName && ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'].includes(panelName)) {
                     switchPanel(panelName);
                 }
             }
@@ -2133,6 +2230,7 @@
                 renderPointsDashboard();
                 renderSalesTable();
                 renderGuardsManagementTable();
+                renderExpensesTable();
                 renderGuardFleetBar();
                 if (typeof selectedGuardId !== 'undefined') selectGuard(selectedGuardId);
             } catch (renderErr) {
@@ -2531,11 +2629,154 @@
                         }
                     }, (err) => console.warn("Guard accounts sync:", err));
 
+                // 5. 💸 회계 지출 내역 (expenses) 실시간 동기화
+                db.collection("expenses")
+                    .onSnapshot((snapshot) => {
+                        if (snapshot && !snapshot.empty) {
+                            const cloudExp = [];
+                            snapshot.forEach(doc => {
+                                cloudExp.push(doc.data());
+                            });
+                            expensesData = cloudExp;
+                            renderExpensesTable();
+                        }
+                    }, (err) => console.warn("Expenses sync:", err));
+
             } catch (fbErr) {
                 console.warn("Firebase Init Error:", fbErr);
             }
         }
         initFirebaseSync();
+
+        var defaultExpensesData = [
+            { id: "exp_1", date: "2026-12-11", category: "🚙 차량 유류비 / 주유", title: "발동 케어카 1호 (부산 38가 5394) 주유비", amount: 65000, payment: "💳 법인 카드", author: "최지훈 대표님" },
+            { id: "exp_2", date: "2026-12-10", category: "📢 마케팅 / 바이럴 광고비", title: "네이버 키워드 및 SNS 안심케어 홍보비", amount: 120000, payment: "📑 세금 계산서", author: "이선하 대표님" },
+            { id: "exp_3", date: "2026-12-08", category: "🔧 케어카 정비 / 소모품", title: "케어카 1호~3호 실내 펫 소독 용품 및 파스너 구매", amount: 48000, payment: "💳 법인 카드", author: "박찬헌 가드" }
+        ];
+
+        var expensesData = Object.assign([], defaultExpensesData, JSON.parse(localStorage.getItem('baljaguk_expenses_data') || '[]'));
+
+        function renderExpensesTable() {
+            const tbody = document.getElementById('expenses-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            let totalExpense = 0;
+            expensesData.forEach((exp, idx) => {
+                totalExpense += Number(exp.amount || 0);
+                const tr = document.createElement('tr');
+                const formattedAmt = Number(exp.amount || 0).toLocaleString();
+
+                tr.innerHTML = `
+                    <td>${exp.date || '-'}</td>
+                    <td><span class="badge badge-blue">${exp.category || '기타'}</span></td>
+                    <td><b>${exp.title || '-'}</b></td>
+                    <td style="color:#dc2626; font-weight:bold; font-size:14px;">-${formattedAmt}원</td>
+                    <td>${exp.payment || '법인카드'}</td>
+                    <td><span style="font-size:11px; color:#64748b;">${exp.author || '관리자'}</span></td>
+                    <td>
+                        <div style="display:flex; gap:4px;">
+                            <button class="btn-action btn-gold" onclick="openEditExpenseModal(${idx})">✏️ 수정</button>
+                            <button class="btn-action btn-danger" onclick="deleteExpense(${idx})">🗑️ 삭제</button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            let grossSales = 0;
+            if (typeof salesData !== 'undefined' && Array.isArray(salesData)) {
+                salesData.forEach(s => {
+                    const priceNum = (s.price || '').replace(/[^0-9]/g, '');
+                    if (priceNum) grossSales += parseInt(priceNum, 10);
+                });
+            } else {
+                grossSales = 243000;
+            }
+
+            const netProfit = grossSales - totalExpense;
+
+            const salesEl = document.getElementById('kpi-expense-gross-sales');
+            const totalEl = document.getElementById('kpi-expense-total');
+            const netEl = document.getElementById('kpi-expense-net-profit');
+
+            if (salesEl) salesEl.innerText = grossSales.toLocaleString() + " 원";
+            if (totalEl) totalEl.innerText = totalExpense.toLocaleString() + " 원";
+            if (netEl) netEl.innerText = netProfit.toLocaleString() + " 원";
+        }
+
+        function openAddExpenseModal() {
+            document.getElementById('edit-expense-index').value = '';
+            document.getElementById('form-expense-date').value = new Date().toISOString().substring(0, 10);
+            document.getElementById('form-expense-category').value = '🚙 차량 유류비 / 주유';
+            document.getElementById('form-expense-title').value = '';
+            document.getElementById('form-expense-amount').value = '';
+            document.getElementById('form-expense-payment').value = '💳 법인 카드';
+            openModal('expense-form-modal');
+        }
+
+        function openEditExpenseModal(idx) {
+            const exp = expensesData[idx];
+            if (!exp) return;
+            document.getElementById('edit-expense-index').value = idx;
+            document.getElementById('form-expense-date').value = exp.date || new Date().toISOString().substring(0, 10);
+            document.getElementById('form-expense-category').value = exp.category || '기타 지출';
+            document.getElementById('form-expense-title').value = exp.title || '';
+            document.getElementById('form-expense-amount').value = exp.amount || '';
+            document.getElementById('form-expense-payment').value = exp.payment || '💳 법인 카드';
+            openModal('expense-form-modal');
+        }
+
+        function saveExpenseForm() {
+            const idxStr = document.getElementById('edit-expense-index').value;
+            const date = document.getElementById('form-expense-date').value;
+            const category = document.getElementById('form-expense-category').value;
+            const title = document.getElementById('form-expense-title').value.trim();
+            const amountStr = document.getElementById('form-expense-amount').value.trim();
+            const payment = document.getElementById('form-expense-payment').value;
+
+            if (!title || !amountStr) {
+                alert("지출 항목명과 금액을 모두 입력해 주세요.");
+                return;
+            }
+
+            const expItem = {
+                id: idxStr !== '' ? expensesData[idxStr].id : ("exp_" + Date.now()),
+                date: date || new Date().toISOString().substring(0, 10),
+                category: category,
+                title: title,
+                amount: parseInt(amountStr, 10) || 0,
+                payment: payment,
+                author: "최지훈 대표님"
+            };
+
+            if (idxStr !== '') {
+                expensesData[parseInt(idxStr)] = expItem;
+            } else {
+                expensesData.unshift(expItem);
+            }
+
+            localStorage.setItem('baljaguk_expenses_data', JSON.stringify(expensesData));
+
+            if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                firebase.firestore().collection("expenses").doc(expItem.id).set(expItem, { merge: true }).catch(e => console.warn("Expense sync error:", e));
+            }
+
+            renderExpensesTable();
+            closeModal('expense-form-modal');
+            alert(`✅ [${title}] 지출 내역(${parseInt(amountStr).toLocaleString()}원)이 성공적으로 장부에 기록되었습니다!`);
+        }
+
+        function deleteExpense(idx) {
+            const exp = expensesData[idx];
+            if (!exp) return;
+            if (confirm(`정말로 지출 항목 [${exp.title}] (${Number(exp.amount).toLocaleString()}원) 내역을 장부에서 삭제하시겠습니까?`)) {
+                expensesData.splice(idx, 1);
+                localStorage.setItem('baljaguk_expenses_data', JSON.stringify(expensesData));
+                renderExpensesTable();
+                alert(`🗑️ 지출 항목이 장부에서 삭제되었습니다.`);
+            }
+        }
 
         var defaultGuardsData = [
             { id: "guard1", name: "박찬헌 가드", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 명지국제8로 150", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
