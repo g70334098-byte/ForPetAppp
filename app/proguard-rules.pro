@@ -3,6 +3,9 @@
 # 1. 데이터 모델 및 Firestore/JSON 직렬화 필수 클래스 보존 (Google Play 난독화 25% 이상 기준 충족)
 -dontwarn **
 -keep class com.example.forpetapp.data.model.** { *; }
+-keep class com.example.forpetapp.PointLog { *; }
+-keep class com.example.forpetapp.ReviewItem { *; }
+-keep class com.example.forpetapp.PetDDayItem { *; }
 -keep class com.example.forpetapp.util.SmsGatewayManager$SmsResult { *; }
 
 # Firestore / Gson / 리플렉션 직렬화 어노테이션 멤버 보존
