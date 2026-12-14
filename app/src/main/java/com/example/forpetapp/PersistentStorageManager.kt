@@ -707,68 +707,135 @@ object PersistentStorageManager {
             if (k.length > 2 && (name.contains(k) || k.contains(name))) return v
         }
         return when {
-            name.contains("큰마음") -> 35.1625500 to 129.1672500
-            name.contains("센텀동물메디컬센터 24시") -> 35.1698500 to 129.1145500
-            name.contains("해운대센트럴") -> 35.1628500 to 129.1585500
-            name.contains("해바른") -> 35.1618500 to 129.1588500
-            name.contains("지동범") -> 35.2312500 to 129.0898500
-            name.contains("오리진") -> 35.1558500 to 129.1328500
-            name.contains("레알피부") -> 35.1985500 to 129.1025500
-            name.contains("유어캣") -> 35.1662500 to 129.1172500
-            name.contains("에이치동물") -> 35.2215500 to 129.0858500
-            name.contains("다솜") -> 35.2685500 to 129.0928500
-            name.contains("제일2차") -> 35.2285500 to 129.0885500
-            name.contains("보담") -> 35.2345500 to 129.0862500
-            name.contains("더휴") -> 35.2125500 to 129.0785500
-            name.contains("더본외과") -> 35.1352500 to 129.1012500
-            name.contains("조양래") -> 35.1342500 to 129.0978500
-            name.contains("수영동물") -> 35.1612500 to 129.1152500
-            name.contains("리본") -> 35.2078500 to 129.0825500
-            name.contains("화목") -> 35.1710500 to 129.1764500
-            name.contains("해운대 플러스") -> 35.1708500 to 129.1762500
-            name.contains("조앤박") -> 35.1742500 to 129.1715500
-            name.contains("닥터주") -> 35.1692500 to 129.1768500
-            name.contains("힐동물") -> 35.1618500 to 129.1725500
-            name.contains("마린숲") -> 35.1562500 to 129.1452500
-            name.contains("마린시티") -> 35.1558500 to 129.1448500
-            name.contains("윤은채") -> 35.1682500 to 129.1328500
-            name.contains("아이센텀") -> 35.1695500 to 129.1315500
-            name.contains("신비한") -> 35.1668500 to 129.1348500
-            name.contains("박창언") -> 35.1885500 to 129.1258500
-            name.contains("갑을") -> 35.1912500 to 129.1238500
-            name.contains("장산동물") -> 35.2018500 to 129.1185500
-            name.contains("오션동물") -> 35.2045500 to 129.1198500
-            name.contains("반여착한") -> 35.2038500 to 129.1212500
-            name.contains("다온동물") -> 35.1368500 to 129.0985500
-            name.contains("온정동물") -> 35.1968500 to 129.1042500
-            name.contains("해운대 케이") -> 35.1615500 to 129.1568500
-            name.contains("해운대조은") -> 35.1612500 to 129.1598500
-            name.contains("서동 동물") -> 35.2168500 to 129.1028500
-            name.contains("이상동물") -> 35.1685500 to 129.1158500
-            name.contains("리안동물") -> 35.1638500 to 129.1685500
-            name.contains("사랑의동물") -> 35.1725500 to 129.1758500
-            name.contains("훈동물") -> 35.1685500 to 129.1728500
-            name.contains("신도시동물") -> 35.1688500 to 129.1732500
-            name.contains("ing") -> 35.1695500 to 129.1748500
-            name.contains("리더스") -> 35.1672500 to 129.1785500
-            name.contains("마리동물") -> 35.1668500 to 129.1772500
-            name.contains("해운대24시") -> 35.1662500 to 129.1768500
-            name.contains("해운대동물메디컬") -> 35.1658500 to 129.1782500
-            name.contains("성심동물") -> 35.1698500 to 129.1762500
-            name.contains("온누리") -> 35.1728500 to 129.1788500
-            name.contains("명지") || address.contains("강서") || address.contains("명지") || address.contains("신호") -> 35.0830 to 128.8950
-            address.contains("북구") || address.contains("덕천") || address.contains("화명") || address.contains("만덕") -> 35.2115 to 129.0085
-            address.contains("사상") || address.contains("괘법") || address.contains("엄궁") -> 35.1525 to 128.9912
-            address.contains("사하") || address.contains("하단") || address.contains("괴정") || address.contains("다대") -> 35.1055 to 128.9625
-            address.contains("부산진") || address.contains("서면") || address.contains("양정") -> 35.1585 to 129.0595
-            address.contains("해운대") -> 35.1630 to 129.1630
-            address.contains("금정구") -> 35.2300 to 129.0880
-            address.contains("동래") -> 35.2050 to 129.0830
-            address.contains("수영") -> 35.1650 to 129.1150
-            address.contains("남구") -> 35.1360 to 129.0980
-            address.contains("기장") -> 35.2420 to 129.2140
-            address.contains("양산") -> 35.3350 to 129.0370
-            else -> 35.1795 to 129.0756
+            name.contains("부산 24시다솜동물메디컬센터 금정점") -> 35.2631917 to 129.0885318
+            name.contains("부산 24시 동행동물의료센터") -> 35.2201078 to 129.0081348
+            name.contains("부산 24시 연산동물의료센터") -> 35.1749627 to 129.0854948
+            name.contains("부산 24시 UN동물의료센터") -> 35.1353221 to 129.0907461
+            name.contains("부산 24시 더휴동물의료센터") -> 35.2140111 to 129.0796110
+            name.contains("부산 24시 수영동물의료센터") -> 35.1627297 to 129.1139495
+            name.contains("ing동물병원 (아이앤지)") -> 35.1748005 to 129.1747110
+            name.contains("23시 하단오거리동물병원") -> 35.1054238 to 128.9674854
+            name.contains("디알씨동물병원 (DRC)") -> 35.2455838 to 129.2140112
+            name.contains("부산24시보담동물의료센터") -> 35.2238430 to 129.0867048
+            name.contains("센텀동물메디컬센터 24시") -> 35.1684315 to 129.1140089
+            name.contains("24시 이솔동물의료센터") -> 35.1066920 to 128.9685262
+            name.contains("24시 리본동물의료센터") -> 35.2028705 to 129.0809761
+            name.contains("김현태김동민동물의료센터") -> 35.0639027 to 128.9822045
+            name.contains("해운대센트럴동물의료센터") -> 35.1644944 to 129.1613158
+            name.contains("아이센텀 동물메디컬센터") -> 35.1714585 to 129.1314556
+            name.contains("양산에스동물메디컬센터") -> 35.3084676 to 129.0085146
+            name.contains("사송 동물 메디컬센터") -> 35.3201897 to 129.0652289
+            name.contains("해운대 플러스동물병원") -> 35.1696922 to 129.1785391
+            name.contains("해운대24시동물의료원") -> 35.1673762 to 129.1767735
+            name.contains("해운대 케이 동물병원") -> 35.1612164 to 129.1550909
+            name.contains("윤은채재활한방동물병원") -> 35.1702967 to 129.1324052
+            name.contains("신비한동물병원 인센텀") -> 35.1738185 to 129.1288412
+            name.contains("제일2차동물메디컬센터") -> 35.2408622 to 129.0932970
+            name.contains("오리진 동물피부과병원") -> 35.1555845 to 129.1338654
+            name.contains("어울림동물메디컬센터") -> 35.0974885 to 128.9220700
+            name.contains("서부산동물메디컬센터") -> 35.1306958 to 128.9721629
+            name.contains("서창사랑동물의료센터") -> 35.4132392 to 129.1677037
+            name.contains("정관착한동물의료센터") -> 35.3215339 to 129.1767390
+            name.contains("해운대동물메디컬센터") -> 35.1672365 to 129.1777699
+            name.contains("큰마음동물메디컬센터") -> 35.1646803 to 129.1677239
+            name.contains("해바른동물메디컬센터") -> 35.1628907 to 129.1569028
+            name.contains("에이치동물메디컬센터") -> 35.2176487 to 129.0864367
+            name.contains("서동 동물메디컬센터") -> 35.2149072 to 129.1063177
+            name.contains("레알피부전문동물병원") -> 35.2024234 to 129.0989193
+            name.contains("더본외과동물의료센터") -> 35.1394197 to 129.1053490
+            name.contains("양산 힐스동물병원") -> 35.3369535 to 129.0144320
+            name.contains("닥터펫동물의료센터") -> 35.1535964 to 129.0216824
+            name.contains("네오메디컬동물병원") -> 35.0964336 to 128.9230769
+            name.contains("테디펫닥터동물병원") -> 35.0956831 to 128.9234848
+            name.contains("신세계동물의료센터") -> 35.3153724 to 129.0044837
+            name.contains("양산동물메디컬센터") -> 35.3353296 to 129.0257574
+            name.contains("바른진료 동물병원") -> 35.2661912 to 129.2263214
+            name.contains("기장i동물의료센터") -> 35.2604025 to 129.2228501
+            name.contains("힐링페츠 동물병원") -> 35.2377606 to 129.2111128
+            name.contains("해운대조은동물병원") -> 35.1635683 to 129.1592223
+            name.contains("오션동물메디컬센터") -> 35.2006567 to 129.1194280
+            name.contains("조양래동물의료센터") -> 35.1348384 to 129.0911419
+            name.contains("행복한 동물병원") -> 35.0852619 to 128.9833145
+            name.contains("봄 동물의료센터") -> 35.1689315 to 128.9825029
+            name.contains("부산동물병원제넷") -> 35.1508113 to 129.0037399
+            name.contains("펫케어 동물병원") -> 35.1528846 to 129.0290627
+            name.contains("덕천동물의료센터") -> 35.2134113 to 129.0179350
+            name.contains("이브동물의료센터") -> 35.3739702 to 129.1528228
+            name.contains("아산동물의료센터") -> 35.3211638 to 129.1777569
+            name.contains("일광해빛동물병원") -> 35.2652477 to 129.2270989
+            name.contains("화목종합동물병원") -> 35.1697822 to 129.1786291
+            name.contains("닥터주 동물병원") -> 35.1629731 to 129.1777523
+            name.contains("마린시티동물병원") -> 35.1566390 to 129.1469541
+            name.contains("마린숲 동물병원") -> 35.1554854 to 129.1466397
+            name.contains("반여착한동물병원") -> 35.1996472 to 129.1177543
+            name.contains("유어캣고양이병원") -> 35.1675669 to 129.1197374
+            name.contains("이로운동물병원") -> 35.1047187 to 128.9223964
+            name.contains("코끼리동물병원") -> 35.0988525 to 128.9583787
+            name.contains("정직한동물병원") -> 35.0948455 to 128.9624247
+            name.contains("신병헌동물병원") -> 35.1681656 to 128.9818720
+            name.contains("가나다동물병원") -> 35.1511884 to 129.0080511
+            name.contains("유동물의료센터") -> 35.2114044 to 129.0094530
+            name.contains("스마트동물병원") -> 35.3152824 to 129.0043937
+            name.contains("더나은동물병원") -> 35.3130971 to 128.9942184
+            name.contains("물금본동물병원") -> 35.3149132 to 128.9902859
+            name.contains("프랜드동물병원") -> 35.3765769 to 129.1532771
+            name.contains("쓰다듬동물병원") -> 35.2670770 to 129.2314594
+            name.contains("사랑의동물병원") -> 35.1781470 to 129.1752726
+            name.contains("신도시동물병원") -> 35.1775129 to 129.1755393
+            name.contains("ing동물병원") -> 35.1748005 to 129.1747110
+            name.contains("조앤박동물병원") -> 35.1724767 to 129.1740416
+            name.contains("리더스동물병원") -> 35.1695872 to 129.1776964
+            name.contains("온누리동물병원") -> 35.1683793 to 129.1831848
+            name.contains("박창언동물병원") -> 35.1819267 to 129.1233268
+            name.contains("지동범동물병원") -> 35.2322673 to 129.0919988
+            name.contains("힐스동물병원") -> 35.3369535 to 129.0144320
+            name.contains("신호동물병원") -> 35.0811361 to 128.8772499
+            name.contains("사하동물병원") -> 35.1015436 to 128.9788738
+            name.contains("모아동물병원") -> 35.0808464 to 128.9699390
+            name.contains("괴정동물병원") -> 35.0994774 to 128.9900468
+            name.contains("국제동물병원") -> 35.0984402 to 128.9195202
+            name.contains("사상동물병원") -> 35.1593967 to 128.9870768
+            name.contains("고은동물병원") -> 35.1864845 to 128.9912859
+            name.contains("해든동물병원") -> 35.1994815 to 128.9965770
+            name.contains("구포동물병원") -> 35.2031377 to 128.9940971
+            name.contains("보듬동물병원") -> 35.1536627 to 129.0285346
+            name.contains("학장동물병원") -> 35.1400773 to 128.9813781
+            name.contains("미르동물병원") -> 35.3148492 to 129.0249640
+            name.contains("한경동물병원") -> 35.3297417 to 129.0126696
+            name.contains("좌천동물병원") -> 35.3135005 to 129.2451413
+            name.contains("마레동물병원") -> 35.2664927 to 129.2320411
+            name.contains("기장동물병원") -> 35.2431939 to 129.2171363
+            name.contains("해밀동물병원") -> 35.1794006 to 129.1978087
+            name.contains("마리동물병원") -> 35.1688116 to 129.1757569
+            name.contains("성심동물병원") -> 35.1686691 to 129.1825943
+            name.contains("리안동물병원") -> 35.1610929 to 129.1710707
+            name.contains("갑을동물병원") -> 35.1909515 to 129.1279813
+            name.contains("장산동물병원") -> 35.2001538 to 129.1233951
+            name.contains("온정동물병원") -> 35.1936957 to 129.0989676
+            name.contains("이상동물병원") -> 35.1674484 to 129.1219888
+            name.contains("다온동물병원") -> 35.1419428 to 129.1010534
+            name.contains("박동물병원") -> 35.1033163 to 128.9735812
+            name.contains("수동물병원") -> 35.3173188 to 129.0257369
+            name.contains("해동물병원") -> 35.3274915 to 129.0157573
+            name.contains("준동물병원") -> 35.3098677 to 129.0049210
+            name.contains("진동물병원") -> 35.3173273 to 129.0650777
+            name.contains("지동물병원") -> 35.3256607 to 129.1784429
+            name.contains("온동물병원") -> 35.2473357 to 129.2170882
+            name.contains("훈동물병원") -> 35.1776323 to 129.1750704
+            name.contains("힐동물병원") -> 35.1625228 to 129.1798790
+            name.contains("명지") || address.contains("강서") || address.contains("명지") || address.contains("신호") -> 35.0956940 to 128.9182000
+            address.contains("북구") || address.contains("덕천") || address.contains("화명") || address.contains("만덕") -> 35.2201078 to 129.0081348
+            address.contains("사상") || address.contains("괘법") || address.contains("엄궁") -> 35.1525000 to 128.9912000
+            address.contains("사하") || address.contains("하단") || address.contains("괴정") || address.contains("다대") -> 35.1055000 to 128.9625000
+            address.contains("부산진") || address.contains("서면") || address.contains("양정") -> 35.1585000 to 129.0595000
+            address.contains("해운대") -> 35.1630000 to 129.1630000
+            address.contains("금정구") -> 35.2300000 to 129.0880000
+            address.contains("동래") -> 35.2050000 to 129.0830000
+            address.contains("수영") -> 35.1650000 to 129.1150000
+            address.contains("남구") -> 35.1360000 to 129.0980000
+            address.contains("기장") -> 35.2420000 to 129.2140000
+            address.contains("양산") -> 35.3350000 to 129.0370000
+            else -> 35.1795000 to 129.0756000
         }
     }
 
@@ -2218,7 +2285,7 @@ object PersistentStorageManager {
                 name = "지동범동물병원",
                 region = "부산 금정구",
                 type = "대한민국 대표 수의안과 / 치과 전문",
-                address = "부산 금정구 부곡동 225-37",
+                address = "부산 금정구 부곡동 255-4",
                 phone = "051-581-4567",
                 targetSpecies = listOf("개", "고양이"),
                 departments = listOf("수의안과전문센터", "수의치과전문센터"),
