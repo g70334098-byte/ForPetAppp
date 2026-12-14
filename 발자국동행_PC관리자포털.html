@@ -1293,7 +1293,7 @@
         function switchPanel(panelName) {
             try {
                 console.log("▶ switchPanel called:", panelName);
-                const panels = ['orders', 'guard', 'users', 'points', 'sales'];
+                const panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales'];
                 panels.forEach(p => {
                     const el = document.getElementById('panel-' + p);
                     if (el) {
@@ -1312,6 +1312,10 @@
                         }
                     }
                 });
+
+                if (panelName === 'guards' && typeof renderGuardsManagementTable === 'function') {
+                    renderGuardsManagementTable();
+                }
 
                 if (panelName === 'points' && typeof renderPointsDashboard === 'function') {
                     renderPointsDashboard();
