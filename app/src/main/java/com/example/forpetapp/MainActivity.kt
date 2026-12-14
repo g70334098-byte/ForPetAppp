@@ -113,6 +113,42 @@ class MainActivity : ComponentActivity() {
             KakaoSdk.init(this, "a1f087e3d3c32d7724ebbcc750b89649")
         } catch (_: Exception) {}
 
+        // 🛡️ Firebase Crashlytics 실시간 크래시 모니터링 초기화 및 컨텍스트 키 설정
+        try {
+            val crashlytics = com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
+            crashlytics.setCrashlyticsCollectionEnabled(true)
+            val savedUid = PersistentStorageManager.loadUserId(this)
+            if (savedUid.isNotBlank()) {
+                crashlytics.setUserId(savedUid)
+            }
+            crashlytics.setCustomKey("app_package", packageName)
+            crashlytics.setCustomKey("sdk_int", android.os.Build.VERSION.SDK_INT)
+        } catch (_: Exception) {}
+
+        // 🔐 Firestore/Storage 보안 규칙 통과용 Firebase Auth 세션 보장 (미로그인 시 익명 세션 확보)
+        try {
+            val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+            if (auth.currentUser == null) {
+                auth.signInAnonymously()
+            }
+        } catch (_: Exception) {}
+
+        // 🔔 FCM 원격 푸시 토큰 취득 및 공지 토픽 구독
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("all_users")
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
+                            .edit { putString("fcm_device_token", token) }
+                        val uid = PersistentStorageManager.loadUserId(this)
+                        if (uid.isNotBlank()) {
+                            FirebaseSyncManager.saveUserFcmToken(uid, token)
+                        }
+                    }
+                }
+        } catch (_: Exception) {}
+
         // 안드로이드 13+ (API 33+) 시스템 푸시 알림 수신 권한 자동 요청
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -216,7 +252,7 @@ fun ForPetApp() {
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            250L
+            251L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {

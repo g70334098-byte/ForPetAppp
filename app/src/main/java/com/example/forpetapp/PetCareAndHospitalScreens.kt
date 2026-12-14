@@ -109,10 +109,16 @@ import java.util.Locale
 @Composable
 fun MedicationVaccineCalendarDialog(
     onDismiss: () -> Unit,
-    onNavigateToBooking: () -> Unit = {}
+    onNavigateToBooking: () -> Unit = {},
+    onQuickBookSchedule: (hospitalName: String, scheduleNote: String) -> Unit = { _, _ -> onNavigateToBooking() }
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    val defaultPetHospital = remember {
+        val petHospital = PersistentStorageManager.loadPetHospital(context, "")
+        val favHospitals = PersistentStorageManager.loadFavoriteHospitals(context)
+        petHospital.takeIf { it.isNotBlank() } ?: favHospitals.firstOrNull().orEmpty()
+    }
 
     val medications = remember {
         mutableStateListOf<MedicationItem>().apply {
@@ -330,13 +336,37 @@ fun MedicationVaccineCalendarDialog(
                         }
                     }
 
-                    Button(
-                        onClick = { showAddMedDialog = true },
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                        shape = RoundedCornerShape(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("➕ 새로운 복약 추가하기", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Button(
+                            onClick = { showAddMedDialog = true },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text("➕ 복약 추가", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        Button(
+                            onClick = {
+                                val pendingMeds = medications.filter { !it.isTaken }.joinToString(", ") { it.name }
+                                val note = if (pendingMeds.isNotBlank()) {
+                                    "💊 [투약 캘린더 연동] 처방약 수령 및 진료 동행 ($pendingMeds)"
+                                } else {
+                                    "💊 [투약 캘린더 연동] 정기 처방약 리필 및 병원 진료 동행"
+                                }
+                                onDismiss()
+                                onQuickBookSchedule(defaultPetHospital, note)
+                            },
+                            modifier = Modifier.weight(1.25f),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Text("⚡ 처방·약 동행 예약", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -431,16 +461,29 @@ fun MedicationVaccineCalendarDialog(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.End
                                         ) {
-                                            OutlinedButton(
+                                            Button(
                                                 onClick = {
+                                                    val note = buildString {
+                                                        append("💉 [예방접종 캘린더 원터치 연동] ${vac.vaccineName}")
+                                                        if (vac.targetDate.isNotBlank()) append(" (예정일: ${vac.targetDate})")
+                                                        if (vac.description.isNotBlank()) append(" - ${vac.description}")
+                                                    }
                                                     onDismiss()
-                                                    onNavigateToBooking()
+                                                    onQuickBookSchedule(defaultPetHospital, note)
                                                 },
-                                                shape = RoundedCornerShape(6.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                                modifier = Modifier.height(28.dp)
+                                                shape = RoundedCornerShape(8.dp),
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = if (isUrgent) Color(0xFFDC2626) else Color(0xFF0284C7)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp)
                                             ) {
-                                                Text("🏥 접종 병원 예약 ➔", fontSize = 10.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    if (isUrgent) "🚨 원터치 접종 동행 예약 ➔" else "⚡ 이 일정으로 1초 동행 예약 ➔",
+                                                    fontSize = 10.5.sp,
+                                                    color = Color.White,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
                                         }
                                     }

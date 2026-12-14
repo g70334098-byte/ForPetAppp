@@ -130,11 +130,63 @@ object ReportShareHelper {
             Toast.makeText(context, "저장할 사진 정보가 없습니다.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (imageUriStr.startsWith("http://") || imageUriStr.startsWith("https://")) {
+            Thread {
+                val bmp = try {
+                    val conn = (java.net.URL(imageUriStr).openConnection() as java.net.HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 10000
+                        doInput = true
+                    }
+                    conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } catch (_: Exception) { null }
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (bmp != null) {
+                        saveBitmapToGallery(context, bmp)
+                    } else {
+                        Toast.makeText(context, "클라우드 사진 다운로드 실패", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }.start()
+            return
+        }
         val bmp = com.example.forpetapp.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, imageUriStr)
         if (bmp != null) {
             saveBitmapToGallery(context, bmp)
         } else {
             Toast.makeText(context, "사진 불러오기 실패", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * 👨‍👩‍👧‍👦 앱 미설치 가족/지인용 실시간 이동 추적 웹링크 공유 (개인정보 미노출)
+     */
+    fun shareFamilyLiveTrackingLink(context: Context, booking: BookingItem) {
+        try {
+            com.example.forpetapp.data.firebase.FirebaseSyncManager.syncPublicTrackingSnapshot(booking)
+            val trackingUrl = com.example.forpetapp.data.firebase.FirebaseSyncManager.getFamilyTrackingUrl(booking)
+            val guardLabel = booking.assignedGuardName.ifBlank { extractAssignedGuardName(booking.vehicleInfo) }
+            val shareText = """
+                🐾 [발자국동행] '${booking.petName}' 실시간 안심 이동 추적 링크
+                
+                앱을 설치하지 않아도 아래 링크를 누르면 우리 아이의 병원 이동·진료 진행 현황과 차량 위치를 실시간으로 보실 수 있습니다!
+                
+                🏥 방문 병원: ${booking.hospitalName}
+                👨‍✈️ 담당 가드: $guardLabel
+                📍 현재 상태: ${booking.status}
+                
+                🔗 실시간 추적 보기:
+                $trackingUrl
+            """.trimIndent()
+
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, "[발자국동행] ${booking.petName} 실시간 위치 보기")
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            context.startActivity(Intent.createChooser(intent, "👨‍👩‍👧‍👦 가족에게 실시간 위치 링크 공유"))
+        } catch (e: Exception) {
+            Toast.makeText(context, "위치 링크 공유 실패: ${e.message}", Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -35,7 +35,7 @@ object FirebaseSyncManager {
      */
     fun encodeImageUriToDataUrl(context: Context, uriStr: String?): String? {
         if (uriStr.isNullOrBlank()) return null
-        if (uriStr.startsWith("data:image")) return uriStr
+        if (uriStr.startsWith("data:image") || uriStr.startsWith("http://") || uriStr.startsWith("https://")) return uriStr
         return try {
             val uri = android.net.Uri.parse(uriStr)
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -250,8 +250,14 @@ object FirebaseSyncManager {
             val encodedReturnPhoto = if (context != null) encodeImageUriToDataUrl(context, booking.returnPhotoUri) else booking.returnPhotoUri
             val encodedDoorlock = if (context != null) encodeImageUriToDataUrl(context, booking.doorlockPhotoUri) else booking.doorlockPhotoUri
 
+            val trackingToken = getOrCreateTrackingToken(booking)
+            val authUid = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            } catch (_: Exception) { "" }
+
             val orderMap = hashMapOf(
                 "id" to booking.id,
+                "authUid" to authUid,
                 "userId" to booking.userId,
                 "userEmail" to booking.userEmail,
                 "serviceTrim" to booking.serviceTrim,
@@ -289,6 +295,10 @@ object FirebaseSyncManager {
                 "couponId" to (booking.couponId ?: ""),
                 "multiPetDiscountAmount" to booking.multiPetDiscountAmount,
                 "selectedPetList" to (booking.selectedPetList ?: ""),
+                "dispatchStatus" to booking.dispatchStatus.ifBlank { "배차 대기" },
+                "assignedGuardName" to booking.assignedGuardName,
+                "dispatchRejectReason" to booking.dispatchRejectReason,
+                "trackingToken" to trackingToken,
                 "updatedAt" to System.currentTimeMillis(),
             )
 
@@ -297,10 +307,12 @@ object FirebaseSyncManager {
                 .set(orderMap, SetOptions.merge())
                 .addOnSuccessListener {
                     Log.d(TAG, "Order successfully synced to cloud: ${booking.id}")
+                    syncPublicTrackingSnapshot(booking.copy(trackingToken = trackingToken))
                     onComplete?.invoke(true)
                 }
                 .addOnFailureListener { e ->
                     Log.e(TAG, "Failed to sync order: ${e.message}")
+                    logNonFatal("syncOrderToCloud", e)
                     if (context != null) enqueuePendingOrder(context, booking)
                     onComplete?.invoke(false)
                 }
@@ -368,14 +380,28 @@ object FirebaseSyncManager {
      */
     fun updateOrderStatus(context: Context, orderId: String, newStatus: String, petName: String = "아이") {
         try {
+            val now = System.currentTimeMillis()
+            val isCompletedStatus = newStatus.contains("완료") && (newStatus.contains("귀가") || newStatus.contains("케어 완료"))
             firestore.collection(ORDERS_COLLECTION)
                 .document(orderId)
                 .update(
                     "status", newStatus,
-                    "updatedAt", System.currentTimeMillis(),
+                    "isCompleted", isCompletedStatus,
+                    "updatedAt", now,
                 )
                 .addOnSuccessListener {
                     Log.d(TAG, "Order status updated: $orderId -> $newStatus")
+                    // 가족 실시간 추적 공개 문서에도 최신 상태 반영
+                    val token = "TRK_${orderId.replace("[^a-zA-Z0-9]".toRegex(), "")}"
+                    firestore.collection("public_tracking").document(token)
+                        .set(
+                            mapOf(
+                                "status" to newStatus,
+                                "isCompleted" to isCompletedStatus,
+                                "updatedAt" to now
+                            ),
+                            SetOptions.merge()
+                        )
                     ForPetFirebaseMessagingService.sendLocalNotification(
                         context,
                         "🐾 [발자국동행 케어 현황] $petName",
@@ -473,7 +499,11 @@ object FirebaseSyncManager {
                                     usedPoints = (doc.get("usedPoints") as? Number)?.toInt() ?: doc.getString("usedPoints")?.toIntOrNull() ?: 0,
                                     couponId = doc.getString("couponId"),
                                     multiPetDiscountAmount = (doc.get("multiPetDiscountAmount") as? Number)?.toInt() ?: doc.getString("multiPetDiscountAmount")?.toIntOrNull() ?: 0,
-                                    selectedPetList = doc.getString("selectedPetList")
+                                    selectedPetList = doc.getString("selectedPetList"),
+                                    dispatchStatus = doc.getString("dispatchStatus") ?: "배차 대기",
+                                    assignedGuardName = doc.getString("assignedGuardName") ?: "",
+                                    dispatchRejectReason = doc.getString("dispatchRejectReason") ?: "",
+                                    trackingToken = doc.getString("trackingToken") ?: ""
                                 )
                             } catch (_: Exception) {
                                 null
@@ -638,9 +668,13 @@ object FirebaseSyncManager {
      */
     fun sendChatMessage(orderId: String, chatMessage: com.example.forpetapp.data.model.ChatMessage, onComplete: ((Boolean) -> Unit)? = null) {
         try {
+            val senderUid = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            } catch (_: Exception) { "" }
             val msgData = hashMapOf(
                 "id" to chatMessage.id,
                 "senderName" to chatMessage.senderName,
+                "senderUid" to senderUid,
                 "isDriver" to chatMessage.isDriver,
                 "messageText" to chatMessage.messageText,
                 "photoUri" to (chatMessage.photoUri ?: ""),
@@ -1363,11 +1397,315 @@ object FirebaseSyncManager {
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "listenToCurrentUserPointsRealtime snapshot error: ${e.message}")
+                        logNonFatal("listenToCurrentUserPointsRealtime", e)
                     }
                 }
         } catch (e: Exception) {
             Log.e(TAG, "listenToCurrentUserPointsRealtime error: ${e.message}")
+            logNonFatal("listenToCurrentUserPointsRealtime", e)
             null
+        }
+    }
+
+    /**
+     * 🛡️ Crashlytics 비치명적 예외 기록 헬퍼 (실운영 모니터링)
+     */
+    fun logNonFatal(tag: String, throwable: Throwable) {
+        try {
+            val crashlytics = com.google.firebase.crashlytics.FirebaseCrashlytics.getInstance()
+            crashlytics.setCustomKey("last_non_fatal_tag", tag)
+            crashlytics.recordException(throwable)
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * 🔔 보호자 FCM 디바이스 토큰 Firestore 저장 (Cloud Functions 원격 푸시 대상)
+     */
+    fun saveUserFcmToken(userId: String, token: String) {
+        if (userId.isBlank() || token.isBlank()) return
+        try {
+            val authUid = try { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: "" } catch (_: Exception) { "" }
+            firestore.collection(USERS_COLLECTION)
+                .document(userId.trim())
+                .set(
+                    mapOf(
+                        "fcmToken" to token,
+                        "authUid" to authUid,
+                        "fcmUpdatedAt" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+        } catch (e: Exception) {
+            logNonFatal("saveUserFcmToken", e)
+        }
+    }
+
+    /**
+     * 🔔 담당 가드 FCM 디바이스 토큰 Firestore 저장 & 가드 토픽 구독
+     */
+    fun saveGuardFcmToken(guardName: String, token: String) {
+        if (guardName.isBlank() || token.isBlank()) return
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("guards")
+            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            firestore.collection("guard_accounts")
+                .document(sanitizedDocId)
+                .set(
+                    mapOf(
+                        "guardName" to guardName,
+                        "fcmToken" to token,
+                        "fcmUpdatedAt" to System.currentTimeMillis()
+                    ),
+                    SetOptions.merge()
+                )
+        } catch (e: Exception) {
+            logNonFatal("saveGuardFcmToken", e)
+        }
+    }
+
+    /**
+     * ☁️ Firebase Storage 이미지 영구 업로드 (영수증 / 처방전 / 진료소견서 / 채팅사진)
+     * - 최대 1280px JPEG 압축 업로드 후 영구 HTTPS Download URL 반환
+     * - Storage 미활성화 또는 오프라인 시 압축 Base64 Data URL로 자동 폴백
+     */
+    fun uploadImageToCloudStorage(
+        context: Context,
+        uriStr: String?,
+        storagePath: String,
+        onComplete: (String?) -> Unit
+    ) {
+        if (uriStr.isNullOrBlank()) {
+            onComplete(null)
+            return
+        }
+        if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
+            onComplete(uriStr)
+            return
+        }
+
+        Thread {
+            try {
+                val uri = android.net.Uri.parse(uriStr)
+                val jpegBytes: ByteArray? = if (uriStr.startsWith("data:image")) {
+                    val b64 = uriStr.substringAfter("base64,", "")
+                    if (b64.isNotEmpty()) android.util.Base64.decode(b64, android.util.Base64.DEFAULT) else null
+                } else {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        val original = android.graphics.BitmapFactory.decodeStream(input) ?: return@use null
+                        val maxDim = 1280
+                        val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1.0f)
+                        val w = (original.width * ratio).toInt().coerceAtLeast(1)
+                        val h = (original.height * ratio).toInt().coerceAtLeast(1)
+                        val scaled = android.graphics.Bitmap.createScaledBitmap(original, w, h, true)
+                        val baos = java.io.ByteArrayOutputStream()
+                        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+                        if (scaled != original && !scaled.isRecycled) scaled.recycle()
+                        if (!original.isRecycled) original.recycle()
+                        baos.toByteArray()
+                    }
+                }
+
+                if (jpegBytes == null || jpegBytes.isEmpty()) {
+                    val fallback = encodeImageUriToDataUrl(context, uriStr)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { onComplete(fallback) }
+                    return@Thread
+                }
+
+                val storageRef = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child(storagePath)
+                val metadata = com.google.firebase.storage.StorageMetadata.Builder()
+                    .setContentType("image/jpeg")
+                    .build()
+
+                storageRef.putBytes(jpegBytes, metadata)
+                    .continueWithTask { task ->
+                        if (!task.isSuccessful) {
+                            throw task.exception ?: RuntimeException("Storage upload failed")
+                        }
+                        storageRef.downloadUrl
+                    }
+                    .addOnSuccessListener { downloadUri ->
+                        Log.d(TAG, "☁️ Firebase Storage upload success: $downloadUri")
+                        onComplete(downloadUri.toString())
+                    }
+                    .addOnFailureListener { e ->
+                        Log.w(TAG, "Storage upload fallback to DataURL: ${e.message}")
+                        logNonFatal("uploadImageToCloudStorage", e)
+                        val fallback = encodeImageUriToDataUrl(context, uriStr)
+                        onComplete(fallback)
+                    }
+            } catch (e: Exception) {
+                logNonFatal("uploadImageToCloudStorage", e)
+                val fallback = encodeImageUriToDataUrl(context, uriStr)
+                android.os.Handler(android.os.Looper.getMainLooper()).post { onComplete(fallback) }
+            }
+        }.start()
+    }
+
+    /**
+     * 🧾 영수증 / 소견서 / 처방전 / 바디캠 / 귀가사진 일괄 Firebase Storage 영구 업로드 + Firestore 동기화
+     */
+    fun uploadMedicalAssetsToStorageAndSync(
+        context: Context,
+        booking: BookingItem,
+        onComplete: ((BookingItem, Boolean) -> Unit)? = null
+    ) {
+        val ts = System.currentTimeMillis()
+        val tasks = listOf(
+            "receipt" to booking.receiptImageUri,
+            "clinical" to booking.clinicalNoteImageUri,
+            "prescription" to booking.prescriptionImageUri,
+            "bodycam" to booking.bodycamPhotoUri,
+            "returnPhoto" to booking.returnPhotoUri
+        )
+        val results = java.util.concurrent.ConcurrentHashMap<String, String?>()
+        val remaining = java.util.concurrent.atomic.AtomicInteger(tasks.size)
+
+        fun checkDone() {
+            if (remaining.decrementAndGet() == 0) {
+                val updated = booking.copy(
+                    receiptImageUri = results["receipt"] ?: booking.receiptImageUri,
+                    clinicalNoteImageUri = results["clinical"] ?: booking.clinicalNoteImageUri,
+                    prescriptionImageUri = results["prescription"] ?: booking.prescriptionImageUri,
+                    bodycamPhotoUri = results["bodycam"] ?: booking.bodycamPhotoUri,
+                    returnPhotoUri = results["returnPhoto"] ?: booking.returnPhotoUri
+                )
+                syncOrderToCloud(updated, context) { ok ->
+                    onComplete?.invoke(updated, ok)
+                }
+            }
+        }
+
+        tasks.forEach { (key, uri) ->
+            if (uri.isNullOrBlank() || uri.startsWith("http://") || uri.startsWith("https://")) {
+                if (uri != null) results[key] = uri
+                checkDone()
+            } else {
+                val folder = when (key) {
+                    "receipt" -> "receipts"
+                    "clinical" -> "clinical_notes"
+                    "prescription" -> "prescriptions"
+                    "bodycam" -> "bodycam"
+                    else -> "return_photos"
+                }
+                uploadImageToCloudStorage(context, uri, "orders/${booking.id}/$folder/${key}_$ts.jpg") { cloudUrl ->
+                    if (cloudUrl != null) results[key] = cloudUrl
+                    checkDone()
+                }
+            }
+        }
+    }
+
+    /**
+     * 👨‍👩‍👧‍👦 앱 미설치 가족용 실시간 위치 추적 토큰 및 공개 URL 생성
+     */
+    fun getOrCreateTrackingToken(booking: BookingItem): String {
+        if (booking.trackingToken.length >= 12) return booking.trackingToken
+        val cleanId = booking.id.replace("[^a-zA-Z0-9]".toRegex(), "")
+        return "TRK_${cleanId.ifBlank { System.currentTimeMillis().toString() }}_BALDONG"
+    }
+
+    fun getFamilyTrackingUrl(booking: BookingItem): String {
+        val token = getOrCreateTrackingToken(booking)
+        return "https://baldong.com/track.html?t=$token"
+    }
+
+    /**
+     * 👨‍👩‍👧‍👦 개인정보(전화번호/상세주소/도어락)를 제외한 가족용 실시간 추적 문서 동기화 (public_tracking/{token})
+     */
+    fun syncPublicTrackingSnapshot(
+        booking: BookingItem,
+        guardLat: Double? = null,
+        guardLng: Double? = null
+    ) {
+        try {
+            val token = getOrCreateTrackingToken(booking)
+            val ownerAuthUid = try {
+                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+            } catch (_: Exception) { "" }
+            val guardName = booking.assignedGuardName.ifBlank {
+                com.example.forpetapp.util.ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+            }
+            val payload = hashMapOf<String, Any>(
+                "orderId" to booking.id,
+                "petName" to booking.petName,
+                "species" to booking.species,
+                "hospitalName" to booking.hospitalName,
+                "status" to booking.status,
+                "dispatchStatus" to booking.dispatchStatus.ifBlank { "배차 대기" },
+                "vehicleInfo" to booking.vehicleInfo,
+                "guardName" to guardName,
+                "isCompleted" to booking.isCompleted,
+                "ownerAuthUid" to ownerAuthUid,
+                "updatedAt" to System.currentTimeMillis()
+            )
+            if (guardLat != null && guardLng != null) {
+                payload["guardLat"] = guardLat
+                payload["guardLng"] = guardLng
+            }
+            firestore.collection("public_tracking")
+                .document(token)
+                .set(payload, SetOptions.merge())
+        } catch (e: Exception) {
+            logNonFatal("syncPublicTrackingSnapshot", e)
+        }
+    }
+
+    /**
+     * 🚘 가드 앱 실제 배차 수락 / 거절 처리 및 고객·관리자 실시간 동기화
+     */
+    fun respondToGuardDispatch(
+        context: Context,
+        booking: BookingItem,
+        accept: Boolean,
+        guardName: String,
+        carPlate: String,
+        rejectReason: String = "",
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        try {
+            val now = System.currentTimeMillis()
+            val newDispatchStatus = if (accept) "배차 수락" else "배차 거절"
+            val newStatus = if (accept) "배차 확정 ($guardName 수락)" else "재배차 대기 (가드 거절)"
+            val newVehicleInfo = if (accept) "$carPlate ($guardName)" else booking.vehicleInfo
+            val token = getOrCreateTrackingToken(booking)
+
+            val updates = hashMapOf<String, Any>(
+                "dispatchStatus" to newDispatchStatus,
+                "status" to newStatus,
+                "assignedGuardName" to if (accept) guardName else "",
+                "vehicleInfo" to newVehicleInfo,
+                "dispatchRejectReason" to if (accept) "" else rejectReason,
+                "trackingToken" to token,
+                "updatedAt" to now
+            )
+
+            firestore.collection(ORDERS_COLLECTION)
+                .document(booking.id)
+                .set(updates, SetOptions.merge())
+                .addOnSuccessListener {
+                    syncPublicTrackingSnapshot(
+                        booking.copy(
+                            dispatchStatus = newDispatchStatus,
+                            status = newStatus,
+                            assignedGuardName = if (accept) guardName else "",
+                            vehicleInfo = newVehicleInfo,
+                            trackingToken = token
+                        )
+                    )
+                    ForPetFirebaseMessagingService.sendLocalNotification(
+                        context,
+                        if (accept) "✅ 배차 수락 완료 (${booking.petName})" else "🔄 배차 거절 전송 (${booking.petName})",
+                        if (accept) "$guardName 배정이 확정되었습니다." else "거절 사유: ${rejectReason.ifBlank { "일정 불가" }}"
+                    )
+                    onComplete?.invoke(true)
+                }
+                .addOnFailureListener { e ->
+                    logNonFatal("respondToGuardDispatch", e)
+                    onComplete?.invoke(false)
+                }
+        } catch (e: Exception) {
+            logNonFatal("respondToGuardDispatch", e)
+            onComplete?.invoke(false)
         }
     }
 }

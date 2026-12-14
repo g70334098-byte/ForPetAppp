@@ -117,6 +117,7 @@ fun ForPetMainScreen(
     var selectedTab by remember { mutableIntStateOf(0) }
     var backPressedTime by remember { mutableLongStateOf(0L) }
     var showWelcomePetSetupDialog by remember(showPetSetupOnSignUp) { mutableStateOf(showPetSetupOnSignUp) }
+    var quickBookingPrefill by remember { mutableStateOf<com.example.forpetapp.data.model.QuickBookingPrefill?>(null) }
 
     // 🗺️ 관리자가 수동 수정한 동물병원 핀 좌표 Firestore 실시간 클라우드 수신
     DisposableEffect(Unit) {
@@ -562,6 +563,8 @@ fun ForPetMainScreen(
                     initialAddress = userAddress,
                     initialDetailAddress = userDetailAddress,
                     currentGpsLocation = locationStatusText,
+                    quickBookingPrefill = quickBookingPrefill,
+                    onConsumeQuickBookingPrefill = { quickBookingPrefill = null },
                     onAddBooking = { newBooking ->
                         bookingList.add(0, newBooking)
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
@@ -574,12 +577,30 @@ fun ForPetMainScreen(
                 1 -> BookingHistoryScreen(
                     bookingList = bookingList,
                     onNavigateToHome = { selectedTab = 0 },
-                    onRebookTwoWeeksLater = { booking ->
+                    onOneSecondRebook = { booking ->
+                        quickBookingPrefill = com.example.forpetapp.data.model.QuickBookingPrefill(
+                            hospitalName = booking.hospitalName,
+                            pickupAddress = booking.pickupAddress.ifBlank { userAddress },
+                            pickupDetailAddress = if (booking.pickupAddress.isBlank()) userDetailAddress else "",
+                            symptomNote = booking.symptomNote,
+                            trimType = "📅 예약 진료 (예약 O)",
+                            bannerMessage = "⚡ [${booking.hospitalName}] 이전 예약 정보로 1초 자동 입력되었습니다!"
+                        )
                         selectedTab = 0
+                    },
+                    onRebookTwoWeeksLater = { booking ->
                         val cal = java.util.Calendar.getInstance()
                         cal.add(java.util.Calendar.DAY_OF_YEAR, 14)
                         val twoWeeksLaterStr = java.text.SimpleDateFormat("yyyy년 MM월 dd일", java.util.Locale.KOREAN).format(cal.time)
-                        Toast.makeText(context, "📅 2주 뒤($twoWeeksLaterStr) [${booking.petName} - ${booking.hospitalName}] 재진 예약을 진행해 주세요!", Toast.LENGTH_LONG).show()
+                        quickBookingPrefill = com.example.forpetapp.data.model.QuickBookingPrefill(
+                            hospitalName = booking.hospitalName,
+                            pickupAddress = booking.pickupAddress.ifBlank { userAddress },
+                            pickupDetailAddress = if (booking.pickupAddress.isBlank()) userDetailAddress else "",
+                            symptomNote = "📅 [2주 뒤 재진 예약: $twoWeeksLaterStr] ${booking.symptomNote}",
+                            trimType = "📅 예약 진료 (예약 O)",
+                            bannerMessage = "📅 2주 뒤($twoWeeksLaterStr) [${booking.hospitalName}] 재진 예약 정보 자동 세팅 완료!"
+                        )
+                        selectedTab = 0
                     },
                     onDeleteBooking = { targetBooking ->
                         bookingList.removeAll { it.id == targetBooking.id }

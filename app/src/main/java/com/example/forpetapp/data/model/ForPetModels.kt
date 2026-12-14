@@ -86,6 +86,10 @@ data class BookingItem(
     val petTags: String = "",
     val vetQuestions: String = "",
     val vetAnswers: String = "",
+    val dispatchStatus: String = "배차 대기", // "배차 대기", "배차 수락", "배차 거절"
+    val assignedGuardName: String = "",
+    val dispatchRejectReason: String = "",
+    val trackingToken: String = "",
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스
@@ -140,4 +144,17 @@ data class PetExpenseItem(
     val receiptUriStr: String? = null,
     val note: String = ""
 )
+
+// ⚡ 1초 재예약 & 투약·예방접종 캘린더 원터치 동행 예약 자동 입력 모델
+data class QuickBookingPrefill(
+    val id: Long = System.currentTimeMillis(),
+    val hospitalName: String = "",
+    val pickupAddress: String = "",
+    val pickupDetailAddress: String = "",
+    val symptomNote: String = "",
+    val bookingTime: String = "",
+    val trimType: String = "📅 예약 진료 (예약 O)",
+    val bannerMessage: String = ""
+)
+
 

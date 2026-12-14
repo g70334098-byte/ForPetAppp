@@ -1,0 +1,236 @@
+rules_version = '2';
+
+// 발자국동행(ForPetApp) Cloud Firestore 보안 규칙
+// - Firebase Security Rules Auditor 체크리스트 준수:
+//   1) Create/Update 일관 검증  2) 권한/관리자 클레임 분리  3) 문자열 길이·용량 DoS 제한
+//   4) 타입 검증(string/int/bool/number)  5) 가족 추적(public_tracking) 단건 get 전용(목록 열람 불가, 개인정보 비포함)
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===== 공통 헬퍼 =====
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email in [
+           'g70334098@gmail.com',
+           'admin@baldong.com'
+         ])
+      );
+    }
+
+    function isGuard() {
+      return isSignedIn() && (
+        request.auth.token.guard == true ||
+        isAdmin()
+      );
+    }
+
+    function isOwnerByUidOrEmail(data) {
+      return isSignedIn() && (
+        (data.authUid is string && data.authUid == request.auth.uid) ||
+        (request.auth.token.email_verified == true &&
+         request.auth.token.email is string &&
+         ((data.email is string && data.email == request.auth.token.email) ||
+          (data.userEmail is string && data.userEmail == request.auth.token.email) ||
+          (data.userId is string && data.userId == request.auth.token.email)))
+      );
+    }
+
+    function validStr(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function validOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ===== 1. 회원 프로필 (users) =====
+    match /users/{userDocId} {
+      allow get: if isAdmin() || (isSignedIn() && (
+        userDocId == request.auth.uid ||
+        (request.auth.token.email_verified == true && userDocId == request.auth.token.email) ||
+        isOwnerByUidOrEmail(resource.data)
+      ));
+      allow list: if isAdmin();
+
+      // 신규 가입: 본인 문서만 생성 가능, 초기 포인트는 0~1000P 이내로 제한 (임의 포인트 조작 원천 차단)
+      allow create: if isSignedIn()
+        && request.resource.data.keys().size() <= 25
+        && validOptionalStr(request.resource.data, 'name', 60)
+        && validOptionalStr(request.resource.data, 'phone', 30)
+        && validOptionalStr(request.resource.data, 'email', 120)
+        && validOptionalStr(request.resource.data, 'address', 200)
+        && validOptionalStr(request.resource.data, 'detailAddress', 120)
+        && validOptionalStr(request.resource.data, 'fcmToken', 300)
+        && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 1000))
+        && !('isAdmin' in request.resource.data)
+        && !('role' in request.resource.data)
+        && (isAdmin() || userDocId == request.auth.uid || (request.auth.token.email_verified == true && userDocId == request.auth.token.email) || request.resource.data.authUid == request.auth.uid);
+
+      // 프로필 수정: 본인 또는 관리자만 가능, 일반 회원은 points를 기존보다 늘릴 수 없음 (차감만 허용, 적립은 관리자/서버 함수 전용)
+      allow update: if isAdmin() || (
+        isSignedIn()
+        && (userDocId == request.auth.uid || isOwnerByUidOrEmail(resource.data))
+        && request.resource.data.keys().size() <= 25
+        && validOptionalStr(request.resource.data, 'name', 60)
+        && validOptionalStr(request.resource.data, 'phone', 30)
+        && validOptionalStr(request.resource.data, 'address', 200)
+        && validOptionalStr(request.resource.data, 'detailAddress', 120)
+        && validOptionalStr(request.resource.data, 'fcmToken', 300)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin', 'role', 'authUid'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['points']) ||
+            (request.resource.data.points is int &&
+             request.resource.data.points >= 0 &&
+             request.resource.data.points <= (resource.data.points is int ? resource.data.points : 0)))
+      );
+
+      // 회원 탈퇴: 본인 또는 관리자만 삭제 가능
+      allow delete: if isAdmin() || (isSignedIn() && (userDocId == request.auth.uid || isOwnerByUidOrEmail(resource.data)));
+    }
+
+    // ===== 2. 예약 / 동행 오더 (orders) =====
+    match /orders/{orderId} {
+      allow get: if isAdmin() || isGuard() || isOwnerByUidOrEmail(resource.data);
+      allow list: if isAdmin() || isGuard() || (isSignedIn() && isOwnerByUidOrEmail(resource.data));
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().size() <= 40
+        && validStr(request.resource.data.petName, 60)
+        && validStr(request.resource.data.hospitalName, 120)
+        && validOptionalStr(request.resource.data, 'ownerName', 60)
+        && validOptionalStr(request.resource.data, 'ownerPhone', 30)
+        && validOptionalStr(request.resource.data, 'pickupAddress', 240)
+        && validOptionalStr(request.resource.data, 'symptomNote', 1000)
+        && validOptionalStr(request.resource.data, 'status', 80)
+        && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
+        && (isAdmin() || isGuard() || request.resource.data.authUid == request.auth.uid || isOwnerByUidOrEmail(request.resource.data));
+
+      // 오더 수정: 관리자/가드는 배차·진행상태·진료자료 업데이트, 보호자는 본인 예약의 평점/리뷰/취소 요청만 허용
+      allow update: if isAdmin() || isGuard() || (
+        isOwnerByUidOrEmail(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'guardRating', 'guardReview', 'status', 'updatedAt', 'trackingToken', 'symptomNote'
+        ])
+        && (!('guardRating' in request.resource.data) || (request.resource.data.guardRating is int && request.resource.data.guardRating >= 0 && request.resource.data.guardRating <= 5))
+        && validOptionalStr(request.resource.data, 'guardReview', 1000)
+        && validOptionalStr(request.resource.data, 'status', 80)
+      );
+
+      allow delete: if isAdmin() || isOwnerByUidOrEmail(resource.data);
+
+      // ===== 2-1. 보호자-가드 실시간 1:1 채팅 (orders/{orderId}/chats) =====
+      match /chats/{msgId} {
+        allow read: if isAdmin() || isGuard() || isOwnerByUidOrEmail(get(/databases/$(database)/documents/orders/$(orderId)).data);
+        allow create: if (isAdmin() || isGuard() || isOwnerByUidOrEmail(get(/databases/$(database)/documents/orders/$(orderId)).data))
+          && request.resource.data.keys().hasOnly(['id', 'senderName', 'isDriver', 'messageText', 'photoUri', 'timestamp', 'createdAt', 'senderUid'])
+          && validStr(request.resource.data.senderName, 60)
+          && request.resource.data.isDriver is bool
+          && (request.resource.data.isDriver == false || isGuard())
+          && validStr(request.resource.data.messageText, 1000)
+          && validOptionalStr(request.resource.data, 'photoUri', 2000)
+          && request.resource.data.createdAt is int;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    // ===== 3. 앱 미설치 가족용 실시간 추적 스냅샷 (public_tracking) =====
+    // 개인정보(전화번호, 상세 자택주소, 도어락 비밀번호) 미포함 / 토큰 단건 조회(get)만 허용, 목록 열람(list) 차단
+    match /public_tracking/{trackingToken} {
+      allow get: if trackingToken.size() >= 12;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && trackingToken.size() >= 12
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'petName', 'species', 'hospitalName', 'status',
+          'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
+          'updatedAt', 'isCompleted', 'ownerAuthUid'
+        ])
+        && validStr(request.resource.data.petName, 60)
+        && validStr(request.resource.data.hospitalName, 120)
+        && validStr(request.resource.data.status, 80)
+        && (isAdmin() || isGuard() || request.resource.data.ownerAuthUid == request.auth.uid);
+      allow update: if isSignedIn()
+        && trackingToken.size() >= 12
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'petName', 'species', 'hospitalName', 'status',
+          'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
+          'updatedAt', 'isCompleted', 'ownerAuthUid'
+        ])
+        && validStr(request.resource.data.petName, 60)
+        && validStr(request.resource.data.hospitalName, 120)
+        && validStr(request.resource.data.status, 80)
+        && (isAdmin() || isGuard() ||
+            (resource.data.ownerAuthUid == request.auth.uid &&
+             request.resource.data.ownerAuthUid == resource.data.ownerAuthUid));
+      allow delete: if isAdmin();
+    }
+
+    // ===== 4. 가드 차량 실시간 GPS (guard_live) =====
+    match /guard_live/{carDocId} {
+      // 단건 위치 조회 허용(가족 추적 페이지 연동), 전체 목록 열람은 로그인 사용자/관리자 한정
+      allow get: if true;
+      allow list: if isSignedIn();
+      allow create, update: if isGuard()
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && validOptionalStr(request.resource.data, 'guardName', 60)
+        && validOptionalStr(request.resource.data, 'carPlate', 40);
+      allow delete: if isAdmin();
+    }
+
+    // ===== 5. 가드 계정 및 정산 계좌 (guard_accounts) =====
+    match /guard_accounts/{guardId} {
+      allow read: if isAdmin() || isGuard();
+      allow create, update: if isAdmin() || (
+        isGuard()
+        && request.resource.data.keys().size() <= 15
+        && validOptionalStr(request.resource.data, 'guardName', 60)
+        && validOptionalStr(request.resource.data, 'bankAccount', 120)
+        && validOptionalStr(request.resource.data, 'fcmToken', 300)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ===== 6. 앱 버전 설정 & 병원 좌표 (app_config, hospital_pin_coords) =====
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /hospital_pin_coords/{pinId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ===== 7. 이벤트 응모 내역 (event_submissions) =====
+    match /event_submissions/{subId} {
+      allow read: if isAdmin() || isOwnerByUidOrEmail(resource.data);
+      allow create: if isSignedIn()
+        && request.resource.data.keys().size() <= 15
+        && validOptionalStr(request.resource.data, 'url', 500)
+        && validOptionalStr(request.resource.data, 'status', 40)
+        && request.resource.data.status == '검토 대기';
+      allow update, delete: if isAdmin();
+    }
+
+    // ===== 8. 관리자 전용 컬렉션 (fcm_broadcasts, expenses) =====
+    match /fcm_broadcasts/{broadcastId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /expenses/{expId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 기본값: 그 외 모든 경로 차단
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

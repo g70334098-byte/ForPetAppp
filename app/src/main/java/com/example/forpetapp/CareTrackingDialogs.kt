@@ -459,6 +459,20 @@ fun LiveGpsMapDialog(
                                 Text("담당 $assignedGuardName 직통 안심 통화 연결", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                         }
+
+                        OutlinedButton(
+                            onClick = {
+                                ReportShareHelper.shareFamilyLiveTrackingLink(context, booking)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFF10B981))
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("👨‍👩‍👧‍👦", fontSize = 15.sp)
+                                Text("앱 미설치 가족에게 실시간 위치 링크 공유", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF047857))
+                            }
+                        }
                     }
                 }
             }
@@ -1028,44 +1042,47 @@ fun DriverChatDialog(
 ) {
     val context = LocalContext.current
     var inputChatText by remember { mutableStateOf("") }
+    var isUploadingPhoto by remember { mutableStateOf(false) }
     val chatListState = rememberLazyListState()
+    val assignedGuardName = remember(booking.assignedGuardName, booking.vehicleInfo) {
+        booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
+    }
 
     val chatMessages = remember {
         mutableStateListOf(
             ChatMessage(
-                senderName = "박찬헌 가드",
+                senderName = assignedGuardName,
                 isDriver = true,
-                messageText = "안녕하세요 보호자님! 발자국동행 박찬헌 가드입니다. '${booking.petName}' 아이 안심 케어카에 안전하게 탑승했습니다 🐶",
-                timestamp = "오후 02:08"
-            ),
-            ChatMessage(
-                senderName = "박찬헌 가드",
-                isDriver = true,
-                messageText = "차내 온도 22.5도 유지 중이며, 바디캠으로 아이 상태를 상시 모니터링하고 있습니다!",
-                timestamp = "오후 02:10"
+                messageText = "안녕하세요 보호자님! 발자국동행 $assignedGuardName 입니다. '${booking.petName}' 아이의 안전한 이동을 1:1로 케어하고 있습니다 🐶",
+                timestamp = "실시간 연동"
             )
         )
     }
 
-    // 📸 채팅 사진 첨부 런처
+    // 📸 채팅 사진 첨부 런처 -> Firebase Storage 영구 업로드 후 Firestore 실시간 전송
     val chatPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         uri?.let { pickedUri ->
+            isUploadingPhoto = true
             val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
             val currentTimeStr = timeFormat.format(java.util.Date())
-            val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+            val mySenderName = if (isGuardSide) assignedGuardName else "${booking.ownerName} 보호자님"
+            val storagePath = "orders/${booking.id}/chats/chat_${System.currentTimeMillis()}.jpg"
 
-            val newMsg = ChatMessage(
-                senderName = mySenderName,
-                isDriver = isGuardSide,
-                messageText = "📷 [사진 전송]",
-                timestamp = currentTimeStr,
-                photoUri = pickedUri.toString()
-            )
-            chatMessages.add(newMsg)
-            com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
-            Toast.makeText(context, "📸 사진 메시지가 전송되었습니다!", Toast.LENGTH_SHORT).show()
+            FirebaseSyncManager.uploadImageToCloudStorage(context, pickedUri.toString(), storagePath) { cloudPhotoUrl ->
+                isUploadingPhoto = false
+                val newMsg = ChatMessage(
+                    senderName = mySenderName,
+                    isDriver = isGuardSide,
+                    messageText = "📷 [클라우드 사진 전송]",
+                    timestamp = currentTimeStr,
+                    photoUri = cloudPhotoUrl ?: pickedUri.toString()
+                )
+                chatMessages.add(newMsg)
+                FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+                Toast.makeText(context, "☁️ 사진이 클라우드에 저장되어 실시간 전송되었습니다!", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -1105,7 +1122,7 @@ fun DriverChatDialog(
                     Text(if (isGuardSide) "🐾" else "👨‍✈️", fontSize = 22.sp)
                     Column {
                         Text(
-                            text = if (isGuardSide) "보호자: ${booking.ownerName} (${booking.petName})" else "박찬헌 가드 (담당 가드)",
+                            text = if (isGuardSide) "보호자: ${booking.ownerName} (${booking.petName})" else "$assignedGuardName (담당 가드)",
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
@@ -1150,21 +1167,14 @@ fun DriverChatDialog(
                             ) {
                                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
                                     if (!msg.photoUri.isNullOrEmpty()) {
-                                        val bitmap = remember(msg.photoUri) {
-                                            try {
-                                                val uri = android.net.Uri.parse(msg.photoUri)
-                                                context.contentResolver.openInputStream(uri).use { stream ->
-                                                    android.graphics.BitmapFactory.decodeStream(stream)
-                                                }
-                                            } catch (_: Exception) { null }
-                                        }
+                                        val bitmap = com.example.forpetapp.util.rememberCloudImageBitmap(msg.photoUri)
                                         bitmap?.let { b ->
                                             Image(
                                                 bitmap = b.asImageBitmap(),
                                                 contentDescription = "전송된 사진",
                                                 modifier = Modifier
-                                                    .width(160.dp)
-                                                    .height(120.dp)
+                                                    .width(170.dp)
+                                                    .height(128.dp)
                                                     .clip(RoundedCornerShape(8.dp)),
                                                 contentScale = ContentScale.Crop
                                             )
@@ -1228,7 +1238,7 @@ fun DriverChatDialog(
                                 onClick = {
                                     val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
                                     val currentTimeStr = timeFormat.format(java.util.Date())
-                                    val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+                                    val mySenderName = if (isGuardSide) assignedGuardName else "${booking.ownerName} 보호자님"
 
                                     val newMsg = ChatMessage(
                                         senderName = mySenderName,
@@ -1237,11 +1247,15 @@ fun DriverChatDialog(
                                         timestamp = currentTimeStr
                                     )
                                     chatMessages.add(newMsg)
-                                    com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+                                    FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
                                 },
                                 label = { Text(reply, fontSize = 10.5.sp, fontWeight = FontWeight.Medium) }
                             )
                         }
+                    }
+
+                    if (isUploadingPhoto) {
+                        Text("☁️ 사진 클라우드 업로드 중...", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                     }
 
                     Row(
@@ -1250,6 +1264,7 @@ fun DriverChatDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         IconButton(
+                            enabled = !isUploadingPhoto,
                             onClick = { chatPhotoLauncher.launch("image/*") }
                         ) {
                             Text("📸", fontSize = 20.sp)
@@ -1268,7 +1283,7 @@ fun DriverChatDialog(
                                 if (textToSend.isNotEmpty()) {
                                     val timeFormat = java.text.SimpleDateFormat("a hh:mm", java.util.Locale.KOREAN)
                                     val currentTimeStr = timeFormat.format(java.util.Date())
-                                    val mySenderName = if (isGuardSide) "박찬헌 가드" else "${booking.ownerName} 보호자님"
+                                    val mySenderName = if (isGuardSide) assignedGuardName else "${booking.ownerName} 보호자님"
 
                                     val newMsg = ChatMessage(
                                         senderName = mySenderName,
@@ -1279,7 +1294,7 @@ fun DriverChatDialog(
                                     chatMessages.add(newMsg)
                                     inputChatText = ""
 
-                                    com.example.forpetapp.data.firebase.FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
+                                    FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
 
                                     com.example.forpetapp.service.ForPetFirebaseMessagingService.sendLocalNotification(
                                         context,

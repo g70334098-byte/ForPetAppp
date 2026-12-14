@@ -109,6 +109,7 @@ fun BookingHistoryScreen(
     bookingList: List<BookingItem>,
     onNavigateToHome: () -> Unit,
     onRebookTwoWeeksLater: (BookingItem) -> Unit = {},
+    onOneSecondRebook: (BookingItem) -> Unit = {},
     onDeleteBooking: (BookingItem) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -347,6 +348,65 @@ fun BookingHistoryScreen(
                                             Text("💬 가드 안심 톡", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                         }
                                     }
+
+                                    // 👨‍👩‍👧‍👦 앱 미설치 가족용 실시간 위치 공유 웹 링크 + 배차 상태 안내
+                                    if (booking.dispatchStatus == "ACCEPTED" || booking.assignedGuardName.isNotBlank()) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFFECFDF5),
+                                            border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                                        ) {
+                                            Text(
+                                                "✅ 배차 수락 완료 · 담당 가드: ${booking.assignedGuardName.ifBlank { "박찬헌 가드" }}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF047857),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    } else if (booking.dispatchStatus == "REJECTED") {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = Color(0xFFFEF3C7),
+                                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                        ) {
+                                            Text(
+                                                "🔄 재배차 진행 중${if (booking.dispatchRejectReason.isNotBlank()) " (${booking.dispatchRejectReason})" else ""}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                ReportShareHelper.shareFamilyLiveTrackingLink(context, booking)
+                                            },
+                                            modifier = Modifier.weight(1.3f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("👨‍👩‍👧‍👦 가족 위치 링크 공유", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onOneSecondRebook(booking) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color(0xFFD97706)),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                        ) {
+                                            Text("⚡ 1초 재예약", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706), maxLines = 1)
+                                        }
+                                    }
                                 }
 
                                 val isCancellable = !booking.isCompleted &&
@@ -558,13 +618,26 @@ fun BookingHistoryScreen(
                                     Text("📄 수의사 진료 리포트 보기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 }
 
-                                Button(
-                                    onClick = { onRebookTwoWeeksLater(booking) },
+                                Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text("📅 2주 뒤 같은 시각 재진 예약 ➔", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    Button(
+                                        onClick = { onOneSecondRebook(booking) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEA580C))
+                                    ) {
+                                        Text("⚡ 1초 바로 재예약", fontWeight = FontWeight.ExtraBold, fontSize = 12.sp, maxLines = 1)
+                                    }
+                                    Button(
+                                        onClick = { onRebookTwoWeeksLater(booking) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                                    ) {
+                                        Text("📅 2주 뒤 재진 예약", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                                    }
                                 }
                             }
                         }
@@ -717,7 +790,7 @@ fun BookingHistoryScreen(
                                     Text("터치 시 확대", fontSize = 10.sp, color = Color(0xFF166534))
                                 }
                                 booking.receiptImageUri?.takeIf { it.isNotBlank() }?.let { rUri ->
-                                    val bmp = remember(rUri) { FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, rUri) }
+                                    val bmp = com.example.forpetapp.util.rememberCloudImageBitmap(rUri)
                                     bmp?.let {
                                         Text("• 병원 진료비 영수증 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
                                         Image(
@@ -733,7 +806,7 @@ fun BookingHistoryScreen(
                                     }
                                 }
                                 booking.prescriptionImageUri?.takeIf { it.isNotBlank() }?.let { pUri ->
-                                    val bmp = remember(pUri) { FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, pUri) }
+                                    val bmp = com.example.forpetapp.util.rememberCloudImageBitmap(pUri)
                                     bmp?.let {
                                         Text("• 처방전 및 약 봉투 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
                                         Image(
@@ -1028,7 +1101,7 @@ fun BookingHistoryScreen(
                                 ) {
                                     Text("📸 첨부된 병원 영수증 / 처방전 실물 사진", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                                     report.receiptImageUri?.takeIf { it.isNotBlank() }?.let { rUri ->
-                                        val bmp = remember(rUri) { FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, rUri) }
+                                        val bmp = com.example.forpetapp.util.rememberCloudImageBitmap(rUri)
                                         bmp?.let {
                                             Text("🧾 병원 진료비 영수증 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
                                             Image(
@@ -1044,7 +1117,7 @@ fun BookingHistoryScreen(
                                         }
                                     }
                                     report.prescriptionImageUri?.takeIf { it.isNotBlank() }?.let { pUri ->
-                                        val bmp = remember(pUri) { FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, pUri) }
+                                        val bmp = com.example.forpetapp.util.rememberCloudImageBitmap(pUri)
                                         bmp?.let {
                                             Text("💊 처방전 및 약 봉투 사진 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
                                             Image(

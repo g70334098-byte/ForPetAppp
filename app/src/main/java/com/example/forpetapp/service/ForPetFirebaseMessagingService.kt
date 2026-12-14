@@ -25,9 +25,19 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         android.util.Log.d("ForPetFCM", "New FCM registration token: $token")
-        // 디바이스 로컬 설정에 FCM 토큰 저장
+        // 디바이스 로컬 설정에 FCM 토큰 저장 + 로그인 회원/가드 문서에 클라우드 동기화
         val prefs = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
         prefs.edit { putString("fcm_device_token", token) }
+        try {
+            val uid = com.example.forpetapp.PersistentStorageManager.loadUserId(applicationContext)
+            if (uid.isNotBlank()) {
+                com.example.forpetapp.data.firebase.FirebaseSyncManager.saveUserFcmToken(uid, token)
+            }
+            val guardName = prefs.getString("last_logged_guard_name", null)
+            if (!guardName.isNullOrBlank()) {
+                com.example.forpetapp.data.firebase.FirebaseSyncManager.saveGuardFcmToken(guardName, token)
+            }
+        } catch (_: Exception) {}
     }
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {

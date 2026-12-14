@@ -127,12 +127,17 @@ fun HomeScreenContent(
     initialAddress: String = "",
     initialDetailAddress: String = "",
     currentGpsLocation: String = "부산 전 지역",
+    quickBookingPrefill: com.example.forpetapp.data.model.QuickBookingPrefill? = null,
+    onConsumeQuickBookingPrefill: () -> Unit = {},
     onAddBooking: (BookingItem) -> Unit = {},
     onNavigateToBookingTab: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUserId = remember { PersistentStorageManager.loadUserId(context) }
     var showBookingDialog by remember { mutableStateOf(false) }
+    var pendingPrefillHospital by remember { mutableStateOf("") }
+    var pendingPrefillNote by remember { mutableStateOf("") }
+    var pendingPrefillBanner by remember { mutableStateOf("") }
     var showBookingNoticeDialog by remember { mutableStateOf(false) }
     var showPricingDetailDialog by remember { mutableStateOf(false) }
     var isHospitalReserved by remember { mutableStateOf(true) }
@@ -159,6 +164,35 @@ fun HomeScreenContent(
     var selectedBookingTime by remember { mutableStateOf("오전 10:30") }
     var hospitalReservedTime by remember { mutableStateOf("오전 11:30") }
     var selectedHospital by remember { mutableStateOf<HospitalInfo?>(null) }
+
+    // ⚡ 1초 재예약 / 캘린더 원터치 동행 예약 요청 자동 수신
+    LaunchedEffect(quickBookingPrefill?.id) {
+        val prefill = quickBookingPrefill ?: return@LaunchedEffect
+        selectedTrimType = prefill.trimType.ifBlank { "📅 예약 진료 (예약 O)" }
+        isHospitalReserved = selectedTrimType.contains("예약 O")
+        pendingPrefillHospital = prefill.hospitalName
+        pendingPrefillNote = prefill.symptomNote
+        pendingPrefillBanner = prefill.bannerMessage
+        if (prefill.pickupAddress.isNotBlank()) {
+            userAddress = prefill.pickupAddress
+            if (prefill.pickupDetailAddress.isNotBlank()) {
+                userDetailAddress = prefill.pickupDetailAddress
+            }
+        }
+        if (prefill.bookingTime.isNotBlank()) {
+            selectedBookingTime = prefill.bookingTime
+        }
+        showBookingDialog = true
+        onConsumeQuickBookingPrefill()
+    }
+
+    LaunchedEffect(showBookingDialog) {
+        if (!showBookingDialog) {
+            pendingPrefillHospital = ""
+            pendingPrefillNote = ""
+            pendingPrefillBanner = ""
+        }
+    }
 
     val reviewsList = remember {
         mutableStateListOf<ReviewItem>().apply {
@@ -1904,8 +1938,20 @@ fun HomeScreenContent(
         )
 
         val selectedSymptoms = remember { mutableStateListOf<String>() }
-        var customSymptomNote by remember { mutableStateOf("") }
+        var customSymptomNote by remember(pendingPrefillNote) { mutableStateOf(pendingPrefillNote) }
         var familyPhone by remember { mutableStateOf("") }
+
+        // ⭐ 단골 병원 & 단골 집 주소 즐겨찾기 리스트
+        val favoriteHospitals = remember {
+            mutableStateListOf<String>().apply {
+                addAll(PersistentStorageManager.loadFavoriteHospitals(context))
+            }
+        }
+        val favoriteAddresses = remember {
+            mutableStateListOf<Pair<String, String>>().apply {
+                addAll(PersistentStorageManager.loadFavoriteAddresses(context))
+            }
+        }
 
         // 6. 펫보험 가입 유무 및 진단서 수령 선택
         var hasPetInsurance by remember { mutableStateOf(false) }
@@ -1913,11 +1959,15 @@ fun HomeScreenContent(
         val insuranceCompanies = listOf("메리츠 펫퍼민트", "DB손해보험 펫", "KB손해보험 펫", "삼성화재 펫", "현대해상 펫", "기타 펫보험")
 
         // 4. 부산 동물병원 리스트 연계 선택 상태
-        var selectedHospitalName by remember(activePet) {
-            mutableStateOf(if (activePet.hospital.isNotBlank()) activePet.hospital else "명지24시온누리메디컬센터")
+        var selectedHospitalName by remember(activePet, pendingPrefillHospital) {
+            mutableStateOf(
+                pendingPrefillHospital.ifBlank {
+                    if (activePet.hospital.isNotBlank()) activePet.hospital else "명지24시온누리메디컬센터"
+                }
+            )
         }
         var isCustomHospital by remember { mutableStateOf(false) }
-        var customHospitalName by remember { mutableStateOf("") }
+        var customHospitalName by remember(pendingPrefillHospital) { mutableStateOf(pendingPrefillHospital) }
         var isHospitalDropdownExpanded by remember { mutableStateOf(false) }
         var showBookingHospitalPicker by remember { mutableStateOf(false) }
 
@@ -1948,6 +1998,9 @@ fun HomeScreenContent(
             onDismissRequest = {
                 showBookingDialog = false
                 bookingStep = 1
+                pendingPrefillHospital = ""
+                pendingPrefillNote = ""
+                pendingPrefillBanner = ""
             },
             title = {
                 if (bookingStep == 1) {
@@ -1958,6 +2011,21 @@ fun HomeScreenContent(
                         ) {
                             Text("🏥", fontSize = 20.sp)
                             Text("$selectedTrimType (1/2: 정보 입력)", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (selectedTrimType.contains("긴급")) Color(0xFFDC2626) else Color(0xFF0F172A))
+                        }
+                        if (pendingPrefillBanner.isNotBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFECFDF5),
+                                border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                            ) {
+                                Text(
+                                    pendingPrefillBanner,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF047857),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
                         }
                         Text(
                             if (selectedTrimType.contains("긴급")) "운영시간(09:00~19:00) 내 최우선 속응 케어카가 즉시 배차됩니다. 동물병원 리스트에서 병원을 선택해 주세요."
@@ -2215,17 +2283,76 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 2-3. 📍 자택 주소 직접 입력 및 자동 주소록 저장
+                    // 2-3. 📍 자택 주소 직접 입력 및 단골 주소 즐겨찾기
                     item {
+                        val isCurrentAddrFav = favoriteAddresses.any {
+                            it.first == userAddress.trim() && it.second == userDetailAddress.trim()
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("📍 자택 주소 직접 입력 (자동 주소록 저장)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFE0F2FE)) {
-                                    Text("자동 저장됨 💾", fontSize = 10.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("📍 자택 픽업 주소 (단골 주소 1초 선택)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                Surface(
+                                    modifier = Modifier.clickable {
+                                        if (userAddress.isBlank()) {
+                                            Toast.makeText(context, "주소를 먼저 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            val updated = PersistentStorageManager.toggleFavoriteAddress(context, userAddress, userDetailAddress)
+                                            favoriteAddresses.clear()
+                                            favoriteAddresses.addAll(updated)
+                                            Toast.makeText(
+                                                context,
+                                                if (!isCurrentAddrFav) "⭐ 단골 픽업 주소에 즐겨찾기 등록되었습니다!" else "단골 주소 즐겨찾기가 해제되었습니다.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isCurrentAddrFav) Color(0xFFFEF3C7) else Color(0xFFE0F2FE),
+                                    border = BorderStroke(1.dp, if (isCurrentAddrFav) Color(0xFFF59E0B) else Color(0xFF7DD3FC))
+                                ) {
+                                    Text(
+                                        if (isCurrentAddrFav) "★ 단골 주소 해제" else "⭐ 즐겨찾기 저장",
+                                        fontSize = 10.sp,
+                                        color = if (isCurrentAddrFav) Color(0xFFB45309) else Color(0xFF0284C7),
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+
+                            if (favoriteAddresses.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(favoriteAddresses.size) { idx ->
+                                        val (favAddr, favDetail) = favoriteAddresses[idx]
+                                        val isSelected = (userAddress.trim() == favAddr && userDetailAddress.trim() == favDetail)
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                userAddress = favAddr
+                                                userDetailAddress = favDetail
+                                                PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, favAddr, favDetail, PersistentStorageManager.loadRegisteredCard(context))
+                                                Toast.makeText(context, "📍 단골 주소가 1초 입력되었습니다!", Toast.LENGTH_SHORT).show()
+                                            },
+                                            label = {
+                                                Text(
+                                                    "⭐ ${favAddr.take(16)}${if (favAddr.length > 16) "…" else ""}",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0xFFFEF3C7),
+                                                selectedLabelColor = Color(0xFF92400E)
+                                            )
+                                        )
+                                    }
                                 }
                             }
 
@@ -2535,11 +2662,81 @@ fun HomeScreenContent(
                             isHospitalReserved -> "7. 예약 완료하신 동물병원 선택 & 픽업 시각 🏥"
                             else -> "7. 방문 희망 동물병원 선택 & 픽업 시각 🏥"
                         }
+                        val isCurrentHospitalFav = customHospitalName.isNotBlank() && favoriteHospitals.contains(customHospitalName.trim())
+                        val quickHospitalChips = buildList {
+                            addAll(favoriteHospitals)
+                            if (activePet.hospital.isNotBlank() && !contains(activePet.hospital)) {
+                                add(activePet.hospital)
+                            }
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                sectionTitle,
-                                fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A)
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    sectionTitle,
+                                    fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (customHospitalName.isNotBlank()) {
+                                    Surface(
+                                        modifier = Modifier.clickable {
+                                            val updated = PersistentStorageManager.toggleFavoriteHospital(context, customHospitalName)
+                                            favoriteHospitals.clear()
+                                            favoriteHospitals.addAll(updated)
+                                            Toast.makeText(
+                                                context,
+                                                if (!isCurrentHospitalFav) "⭐ [${customHospitalName}] 단골 병원으로 즐겨찾기 등록되었습니다!" else "단골 병원 즐겨찾기가 해제되었습니다.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (isCurrentHospitalFav) Color(0xFFFEF3C7) else Color(0xFFF1F5F9),
+                                        border = BorderStroke(1.dp, if (isCurrentHospitalFav) Color(0xFFF59E0B) else Color(0xFFCBD5E1))
+                                    ) {
+                                        Text(
+                                            if (isCurrentHospitalFav) "★ 단골 병원" else "⭐ 단골 등록",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isCurrentHospitalFav) Color(0xFFB45309) else Color(0xFF475569),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (quickHospitalChips.isNotEmpty()) {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    items(quickHospitalChips.size) { idx ->
+                                        val favHosp = quickHospitalChips[idx]
+                                        val isPicked = (customHospitalName == favHosp)
+                                        FilterChip(
+                                            selected = isPicked,
+                                            onClick = {
+                                                customHospitalName = favHosp
+                                                selectedHospitalName = favHosp
+                                                Toast.makeText(context, "🏥 단골 병원 [$favHosp] 1초 선택 완료!", Toast.LENGTH_SHORT).show()
+                                            },
+                                            label = {
+                                                Text(
+                                                    "⭐ $favHosp",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = Color(0xFFE0F2FE),
+                                                selectedLabelColor = Color(0xFF0369A1)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
 
                             Surface(
                                 modifier = Modifier
@@ -4514,6 +4711,15 @@ fun HomeScreenContent(
             onNavigateToBooking = {
                 showMedicationVaccineDialog = false
                 showBookingNoticeDialog = true
+            },
+            onQuickBookSchedule = { hospitalName, scheduleNote ->
+                showMedicationVaccineDialog = false
+                selectedTrimType = "📅 예약 진료 (예약 O)"
+                isHospitalReserved = true
+                pendingPrefillHospital = hospitalName
+                pendingPrefillNote = scheduleNote
+                pendingPrefillBanner = "📅 투약·예방접종 캘린더 일정이 예약서에 자동 입력되었습니다!"
+                showBookingDialog = true
             }
         )
     }

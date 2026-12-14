@@ -352,6 +352,9 @@ fun DriverMainDashboardScreen(
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
+    val guardPrefs = remember { context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE) }
+    val activeGuardName = remember { guardPrefs.getString("last_logged_guard_name", null)?.ifBlank { "박찬헌 가드" } ?: "박찬헌 가드" }
+    val activeCarPlate = remember { guardPrefs.getString("guard_car_plate", null)?.ifBlank { "발동 케어카 (부산 38가 5394)" } ?: "발동 케어카 (부산 38가 5394)" }
     var isBodycamActive by remember { mutableStateOf(true) }
     var showGuardEarningsDialog by remember { mutableStateOf(false) }
     var selectedOrderForGpsMap by remember { mutableStateOf<BookingItem?>(null) }
@@ -359,7 +362,20 @@ fun DriverMainDashboardScreen(
     var selectedOrderForReport by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForHandOff by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForQuickNotify by remember { mutableStateOf<BookingItem?>(null) }
+    var selectedOrderForReject by remember { mutableStateOf<BookingItem?>(null) }
     var unlockedDoorlockId by remember { mutableStateOf<String?>(null) }
+
+    // 🔔 가드 로그인 시 FCM 토큰 및 guards 토픽 자동 등록 (신규 배차 원격 푸시 수신용)
+    LaunchedEffect(activeGuardName) {
+        try {
+            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+                .addOnSuccessListener { token ->
+                    if (!token.isNullOrBlank()) {
+                        FirebaseSyncManager.saveGuardFcmToken(activeGuardName, token)
+                    }
+                }
+        } catch (_: Exception) {}
+    }
 
     val driverOrders = remember {
         mutableStateListOf<BookingItem>().apply {
@@ -425,7 +441,7 @@ fun DriverMainDashboardScreen(
                 title = {
                     Column {
                         Text("👨‍✈️ 담당 가드 워크스페이스", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                        Text("박찬헌 가드 (차량: 부산 38가 5394)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
+                        Text("$activeGuardName ($activeCarPlate)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
                     }
                 },
                 actions = {
@@ -604,39 +620,108 @@ fun DriverMainDashboardScreen(
 
                             HorizontalDivider()
 
-                            if (order.status.contains("승낙 대기") || order.status.contains("접수 대기") || order.status.contains("대기")) {
+                            val isDispatchAccepted = order.dispatchStatus == "배차 수락" || order.assignedGuardName.isNotBlank()
+                            val isDispatchRejected = order.dispatchStatus == "배차 거절"
+
+                            if (!order.isCompleted && !isDispatchAccepted) {
                                 Surface(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFFFEF3C7),
-                                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                    color = if (isDispatchRejected) Color(0xFFFEF2F2) else Color(0xFFFEF3C7),
+                                    border = BorderStroke(1.dp, if (isDispatchRejected) Color(0xFFFECACA) else Color(0xFFFDE68A))
                                 ) {
-                                    Row(
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text("⏳ 새로운 예약 승낙 대기 중", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFB45309))
-                                            Text("가드가 승낙하기 전까지 보호자가 직접 취소 가능합니다.", fontSize = 10.sp, color = Color(0xFF92400E))
-                                        }
-                                        Button(
-                                            onClick = {
-                                                val updatedOrder = order.copy(status = "배차 확정 (가드 수락 완료)")
-                                                driverOrders[index] = updatedOrder
-                                                PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                                                FirebaseSyncManager.updateOrderStatus(context, order.id, "배차 확정 (가드 수락 완료)", order.petName)
-                                                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                                                sendSystemPushNotification(context, "✅ [발자국동행] 가드 배차 수락", "[${order.petName}] 담당 가드가 오더를 승낙 및 배차 확정하였습니다.")
-                                                Toast.makeText(context, "✅ [${order.petName}] 오더를 승낙하였습니다.", Toast.LENGTH_SHORT).show()
-                                            },
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                            shape = RoundedCornerShape(8.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text("⚡ 오더 승낙", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White)
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    if (isDispatchRejected) "❌ 배차 거절됨 (재배차 대기)" else "🚨 신규 배차 수락 대기 중",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.sp,
+                                                    color = if (isDispatchRejected) Color(0xFFB91C1C) else Color(0xFFB45309)
+                                                )
+                                                Text(
+                                                    if (isDispatchRejected) "사유: ${order.dispatchRejectReason.ifBlank { "일정 불가" }} (재수락 가능)"
+                                                    else "수락 즉시 고객 앱·가족 추적 링크에 담당 가드($activeGuardName)가 배정됩니다.",
+                                                    fontSize = 10.sp,
+                                                    color = if (isDispatchRejected) Color(0xFF991B1B) else Color(0xFF92400E)
+                                                )
+                                            }
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Button(
+                                                onClick = {
+                                                    val updatedOrder = order.copy(
+                                                        dispatchStatus = "배차 수락",
+                                                        assignedGuardName = activeGuardName,
+                                                        vehicleInfo = "$activeCarPlate ($activeGuardName)",
+                                                        status = "배차 확정 ($activeGuardName 수락)",
+                                                        dispatchRejectReason = ""
+                                                    )
+                                                    driverOrders[index] = updatedOrder
+                                                    PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                                                    FirebaseSyncManager.respondToGuardDispatch(
+                                                        context = context,
+                                                        booking = updatedOrder,
+                                                        accept = true,
+                                                        guardName = activeGuardName,
+                                                        carPlate = activeCarPlate
+                                                    )
+                                                    Toast.makeText(context, "✅ [${order.petName}] 배차를 수락했습니다! 고객에게 알림이 전송됩니다.", Toast.LENGTH_SHORT).show()
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            ) {
+                                                Text("✅ 배차 수락", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White)
+                                            }
+                                            OutlinedButton(
+                                                onClick = { selectedOrderForReject = order },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(8.dp),
+                                                border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                                                contentPadding = PaddingValues(vertical = 8.dp)
+                                            ) {
+                                                Text("❌ 배차 거절", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFFDC2626))
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (isDispatchAccepted && !order.isCompleted) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "✅ 배차 수락 확정 · 담당: ${order.assignedGuardName.ifBlank { activeGuardName }}",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF047857)
+                                        )
+                                        TextButton(
+                                            onClick = { ReportShareHelper.shareFamilyLiveTrackingLink(context, order) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                        ) {
+                                            Text("🔗 가족추적 링크", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                         }
                                     }
                                 }
@@ -999,9 +1084,12 @@ fun DriverMainDashboardScreen(
                                 driverOrders.add(0, updatedOrder)
                             }
 
-                            // 2. 디스크 저장소에 100% 영구 저장 및 서버 동기화!
+                            // 2. 디스크 저장소 저장 + 영수증/처방전 Firebase Storage 영구 업로드 및 Firestore 동기화!
                             PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                            FirebaseSyncManager.syncOrderToCloud(updatedOrder, context)
+                            FirebaseSyncManager.uploadMedicalAssetsToStorageAndSync(context, updatedOrder) { syncedOrder, _ ->
+                                val idx2 = driverOrders.indexOfFirst { it.id == syncedOrder.id }
+                                if (idx2 != -1) driverOrders[idx2] = syncedOrder
+                            }
 
                             // 3. 실시간 푸시 알림 발송
                             ForPetFirebaseMessagingService.sendLocalNotification(
@@ -1061,9 +1149,92 @@ fun DriverMainDashboardScreen(
         )
     }
 
+    // ❌ 배차 거절 사유 선택 다이얼로그 (거절 시 관리자 포털로 즉시 재배차 요청 동기화)
+    selectedOrderForReject?.let { rejectOrder ->
+        val rejectReasons = listOf(
+            "타 동행 운행 중 (일정 중복)",
+            "차량 점검 / 휴무",
+            "원거리 호출 (인근 가드 재배정 요청)",
+            "긴급 상황으로 수행 불가"
+        )
+        var chosenReason by remember(rejectOrder.id) { mutableStateOf(rejectReasons.first()) }
+        var customReason by remember(rejectOrder.id) { mutableStateOf("") }
+
+        AlertDialog(
+            onDismissRequest = { selectedOrderForReject = null },
+            title = { Text("❌ 배차 거절 사유 선택", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFDC2626)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "'${rejectOrder.petName}' (${rejectOrder.hospitalName}) 배차를 거절하면 관리자 관제 포털에 즉시 재배차 요청으로 표시됩니다.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569)
+                    )
+                    rejectReasons.forEach { reason ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosenReason = reason }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            RadioButton(
+                                selected = (chosenReason == reason),
+                                onClick = { chosenReason = reason }
+                            )
+                            Text(reason, fontSize = 12.5.sp, color = Color(0xFF0F172A))
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customReason,
+                        onValueChange = { customReason = it },
+                        label = { Text("기타 사유 직접 입력 (선택)", fontSize = 11.sp) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val finalReason = customReason.trim().ifBlank { chosenReason }
+                        val idx = driverOrders.indexOfFirst { it.id == rejectOrder.id }
+                        val updated = rejectOrder.copy(
+                            dispatchStatus = "배차 거절",
+                            status = "재배차 대기 (가드 거절)",
+                            assignedGuardName = "",
+                            dispatchRejectReason = finalReason
+                        )
+                        if (idx != -1) driverOrders[idx] = updated
+                        PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                        FirebaseSyncManager.respondToGuardDispatch(
+                            context = context,
+                            booking = rejectOrder,
+                            accept = false,
+                            guardName = activeGuardName,
+                            carPlate = activeCarPlate,
+                            rejectReason = finalReason
+                        )
+                        Toast.makeText(context, "🔄 배차 거절($finalReason) 처리되어 재배차 대기 상태로 전환되었습니다.", Toast.LENGTH_LONG).show()
+                        selectedOrderForReject = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("배차 거절 확정", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedOrderForReject = null }) {
+                    Text("취소")
+                }
+            }
+        )
+    }
+
     if (showGuardEarningsDialog) {
         GuardEarningsDialog(
-            guardName = "박찬헌 가드",
+            guardName = activeGuardName,
             driverOrders = driverOrders,
             onDismiss = { showGuardEarningsDialog = false }
         )

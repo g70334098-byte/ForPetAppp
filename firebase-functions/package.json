@@ -1,0 +1,15 @@
+{
+  "name": "forpetapp-functions",
+  "description": "발자국동행 원격 자동 FCM 푸시 & 카카오 알림톡 자동 발송 Cloud Functions",
+  "scripts": {
+    "deploy": "firebase deploy --only functions"
+  },
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.1.0"
+  }
+}

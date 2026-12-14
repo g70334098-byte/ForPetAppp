@@ -2829,4 +2829,84 @@ object PersistentStorageManager {
     fun loadLargeFontMode(context: android.content.Context): Boolean {
         return getPrefs(context).getBoolean("large_font_enabled", false)
     }
+
+    // ⭐ 단골 동물병원 즐겨찾기 영구 저장/로드
+    fun saveFavoriteHospitals(context: android.content.Context, hospitals: List<String>) {
+        val arr = org.json.JSONArray()
+        hospitals.distinct().filter { it.isNotBlank() }.take(10).forEach { arr.put(it) }
+        getPrefs(context).edit(commit = true) { putString("favorite_hospitals_json", arr.toString()) }
+    }
+
+    fun loadFavoriteHospitals(context: android.content.Context): List<String> {
+        val jsonStr = getPrefs(context).getString("favorite_hospitals_json", null) ?: return emptyList()
+        val result = mutableListOf<String>()
+        try {
+            val arr = org.json.JSONArray(jsonStr)
+            for (i in 0 until arr.length()) {
+                val item = arr.optString(i).trim()
+                if (item.isNotEmpty()) result.add(item)
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
+    fun toggleFavoriteHospital(context: android.content.Context, hospitalName: String): List<String> {
+        val cleaned = hospitalName.trim()
+        if (cleaned.isEmpty()) return loadFavoriteHospitals(context)
+        val current = loadFavoriteHospitals(context).toMutableList()
+        if (current.contains(cleaned)) {
+            current.remove(cleaned)
+        } else {
+            current.add(0, cleaned)
+        }
+        saveFavoriteHospitals(context, current)
+        return loadFavoriteHospitals(context)
+    }
+
+    // ⭐ 단골 집/픽업 주소 즐겨찾기 영구 저장/로드 (도로명 주소 + 상세 주소 Pair)
+    fun saveFavoriteAddresses(context: android.content.Context, addresses: List<Pair<String, String>>) {
+        val arr = org.json.JSONArray()
+        addresses
+            .filter { it.first.isNotBlank() }
+            .distinctBy { "${it.first.trim()}|${it.second.trim()}" }
+            .take(8)
+            .forEach { (addr, detail) ->
+                val obj = org.json.JSONObject()
+                obj.put("addr", addr.trim())
+                obj.put("detail", detail.trim())
+                arr.put(obj)
+            }
+        getPrefs(context).edit(commit = true) { putString("favorite_addresses_json", arr.toString()) }
+    }
+
+    fun loadFavoriteAddresses(context: android.content.Context): List<Pair<String, String>> {
+        val jsonStr = getPrefs(context).getString("favorite_addresses_json", null) ?: return emptyList()
+        val result = mutableListOf<Pair<String, String>>()
+        try {
+            val arr = org.json.JSONArray(jsonStr)
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val addr = obj.optString("addr").trim()
+                val detail = obj.optString("detail").trim()
+                if (addr.isNotEmpty()) result.add(addr to detail)
+            }
+        } catch (_: Exception) {}
+        return result
+    }
+
+    fun toggleFavoriteAddress(context: android.content.Context, address: String, detail: String): List<Pair<String, String>> {
+        val cleanAddr = address.trim()
+        val cleanDetail = detail.trim()
+        if (cleanAddr.isEmpty()) return loadFavoriteAddresses(context)
+        val current = loadFavoriteAddresses(context).toMutableList()
+        val existingIdx = current.indexOfFirst { it.first == cleanAddr && it.second == cleanDetail }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(0, cleanAddr to cleanDetail)
+        }
+        saveFavoriteAddresses(context, current)
+        return loadFavoriteAddresses(context)
+    }
 }
+
