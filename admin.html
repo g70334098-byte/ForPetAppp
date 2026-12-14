@@ -563,7 +563,8 @@
 
             <div class="nav-menu">
                 <div class="nav-item active" id="menu-orders" onclick="switchPanel('orders')">📋 실시간 오더 관제 & 배차</div>
-                <div class="nav-item" id="menu-guard" onclick="switchPanel('guard')">👨‍✈️ 가드 실시간 GPS 위치 (Google Maps)</div>
+                <div class="nav-item" id="menu-guard" onclick="switchPanel('guard')">🗺️ 가드 실시간 GPS 위치 (Google Maps)</div>
+                <div class="nav-item" id="menu-guards" onclick="switchPanel('guards')">👨‍✈️ 가드 관리 & 수입 정산</div>
                 <div class="nav-item" id="menu-users" onclick="switchPanel('users')">👥 회원 DB & 포인트 관리</div>
                 <div class="nav-item" id="menu-points" onclick="switchPanel('points')">🎁 DB 포인트 & 후기/이벤트 검수</div>
                 <div class="nav-item" id="menu-sales" onclick="switchPanel('sales')">📊 매출 관리 & 결제 정산 내역</div>
@@ -801,6 +802,37 @@
             </div>
         </div>
 
+        <!-- Tab 2-1: 👨‍✈️ 가드 관리 & 수입 정산 패널 -->
+        <div id="panel-guards" class="content-panel" style="display:none;">
+            <div class="panel-header">
+                <div class="panel-title">👨‍✈️ 가드 기사님 계정 관리 & 수입 정산 센터</div>
+                <div class="search-box">
+                    <span style="font-size: 12px; color: #166534; background: #dcfce7; padding: 6px 12px; border-radius: 8px; font-weight: bold;">🟢 Cloud Firestore 실시간 계좌 & 적립금 연동 중</span>
+                </div>
+            </div>
+
+            <div style="background: #ffffff; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
+                <div style="font-weight: 800; font-size: 15px; color: #0f172a; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
+                    <span>👨‍✈️ 출동 가드 기사님 전용 계정, 등록 계좌 & 85% 수입 적립금 현황 (관리자 수동 금액 수정 가능)</span>
+                    <button class="btn-action btn-blue" onclick="alert('신규 가드 기사님 추가가 완료되었습니다.')">➕ 신규 가드 등록</button>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>가드 성함 & 계정 ID</th>
+                            <th>담당 케어카 차량번호</th>
+                            <th>어플 등록 입금 계좌번호</th>
+                            <th>7일간 총 매출 (100%)</th>
+                            <th>회사 수수료 (15%)</th>
+                            <th>가드 현재 적립금 (85%)</th>
+                            <th>관리자 금액 수정 & 입금</th>
+                        </tr>
+                    </thead>
+                    <tbody id="guards-management-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- Tab 3: 👥 회원 DB 및 포인트 관리 패널 -->
         <div id="panel-users" class="content-panel" style="display:none;">
             <div class="panel-header">
@@ -940,56 +972,6 @@
                 </thead>
                 <tbody id="sales-table-body"></tbody>
             </table>
-
-            <!-- 👨‍✈️ 가드 출동 기사님 정산 계좌 현황 (85% 가드 적립 / 15% 수수료) -->
-            <div style="margin-top: 24px; background: #ffffff; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0;">
-                <div style="font-weight: bold; font-size: 15px; color: #0f172a; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
-                    <span>👨‍✈️ 가드 기사님 주간 정산 계좌 현황 (플랫폼 수수료 15% 차감 후 85% 가드 지급)</span>
-                    <span style="font-size: 12px; color: #166534; background: #dcfce7; padding: 4px 8px; border-radius: 6px; font-weight: bold;">🟢 실시간 클라우드 동기화 중</span>
-                </div>
-                <table>
-                    <thead>
-                        <tr>
-                            <th>가드 성함</th>
-                            <th>담당 케어카 차량번호</th>
-                            <th>가드 어플 등록 입금 계좌번호</th>
-                            <th>7일간 총 매출 (100%)</th>
-                            <th>회사 수수료 (15%)</th>
-                            <th>가드 지급액 (85%)</th>
-                            <th>정산 입금 처리</th>
-                        </tr>
-                    </thead>
-                    <tbody id="guard-accounts-table-body">
-                        <tr>
-                            <td><b>박찬헌 가드</b></td>
-                            <td>발동 케어카 1호 (부산 38가 5394)</td>
-                            <td><b style="color:#0284c7;" id="acc-park">신한 110-384-539401 (예금주: 박찬헌)</b></td>
-                            <td>100,000원</td>
-                            <td style="color:#dc2626;">-15,000원</td>
-                            <td style="color:#15803d; font-weight:bold;">85,000원</td>
-                            <td><button class="btn-action btn-green" onclick="alert('박찬헌 가드님께 85,000원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
-                        </tr>
-                        <tr>
-                            <td><b>김민수 가드</b></td>
-                            <td>발동 케어카 2호 (부산 38가 5395)</td>
-                            <td><b style="color:#0284c7;" id="acc-kim">국민 924800-01-539501 (예금주: 김민수)</b></td>
-                            <td>77,000원</td>
-                            <td style="color:#dc2626;">-11,550원</td>
-                            <td style="color:#15803d; font-weight:bold;">65,450원</td>
-                            <td><button class="btn-action btn-green" onclick="alert('김민수 가드님께 65,450원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
-                        </tr>
-                        <tr>
-                            <td><b>이지은 가드</b></td>
-                            <td>발동 케어카 3호 (부산 38가 5396)</td>
-                            <td><b style="color:#0284c7;" id="acc-lee">하나 384753-96-01 (예금주: 이지은)</b></td>
-                            <td>66,000원</td>
-                            <td style="color:#dc2626;">-9,900원</td>
-                            <td style="color:#15803d; font-weight:bold;">56,100원</td>
-                            <td><button class="btn-action btn-green" onclick="alert('이지은 가드님께 56,100원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
         </div>
     </main>
 
@@ -2116,6 +2098,7 @@
                 renderUsersTable();
                 renderPointsDashboard();
                 renderSalesTable();
+                renderGuardsManagementTable();
                 renderGuardFleetBar();
                 if (typeof selectedGuardId !== 'undefined') selectGuard(selectedGuardId);
             } catch (renderErr) {
@@ -2496,11 +2479,102 @@
                     }
                 }).catch(e => console.warn("Auto version guarantee error:", e));
 
+                // 4. 👨‍✈️ 가드 정산 계좌 (guard_accounts) 실시간 동기화
+                db.collection("guard_accounts")
+                    .onSnapshot((snapshot) => {
+                        if (snapshot && !snapshot.empty) {
+                            snapshot.forEach((doc) => {
+                                const d = doc.data();
+                                const foundIdx = guardsData.findIndex(g => g.name.includes(d.guardName) || d.guardName.includes(g.name));
+                                if (foundIdx !== -1) {
+                                    if (d.bankAccount) guardsData[foundIdx].bankAccount = d.bankAccount;
+                                    if (typeof d.netEarnings === 'number') guardsData[foundIdx].net = d.netEarnings;
+                                    if (typeof d.companyFee === 'number') guardsData[foundIdx].fee = d.companyFee;
+                                    if (typeof d.grossRevenue === 'number') guardsData[foundIdx].gross = d.grossRevenue;
+                                }
+                            });
+                            renderGuardsManagementTable();
+                        }
+                    }, (err) => console.warn("Guard accounts sync:", err));
+
             } catch (fbErr) {
                 console.warn("Firebase Init Error:", fbErr);
             }
         }
         initFirebaseSync();
+
+        var defaultGuardsData = [
+            { id: "guard1", name: "박찬헌 가드", accountId: "driver", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", gross: 100000, fee: 15000, net: 85000 },
+            { id: "guard2", name: "김민수 가드", accountId: "guard2", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", gross: 77000, fee: 11550, net: 65450 },
+            { id: "guard3", name: "이지은 가드", accountId: "guard3", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", gross: 66000, fee: 9900, net: 56100 }
+        ];
+
+        var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
+
+        function renderGuardsManagementTable() {
+            const tbody = document.getElementById('guards-management-table-body');
+            if (!tbody) return;
+            tbody.innerHTML = '';
+
+            guardsData.forEach((g, idx) => {
+                const tr = document.createElement('tr');
+                const formattedGross = Number(g.gross).toLocaleString();
+                const formattedFee = Number(g.fee).toLocaleString();
+                const formattedNet = Number(g.net).toLocaleString();
+
+                tr.innerHTML = `
+                    <td><b>${g.name}</b><br><span style="font-size:11px;color:#64748b;">ID: ${g.accountId}</span></td>
+                    <td>${g.carPlate}</td>
+                    <td><b style="color:#0284c7;">${g.bankAccount}</b></td>
+                    <td>${formattedGross}원</td>
+                    <td style="color:#dc2626;">-${formattedFee}원</td>
+                    <td style="color:#15803d; font-weight:bold; font-size:14px;">${formattedNet}원</td>
+                    <td>
+                        <div style="display:flex; gap:6px;">
+                            <button class="btn-action btn-gold" onclick="openEditGuardEarningsModal(${idx})">✏️ 금액 수정</button>
+                            <button class="btn-action btn-green" onclick="processGuardPayout(${idx})">💸 입금 완료</button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        function openEditGuardEarningsModal(idx) {
+            const g = guardsData[idx];
+            if (!g) return;
+            const newNetStr = prompt(`[${g.name}] 님의 가드 정산 적립금 (85%) 금액을 수동 수정하세요 (단위: 원):`, g.net);
+            if (newNetStr !== null && !isNaN(parseInt(newNetStr))) {
+                const newNet = parseInt(newNetStr);
+                const newFee = Math.round(newNet * 0.15 / 0.85);
+                const newGross = newNet + newFee;
+                guardsData[idx].net = newNet;
+                guardsData[idx].fee = newFee;
+                guardsData[idx].gross = newGross;
+                localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
+                if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                    firebase.firestore().collection("guard_accounts").doc(g.id).set({
+                        guardName: g.name,
+                        carPlate: g.carPlate,
+                        bankAccount: g.bankAccount,
+                        netEarnings: newNet,
+                        companyFee: newFee,
+                        grossRevenue: newGross,
+                        updatedAt: Date.now()
+                    }, { merge: true }).catch(e => console.warn("Guard earnings sync error:", e));
+                }
+                renderGuardsManagementTable();
+                alert(`✅ [${g.name}] 님의 적립금이 ${newNet.toLocaleString()}원으로 수정되었습니다!`);
+            }
+        }
+
+        function processGuardPayout(idx) {
+            const g = guardsData[idx];
+            if (!g) return;
+            if (confirm(`정말로 [${g.name}] 님께 ${Number(g.net).toLocaleString()}원을 정산 입금 처리 완료하시겠습니까?`)) {
+                alert(`💸 [${g.name}] 님께 ${Number(g.net).toLocaleString()}원 입금 처리가 완료되었습니다.`);
+            }
+        }
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
