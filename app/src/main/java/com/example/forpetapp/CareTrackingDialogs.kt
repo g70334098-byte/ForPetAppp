@@ -388,10 +388,10 @@ fun LiveGpsMapDialog(
                                 settings.allowFileAccessFromFileURLs = true
                                 @Suppress("DEPRECATION")
                                 settings.allowUniversalAccessFromFileURLs = true
-                                settings.setSupportZoom(true)
-                                settings.builtInZoomControls = true
+                                settings.setSupportZoom(false)
+                                settings.builtInZoomControls = false
                                 settings.displayZoomControls = false
-                                settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                                settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
                                 webViewClient = object : android.webkit.WebViewClient() {
                                     override fun onRenderProcessGone(view: android.webkit.WebView?, detail: android.webkit.RenderProcessGoneDetail?): Boolean {
                                         try {

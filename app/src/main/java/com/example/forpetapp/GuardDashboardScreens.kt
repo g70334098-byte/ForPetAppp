@@ -1571,10 +1571,10 @@ fun GuardMapScreen() {
                         settings.allowFileAccessFromFileURLs = true
                         @Suppress("DEPRECATION")
                         settings.allowUniversalAccessFromFileURLs = true
-                        settings.setSupportZoom(true)
-                        settings.builtInZoomControls = true
+                        settings.setSupportZoom(false)
+                        settings.builtInZoomControls = false
                         settings.displayZoomControls = false
-                        settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                        settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
                         settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                         webChromeClient = object : android.webkit.WebChromeClient() {
                             override fun onConsoleMessage(consoleMessage: android.webkit.ConsoleMessage?): Boolean {

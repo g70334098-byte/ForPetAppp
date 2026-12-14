@@ -280,6 +280,7 @@
             background: transparent !important;
             border: none !important;
             overflow: visible !important;
+            transform-origin: 0 0 !important;
         }
         .hosp-pin-wrap {
             position: relative;
@@ -292,10 +293,23 @@
         .hosp-pin-wrap > .custom-hosp-badge-special {
             position: absolute !important;
             left: 0 !important;
-            bottom: 8px !important;
+            bottom: 7px !important;
             transform: translateX(-50%) !important;
             z-index: 3;
             cursor: pointer;
+        }
+        /* 축소 모드(zoom < 13)에서는 미니 핀 정중앙을 실제 좌표 (0,0)에 완전 밀착 고정 -> 축소 시 북쪽 떠밀림 0px */
+        .map-zoomed-out .hosp-pin-tip,
+        .map-zoomed-out .hosp-pin-dot {
+            display: none !important;
+        }
+        .map-zoomed-out .hosp-pin-wrap > .custom-hosp-badge,
+        .map-zoomed-out .hosp-pin-wrap > .custom-hosp-badge-regular,
+        .map-zoomed-out .hosp-pin-wrap > .custom-hosp-badge-special {
+            top: 0 !important;
+            bottom: auto !important;
+            left: 0 !important;
+            transform: translate(-50%, -50%) !important;
         }
         .hosp-pin-tip {
             position: absolute;
@@ -403,7 +417,7 @@
 
                 L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-                map.on('zoomend', function() {
+                function syncZoomedOutClass() {
                     var container = document.getElementById('map');
                     if (container) {
                         if (map.getZoom() < 13) {
@@ -412,11 +426,9 @@
                             container.classList.remove('map-zoomed-out');
                         }
                     }
-                });
-                if (map.getZoom() < 13) {
-                    var container = document.getElementById('map');
-                    if (container) container.classList.add('map-zoomed-out');
                 }
+                map.on('zoom zoomend', syncZoomedOutClass);
+                syncZoomedOutClass();
 
                 // 🗺️ 한국어 정밀 지적도 타일 레이어 (회색 화면 방지 & 100% 선명도 보장)
                 L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ko', {
