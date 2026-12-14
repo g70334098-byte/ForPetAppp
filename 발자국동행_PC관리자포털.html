@@ -2545,7 +2545,10 @@
         // ☁️ Firebase Firestore 실시간 연동 (스마트폰 앱 ↔ 관리자 웹 포털 실시간 동기화)
         function initFirebaseSync() {
             try {
-                if (typeof firebase === 'undefined') return;
+                if (typeof firebase === 'undefined' || !firebase) {
+                    console.warn("Firebase SDK not loaded, running in offline mode.");
+                    return;
+                }
                 const firebaseConfig = {
                     apiKey: "AIzaSyD3T4gWVuK2S_V9FCF8dMjVUPNmNg_tuL4",
                     authDomain: "forpetapp-c603e.firebaseapp.com",
@@ -2555,7 +2558,7 @@
                     appId: "1:797590460763:android:95849f156161f738f9e27e"
                 };
 
-                if (!firebase.apps.length) {
+                if (!firebase.apps || !firebase.apps.length) {
                     firebase.initializeApp(firebaseConfig);
                 }
                 const db = firebase.firestore();
