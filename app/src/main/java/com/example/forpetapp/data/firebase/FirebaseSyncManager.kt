@@ -559,6 +559,26 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 🏦 가드 기사님 정산 계좌번호 클라우드 Firestore 실시간 저장
+     */
+    fun saveGuardBankAccountToCloud(guardName: String, carPlate: String, bankAccount: String) {
+        try {
+            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            val data = hashMapOf(
+                "guardName" to guardName,
+                "carPlate" to carPlate,
+                "bankAccount" to bankAccount,
+                "updatedAt" to System.currentTimeMillis()
+            )
+            firestore.collection("guard_accounts")
+                .document(sanitizedDocId)
+                .set(data, SetOptions.merge())
+        } catch (e: Exception) {
+            Log.e(TAG, "saveGuardBankAccountToCloud error: ${e.message}")
+        }
+    }
+
+    /**
      * 🔔 관리자 전용 FCM 푸시 알림 브로드캐스트 전송 (Firestore 저장 및 푸시 알림 발송)
      */
     fun sendFcmBroadcastNotification(

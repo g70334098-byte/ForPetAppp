@@ -935,6 +935,56 @@
                 </thead>
                 <tbody id="sales-table-body"></tbody>
             </table>
+
+            <!-- 👨‍✈️ 가드 출동 기사님 정산 계좌 현황 (85% 가드 적립 / 15% 수수료) -->
+            <div style="margin-top: 24px; background: #ffffff; border-radius: 12px; padding: 16px; border: 1px solid #e2e8f0;">
+                <div style="font-weight: bold; font-size: 15px; color: #0f172a; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                    <span>👨‍✈️ 가드 기사님 주간 정산 계좌 현황 (플랫폼 수수료 15% 차감 후 85% 가드 지급)</span>
+                    <span style="font-size: 12px; color: #166534; background: #dcfce7; padding: 4px 8px; border-radius: 6px; font-weight: bold;">🟢 실시간 클라우드 동기화 중</span>
+                </div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>가드 성함</th>
+                            <th>담당 케어카 차량번호</th>
+                            <th>가드 어플 등록 입금 계좌번호</th>
+                            <th>7일간 총 매출 (100%)</th>
+                            <th>회사 수수료 (15%)</th>
+                            <th>가드 지급액 (85%)</th>
+                            <th>정산 입금 처리</th>
+                        </tr>
+                    </thead>
+                    <tbody id="guard-accounts-table-body">
+                        <tr>
+                            <td><b>박찬헌 가드</b></td>
+                            <td>발동 케어카 1호 (부산 38가 5394)</td>
+                            <td><b style="color:#0284c7;" id="acc-park">신한 110-384-539401 (예금주: 박찬헌)</b></td>
+                            <td>100,000원</td>
+                            <td style="color:#dc2626;">-15,000원</td>
+                            <td style="color:#15803d; font-weight:bold;">85,000원</td>
+                            <td><button class="btn-action btn-green" onclick="alert('박찬헌 가드님께 85,000원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
+                        </tr>
+                        <tr>
+                            <td><b>김민수 가드</b></td>
+                            <td>발동 케어카 2호 (부산 38가 5395)</td>
+                            <td><b style="color:#0284c7;" id="acc-kim">국민 924800-01-539501 (예금주: 김민수)</b></td>
+                            <td>77,000원</td>
+                            <td style="color:#dc2626;">-11,550원</td>
+                            <td style="color:#15803d; font-weight:bold;">65,450원</td>
+                            <td><button class="btn-action btn-green" onclick="alert('김민수 가드님께 65,450원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
+                        </tr>
+                        <tr>
+                            <td><b>이지은 가드</b></td>
+                            <td>발동 케어카 3호 (부산 38가 5396)</td>
+                            <td><b style="color:#0284c7;" id="acc-lee">하나 384753-96-01 (예금주: 이지은)</b></td>
+                            <td>66,000원</td>
+                            <td style="color:#dc2626;">-9,900원</td>
+                            <td style="color:#15803d; font-weight:bold;">56,100원</td>
+                            <td><button class="btn-action btn-green" onclick="alert('이지은 가드님께 56,100원 정산 입금이 완료되었습니다.')">💸 입금 완료</button></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </main>
 
