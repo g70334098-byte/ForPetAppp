@@ -446,6 +446,217 @@ fun AdaptiveAppIcon(
 
 // 📱 인증/로그인 컴포넌트(PhoneVerificationDialog, LoginScreen, SignUpScreen)는 ui.auth 패키지로 분리됨
 
+// 👤 가드 전용 쿠팡이츠 배달파트너 스타일 마이페이지 & 수입 정산 대시보드 화면
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GuardMyPageTabScreen(
+    guardName: String = "박찬헌 가드",
+    driverOrders: List<BookingItem>,
+    onLogout: () -> Unit
+) {
+    val context = LocalContext.current
+    var bankAccountInput by remember { mutableStateOf("신한 110-384-539401 (예금주: 박찬헌)") }
+
+    val totalGrossRevenue = driverOrders.sumOf { order ->
+        order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+    }
+    val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
+    val companyFeeTotal = totalGrossRevenue - guardNetEarnings
+
+    val formattedGross = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(totalGrossRevenue)
+    val formattedNet = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardNetEarnings)
+    val formattedFee = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(companyFeeTotal)
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF8FAFC))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. 가드 프로필 카드 (쿠팡이츠 파트너 스타일)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Surface(shape = CircleShape, color = Color(0xFF0284C7)) {
+                                Text("👨‍✈️", fontSize = 24.sp, modifier = Modifier.padding(10.dp))
+                            }
+                            Column {
+                                Text(guardName, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color.White)
+                                Text("발동 케어카 1호 (부산 38가 5394 / 레이)", fontSize = 11.5.sp, color = Color(0xFF38BDF8))
+                            }
+                        }
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF166534)) {
+                            Text("⭐ 4.95 (128건)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 이번 주 수입 정산 상자 (85% 가드 적립)
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFDCFCE7)),
+                border = BorderStroke(1.5.dp, Color(0xFF86EFAC)),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("💵", fontSize = 18.sp)
+                            Text("이번 주 누적 정산 수입 (85% 적립)", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF166534))
+                        }
+                        Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF166534)) {
+                            Text("주간 정산 85%", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                        }
+                    }
+
+                    Text(
+                        text = "${formattedNet}원",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 28.sp,
+                        color = Color(0xFF15803D)
+                    )
+
+                    HorizontalDivider(color = Color(0xFFBBF7D0))
+
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("총 콜 결제액 (100%):", fontSize = 12.sp, color = Color(0xFF334155))
+                        Text("${formattedGross}원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("회사 수수료 (15% 차감):", fontSize = 12.sp, color = Color(0xFFDC2626))
+                        Text("-${formattedFee}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                    }
+
+                    Button(
+                        onClick = {
+                            Toast.makeText(context, "💸 주간 정산 입금 신청이 접수되었습니다! (매주 월요일 등록된 계좌로 정기 입금됩니다)", Toast.LENGTH_LONG).show()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534))
+                    ) {
+                        Text("💸 주간 정산 계좌 입금 신청", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                    }
+                }
+            }
+        }
+
+        // 3. 7일간 콜 내역 & 건별 수입 리스트
+        item {
+            Text("📅 최근 7일간 운행 콜 내역 & 건별 정산 (총 ${driverOrders.size}건)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+        }
+
+        if (driverOrders.isEmpty()) {
+            item {
+                Box(modifier = Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
+                    Text("최근 7일간 운행한 콜 내역이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                }
+            }
+        } else {
+            items(driverOrders.size) { idx ->
+                val order = driverOrders[idx]
+                val orderPrice = order.estimatedPrice.replace("[^0-9]".toRegex(), "").toIntOrNull() ?: 33000
+                val guardEarn = (orderPrice * 0.85).toInt()
+                val feeAmt = orderPrice - guardEarn
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(order.serviceType, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                            Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
+                                Text("85% 적립 ✓", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            }
+                        }
+                        Text("🐾 ${order.petName} | 🏥 ${order.hospitalName}", fontSize = 12.sp, color = Color(0xFF1E293B), fontWeight = FontWeight.Medium)
+                        Text("⏰ 운행 일시: ${order.time}", fontSize = 11.5.sp, color = Color.Gray)
+                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("콜 결제 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(orderPrice)}원 (수수료 15% -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(feeAmt)}원)", fontSize = 11.sp, color = Color.Gray)
+                            Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF15803D))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. 정산 계좌 등록 및 관리자 로그아웃
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text("🏦 정산 수입 입금 계좌 설정", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
+                    OutlinedTextField(
+                        value = bankAccountInput,
+                        onValueChange = { bankAccountInput = it },
+                        label = { Text("입금 은행 및 계좌번호 (예금주)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    OutlinedButton(
+                        onClick = onLogout,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Red)
+                    ) {
+                        Text("🚪 가드 워크스페이스 로그아웃", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
 // 👨‍✈️ 담당 가드 전용 메인 대시보드 화면
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -582,6 +793,17 @@ fun DriverMainDashboardScreen(
                     onClick = { currentGuardTab = 1 },
                     icon = { Text("🗺️", fontSize = 18.sp) },
                     label = { Text("관제 지도", fontWeight = if (currentGuardTab == 1) FontWeight.Bold else FontWeight.Normal) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF0284C7),
+                        selectedTextColor = Color(0xFF0284C7),
+                        indicatorColor = Color(0xFFE0F2FE)
+                    )
+                )
+                NavigationBarItem(
+                    selected = (currentGuardTab == 2),
+                    onClick = { currentGuardTab = 2 },
+                    icon = { Text("👤", fontSize = 18.sp) },
+                    label = { Text("마이페이지", fontWeight = if (currentGuardTab == 2) FontWeight.Bold else FontWeight.Normal) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = Color(0xFF0284C7),
                         selectedTextColor = Color(0xFF0284C7),
@@ -941,13 +1163,25 @@ fun DriverMainDashboardScreen(
                 }
             }
         }
-    } else {
+    } else if (currentGuardTab == 1) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
             GuardMapScreen()
+        }
+    } else if (currentGuardTab == 2) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            GuardMyPageTabScreen(
+                guardName = "박찬헌 가드",
+                driverOrders = driverOrders,
+                onLogout = onLogout
+            )
         }
     }
 }
