@@ -10,6 +10,40 @@
     <!-- Firebase Cloud Firestore 실시간 연동 SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <script>
+        function switchPanel(panelName) {
+            try {
+                var panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'];
+                for (var i = 0; i < panels.length; i++) {
+                    var p = panels[i];
+                    var el = document.getElementById('panel-' + p);
+                    var menu = document.getElementById('menu-' + p);
+                    if (el) {
+                        el.style.display = (p === panelName) ? 'block' : 'none';
+                    }
+                    if (menu) {
+                        if (p === panelName) {
+                            menu.classList.add('active');
+                        } else {
+                            menu.classList.remove('active');
+                        }
+                    }
+                }
+                if (panelName === 'expenses' && typeof renderExpensesTable === 'function') renderExpensesTable();
+                if (panelName === 'guards' && typeof renderGuardsManagementTable === 'function') renderGuardsManagementTable();
+                if (panelName === 'points' && typeof renderPointsDashboard === 'function') renderPointsDashboard();
+                if (panelName === 'sales' && typeof renderSalesTable === 'function') renderSalesTable();
+                if (panelName === 'users' && typeof renderUsersTable === 'function') renderUsersTable();
+                if (panelName === 'orders' && typeof renderOrdersTable === 'function') renderOrdersTable();
+                if (panelName === 'guard' && typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
+                    setTimeout(function() { googleMap.invalidateSize(); }, 100);
+                }
+            } catch (err) {
+                console.error("switchPanel error:", err);
+            }
+        }
+        window.switchPanel = switchPanel;
+    </script>
     <style>
         :root {
             --bg-dark: #f8f6f0;        /* 따뜻한 감성 베이지/크림 관제 메인 배경 */
