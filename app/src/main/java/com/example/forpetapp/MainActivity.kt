@@ -216,7 +216,7 @@ fun ForPetApp() {
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            249L
+            250L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {
