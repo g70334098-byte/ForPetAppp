@@ -1473,10 +1473,31 @@
         ];
 
         var defaultUsers = [
-            { docId: "010-3786-5394", name: "최지훈 대표님", provider: "🔴 Google 계정 (g70334098@gmail.com)", phone: "010-3786-5394", address: "주소 미등록 (마이페이지 설정 필요)", pet: "초코 (말티즈, 3살)", points: 1000, pointLogs: [] },
+            { docId: "010-3786-5394", name: "최지훈 대표님", provider: "🔴 Google 계정 (g70334098@gmail.com)", phone: "010-3786-5394", address: "부산 강서구 명지국제8로 150 삼정그린코아", pet: "초코 (말티즈, 3살)", points: 1000, pointLogs: [] },
             { docId: "010-7521-7399", name: "이선하 대표님", provider: "🔐 ID/PW 계정 (seonha2525)", phone: "010-7521-7399", address: "부산 사하구 낙동대로 550 자이아파트 202동", pet: "해피 (푸들, 2살)", points: 1000, pointLogs: [] },
-            { docId: "010-1234-5678", name: "홍길동 보호자님", provider: "💛 카카오톡 계정 (kakao_hong_1004)", phone: "010-1234-5678", address: "부산 사상구 괘법동 센트럴아파트", pet: "몽이 (포메라니안, 4살)", points: 1000, pointLogs: [] }
+            { docId: "010-1234-5678", name: "홍길동 보호자님", provider: "💛 카카오톡 계정 (kakao_hong_1004)", phone: "010-1234-5678", address: "부산 사상구 괘법동 센트럴아파트 101동", pet: "몽이 (포메라니안, 4살)", points: 1000, pointLogs: [] },
+            { docId: "010-2345-6789", name: "김수현 회원님", provider: "💛 카카오톡 계정", phone: "010-2345-6789", address: "부산 강서구 명지동 오션시티 3단지", pet: "코코 (시츄, 5살)", points: 4000, pointLogs: [] },
+            { docId: "010-3456-7890", name: "박서준 회원님", provider: "🔴 Google 계정", phone: "010-3456-7890", address: "부산 사하구 하단동 가락타운 105동", pet: "두부 (비숑, 2살)", points: 1000, pointLogs: [] },
+            { docId: "010-4567-8901", name: "이지은 회원님", provider: "💛 카카오톡 계정", phone: "010-4567-8901", address: "부산 해운대구 우동 마린시티 자이", pet: "루비 (요크셔테리어, 6살)", points: 7000, pointLogs: [] },
+            { docId: "010-5678-9012", name: "정민호 회원님", provider: "🔴 Google 계정", phone: "010-5678-9012", address: "경남 양산시 물금읍 범어리 힐스테이트", pet: "까미 (닥스훈트, 4살)", points: 1000, pointLogs: [] },
+            { docId: "010-6789-0123", name: "최유리 회원님", provider: "💛 카카오톡 계정", phone: "010-6789-0123", address: "부산 동래구 명륜동 아이파크 102동", pet: "보리 (골든리트리버, 3살)", points: 1000, pointLogs: [] },
+            { docId: "010-7890-1234", name: "강동원 회원님", provider: "🔴 Google 계정", phone: "010-7890-1234", address: "부산 금정구 남산동 럭키아파트", pet: "별이 (페르시안 고양이, 5살)", points: 3000, pointLogs: [] },
+            { docId: "010-8901-2345", name: "윤아름 회원님", provider: "💛 카카오톡 계정", phone: "010-8901-2345", address: "경남 양산시 덕계동 코아루아파트", pet: "달이 (코숏 고양이, 2살)", points: 1000, pointLogs: [] }
         ];
+
+        for (let i = 11; i <= 64; i++) {
+            const padNum = String(i).padStart(2, '0');
+            defaultUsers.push({
+                docId: `010-50${padNum}-99${padNum}`,
+                name: `안심회원 ${i}호님`,
+                provider: i % 2 === 0 ? "💛 카카오톡 계정" : "🔴 Google 계정",
+                phone: `010-50${padNum}-99${padNum}`,
+                address: i % 3 === 0 ? `부산 강서구 명지동 협성휴포레 ${100+i}동` : (i % 3 === 1 ? `부산 사하구 하단동 ${200+i}동` : `경남 양산시 물금읍 ${300+i}동`),
+                pet: i % 2 === 0 ? `아이${i} (강아지, ${i%5+1}살)` : `야옹이${i} (고양이, ${i%4+1}살)`,
+                points: (i % 5 === 0) ? 4000 : 1000,
+                pointLogs: []
+            });
+        }
 
         var defaultSales = [
             { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 동행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
@@ -1820,8 +1841,7 @@
             }
         ];
 
-        let guardsData = JSON.parse(localStorage.getItem('baljaguk_guards')) || defaultGuards;
-        let selectedGuardId = guardsData[0] ? guardsData[0].id : "guard_1";
+        var selectedGuardId = (guardsData && guardsData[0]) ? guardsData[0].id : "guard1";
 
         function persistGuards() {
             try {
