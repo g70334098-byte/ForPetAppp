@@ -429,16 +429,20 @@ fun LoginScreen(
                             val trimmedId = userId.trim()
                             val trimmedPw = userPw.trim()
 
-                            // 1) 🔐 관리자 Salted SHA-256 검증 (평문 비밀번호 완전 제거)
+                            // 1) 🔐 관리자 Salted SHA-256 검증 + Firebase Auth Custom Claims(admin=true) 실인증
                             val verifiedAdminName = com.example.forpetapp.util.AuthSecurityHelper.verifyAdmin(trimmedId, trimmedPw)
                             if (verifiedAdminName != null) {
                                 errorMessage = ""
-                                Toast.makeText(context, "👑 총괄 대표 관리자 대시보드 ($verifiedAdminName)로 로그인되었습니다!", Toast.LENGTH_SHORT).show()
-                                onLoginSuccess(true, true, verifiedAdminName)
+                                com.google.firebase.auth.FirebaseAuth.getInstance()
+                                    .signInWithEmailAndPassword("$trimmedId@baldong.com", trimmedPw)
+                                    .addOnCompleteListener {
+                                        Toast.makeText(context, "👑 총괄 대표 관리자 대시보드 ($verifiedAdminName)로 로그인되었습니다!", Toast.LENGTH_SHORT).show()
+                                        onLoginSuccess(true, true, verifiedAdminName)
+                                    }
                                 return@Button
                             }
 
-                            // 2) 🔐 전담 가드 Salted SHA-256 검증 & 프로필 동적 저장
+                            // 2) 🔐 전담 가드 Salted SHA-256 검증 + Firebase Auth Custom Claims(guard=true) 실인증
                             val verifiedGuard = com.example.forpetapp.util.AuthSecurityHelper.verifyGuard(trimmedId, trimmedPw)
                             if (verifiedGuard != null) {
                                 errorMessage = ""
@@ -451,33 +455,39 @@ fun LoginScreen(
                                     .putString("logged_guard_phone", verifiedGuard.phone)
                                     .apply()
 
-                                Toast.makeText(context, "👨‍✈️ 담당 가드(${verifiedGuard.name}) 계정으로 인증되었습니다!", Toast.LENGTH_SHORT).show()
-                                val hasCamera = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                val hasAudio = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                val hasLocation = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
-                                                  androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                val finishGuardSignIn = {
+                                    Toast.makeText(context, "👨‍✈️ 담당 가드(${verifiedGuard.name}) 계정으로 인증되었습니다!", Toast.LENGTH_SHORT).show()
+                                    val hasCamera = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    val hasAudio = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    val hasLocation = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                                                      androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
-                                if (!hasCamera || !hasAudio || !hasLocation) {
-                                    Toast.makeText(context, "📹 [가드 안심 권한] 바디캠 라이브 및 GPS 관제를 위해 카메라/오디오/위치 권한을 허용해 주세요.", Toast.LENGTH_SHORT).show()
-                                    guardPermissionLauncher.launch(
-                                        arrayOf(
-                                            android.Manifest.permission.CAMERA,
-                                            android.Manifest.permission.RECORD_AUDIO,
-                                            android.Manifest.permission.ACCESS_FINE_LOCATION,
-                                            android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                    if (!hasCamera || !hasAudio || !hasLocation) {
+                                        Toast.makeText(context, "📹 [가드 안심 권한] 바디캠 라이브 및 GPS 관제를 위해 카메라/오디오/위치 권한을 허용해 주세요.", Toast.LENGTH_SHORT).show()
+                                        guardPermissionLauncher.launch(
+                                            arrayOf(
+                                                android.Manifest.permission.CAMERA,
+                                                android.Manifest.permission.RECORD_AUDIO,
+                                                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                                                android.Manifest.permission.ACCESS_COARSE_LOCATION
+                                            )
                                         )
-                                    )
-                                } else {
-                                    try {
-                                        val serviceIntent = Intent(context, GuardGpsForegroundService::class.java)
-                                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                                            context.startForegroundService(serviceIntent)
-                                        } else {
-                                            context.startService(serviceIntent)
-                                        }
-                                    } catch (_: Exception) {}
-                                    onDriverLoginSuccess()
+                                    } else {
+                                        try {
+                                            val serviceIntent = Intent(context, GuardGpsForegroundService::class.java)
+                                            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                                                context.startForegroundService(serviceIntent)
+                                            } else {
+                                                context.startService(serviceIntent)
+                                            }
+                                        } catch (_: Exception) {}
+                                        onDriverLoginSuccess()
+                                    }
                                 }
+
+                                com.google.firebase.auth.FirebaseAuth.getInstance()
+                                    .signInWithEmailAndPassword("$trimmedId@baldong.com", trimmedPw)
+                                    .addOnCompleteListener { finishGuardSignIn() }
                             } else {
                                 errorMessage = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
                                 Toast.makeText(context, "아이디 및 비밀번호를 확인해 주세요.", Toast.LENGTH_SHORT).show()

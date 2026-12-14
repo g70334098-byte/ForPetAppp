@@ -632,12 +632,12 @@ object FirebaseSyncManager {
                     ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
                     onComplete?.invoke(true)
                 }
-                .addOnFailureListener {
-                    ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
-                    onComplete?.invoke(true)
+                .addOnFailureListener { err ->
+                    logNonFatal("sendFcmBroadcastNotification", err)
+                    onComplete?.invoke(false)
                 }
         } catch (e: Exception) {
-            ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
+            logNonFatal("sendFcmBroadcastNotification", e)
             onComplete?.invoke(false)
         }
     }
@@ -1006,6 +1006,113 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 👑 관리자 전용 구조화 회원 모델 (실제 Firestore 문서 ID 보존 — 유령 문서 생성 방지)
+     */
+    data class AdminCloudUser(
+        val docId: String,
+        val name: String,
+        val phone: String,
+        val email: String,
+        val provider: String,
+        val petSummary: String,
+        val points: Int
+    )
+
+    fun listenToCloudUsersDetailed(
+        onUsersUpdated: (List<AdminCloudUser>) -> Unit,
+        onError: ((String) -> Unit)? = null
+    ): ListenerRegistration? {
+        return try {
+            firestore.collection(USERS_COLLECTION)
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null) {
+                        Log.w(TAG, "listenToCloudUsersDetailed error: ${error.message}")
+                        onError?.invoke(error.message ?: "회원 목록 로드 실패")
+                        return@addSnapshotListener
+                    }
+                    if (snapshot != null) {
+                        val list = snapshot.documents.mapNotNull { doc ->
+                            try {
+                                AdminCloudUser(
+                                    docId = doc.id,
+                                    name = doc.getString("name")?.ifBlank { "발자국보호자" } ?: "발자국보호자",
+                                    phone = doc.getString("phone")?.ifBlank { "연락처 미등록" } ?: "연락처 미등록",
+                                    email = doc.getString("email").orEmpty(),
+                                    provider = doc.getString("provider")?.ifBlank { "일반" } ?: "일반",
+                                    petSummary = doc.getString("petSummary")?.ifBlank { "미등록" } ?: "미등록",
+                                    points = (doc.get("points") as? Number)?.toInt()
+                                        ?: doc.getString("points")?.toIntOrNull()
+                                        ?: 0
+                                )
+                            } catch (_: Exception) {
+                                null
+                            }
+                        }.sortedByDescending { it.points }
+                        onUsersUpdated(list)
+                    }
+                }
+        } catch (e: Exception) {
+            logNonFatal("listenToCloudUsersDetailed", e)
+            onError?.invoke(e.message ?: "회원 목록 리스너 오류")
+            null
+        }
+    }
+
+    /**
+     * 💳 관리자 전용 예약 정산 완료 / 100% 환불 취소 실반영 (Firestore 상태 갱신 + 사용 포인트 자동 환원)
+     */
+    fun adminSettleOrRefundOrder(
+        order: BookingItem,
+        isRefund: Boolean,
+        onComplete: ((Boolean, String) -> Unit)? = null
+    ) {
+        try {
+            val newStatus = if (isRefund) "💳 관리자 환불/가결제 취소 완료" else "✅ 관리자 최종 정산 완료"
+            val updateMap = hashMapOf<String, Any>(
+                "status" to newStatus,
+                "isCompleted" to true,
+                "dispatchStatus" to if (isRefund) "REFUNDED" else "SETTLED",
+                "updatedAt" to System.currentTimeMillis()
+            )
+            firestore.collection(ORDERS_COLLECTION).document(order.id)
+                .set(updateMap, SetOptions.merge())
+                .addOnSuccessListener {
+                    val refundPts = if (isRefund) {
+                        com.example.forpetapp.domain.BookingPricingEngine.calculateRefundPoints(
+                            order.usedPoints,
+                            order.symptomNote
+                        )
+                    } else 0
+
+                    val targetUserDoc = order.userId.ifBlank { order.userEmail }
+                    if (isRefund && refundPts > 0 && targetUserDoc.isNotBlank()) {
+                        adminAdjustUserPointsInCloud(
+                            targetDocId = targetUserDoc,
+                            deltaPoints = refundPts,
+                            reasonTitle = "🔄 [관리자 환불 취소] ${order.petName} 예약 사용 포인트 환원"
+                        ) { ptOk, newPts ->
+                            val msg = if (ptOk) {
+                                "💳 환불 완료 + 사용 포인트 ${refundPts}P 자동 환원 (회원 보유: ${newPts}P)"
+                            } else {
+                                "💳 주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
+                            }
+                            onComplete?.invoke(true, msg)
+                        }
+                    } else {
+                        onComplete?.invoke(true, if (isRefund) "💳 가결제 환불 취소 처리가 서버에 반영되었습니다." else "✅ 최종 정산 완료 처리가 서버에 반영되었습니다.")
+                    }
+                }
+                .addOnFailureListener { err ->
+                    logNonFatal("adminSettleOrRefundOrder", err)
+                    onComplete?.invoke(false, "서버 반영 실패: ${err.message}")
+                }
+        } catch (e: Exception) {
+            logNonFatal("adminSettleOrRefundOrder", e)
+            onComplete?.invoke(false, "처리 중 오류: ${e.message}")
+        }
+    }
+
+    /**
      * 5. 앱 필수 최소 버전 실시간 감지 (강제 업데이트 체크)
      */
     fun listenToAppVersionConfig(
@@ -1290,9 +1397,13 @@ object FirebaseSyncManager {
             }
             val docRef = firestore.collection(USERS_COLLECTION).document(cleanDocId)
             docRef.get().addOnSuccessListener { doc ->
-                val currentPts = (doc?.get("points") as? Number)?.toInt() ?: doc?.getString("points")?.toIntOrNull() ?: 1000
+                if (doc == null || !doc.exists()) {
+                    onComplete?.invoke(false, 0)
+                    return@addOnSuccessListener
+                }
+                val currentPts = (doc.get("points") as? Number)?.toInt() ?: doc.getString("points")?.toIntOrNull() ?: 0
                 val newPts = (currentPts + deltaPoints).coerceAtLeast(0)
-                val existingLogsJson = doc?.getString("point_logs_json") ?: "[]"
+                val existingLogsJson = doc.getString("point_logs_json") ?: "[]"
                 val logsArray = try {
                     org.json.JSONArray(existingLogsJson)
                 } catch (_: Exception) {

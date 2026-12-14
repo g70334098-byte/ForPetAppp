@@ -4623,7 +4623,8 @@ fun HomeScreenContent(
                                             TextButton(
                                                 onClick = {
                                                     reviewsList.remove(review)
-                                                    Toast.makeText(context, "🗑️ 관리자 권한으로 후기가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                                    PersistentStorageManager.saveReviewsList(context, reviewsList)
+                                                    Toast.makeText(context, "🗑️ 관리자 권한으로 후기가 영구 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                                 },
                                                 contentPadding = PaddingValues(0.dp)
                                             ) {
