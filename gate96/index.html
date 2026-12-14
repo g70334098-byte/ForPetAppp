@@ -584,6 +584,69 @@
 </head>
 <body>
 
+    <!-- 🔒 관리자 보안 인증 모달 (대표님 전용 안전 로그인) -->
+    <div id="admin-auth-modal" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.94); z-index: 999999; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(8px);">
+        <div style="background: white; padding: 40px 36px; border-radius: 20px; width: 92%; max-width: 400px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); text-align: center;">
+            <div style="font-size: 42px; margin-bottom: 12px;">🔒</div>
+            <h2 style="font-size: 20px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">발자국동행 관리자 보안 인증</h2>
+            <p style="font-size: 13px; color: #64748b; margin-bottom: 24px; line-height: 1.5;">총괄 관리자(대표님) 전용 포털입니다.<br>보안을 위해 비밀번호를 입력해 주세요.</p>
+            <input type="password" id="admin-pwd-input" placeholder="관리자 비밀번호를 입력하세요" autocomplete="current-password" style="width: 100%; padding: 14px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 15px; margin-bottom: 14px; text-align: center; outline: none; box-sizing: border-box;" onkeydown="if(event.key==='Enter') verifyAdminPwd()">
+            <div id="admin-auth-err" style="color: #dc2626; font-size: 12px; font-weight: bold; margin-bottom: 12px; display: none;">❌ 비밀번호가 올바르지 않습니다. 다시 확인해 주세요.</div>
+            <button type="button" onclick="verifyAdminPwd()" style="width: 100%; padding: 14px; background: #0284c7; color: white; border: none; border-radius: 10px; font-weight: bold; font-size: 15px; cursor: pointer;">안전 로그인 ➔</button>
+            <div style="margin-top: 16px; font-size: 11px; color: #94a3b8;">© WithPaw Inc. Secure Access Control</div>
+        </div>
+    </div>
+    <script>
+        function verifyAdminPwd() {
+            var pwdInput = document.getElementById('admin-pwd-input');
+            var pwd = pwdInput ? pwdInput.value.trim() : '';
+            if (pwd === "942800" || pwd === "7521739ee@" || pwd === "gate96") {
+                try { sessionStorage.setItem('adminAuth', 'true'); } catch (e) {}
+                unlockAdminDashboard();
+            } else {
+                var errEl = document.getElementById('admin-auth-err');
+                if (errEl) errEl.style.display = 'block';
+                if (pwdInput) {
+                    pwdInput.value = '';
+                    pwdInput.focus();
+                }
+            }
+        }
+
+        function unlockAdminDashboard() {
+            var modal = document.getElementById('admin-auth-modal');
+            if (modal && modal.parentNode) {
+                modal.parentNode.removeChild(modal);
+            }
+            try {
+                if (typeof persistData === 'function') {
+                    persistData();
+                }
+            } catch (e) {
+                console.warn("unlockAdminDashboard refresh error:", e);
+            }
+        }
+
+        function lockAdminDashboard() {
+            try { sessionStorage.removeItem('adminAuth'); } catch (e) {}
+            location.reload();
+        }
+
+        (function initAdminAuthGate() {
+            try {
+                if (sessionStorage.getItem('adminAuth') === 'true') {
+                    var modal = document.getElementById('admin-auth-modal');
+                    if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
+                } else {
+                    setTimeout(function() {
+                        var input = document.getElementById('admin-pwd-input');
+                        if (input) input.focus();
+                    }, 50);
+                }
+            } catch (e) {}
+        })();
+    </script>
+
     <!-- 사이드바 -->
     <aside class="sidebar">
         <div>
@@ -609,7 +672,10 @@
                 <h4>최지훈 대표님</h4>
                 <p>👑 총괄 대표 관리자</p>
             </div>
-            <span class="badge badge-active" style="font-size:11px;">🔒 관제 시스템 가동 중</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+                <span class="badge badge-active" style="font-size:11px;">🔒 관제 가동 중</span>
+                <button type="button" onclick="lockAdminDashboard()" style="background:#334155; color:#f8fafc; border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;" title="관리자 화면 잠금">잠금</button>
+            </div>
         </div>
     </aside>
 
