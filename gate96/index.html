@@ -3217,15 +3217,25 @@
             const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             tbody.innerHTML = '';
 
-            usersData.forEach((user, index) => {
+            const list = (usersData && usersData.length > 0) ? usersData : defaultUsers;
+
+            list.forEach((user, index) => {
+                if (!user) return;
                 const displayMemberName = user.name || user.realName || user.ownerRealName || "안심회원님";
-
-                const match = displayMemberName.toLowerCase().includes(query) ||
-                    (user.phone && user.phone.includes(query)) ||
-                    (user.provider && user.provider.toLowerCase().includes(query));
-                if (!match) return;
-
+                const userPhone = user.phone || user.docId || "010-0000-0000";
+                const userAddr = user.address || "주소 미등록";
+                const userPet = user.pet || "반려동물";
                 const providerStr = user.provider || "🔴 Google 계정";
+
+                if (query !== '') {
+                    const m1 = displayMemberName.toLowerCase().includes(query);
+                    const m2 = userPhone.toLowerCase().includes(query);
+                    const m3 = providerStr.toLowerCase().includes(query);
+                    const m4 = userAddr.toLowerCase().includes(query);
+                    const m5 = userPet.toLowerCase().includes(query);
+                    if (!m1 && !m2 && !m3 && !m4 && !m5) return;
+                }
+
                 const badgeClass = providerStr.includes('Google') ? 'badge-red' : (providerStr.includes('카카오') ? 'badge-yellow' : 'badge-blue');
                 const pts = typeof user.points === 'number' ? user.points : 1000;
                 const verifiedBadge = `<span class="badge badge-active" style="background:#0284c7; color:white; font-size:10px; margin-left:4px;">✅ 본인 실명 인증</span>`;
@@ -3238,9 +3248,9 @@
                 tr.innerHTML = `
                     <td><div style="display:flex; align-items:center;">${avatarHtml}<b style="color:#0284c7; cursor:pointer;" onclick="openUserDetailModal(${index})">${displayMemberName} 🔍</b> ${verifiedBadge}</div></td>
                     <td><span class="badge ${badgeClass}">${providerStr}</span></td>
-                    <td><b style="color:#0284c7;">${user.phone}</b></td>
-                    <td style="font-size:12px;">${user.address}</td>
-                    <td><b style="color:#d97706; cursor:pointer;" onclick="openUserDetailModal(${index})">${user.pet} 🐾</b></td>
+                    <td><b style="color:#0284c7;">${userPhone}</b></td>
+                    <td style="font-size:12px;">${userAddr}</td>
+                    <td><b style="color:#d97706; cursor:pointer;" onclick="openUserDetailModal(${index})">${userPet} 🐾</b></td>
                     <td>
                         <div style="display:flex; flex-direction:column; gap:2px;">
                             <b style="color:#d97706; font-size:14px;">💰 ${pts.toLocaleString()} P</b>
@@ -3262,7 +3272,7 @@
             });
 
             const memberCountEl = document.getElementById('kpi-member-count');
-            if (memberCountEl) memberCountEl.innerText = usersData.length.toLocaleString() + " 명";
+            if (memberCountEl) memberCountEl.innerText = list.length.toLocaleString() + " 명";
         }
 
         // 🎁 DB 포인트 통합 관리 & 생생후기·블로그 이벤트 검수 센터 렌더링
