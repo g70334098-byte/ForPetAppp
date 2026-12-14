@@ -1196,23 +1196,38 @@
             <input type="hidden" id="edit-guard-id">
 
             <div class="form-group">
-                <label>가드 성명</label>
+                <label>가드 성함</label>
                 <input type="text" id="form-guard-name" placeholder="예: 정민혁 가드">
             </div>
 
             <div class="form-group">
-                <label>직책 및 호차 구분</label>
-                <input type="text" id="form-guard-title" placeholder="예: 4호차 야간 응급 전담 가드">
-            </div>
-
-            <div class="form-group">
-                <label>배차 차량 번호 및 차종</label>
-                <input type="text" id="form-guard-car" placeholder="예: 발동 케어카 (부산 41라 9920)">
+                <label>가드 어플 로그인 계정 ID</label>
+                <input type="text" id="form-guard-account-id" placeholder="예: driver 또는 guard4">
             </div>
 
             <div class="form-group">
                 <label>가드 직통 휴대폰 연락처</label>
                 <input type="text" id="form-guard-phone" placeholder="예: 010-9988-1234">
+            </div>
+
+            <div class="form-group">
+                <label>자택 및 주요 출동 거점 주소</label>
+                <input type="text" id="form-guard-address" placeholder="예: 부산 강서구 명지국제8로 150">
+            </div>
+
+            <div class="form-group">
+                <label>배차 차량 번호 및 차종</label>
+                <input type="text" id="form-guard-car" placeholder="예: 발동 케어카 4호 (부산 41라 9920 / 레이)">
+            </div>
+
+            <div class="form-group">
+                <label>정산 수입 입금 계좌번호</label>
+                <input type="text" id="form-guard-bank" placeholder="예: 신한 110-384-539401 (예금주: 정민혁)">
+            </div>
+
+            <div class="form-group">
+                <label>트위치 바디캠 라이브 채널 ID</label>
+                <input type="text" id="form-guard-twitch" placeholder="예: baldong004">
             </div>
 
             <div class="form-group">
@@ -1237,7 +1252,7 @@
             </div>
 
             <div class="btn-group">
-                <button class="btn-action btn-green" style="padding:10px 18px;" onclick="saveGuardForm()">💾 저장 및 플릿 반영</button>
+                <button class="btn-action btn-green" style="padding:10px 18px;" onclick="saveGuardForm()">💾 저장 및 지도 연동 반영</button>
                 <button class="btn-action btn-danger" style="padding:10px 18px;" onclick="closeModal('guard-form-modal')">취소</button>
             </div>
         </div>
@@ -2504,9 +2519,9 @@
         initFirebaseSync();
 
         var defaultGuardsData = [
-            { id: "guard1", name: "박찬헌 가드", accountId: "driver", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", gross: 100000, fee: 15000, net: 85000 },
-            { id: "guard2", name: "김민수 가드", accountId: "guard2", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", gross: 77000, fee: 11550, net: 65450 },
-            { id: "guard3", name: "이지은 가드", accountId: "guard3", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", gross: 66000, fee: 9900, net: 56100 }
+            { id: "guard1", name: "박찬헌 가드", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 명지국제8로 150", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
+            { id: "guard2", name: "김민수 가드", accountId: "guard2", phone: "010-9428-5395", address: "부산 동래구 명륜동 506", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", twitchChannel: "baldong002", lat: 35.2050, lng: 129.0830, gross: 77000, fee: 11550, net: 65450 },
+            { id: "guard3", name: "이지은 가드", accountId: "guard3", phone: "010-3847-5396", address: "부산 해운대구 우동 1400", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", twitchChannel: "baldong003", lat: 35.1630, lng: 129.1630, gross: 66000, fee: 9900, net: 56100 }
         ];
 
         var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
@@ -2518,21 +2533,27 @@
 
             guardsData.forEach((g, idx) => {
                 const tr = document.createElement('tr');
-                const formattedGross = Number(g.gross).toLocaleString();
-                const formattedFee = Number(g.fee).toLocaleString();
-                const formattedNet = Number(g.net).toLocaleString();
+                const formattedGross = Number(g.gross || 0).toLocaleString();
+                const formattedFee = Number(g.fee || 0).toLocaleString();
+                const formattedNet = Number(g.net || 0).toLocaleString();
 
                 tr.innerHTML = `
-                    <td><b>${g.name}</b><br><span style="font-size:11px;color:#64748b;">ID: ${g.accountId}</span></td>
-                    <td>${g.carPlate}</td>
-                    <td><b style="color:#0284c7;">${g.bankAccount}</b></td>
+                    <td>
+                        <b>${g.name}</b><br>
+                        <span style="font-size:11px;color:#64748b;">ID: ${g.accountId || '-'} | 📞 ${g.phone || '-'}</span><br>
+                        <span style="font-size:10.5px;color:#0284c7;">📍 ${g.address || '거점 미지정'}</span>
+                    </td>
+                    <td>${g.carPlate || '차량 미지정'}<br><span style="font-size:10px;color:#166534;">📺 트위치: ${g.twitchChannel || 'baldong001'}</span></td>
+                    <td><b style="color:#0284c7;">${g.bankAccount || '계좌 미등록'}</b></td>
                     <td>${formattedGross}원</td>
                     <td style="color:#dc2626;">-${formattedFee}원</td>
                     <td style="color:#15803d; font-weight:bold; font-size:14px;">${formattedNet}원</td>
                     <td>
-                        <div style="display:flex; gap:6px;">
-                            <button class="btn-action btn-gold" onclick="openEditGuardEarningsModal(${idx})">✏️ 금액 수정</button>
-                            <button class="btn-action btn-green" onclick="processGuardPayout(${idx})">💸 입금 완료</button>
+                        <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                            <button class="btn-action btn-gold" onclick="openEditGuardModal(${idx})">✏️ 수정</button>
+                            <button class="btn-action btn-green" onclick="processGuardPayout(${idx})">💸 입금</button>
+                            <button class="btn-action btn-blue" onclick="focusGuardMapByLocation(${g.lat}, ${g.lng})">🗺️ 지도</button>
+                            <button class="btn-action btn-danger" onclick="deleteGuard(${idx})">🗑️</button>
                         </div>
                     </td>
                 `;
@@ -2540,29 +2561,110 @@
             });
         }
 
-        function openEditGuardEarningsModal(idx) {
+        function focusGuardMapByLocation(lat, lng) {
+            switchPanel('guard');
+            if (typeof googleMap !== 'undefined' && googleMap && lat && lng) {
+                googleMap.setView([lat, lng], 15, { animate: true });
+            }
+        }
+
+        function openAddGuardModal() {
+            document.getElementById('edit-guard-id').value = '';
+            document.getElementById('form-guard-name').value = '';
+            document.getElementById('form-guard-account-id').value = 'guard' + (guardsData.length + 1);
+            document.getElementById('form-guard-phone').value = '';
+            document.getElementById('form-guard-address').value = '';
+            document.getElementById('form-guard-car').value = '';
+            document.getElementById('form-guard-bank').value = '';
+            document.getElementById('form-guard-twitch').value = 'baldong00' + (guardsData.length + 1);
+            openModal('guard-form-modal');
+        }
+
+        function openEditGuardModal(idx) {
             const g = guardsData[idx];
             if (!g) return;
-            const newNetStr = prompt(`[${g.name}] 님의 가드 정산 적립금 (85%) 금액을 수동 수정하세요 (단위: 원):`, g.net);
-            if (newNetStr !== null && !isNaN(parseInt(newNetStr))) {
-                const newNet = parseInt(newNetStr);
-                const newFee = Math.round(newNet * 0.15 / 0.85);
-                const newGross = newNet + newFee;
-                guardsData[idx].net = newNet;
-                guardsData[idx].fee = newFee;
-                guardsData[idx].gross = newGross;
+            document.getElementById('edit-guard-id').value = idx;
+            document.getElementById('form-guard-name').value = g.name || '';
+            document.getElementById('form-guard-account-id').value = g.accountId || '';
+            document.getElementById('form-guard-phone').value = g.phone || '';
+            document.getElementById('form-guard-address').value = g.address || '';
+            document.getElementById('form-guard-car').value = g.carPlate || '';
+            document.getElementById('form-guard-bank').value = g.bankAccount || '';
+            document.getElementById('form-guard-twitch').value = g.twitchChannel || '';
+            openModal('guard-form-modal');
+        }
+
+        function saveGuardForm() {
+            const idxStr = document.getElementById('edit-guard-id').value;
+            const name = document.getElementById('form-guard-name').value.trim();
+            const accountId = document.getElementById('form-guard-account-id').value.trim();
+            const phone = document.getElementById('form-guard-phone').value.trim();
+            const address = document.getElementById('form-guard-address').value.trim();
+            const carPlate = document.getElementById('form-guard-car').value.trim();
+            const bankAccount = document.getElementById('form-guard-bank').value.trim();
+            const twitchChannel = document.getElementById('form-guard-twitch').value.trim() || 'baldong001';
+
+            if (!name) {
+                alert("가드 성함을 입력해 주세요.");
+                return;
+            }
+
+            const guardItem = {
+                id: idxStr !== '' ? guardsData[idxStr].id : ("guard_" + Date.now()),
+                name: name,
+                accountId: accountId || "guard" + Date.now(),
+                phone: phone || "010-0000-0000",
+                address: address || "부산시",
+                carPlate: carPlate || "발동 케어카 (부산)",
+                car: carPlate || "발동 케어카 (부산)",
+                bankAccount: bankAccount || "미등록",
+                twitchChannel: twitchChannel,
+                lat: 35.1795,
+                lng: 129.0756,
+                gross: idxStr !== '' ? guardsData[idxStr].gross : 0,
+                fee: idxStr !== '' ? guardsData[idxStr].fee : 0,
+                net: idxStr !== '' ? guardsData[idxStr].net : 0
+            };
+
+            if (idxStr !== '') {
+                guardsData[parseInt(idxStr)] = guardItem;
+            } else {
+                guardsData.push(guardItem);
+            }
+
+            localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
+
+            if (typeof firebase !== 'undefined' && firebase.apps.length) {
+                firebase.firestore().collection("guard_accounts").doc(guardItem.id).set({
+                    guardName: guardItem.name,
+                    accountId: guardItem.accountId,
+                    phone: guardItem.phone,
+                    address: guardItem.address,
+                    carPlate: guardItem.carPlate,
+                    bankAccount: guardItem.bankAccount,
+                    twitchChannel: guardItem.twitchChannel,
+                    netEarnings: guardItem.net,
+                    companyFee: guardItem.fee,
+                    grossRevenue: guardItem.gross,
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(e => console.warn("Guard account sync error:", e));
+            }
+
+            renderGuardsManagementTable();
+            closeModal('guard-form-modal');
+            alert(`✅ [${name}] 가드 정보가 성공적으로 저장 및 지도 관제에 연동되었습니다!`);
+        }
+
+        function deleteGuard(idx) {
+            const g = guardsData[idx];
+            if (!g) return;
+            if (confirm(`정말로 [${g.name}] 가드 정보를 가드 관리 DB에서 삭제하시겠습니까?`)) {
+                guardsData.splice(idx, 1);
                 localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
-                if (typeof firebase !== 'undefined' && firebase.apps.length) {
-                    firebase.firestore().collection("guard_accounts").doc(g.id).set({
-                        guardName: g.name,
-                        carPlate: g.carPlate,
-                        bankAccount: g.bankAccount,
-                        netEarnings: newNet,
-                        companyFee: newFee,
-                        grossRevenue: newGross,
-                        updatedAt: Date.now()
-                    }, { merge: true }).catch(e => console.warn("Guard earnings sync error:", e));
-                }
+                renderGuardsManagementTable();
+                alert(`🗑️ [${g.name}] 가드 정보가 삭제되었습니다.`);
+            }
+        }
                 renderGuardsManagementTable();
                 alert(`✅ [${g.name}] 님의 적립금이 ${newNet.toLocaleString()}원으로 수정되었습니다!`);
             }
