@@ -4,8 +4,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>발자국동행 PC 관리자 통합 관제 포털</title>
-    <!-- 고화질 지도 라이브러리 (네이버 지도 & Leaflet 100% 가동) -->
-    <script type="text/javascript" src="https://oapi.map.naver.com/v3/maps.js?ncpClientId=k8zsk3f7h4"></script>
+    <!-- 고화질 지도 라이브러리 (네이버 지도 API v3 & Leaflet 100% 가동) -->
+    <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=6hlk7imesr"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <!-- Firebase Cloud Firestore 실시간 연동 SDK -->
@@ -50,10 +50,16 @@
                 if (panelName === 'orders' && typeof renderOrdersTable === 'function') renderOrdersTable();
                 if (panelName === 'guard') {
                     setTimeout(function() {
+                        if (typeof initGoogleMapEngine === 'function') initGoogleMapEngine();
                         if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
                             googleMap.invalidateSize(true);
                         }
-                    }, 100);
+                    }, 80);
+                    setTimeout(function() {
+                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
+                            googleMap.invalidateSize(true);
+                        }
+                    }, 300);
                 }
             } catch (err) {
                 console.error("switchPanel error:", err);
@@ -1486,84 +1492,59 @@
         ];
 
         var defaultGuardsData = [
-            { id: "guard1", name: "박찬헌 가드", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 명지국제8로 150", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
-            { id: "guard2", name: "김민수 가드", accountId: "guard2", phone: "010-9428-5395", address: "부산 동래구 명륜동 506", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", twitchChannel: "baldong002", lat: 35.2050, lng: 129.0830, gross: 77000, fee: 11550, net: 65450 },
-            { id: "guard3", name: "이지은 가드", accountId: "guard3", phone: "010-3847-5396", address: "부산 해운대구 우동 1400", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", twitchChannel: "baldong003", lat: 35.1630, lng: 129.1630, gross: 66000, fee: 9900, net: 56100 }
+            { id: "guard1", name: "박찬헌 가드", title: "1호차 수석 안심 케어 코디네이터", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 작지마을 정류장 인근", locationName: "부산 강서구 작지마을 정류장 인근", car: "발동 케어카 1호 (부산 38가 5394)", carPlate: "발동 케어카 1호 (부산 38가 5394)", plate: "38가 5394", status: "🟢 LIVE 운행", statusBadge: "badge-active", temp: "22.5 ℃", color: "#0284c7", bodycamCam: "CAM-01 [박찬헌 가드 전용 바디캠]", assignedPet: "아이('초코')", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
+            { id: "guard2", name: "김민수 가드", title: "2호차 안심 전문 케어가드", accountId: "guard2", phone: "010-9428-5395", address: "부산 동래구 명륜동 506", locationName: "부산 동래구 명륜동 506", car: "발동 케어카 2호 (부산 38가 5395)", carPlate: "발동 케어카 2호 (부산 38가 5395)", plate: "38가 5395", status: "🟢 LIVE 운행", statusBadge: "badge-active", temp: "22.8 ℃", color: "#10b981", bodycamCam: "CAM-02 [김민수 가드 전용 바디캠]", assignedPet: "아이('해피')", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", twitchChannel: "baldong002", lat: 35.2050, lng: 129.0830, gross: 77000, fee: 11550, net: 65450 },
+            { id: "guard3", name: "이지은 가드", title: "3호차 응급 수송 전문 가드", accountId: "guard3", phone: "010-3847-5396", address: "부산 해운대구 우동 1400", locationName: "부산 해운대구 우동 1400", car: "발동 케어카 3호 (부산 38가 5396)", carPlate: "발동 케어카 3호 (부산 38가 5396)", plate: "38가 5396", status: "🟡 거점 대기", statusBadge: "badge-pending", temp: "22.0 ℃", color: "#d97706", bodycamCam: "CAM-03 [이지은 가드 전용 바디캠]", assignedPet: "다음 배차 대기 중", bankAccount: "하나 384753-96-01 (예금주: 이지은)", twitchChannel: "baldong003", lat: 35.1630, lng: 129.1630, gross: 66000, fee: 9900, net: 56100 }
         ];
 
-        var defaultOrders = [
-            { id: "ORD-01", trim: "🚨 긴급출동 (운영시간 내)", type: "🐶 강아지", pet: "초코", owner: "최지훈", phone: "010-3786-5394", pickup: "부산 사하구 하단동 (보호자 자택)", hospital: "명지24시온누리메디컬센터 (응급실)", time: "오늘 오전 10:30", status: "2. 픽업 출발 및 완료 🐶", guard: "박찬헌 가드 (부산 38가 5394)", price: "50,000원", doctorNote: "슬개골 2기 관절 검진 진행하였으며 관절 영양제 복용 권장.", prescription: "하루 2회 식후 영양제 복용" },
-            { id: "ORD-02", trim: "🚗 미예약 이동 (당일)", type: "🐱 고양이", pet: "해피", owner: "이선하", phone: "010-7521-7399", pickup: "부산 사하구 낙동대로 550", hospital: "사상24시웰니스동물병원", time: "오늘 오후 02:00", status: "4. 진료 완료 & 리포트 전송 🎉", guard: "이가드 가드 (부산 60수 8888)", price: "35,000원", doctorNote: "소화불량 증상 완화 위장약 3일분 처방 완료.", prescription: "식후 30분 위장약 복용" },
-            { id: "ORD-03", trim: "📅 예약 진료 (예약 O)", type: "🐶 강아지", pet: "몽이", owner: "홍길동", phone: "010-1234-5678", pickup: "부산 사상구 괘법동", hospital: "하단24시동물메디컬센터", time: "오늘 오후 04:30", status: "1. 배차 대기 중", guard: "박찬헌 가드 (부산 38가 5394)", price: "30,000원", doctorNote: "", prescription: "" }
+        var defaultExpensesData = [
+            { id: "exp_1", date: "2026-12-11", category: "🚙 차량 유류비 / 주유", title: "발동 케어카 1호 (부산 38가 5394) 주유비", amount: 65000, payment: "💳 법인 카드", author: "최지훈 대표님" },
+            { id: "exp_2", date: "2026-12-10", category: "📢 마케팅 / 바이럴 광고비", title: "네이버 키워드 및 SNS 안심케어 홍보비", amount: 120000, payment: "📑 세금 계산서", author: "이선하 대표님" },
+            { id: "exp_3", date: "2026-12-08", category: "🔧 케어카 정비 / 소모품", title: "케어카 1호~3호 실내 펫 소독 용품 및 파스너 구매", amount: 48000, payment: "💳 법인 카드", author: "박찬헌 가드" }
         ];
 
-        var defaultUsers = [
-            { docId: "010-3786-5394", name: "최지훈 대표님", provider: "🔴 Google 계정 (g70334098@gmail.com)", phone: "010-3786-5394", address: "부산 강서구 명지국제8로 150 삼정그린코아", pet: "초코 (말티즈, 3살)", points: 1000, pointLogs: [] },
-            { docId: "010-7521-7399", name: "이선하 대표님", provider: "🔐 ID/PW 계정 (seonha2525)", phone: "010-7521-7399", address: "부산 사하구 낙동대로 550 자이아파트 202동", pet: "해피 (푸들, 2살)", points: 1000, pointLogs: [] },
-            { docId: "010-1234-5678", name: "홍길동 보호자님", provider: "💛 카카오톡 계정 (kakao_hong_1004)", phone: "010-1234-5678", address: "부산 사상구 괘법동 센트럴아파트 101동", pet: "몽이 (포메라니안, 4살)", points: 1000, pointLogs: [] },
-            { docId: "010-2345-6789", name: "김수현 회원님", provider: "💛 카카오톡 계정", phone: "010-2345-6789", address: "부산 강서구 명지동 오션시티 3단지", pet: "코코 (시츄, 5살)", points: 4000, pointLogs: [] },
-            { docId: "010-3456-7890", name: "박서준 회원님", provider: "🔴 Google 계정", phone: "010-3456-7890", address: "부산 사하구 하단동 가락타운 105동", pet: "두부 (비숑, 2살)", points: 1000, pointLogs: [] },
-            { docId: "010-4567-8901", name: "이지은 회원님", provider: "💛 카카오톡 계정", phone: "010-4567-8901", address: "부산 해운대구 우동 마린시티 자이", pet: "루비 (요크셔테리어, 6살)", points: 7000, pointLogs: [] },
-            { docId: "010-5678-9012", name: "정민호 회원님", provider: "🔴 Google 계정", phone: "010-5678-9012", address: "경남 양산시 물금읍 범어리 힐스테이트", pet: "까미 (닥스훈트, 4살)", points: 1000, pointLogs: [] },
-            { docId: "010-6789-0123", name: "최유리 회원님", provider: "💛 카카오톡 계정", phone: "010-6789-0123", address: "부산 동래구 명륜동 아이파크 102동", pet: "보리 (골든리트리버, 3살)", points: 1000, pointLogs: [] },
-            { docId: "010-7890-1234", name: "강동원 회원님", provider: "🔴 Google 계정", phone: "010-7890-1234", address: "부산 금정구 남산동 럭키아파트", pet: "별이 (페르시안 고양이, 5살)", points: 3000, pointLogs: [] },
-            { docId: "010-8901-2345", name: "윤아름 회원님", provider: "💛 카카오톡 계정", phone: "010-8901-2345", address: "경남 양산시 덕계동 코아루아파트", pet: "달이 (코숏 고양이, 2살)", points: 1000, pointLogs: [] }
-        ];
-
-        for (let i = 11; i <= 64; i++) {
-            const padNum = String(i).padStart(2, '0');
-            defaultUsers.push({
-                docId: `010-50${padNum}-99${padNum}`,
-                name: `안심회원 ${i}호님`,
-                provider: i % 2 === 0 ? "💛 카카오톡 계정" : "🔴 Google 계정",
-                phone: `010-50${padNum}-99${padNum}`,
-                address: i % 3 === 0 ? `부산 강서구 명지동 협성휴포레 ${100+i}동` : (i % 3 === 1 ? `부산 사하구 하단동 ${200+i}동` : `경남 양산시 물금읍 ${300+i}동`),
-                pet: i % 2 === 0 ? `아이${i} (강아지, ${i%5+1}살)` : `야옹이${i} (고양이, ${i%4+1}살)`,
-                points: (i % 5 === 0) ? 4000 : 1000,
-                pointLogs: []
-            });
+        function safeParseStorage(key, fallback) {
+            try {
+                var raw = localStorage.getItem(key);
+                if (!raw) return fallback;
+                var parsed = JSON.parse(raw);
+                return (Array.isArray(parsed) && parsed.length > 0) ? parsed : fallback;
+            } catch (e) {
+                return fallback;
+            }
         }
 
-        var defaultSales = [
-            { date: "2026-11-05 10:30", id: "ORD-01", type: "🏥 병원 진료 동행", owner: "최지훈 대표님 (초코)", price: "38,000 원", discount: "0 원", final: 38000, method: "💳 카드 자동 가결제", status: "정산 완료" },
-            { date: "2026-11-05 14:00", id: "ORD-02", type: "🏥 병원 진료 동행", owner: "이선하 대표님 (해피)", price: "30,000 원", discount: "0 원", final: 30000, method: "💳 카드 자동 가결제", status: "정산 완료" }
-        ];
+        function normalizeGuardItem(g, idx) {
+            var base = defaultGuardsData[idx] || defaultGuardsData[0];
+            var item = Object.assign({}, base, g || {});
+            item.id = item.id || ('guard_' + (idx + 1));
+            item.name = item.name || '전담 가드';
+            item.title = item.title || ((idx + 1) + '호차 전담 케어가드');
+            item.car = item.car || item.carPlate || '발동 케어카';
+            item.carPlate = item.carPlate || item.car || '발동 케어카';
+            item.locationName = item.locationName || item.address || '부산광역시';
+            item.address = item.address || item.locationName || '부산광역시';
+            item.status = item.status || '🟢 LIVE 운행';
+            item.statusBadge = item.statusBadge || 'badge-active';
+            item.color = item.color || '#0284c7';
+            item.temp = item.temp || '22.5 ℃';
+            item.lat = (typeof item.lat === 'number' && !isNaN(item.lat)) ? item.lat : 35.1500;
+            item.lng = (typeof item.lng === 'number' && !isNaN(item.lng)) ? item.lng : 129.0500;
+            return item;
+        }
 
-        var defaultEventSubmissions = [
-            {
-                docId: "sample_review_1",
-                type: "PHOTO_REVIEW",
-                category: "📸 어플 내 생생후기 (사진+글 작성)",
-                userId: "010-1234-5678",
-                userName: "홍길동 보호자님",
-                userPhone: "010-1234-5678",
-                content: "[앱 내 포토후기] 발동 케어카로 안전하게 진료받고 수의사 소견서 리포트까지 전달받아서 너무 안심되었어요!",
-                rewardPoints: 3000,
-                status: "검토 대기중 (관리자 확인 후 3,000P 지급)",
-                submittedAt: Date.now() - 3600000
-            }
-        ];
+        var ordersData = safeParseStorage('baljaguk_orders', defaultOrders.slice());
+        var usersData = safeParseStorage('baljaguk_users', defaultUsers.slice());
+        var salesData = safeParseStorage('baljaguk_sales', defaultSales.slice());
+        var eventSubmissionsData = safeParseStorage('baljaguk_event_submissions', defaultEventSubmissions.slice());
+        var guardsData = safeParseStorage('baljaguk_guards_data', defaultGuardsData.slice()).map(normalizeGuardItem);
+        var expensesData = safeParseStorage('baljaguk_expenses_data', defaultExpensesData.slice());
 
-        var rawOrders = JSON.parse(localStorage.getItem('baljaguk_orders'));
-        var ordersData = (Array.isArray(rawOrders) && rawOrders.length > 0) ? rawOrders : defaultOrders;
-
-        var rawUsers = JSON.parse(localStorage.getItem('baljaguk_users'));
-        var usersData = (Array.isArray(rawUsers) && rawUsers.length > 0) ? rawUsers : defaultUsers;
-
-        var rawSales = JSON.parse(localStorage.getItem('baljaguk_sales'));
-        var salesData = (Array.isArray(rawSales) && rawSales.length > 0) ? rawSales : defaultSales;
-
-        var rawEvents = JSON.parse(localStorage.getItem('baljaguk_event_submissions'));
-        var eventSubmissionsData = (Array.isArray(rawEvents) && rawEvents.length > 0) ? rawEvents : defaultEventSubmissions;
-
-        var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
-        var expensesData = Object.assign([], defaultExpensesData, JSON.parse(localStorage.getItem('baljaguk_expenses_data') || '[]'));
-
-        if (!usersData || usersData.length === 0) usersData = defaultUsers;
-        if (!ordersData || ordersData.length === 0) ordersData = defaultOrders;
-        if (!salesData || salesData.length === 0) salesData = defaultSales;
-        if (!guardsData || guardsData.length === 0) guardsData = defaultGuardsData;
-        if (!expensesData || expensesData.length === 0) expensesData = defaultExpensesData;
+        if (!usersData || usersData.length === 0) usersData = defaultUsers.slice();
+        if (!ordersData || ordersData.length === 0) ordersData = defaultOrders.slice();
+        if (!salesData || salesData.length === 0) salesData = defaultSales.slice();
+        if (!guardsData || guardsData.length === 0) guardsData = defaultGuardsData.slice();
+        if (!expensesData || expensesData.length === 0) expensesData = defaultExpensesData.slice();
 
         function resetAllAdminCacheData() {
             if (confirm("DB 및 로컬 캐시를 1초 강제 초기화하여 64명 회원 DB, 114개 동물병원 지도, 3개 가드 플릿 및 모든 오더 데이터를 100% 복구하시겠습니까?")) {
@@ -1650,10 +1631,18 @@
 
                 if (panelName === 'guard') {
                     setTimeout(function() {
-                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
-                            googleMap.invalidateSize();
+                        if (typeof initGoogleMapEngine === 'function') {
+                            initGoogleMapEngine();
                         }
-                    }, 100);
+                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
+                            googleMap.invalidateSize(true);
+                        }
+                    }, 80);
+                    setTimeout(function() {
+                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
+                            googleMap.invalidateSize(true);
+                        }
+                    }, 300);
                 }
             } catch (err) {
                 console.error("switchPanel error:", err);
@@ -1956,38 +1945,40 @@
         }
 
         function updateGuardDetailPanel(guard) {
+            if (!guard) return;
             const avatar = document.getElementById('guard-detail-avatar');
             if (avatar) {
                 avatar.style.background = guard.color || "#0284c7";
             }
             const nameEl = document.getElementById('guard-detail-name');
-            if (nameEl) nameEl.innerText = guard.name;
+            if (nameEl) nameEl.innerText = guard.name || '전담 가드';
             const titleEl = document.getElementById('guard-detail-title');
-            if (titleEl) titleEl.innerText = guard.title;
+            if (titleEl) titleEl.innerText = guard.title || '전담 안심 케어가드';
             const badgeEl = document.getElementById('guard-detail-badge');
             if (badgeEl) {
-                badgeEl.innerText = guard.status;
+                badgeEl.innerText = guard.status || '🟢 LIVE 운행';
                 badgeEl.className = 'badge ' + (guard.statusBadge || 'badge-active');
             }
             const carEl = document.getElementById('guard-detail-car');
-            if (carEl) carEl.innerText = guard.car;
+            if (carEl) carEl.innerText = guard.car || guard.carPlate || '발동 케어카';
             const phoneEl = document.getElementById('guard-detail-phone');
-            if (phoneEl) phoneEl.innerText = guard.phone;
+            if (phoneEl) phoneEl.innerText = guard.phone || '010-2654-5394';
             const gpsEl = document.getElementById('guard-gps-display');
-            if (gpsEl) gpsEl.innerText = guard.locationName || `위도: ${guard.lat.toFixed(4)}, 경도: ${guard.lng.toFixed(4)}`;
+            if (gpsEl) gpsEl.innerText = guard.locationName || guard.address || `위도: ${Number(guard.lat || 35.15).toFixed(4)}, 경도: ${Number(guard.lng || 129.05).toFixed(4)}`;
             const tempEl = document.getElementById('guard-detail-temp');
             if (tempEl) tempEl.innerText = (guard.temp || "22.5 ℃") + " (쾌적 자동 유지 중)";
         }
 
         function updateBodycamMonitor(guard) {
+            if (!guard) return;
             const title = document.getElementById('bodycam-monitor-title');
-            if (title) title.innerText = `${guard.name} - 안심 바디캠 라이브 실시간 수송 모니터링`;
+            if (title) title.innerText = `${guard.name || '전담 가드'} - 안심 바디캠 라이브 실시간 수송 모니터링`;
             const sub = document.getElementById('bodycam-monitor-sub');
             if (sub) sub.innerText = `차내 발동 케어카 안심 세이프티 시트 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
             const overlayCam = document.getElementById('bodycam-overlay-cam');
             if (overlayCam) overlayCam.innerText = `🔴 ${guard.bodycamCam || 'CAM-01 [가드 바디캠]'}`;
             const overlayInfo = document.getElementById('bodycam-overlay-info');
-            if (overlayInfo) overlayInfo.innerText = `🚘 발동 케어카 (${guard.car}) | 🌡️ 차내 온도: ${guard.temp || '22.5℃'} | 🎙️ 음성 오디오 정상`;
+            if (overlayInfo) overlayInfo.innerText = `🚘 발동 케어카 (${guard.car || guard.carPlate || '전용차'}) | 🌡️ 차내 온도: ${guard.temp || '22.5℃'} | 🎙️ 음성 오디오 정상`;
         }
 
         function renderGuardFleetBar() {
@@ -1996,7 +1987,10 @@
             container.innerHTML = '';
 
             guardsData.forEach(guard => {
+                if (!guard) return;
                 const isSelected = (guard.id === selectedGuardId);
+                const locStr = guard.locationName || guard.address || '부산광역시';
+                const shortLoc = locStr.split(' ')[1] || locStr;
                 const card = document.createElement('div');
                 card.className = 'guard-fleet-card' + (isSelected ? ' active' : '');
                 card.onclick = () => selectGuard(guard.id);
@@ -2006,13 +2000,13 @@
                             👨‍✈️
                         </div>
                         <div style="flex:1; overflow:hidden;">
-                            <div style="font-size:14px; font-weight:800; color:#0f172a; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${guard.name}</div>
-                            <div style="font-size:11px; color:#64748b; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${guard.car}</div>
+                            <div style="font-size:14px; font-weight:800; color:#0f172a; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${guard.name || '전담 가드'}</div>
+                            <div style="font-size:11px; color:#64748b; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">${guard.car || guard.carPlate || '발동 케어카'}</div>
                         </div>
                     </div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
-                        <span class="badge ${guard.statusBadge || 'badge-active'}" style="font-size:10px;">${guard.status}</span>
-                        <span style="font-size:11px; color:${guard.color || '#0284c7'}; font-weight:700;">📍 ${guard.locationName.split(' ')[1] || '위치'}</span>
+                        <span class="badge ${guard.statusBadge || 'badge-active'}" style="font-size:10px;">${guard.status || '🟢 LIVE 운행'}</span>
+                        <span style="font-size:11px; color:${guard.color || '#0284c7'}; font-weight:700;">📍 ${shortLoc}</span>
                     </div>
                 `;
                 container.appendChild(card);
@@ -2355,13 +2349,17 @@
                 try { googleMap.invalidateSize(true); } catch(_) {}
                 return;
             }
+            // 패널이 display:none 상태일 때는 Leaflet 뷰포트가 0x0이 되므로 보일 때 초기화
+            if (mapContainer.offsetWidth === 0 || mapContainer.offsetHeight === 0) {
+                return;
+            }
             try {
                 if (typeof L !== 'undefined') {
                     googleMap = L.map('google-map', {
                         minZoom: 10,
                         maxZoom: 19,
                         scrollWheelZoom: true
-                    }).setView([35.2200000, 128.9950000], 11);
+                    }).setView([35.1500000, 129.0100000], 11);
 
                     L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=ko', {
                         attribution: '&copy; 한국어 지도 데이터',
@@ -2544,12 +2542,15 @@
         }
 
         // ☁️ Firebase Firestore 실시간 연동 (스마트폰 앱 ↔ 관리자 웹 포털 실시간 동기화)
+        var isFirebaseSyncInitialized = false;
         function initFirebaseSync() {
+            if (isFirebaseSyncInitialized) return;
             try {
                 if (typeof firebase === 'undefined' || !firebase) {
                     console.warn("Firebase SDK not loaded, running in offline mode.");
                     return;
                 }
+                isFirebaseSyncInitialized = true;
                 const firebaseConfig = {
                     apiKey: "AIzaSyD3T4gWVuK2S_V9FCF8dMjVUPNmNg_tuL4",
                     authDomain: "forpetapp-c603e.firebaseapp.com",
@@ -2784,15 +2785,6 @@
                 console.warn("Firebase Init Error:", fbErr);
             }
         }
-        initFirebaseSync();
-
-        var defaultExpensesData = [
-            { id: "exp_1", date: "2026-12-11", category: "🚙 차량 유류비 / 주유", title: "발동 케어카 1호 (부산 38가 5394) 주유비", amount: 65000, payment: "💳 법인 카드", author: "최지훈 대표님" },
-            { id: "exp_2", date: "2026-12-10", category: "📢 마케팅 / 바이럴 광고비", title: "네이버 키워드 및 SNS 안심케어 홍보비", amount: 120000, payment: "📑 세금 계산서", author: "이선하 대표님" },
-            { id: "exp_3", date: "2026-12-08", category: "🔧 케어카 정비 / 소모품", title: "케어카 1호~3호 실내 펫 소독 용품 및 파스너 구매", amount: 48000, payment: "💳 법인 카드", author: "박찬헌 가드" }
-        ];
-
-        var expensesData = Object.assign([], defaultExpensesData, JSON.parse(localStorage.getItem('baljaguk_expenses_data') || '[]'));
 
         function renderExpensesTable() {
             const tbody = document.getElementById('expenses-table-body');
@@ -2916,14 +2908,6 @@
             }
         }
 
-        var defaultGuardsData = [
-            { id: "guard1", name: "박찬헌 가드", accountId: "driver", phone: "010-2654-5394", address: "부산 강서구 명지국제8로 150", carPlate: "발동 케어카 1호 (부산 38가 5394)", bankAccount: "신한 110-384-539401 (예금주: 박찬헌)", twitchChannel: "baldong001", lat: 35.0830, lng: 128.8950, gross: 100000, fee: 15000, net: 85000 },
-            { id: "guard2", name: "김민수 가드", accountId: "guard2", phone: "010-9428-5395", address: "부산 동래구 명륜동 506", carPlate: "발동 케어카 2호 (부산 38가 5395)", bankAccount: "국민 924800-01-539501 (예금주: 김민수)", twitchChannel: "baldong002", lat: 35.2050, lng: 129.0830, gross: 77000, fee: 11550, net: 65450 },
-            { id: "guard3", name: "이지은 가드", accountId: "guard3", phone: "010-3847-5396", address: "부산 해운대구 우동 1400", carPlate: "발동 케어카 3호 (부산 38가 5396)", bankAccount: "하나 384753-96-01 (예금주: 이지은)", twitchChannel: "baldong003", lat: 35.1630, lng: 129.1630, gross: 66000, fee: 9900, net: 56100 }
-        ];
-
-        var guardsData = Object.assign([], defaultGuardsData, JSON.parse(localStorage.getItem('baljaguk_guards_data') || '[]'));
-
         function renderGuardsManagementTable() {
             const tbody = document.getElementById('guards-management-table-body');
             if (!tbody) return;
@@ -2961,9 +2945,13 @@
 
         function focusGuardMapByLocation(lat, lng) {
             switchPanel('guard');
-            if (typeof googleMap !== 'undefined' && googleMap && lat && lng) {
-                googleMap.setView([lat, lng], 15, { animate: true });
-            }
+            setTimeout(function() {
+                if (typeof initGoogleMapEngine === 'function') initGoogleMapEngine();
+                if (typeof googleMap !== 'undefined' && googleMap && lat && lng) {
+                    googleMap.invalidateSize(true);
+                    googleMap.setView([lat, lng], 15, { animate: true });
+                }
+            }, 150);
         }
 
         function openAddGuardModal() {
@@ -3060,11 +3048,9 @@
                 guardsData.splice(idx, 1);
                 localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
                 renderGuardsManagementTable();
+                renderGuardFleetBar();
+                renderGuardMarkersOnMap();
                 alert(`🗑️ [${g.name}] 가드 정보가 삭제되었습니다.`);
-            }
-        }
-                renderGuardsManagementTable();
-                alert(`✅ [${g.name}] 님의 적립금이 ${newNet.toLocaleString()}원으로 수정되었습니다!`);
             }
         }
 
