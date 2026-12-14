@@ -2591,11 +2591,15 @@
                                 profileImage: d.profileImageUrl || d.photoUrl || d.profile_image || ""
                             });
                         });
-                        usersData = cloudUsers;
-                        localStorage.setItem('baljaguk_users', JSON.stringify(usersData));
+                        if (cloudUsers.length > 0) {
+                            usersData = cloudUsers;
+                            localStorage.setItem('baljaguk_users', JSON.stringify(usersData));
+                        } else {
+                            usersData = defaultUsers;
+                        }
                         renderUsersTable();
                         renderPointsDashboard();
-                        console.log("☁️ Firestore 실시간 회원 & DB 포인트 동기화 완료:", cloudUsers.length, "명");
+                        console.log("☁️ Firestore 실시간 회원 & DB 포인트 동기화 완료:", usersData.length, "명");
                     }
                 }, (err) => {
                     console.warn("Firestore users sync:", err);
@@ -2627,8 +2631,12 @@
                             });
                         });
                         subs.sort((a, b) => (b.submittedAt || 0) - (a.submittedAt || 0));
-                        eventSubmissionsData = subs;
-                        localStorage.setItem('baljaguk_event_submissions', JSON.stringify(eventSubmissionsData));
+                        if (subs.length > 0) {
+                            eventSubmissionsData = subs;
+                            localStorage.setItem('baljaguk_event_submissions', JSON.stringify(eventSubmissionsData));
+                        } else {
+                            eventSubmissionsData = defaultEventSubmissions;
+                        }
                         renderPointsDashboard();
                     }
                 }, (err) => console.warn("Firestore event_submissions sync:", err));
@@ -2678,13 +2686,18 @@
                                 status: (d.isCompleted || statusStr.includes("완료")) ? "정산 완료" : "가결제 승인"
                             });
                         });
-                        ordersData = cloudOrders;
-                        salesData = autoSales;
-                        localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
-                        localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
+                        if (cloudOrders.length > 0) {
+                            ordersData = cloudOrders;
+                            salesData = autoSales;
+                            localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
+                            localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
+                        } else {
+                            ordersData = defaultOrders;
+                            salesData = defaultSales;
+                        }
                         renderOrdersTable();
                         renderSalesTable();
-                        console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", cloudOrders.length, "건");
+                        console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", ordersData.length, "건");
                     }
                 }, (err) => console.warn("Firestore orders sync:", err));
 
