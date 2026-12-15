@@ -2185,7 +2185,7 @@ fun HomeScreenContent(
                                         isMultiPetSelected = true
                                         multiPetCount = 2
                                         bookingPetName = if (petList.size >= 2) "${petList[0].name} + ${petList[1].name} (동반)" else "두부 + 초코 (2마리 동반)"
-                                        selectedSpecies = "🐶+🐱 강아지 + 고양이 (혼합 동반)"
+                                        selectedSpecies = if (selectedSpecies.contains("고양이")) "고양이 2마리" else "강아지 2마리"
                                     },
                                     label = { Text("🐾 2마리 동반 (-15,000원)", fontSize = 11.sp, fontWeight = if (is2Pet) FontWeight.Bold else FontWeight.Medium) },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -2197,7 +2197,7 @@ fun HomeScreenContent(
                         }
                     }
 
-                    // 1. 반려동물 구분 선택 (강아지 / 고양이 / 강아지+고양이 혼합)
+                    // 1. 반려동물 구분 선택 (강아지 / 고양이)
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -2234,20 +2234,6 @@ fun HomeScreenContent(
                                     ),
                                     modifier = Modifier.weight(1f)
                                 )
-
-                                if (isMultiPetSelected) {
-                                    val isMixed = selectedSpecies.contains("혼합") || (selectedSpecies.contains("강아지") && selectedSpecies.contains("고양이"))
-                                    FilterChip(
-                                        selected = isMixed,
-                                        onClick = { selectedSpecies = "🐶+🐱 강아지 + 고양이 (혼합 동반)" },
-                                        label = { Text("🐶+🐱 혼합 동반", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0D9488),
-                                            selectedLabelColor = Color.White
-                                        ),
-                                        modifier = Modifier.weight(1.1f)
-                                    )
-                                }
                             }
                         }
                     }
