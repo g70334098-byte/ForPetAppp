@@ -32,3 +32,9 @@
 -keep interface com.google.gson.** { *; }
 -keep class * extends com.google.gson.reflect.TypeToken
 -keep class * extends com.google.firebase.messaging.FirebaseMessagingService { *; }
+
+# 4. WebView JavascriptInterface 보존 (카카오 우편번호/도로명 주소 검색 브릿지)
+-keepattributes JavascriptInterface
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}

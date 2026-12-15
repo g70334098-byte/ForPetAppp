@@ -2379,17 +2379,32 @@ fun HomeScreenContent(
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = userAddress,
-                                onValueChange = {
-                                    userAddress = it
-                                    PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
-                                },
-                                label = { Text("자택 도로명 / 아파트 주소") },
-                                placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = userAddress,
+                                    onValueChange = {
+                                        userAddress = it
+                                        PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
+                                    },
+                                    label = { Text("자택 도로명 / 아파트 주소") },
+                                    placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2
+                                )
+                                Button(
+                                    onClick = { showPostalCodeSearchDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.height(54.dp)
+                                ) {
+                                    Text("🔍\n주소검색", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = userDetailAddress,
@@ -3954,8 +3969,10 @@ fun HomeScreenContent(
         PostalCodeSearchDialog(
             onDismiss = { showPostalCodeSearchDialog = false },
             onAddressSelected = { zip, addr ->
-                userAddress = "[$zip] $addr"
-                Toast.makeText(context, "📮 선택한 주소[$zip $addr]가 입력되었습니다!", Toast.LENGTH_SHORT).show()
+                val formatted = if (zip.isNotBlank()) "[$zip] $addr" else addr
+                userAddress = formatted
+                PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, formatted, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
+                Toast.makeText(context, "📮 도로명 주소가 입력되었습니다!", Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -4095,17 +4112,32 @@ fun HomeScreenContent(
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = userAddress,
-                                onValueChange = {
-                                    userAddress = it
-                                    PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
-                                },
-                                label = { Text("자택 도로명 / 아파트 주소") },
-                                placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
+                            Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true
-                            )
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedTextField(
+                                    value = userAddress,
+                                    onValueChange = {
+                                        userAddress = it
+                                        PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
+                                    },
+                                    label = { Text("자택 도로명 / 아파트 주소") },
+                                    placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2
+                                )
+                                Button(
+                                    onClick = { showPostalCodeSearchDialog = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier.height(54.dp)
+                                ) {
+                                    Text("🔍\n주소검색", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                }
+                            }
 
                             OutlinedTextField(
                                 value = userDetailAddress,

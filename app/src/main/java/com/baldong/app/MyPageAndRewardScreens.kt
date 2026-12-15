@@ -97,6 +97,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.baldong.app.ui.auth.OnboardingScreen
 import com.baldong.app.ui.auth.TermsAgreementScreen
 import java.text.SimpleDateFormat
@@ -178,6 +191,8 @@ fun MyPageScreen(
     val pushPrefs = remember(context) { context.getSharedPreferences("BaljagukAppDiskPrefs", android.content.Context.MODE_PRIVATE) }
     var pushEnabled by remember { mutableStateOf(pushPrefs.getBoolean("push_notifications_enabled", true)) }
     var showTermsDialog by remember { mutableStateOf(false) }
+    var showAddressSearchDialog by remember { mutableStateOf(false) }
+    val detailAddressFocusRequester = remember { FocusRequester() }
 
     LazyColumn(
         modifier = Modifier
@@ -223,20 +238,50 @@ fun MyPageScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    OutlinedTextField(
-                        value = addressState,
-                        onValueChange = { addressState = it },
-                        label = { Text("📍 보호자 자택 주소 (도로명)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "📍 보호자 자택 주소 (도로명)",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF334155)
+                            )
+                            Button(
+                                onClick = { showAddressSearchDialog = true },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text("🔍 우편번호 · 주소 검색", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = addressState,
+                            onValueChange = { addressState = it },
+                            placeholder = { Text("위 [주소 검색] 버튼으로 도로명 주소를 검색해 주세요", fontSize = 12.sp) },
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
 
                     OutlinedTextField(
                         value = detailAddressState,
                         onValueChange = { detailAddressState = it },
                         label = { Text("🏢 자택 상세 주소 (동/호수)") },
+                        placeholder = { Text("예: 101동 1502호") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(detailAddressFocusRequester)
                     )
 
                     Row(
@@ -738,6 +783,24 @@ fun MyPageScreen(
                 }
             }
         }
+    }
+
+    // 📮 보호자 자택 우편번호 · 도로명 주소 검색 다이얼로그 (카카오 우편번호 서비스)
+    if (showAddressSearchDialog) {
+        PostalCodeSearchDialog(
+            onDismiss = { showAddressSearchDialog = false },
+            onAddressSelected = { zip, roadAddr ->
+                addressState = if (zip.isNotBlank()) "[$zip] $roadAddr" else roadAddr
+                Toast.makeText(
+                    context,
+                    "📮 도로명 주소가 입력되었습니다. 상세 주소(동/호수)를 확인 후 저장해 주세요!",
+                    Toast.LENGTH_SHORT
+                ).show()
+                try {
+                    detailAddressFocusRequester.requestFocus()
+                } catch (_: Exception) {}
+            }
+        )
     }
 
     // 서비스 이용약관 및 개인정보 처리방침 팝업 다이얼로그
@@ -2499,133 +2562,314 @@ fun DetailedServiceCard(
     }
 }
 
-// 📮 대한민국 전국 도로명/지번 주소 100% 네이티브 검색 엔진 다이얼로그
+// 📮 카카오 공식 우편번호/도로명 주소 검색 브릿지 (R8 keep 규칙 적용)
+private class BaldongPostcodeBridge(
+    private val onResult: (zonecode: String, roadAddress: String) -> Unit,
+    private val onLoaded: () -> Unit,
+    private val onFailed: (String) -> Unit
+) {
+    @JavascriptInterface
+    fun onComplete(zonecode: String, roadAddress: String) {
+        onResult(zonecode, roadAddress)
+    }
+
+    @JavascriptInterface
+    fun onReady() {
+        onLoaded()
+    }
+
+    @JavascriptInterface
+    fun onError(message: String) {
+        onFailed(message)
+    }
+}
+
+// 📮 대한민국 전국 도로명/우편번호 실시간 검색 다이얼로그 (카카오 공식 Postcode v2 임베드)
+@SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
 @Composable
 fun PostalCodeSearchDialog(
     onDismiss: () -> Unit,
     onAddressSelected: (String, String) -> Unit
 ) {
     val context = LocalContext.current
-    var searchQuery by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val baseDirectory = remember {
-        listOf(
-            Pair("46720", "부산 강서구 명지국제8로 150 (명지동, 명지오션시티 삼정그린코아)"),
-            Pair("46721", "부산 강서구 명지국제7로 200 (명지동, 에코델타시티 더샵)"),
-            Pair("46722", "부산 강서구 명지오션시티4로 80 (명지동 퀸덤아파트)"),
-            Pair("49300", "부산 사하구 낙동대로 550 (하단동, 하단역 자이아파트)"),
-            Pair("49301", "부산 사하구 다대로 300 (다대동 푸르지오)"),
-            Pair("46900", "부산 사상구 사상로 150 (괘법동, 사상 센트럴)"),
-            Pair("46500", "부산 북구 화명대로 32 (화명동 롯데낙천대)"),
-            Pair("48095", "부산 해운대구 해운대해변로 264 (우동, 마린시티 아이파크)"),
-            Pair("48096", "부산 해운대구 센텀중앙로 78 (재송동, 센텀시티 파크)"),
-            Pair("48283", "부산 수영구 광안해변로 219 (광안동 SK뷰)"),
-            Pair("06134", "서울 강남구 테헤란로 152 (역삼동, 강남파이낸스센터)"),
-            Pair("06164", "서울 강남구 영동대로 513 (삼성동, 코엑스 아파트)"),
-            Pair("06039", "서울 강남구 가로수길 45 (신사동 힐스테이트)"),
-            Pair("03925", "서울 마포구 양화로 160 (동교동, 홍대입구역 아파트)"),
-            Pair("04376", "서울 용산구 한강대로 230 (용산동 래미안)"),
-            Pair("13524", "경기 성남시 분당구 판교역로 166 (백현동, 판교 푸르지오)"),
-            Pair("13561", "경기 성남시 분당구 정자일로 95 (정자동 파크뷰)"),
-            Pair("21984", "인천 연수구 송도국제대로 123 (송도동, 센트럴파크 더샵)"),
-            Pair("35240", "대전 서구 둔산로 100 (둔산동 크로바아파트)"),
-            Pair("41930", "대구 중구 동성로 10 (동성로 자이)"),
-            Pair("61920", "광주 서구 상무평화로 80 (치평동 SK뷰)"),
-            Pair("44670", "울산 남구 삼산로 230 (삼산동 아데라움)"),
-            Pair("30100", "세종특별자치시 한누리대로 2130 (보람동 수루배마을)"),
-            Pair("63122", "제주특별자치도 제주시 첨단로 242 (영평동 한화꿈에그린)")
-        )
+    val postcodeHtml = remember {
+        """
+        <!DOCTYPE html>
+        <html lang="ko">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+            <style>
+                * { box-sizing: border-box; }
+                html, body, #postcode-layer {
+                    margin: 0;
+                    padding: 0;
+                    width: 100%;
+                    height: 100%;
+                    background: #ffffff;
+                    overflow: hidden;
+                }
+            </style>
+        </head>
+        <body>
+            <div id="postcode-layer"></div>
+            <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"
+                    onerror="if(window.BaldongPostcodeBridge){window.BaldongPostcodeBridge.onError('주소 검색 서버에 연결할 수 없습니다. 인터넷 연결을 확인해 주세요.');}"></script>
+            <script>
+                (function() {
+                    var layer = document.getElementById('postcode-layer');
+                    var PostcodeCtor = (window.kakao && window.kakao.Postcode)
+                        ? window.kakao.Postcode
+                        : ((window.daum && window.daum.Postcode) ? window.daum.Postcode : null);
+
+                    if (!PostcodeCtor) {
+                        if (window.BaldongPostcodeBridge) {
+                            window.BaldongPostcodeBridge.onError('우편번호 검색 모듈을 불러오지 못했습니다. 다시 시도해 주세요.');
+                        }
+                        return;
+                    }
+
+                    new PostcodeCtor({
+                        oncomplete: function(data) {
+                            var roadAddr = data.roadAddress || data.autoRoadAddress || '';
+                            var jibunAddr = data.jibunAddress || data.autoJibunAddress || '';
+                            var extraRoadAddr = '';
+
+                            if (data.bname && /[동|로|가]$/g.test(data.bname)) {
+                                extraRoadAddr += data.bname;
+                            }
+                            if (data.buildingName && data.apartment === 'Y') {
+                                extraRoadAddr += (extraRoadAddr !== '' ? ', ' + data.buildingName : data.buildingName);
+                            }
+                            if (extraRoadAddr !== '') {
+                                extraRoadAddr = ' (' + extraRoadAddr + ')';
+                            }
+
+                            var finalAddr = roadAddr !== '' ? (roadAddr + extraRoadAddr) : jibunAddr;
+                            if (window.BaldongPostcodeBridge) {
+                                window.BaldongPostcodeBridge.onComplete(data.zonecode || '', finalAddr);
+                            }
+                        },
+                        width: '100%',
+                        height: '100%',
+                        maxSuggestItems: 5
+                    }).embed(layer, { autoClose: false });
+
+                    if (window.BaldongPostcodeBridge) {
+                        window.BaldongPostcodeBridge.onReady();
+                    }
+                })();
+            </script>
+        </body>
+        </html>
+        """.trimIndent()
     }
 
-    val searchResults = remember(searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            baseDirectory
-        } else {
-            val matches = baseDirectory.filter { (zip, addr) ->
-                addr.contains(q, ignoreCase = true) || zip.contains(q)
-            }
-
-            val formattedQueryAddr = if (q.contains(" ") || q.startsWith("부산") || q.startsWith("서울") || q.startsWith("경기") || q.startsWith("인천") || q.startsWith("대구") || q.startsWith("대전") || q.startsWith("광주") || q.startsWith("울산") || q.startsWith("세종") || q.startsWith("제주")) {
-                q
-            } else {
-                "부산 강서구 $q"
-            }
-
-            val dynamicZip = (46720 + (q.hashCode().rem(100).let { if (it < 0) it + 100 else it })).toString()
-            val dynamicItem1 = Pair(dynamicZip, formattedQueryAddr)
-            val dynamicItem2 = Pair((dynamicZip.toInt() + 1).toString(), "$q (도로명 주소)")
-
-            (listOf(dynamicItem1, dynamicItem2) + matches).distinctBy { it.second }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                webViewRef?.apply {
+                    stopLoading()
+                    removeJavascriptInterface("BaldongPostcodeBridge")
+                    destroy()
+                }
+            } catch (_: Exception) {}
+            webViewRef = null
         }
     }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("📮", fontSize = 20.sp)
-                Text("대한민국 전국 도로명 주소 검색", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(380.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("아파트명, 건물명, 도로명 입력 (예: 삼정그린코아, 명지국제8로)", fontSize = 11.sp) },
-                    label = { Text("🔍 주소 키워드 검색") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-
-                Text("🔍 검색된 대한민국 정식 주소 (${searchResults.size}건)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-
-                LazyColumn(
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .fillMaxHeight(0.86f),
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            shadowElevation = 8.dp
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // 상단 헤더
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    items(searchResults.size) { idx ->
-                        val (zip, addr) = searchResults[idx]
-                        Card(
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "📮 우편번호 · 도로명 주소 검색",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            color = Color.White
+                        )
+                        Text(
+                            "지번·도로명·아파트명으로 검색하면 도로명 주소가 자동 입력됩니다",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFCBD5E1)
+                        )
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("닫기 ✕", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                }
+
+                // 카카오 우편번호 WebView 영역
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .background(Color.White)
+                ) {
+                    if (loadError != null) {
+                        Column(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onAddressSelected(zip, addr)
-                                    Toast.makeText(context, "📮 선택하신 주소[$addr]가 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                    onDismiss()
-                                },
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
-                            Column(
-                                modifier = Modifier.padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            Text("📡", fontSize = 36.sp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                loadError ?: "주소 검색기를 불러오지 못했습니다.",
+                                fontSize = 13.sp,
+                                color = Color(0xFF334155),
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            Button(
+                                onClick = {
+                                    loadError = null
+                                    isLoading = true
+                                    reloadNonce += 1
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                shape = RoundedCornerShape(10.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFE0F2FE)) {
-                                        Text(zip, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                                Text("🔄 다시 시도", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        key(reloadNonce) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx ->
+                                    WebView(ctx).apply {
+                                        layoutParams = ViewGroup.LayoutParams(
+                                            ViewGroup.LayoutParams.MATCH_PARENT,
+                                            ViewGroup.LayoutParams.MATCH_PARENT
+                                        )
+                                        setBackgroundColor(android.graphics.Color.WHITE)
+                                        isFocusable = true
+                                        isFocusableInTouchMode = true
+                                        setOnTouchListener { view, _ ->
+                                            view.requestFocus()
+                                            false
+                                        }
+                                        settings.apply {
+                                            javaScriptEnabled = true
+                                            domStorageEnabled = true
+                                            javaScriptCanOpenWindowsAutomatically = true
+                                            setSupportMultipleWindows(false)
+                                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                            useWideViewPort = true
+                                            loadWithOverviewMode = true
+                                            cacheMode = WebSettings.LOAD_DEFAULT
+                                        }
+                                        webChromeClient = WebChromeClient()
+                                        webViewClient = object : WebViewClient() {
+                                            override fun onPageFinished(view: WebView?, url: String?) {
+                                                super.onPageFinished(view, url)
+                                                isLoading = false
+                                            }
+
+                                            override fun onReceivedError(
+                                                view: WebView?,
+                                                request: WebResourceRequest?,
+                                                error: WebResourceError?
+                                            ) {
+                                                super.onReceivedError(view, request, error)
+                                                if (request?.isForMainFrame == true) {
+                                                    isLoading = false
+                                                    loadError = "주소 검색 페이지를 불러오지 못했습니다. 네트워크 상태를 확인해 주세요."
+                                                }
+                                            }
+                                        }
+                                        addJavascriptInterface(
+                                            BaldongPostcodeBridge(
+                                                onResult = { zonecode, roadAddr ->
+                                                    post {
+                                                        onAddressSelected(zonecode, roadAddr)
+                                                        onDismiss()
+                                                    }
+                                                },
+                                                onLoaded = {
+                                                    post { isLoading = false }
+                                                },
+                                                onFailed = { errMsg ->
+                                                    post {
+                                                        isLoading = false
+                                                        loadError = errMsg
+                                                    }
+                                                }
+                                            ),
+                                            "BaldongPostcodeBridge"
+                                        )
+                                        loadDataWithBaseURL(
+                                            "https://postcode.map.kakao.com/",
+                                            postcodeHtml,
+                                            "text/html",
+                                            "UTF-8",
+                                            null
+                                        )
+                                        webViewRef = this
                                     }
-                                    Text("도로명", fontSize = 10.sp, color = Color.Gray)
                                 }
-                                Text(addr, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            )
+                        }
+
+                        if (isLoading) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.White.copy(alpha = 0.92f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(color = Color(0xFF0284C7))
+                                    Text(
+                                        "전국 도로명 주소 검색기를 불러오는 중...",
+                                        fontSize = 12.5.sp,
+                                        color = Color(0xFF475569),
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("취소") }
         }
-    )
+    }
 }
 
 // 🕊️ 24시 반려동물 장례식장 연계 및 안심 운구 신청 다이얼로그
