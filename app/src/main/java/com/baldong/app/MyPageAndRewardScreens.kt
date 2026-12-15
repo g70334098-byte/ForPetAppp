@@ -291,13 +291,24 @@ fun MyPageScreen(
                     ) {
                         Button(
                             onClick = {
-                                PersistentStorageManager.saveUserProfile(context, nickname, userPhoneState, addressState, detailAddressState, PersistentStorageManager.loadRegisteredCard(context))
+                                val cleanRealName = ownerRealNameState.trim().ifBlank { nickname.trim() }
+                                val cleanPhone = userPhoneState.trim()
+                                val cleanAddress = addressState.trim()
+                                val cleanDetail = detailAddressState.trim()
+                                ownerRealNameState = cleanRealName
+                                nickname = cleanRealName
+                                userPhoneState = cleanPhone
+                                addressState = cleanAddress
+                                detailAddressState = cleanDetail
+
+                                PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
+                                PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetail, PersistentStorageManager.loadRegisteredCard(context))
                                 PersistentStorageManager.savePetProfile(
                                     context = context,
                                     imageUriStr = PersistentStorageManager.loadPetImageUri(context),
                                     species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
                                     name = PersistentStorageManager.loadPetName(context, "초코"),
-                                    owner = ownerRealNameState,
+                                    owner = cleanRealName,
                                     type = PersistentStorageManager.loadPetType(context, "말티즈"),
                                     gender = PersistentStorageManager.loadPetGender(context, "남아"),
                                     neutered = PersistentStorageManager.loadPetNeutered(context, true),
@@ -306,8 +317,8 @@ fun MyPageScreen(
                                     symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
                                     birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
                                 )
-                                onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, profileImageState)
-                                Toast.makeText(context, "💾 보호자 실명 프로필 정보가 성공적으로 저장되었습니다!", Toast.LENGTH_LONG).show()
+                                onUpdateProfile(cleanRealName, cleanPhone, cleanAddress, cleanDetail, profileImageState)
+                                Toast.makeText(context, "💾 보호자 실명 및 도로명 주소가 앱과 클라우드(관리자 DB)에 저장되었습니다!", Toast.LENGTH_LONG).show()
                             },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
@@ -790,10 +801,14 @@ fun MyPageScreen(
         PostalCodeSearchDialog(
             onDismiss = { showAddressSearchDialog = false },
             onAddressSelected = { zip, roadAddr ->
-                addressState = if (zip.isNotBlank()) "[$zip] $roadAddr" else roadAddr
+                val formattedAddr = if (zip.isNotBlank()) "[$zip] $roadAddr" else roadAddr
+                val cleanRealName = ownerRealNameState.trim().ifBlank { nickname.trim() }
+                addressState = formattedAddr
+                PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
+                onUpdateProfile(cleanRealName, userPhoneState.trim(), formattedAddr, detailAddressState.trim(), profileImageState)
                 Toast.makeText(
                     context,
-                    "📮 도로명 주소가 입력되었습니다. 상세 주소(동/호수)를 확인 후 저장해 주세요!",
+                    "📮 도로명 주소가 자동 저장되었습니다. 상세 주소(동/호수)를 입력 후 변경 저장해 주세요!",
                     Toast.LENGTH_SHORT
                 ).show()
                 try {

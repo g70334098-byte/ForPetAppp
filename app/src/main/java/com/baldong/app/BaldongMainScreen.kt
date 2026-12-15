@@ -377,6 +377,16 @@ fun BaldongMainScreen(
         if (currentUserId.isNotBlank()) {
             com.baldong.app.data.firebase.FirebaseSyncManager.restoreUserExtendedDataFromCloud(context, currentUserId) {
                 userPoints = PersistentStorageManager.loadUserPoints(context, 1000, currentUserId)
+                val restoredNick = PersistentStorageManager.loadUserNickname(context, userNickname)
+                val restoredRealName = PersistentStorageManager.loadOwnerRealName(context, savedOwnerRealName)
+                val restoredPhone = PersistentStorageManager.loadUserPhone(context, userPhone)
+                val restoredAddr = PersistentStorageManager.loadUserAddress(context, userAddress)
+                val restoredDetail = PersistentStorageManager.loadUserDetailAddress(context, userDetailAddress)
+                if (restoredNick.isNotBlank()) userNickname = restoredNick
+                if (restoredRealName.isNotBlank()) savedOwnerRealName = restoredRealName
+                if (restoredPhone.isNotBlank()) userPhone = restoredPhone
+                if (restoredAddr.isNotBlank()) userAddress = restoredAddr
+                if (restoredDetail.isNotBlank() || restoredAddr.isNotBlank()) userDetailAddress = restoredDetail
             }
             AdminOpsSyncManager.restoreWeightRecordsFromCloud(context, currentUserId)
         }
@@ -857,17 +867,25 @@ fun BaldongMainScreen(
                             birthMillis = birthMillis
                         )
 
-                        // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 반려동물 프로필 즉시 동기화
+                        // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 반려동물 프로필·보호자 실명 즉시 동기화
+                        val resolvedOwner = owner.trim().ifBlank { userNickname }
+                        if (resolvedOwner.isNotBlank()) {
+                            userNickname = resolvedOwner
+                            PersistentStorageManager.saveOwnerRealName(context, resolvedOwner)
+                            PersistentStorageManager.saveUserProfile(context, resolvedOwner, userPhone, userAddress, userDetailAddress, savedRegisteredCard, userProfileImage)
+                        }
                         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
                             userId = currentUserId,
-                            name = userNickname,
+                            name = resolvedOwner,
+                            ownerRealName = resolvedOwner,
                             phone = userPhone,
                             email = currentUserEmail,
                             provider = PersistentStorageManager.loadUserProvider(context),
                             address = userAddress,
                             detailAddress = userDetailAddress,
-                            points = userPoints,
-                            petSummary = "$name ($type, ${weight}kg)"
+                            points = -1,
+                            petSummary = "$name ($type, ${weight}kg)",
+                            syncAddressFields = true
                         )
                     }
                 )
@@ -901,32 +919,40 @@ fun BaldongMainScreen(
                         PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, userAddress, userDetailAddress, newCard, userProfileImage)
                     },
                     onUpdateProfile = { newNick, newPhone, newAddress, newDetailAddress, newProfileImage ->
-                        userNickname = newNick
-                        userPhone = newPhone
-                        userAddress = newAddress
-                        userDetailAddress = newDetailAddress
+                        val cleanRealName = newNick.trim().ifBlank {
+                            PersistentStorageManager.loadOwnerRealName(context, "").trim().ifBlank { userNickname }
+                        }
+                        val cleanPhone = newPhone.trim()
+                        val cleanAddress = newAddress.trim()
+                        val cleanDetailAddress = newDetailAddress.trim()
+
+                        userNickname = cleanRealName
+                        savedOwnerRealName = cleanRealName
+                        userPhone = cleanPhone
+                        userAddress = cleanAddress
+                        userDetailAddress = cleanDetailAddress
                         if (newProfileImage != null) {
                             userProfileImage = newProfileImage
                         }
 
                         // 디스크 파일(SharedPreferences)에 영구 보존
-                        PersistentStorageManager.saveUserProfile(context, newNick, newPhone, newAddress, newDetailAddress, savedRegisteredCard, userProfileImage)
+                        PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
+                        PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetailAddress, savedRegisteredCard, userProfileImage)
 
-                        // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 변경된 회원 프로필 즉시 동기화 (실명 우선 반영)
-                        val realName = PersistentStorageManager.loadOwnerRealName(context, "")
-                        val finalName = if (realName.isNotBlank() && realName != "홍길동") realName else newNick
-
+                        // ☁️ Cloud Firestore 및 관리자 포털(gate96)에 보호자 실명·도로명 주소·상세 주소 즉시 동기화
                         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
                             userId = currentUserId,
-                            name = finalName,
-                            phone = newPhone,
+                            name = cleanRealName,
+                            ownerRealName = cleanRealName,
+                            phone = cleanPhone,
                             email = currentUserEmail,
                             provider = PersistentStorageManager.loadUserProvider(context),
-                            address = newAddress,
-                            detailAddress = newDetailAddress,
-                            points = userPoints,
+                            address = cleanAddress,
+                            detailAddress = cleanDetailAddress,
+                            points = -1,
                             petSummary = "$savedPetName ($savedPetType, ${savedPetWeight}kg)",
-                            profileImageUrl = userProfileImage
+                            profileImageUrl = userProfileImage,
+                            syncAddressFields = true
                         )
                     },
                     onDeleteAccount = onLogout

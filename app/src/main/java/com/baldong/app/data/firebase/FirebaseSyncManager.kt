@@ -947,6 +947,8 @@ object FirebaseSyncManager {
         points: Int = -1,
         petSummary: String? = null,
         profileImageUrl: String? = null,
+        ownerRealName: String = "",
+        syncAddressFields: Boolean = false,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val targetId = userId.ifBlank { email.ifBlank { phone } }.trim()
@@ -959,18 +961,36 @@ object FirebaseSyncManager {
                 val authUid = try {
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
                 } catch (_: Exception) { "" }
+                val trimmedRealName = ownerRealName.trim()
+                val trimmedName = name.trim()
+                val resolvedName = trimmedRealName.ifBlank { trimmedName }
+                val trimmedAddress = address.trim()
+                val trimmedDetail = detailAddress.trim()
+                val nowTs = System.currentTimeMillis()
+
                 val userMap = hashMapOf<String, Any>(
                     "userId" to targetId,
                     "role" to "USER",
                     "authUid" to authUid,
-                    "lastLoginAt" to System.currentTimeMillis()
+                    "lastLoginAt" to nowTs,
+                    "updatedAt" to nowTs
                 )
-                if (name.isNotBlank()) userMap["name"] = name
-                if (phone.isNotBlank()) userMap["phone"] = phone
-                if (email.isNotBlank()) userMap["email"] = email
-                if (provider.isNotBlank()) userMap["provider"] = provider
-                if (address.isNotBlank()) userMap["address"] = address
-                if (detailAddress.isNotBlank()) userMap["detailAddress"] = detailAddress
+                if (resolvedName.isNotBlank()) {
+                    userMap["name"] = resolvedName
+                    userMap["ownerRealName"] = resolvedName
+                }
+                if (phone.isNotBlank()) userMap["phone"] = phone.trim()
+                if (email.isNotBlank()) userMap["email"] = email.trim()
+                if (provider.isNotBlank()) userMap["provider"] = provider.trim()
+                if (syncAddressFields || trimmedAddress.isNotBlank()) {
+                    userMap["address"] = trimmedAddress
+                }
+                if (syncAddressFields || trimmedDetail.isNotBlank()) {
+                    userMap["detailAddress"] = trimmedDetail
+                }
+                if (syncAddressFields || trimmedAddress.isNotBlank() || trimmedDetail.isNotBlank()) {
+                    userMap["fullAddress"] = "$trimmedAddress $trimmedDetail".trim()
+                }
                 if (points >= 0) {
                     userMap["points"] = points
                 }
@@ -1502,6 +1522,27 @@ object FirebaseSyncManager {
                         val cloudProfileImg = doc.getString("profileImageUrl") ?: doc.getString("photoUrl") ?: doc.getString("profile_image")
                         if (!cloudProfileImg.isNullOrBlank()) {
                             editor.putString("user_profile_image", cloudProfileImg)
+                            changed = true
+                        }
+                        val cloudRealName = (doc.getString("ownerRealName") ?: doc.getString("name"))?.trim()
+                        if (!cloudRealName.isNullOrBlank() && cloudRealName != "홍길동") {
+                            editor.putString("owner_real_name", cloudRealName)
+                            editor.putString("user_nickname", cloudRealName)
+                            changed = true
+                        }
+                        val cloudPhone = doc.getString("phone")?.trim()
+                        if (!cloudPhone.isNullOrBlank()) {
+                            editor.putString("user_phone", cloudPhone)
+                            changed = true
+                        }
+                        val cloudAddress = doc.getString("address")?.trim()
+                        if (!cloudAddress.isNullOrBlank()) {
+                            editor.putString("user_address", cloudAddress)
+                            changed = true
+                        }
+                        val cloudDetailAddress = doc.getString("detailAddress")?.trim()
+                        if (cloudDetailAddress != null && (cloudDetailAddress.isNotBlank() || !cloudAddress.isNullOrBlank())) {
+                            editor.putString("user_detail_address", cloudDetailAddress)
                             changed = true
                         }
                         listOf(

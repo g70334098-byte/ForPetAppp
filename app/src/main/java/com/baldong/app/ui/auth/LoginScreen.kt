@@ -96,7 +96,9 @@ fun LoginScreen(
                 showNotRegisteredDialog = true
             } else {
                 // 가입되어 있는 회원 -> 정상 로그인
-                val finalName = (userData?.get("name") as? String)?.ifBlank { displayName } ?: displayName.ifBlank { "발자국보호자" }
+                val finalName = (userData?.get("ownerRealName") as? String)?.ifBlank { null }
+                    ?: (userData?.get("name") as? String)?.ifBlank { null }
+                    ?: displayName.ifBlank { "발자국보호자" }
                 val savedPhone = (userData?.get("phone") as? String) ?: PersistentStorageManager.loadUserPhone(context, "")
                 val userAddr = (userData?.get("address") as? String) ?: PersistentStorageManager.loadUserAddress(context, "")
                 val userDetail = (userData?.get("detailAddress") as? String) ?: PersistentStorageManager.loadUserDetailAddress(context, "")
@@ -110,6 +112,7 @@ fun LoginScreen(
                 val userCard = PersistentStorageManager.loadRegisteredCard(context)
 
                 PersistentStorageManager.saveUserId(context, targetUserId)
+                PersistentStorageManager.saveOwnerRealName(context, finalName)
                 PersistentStorageManager.saveUserProfile(
                     context = context,
                     nickname = finalName,
@@ -125,12 +128,13 @@ fun LoginScreen(
                 FirebaseSyncManager.syncUserProfileToCloud(
                     userId = targetUserId,
                     name = finalName,
+                    ownerRealName = finalName,
                     phone = savedPhone,
                     email = targetEmail,
                     provider = provider,
                     address = userAddr,
                     detailAddress = userDetail,
-                    points = userPts
+                    points = -1
                 )
 
                 isAuthProcessing = false

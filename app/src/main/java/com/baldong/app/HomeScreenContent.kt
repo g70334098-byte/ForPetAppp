@@ -2361,7 +2361,20 @@ fun HomeScreenContent(
                                                 userAddress = favAddr
                                                 userDetailAddress = favDetail
                                                 PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, favAddr, favDetail, PersistentStorageManager.loadRegisteredCard(context))
-                                                Toast.makeText(context, "📍 단골 주소가 1초 입력되었습니다!", Toast.LENGTH_SHORT).show()
+                                                val realName = PersistentStorageManager.loadOwnerRealName(context, userNickname).ifBlank { userNickname }
+                                                com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                                                    userId = PersistentStorageManager.loadUserId(context),
+                                                    name = realName,
+                                                    ownerRealName = realName,
+                                                    phone = userPhone,
+                                                    email = PersistentStorageManager.loadUserEmail(context),
+                                                    provider = PersistentStorageManager.loadUserProvider(context),
+                                                    address = favAddr,
+                                                    detailAddress = favDetail,
+                                                    points = -1,
+                                                    syncAddressFields = true
+                                                )
+                                                Toast.makeText(context, "📍 단골 주소가 1초 입력 및 클라우드 동기화되었습니다!", Toast.LENGTH_SHORT).show()
                                             },
                                             label = {
                                                 Text(
@@ -3972,7 +3985,20 @@ fun HomeScreenContent(
                 val formatted = if (zip.isNotBlank()) "[$zip] $addr" else addr
                 userAddress = formatted
                 PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, formatted, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
-                Toast.makeText(context, "📮 도로명 주소가 입력되었습니다!", Toast.LENGTH_SHORT).show()
+                val realName = PersistentStorageManager.loadOwnerRealName(context, userNickname).ifBlank { userNickname }
+                com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                    userId = PersistentStorageManager.loadUserId(context),
+                    name = realName,
+                    ownerRealName = realName,
+                    phone = userPhone,
+                    email = PersistentStorageManager.loadUserEmail(context),
+                    provider = PersistentStorageManager.loadUserProvider(context),
+                    address = formatted,
+                    detailAddress = userDetailAddress,
+                    points = -1,
+                    syncAddressFields = true
+                )
+                Toast.makeText(context, "📮 도로명 주소가 입력 및 클라우드 저장되었습니다!", Toast.LENGTH_SHORT).show()
             }
         )
     }

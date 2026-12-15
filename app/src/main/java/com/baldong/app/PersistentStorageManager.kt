@@ -2638,6 +2638,13 @@ object PersistentStorageManager {
     fun loadPetName(context: android.content.Context, defaultVal: String) =
         getPrefs(context).getString("pet_name", defaultVal) ?: defaultVal
 
+    fun saveOwnerRealName(context: android.content.Context, realName: String) {
+        if (realName.isBlank()) return
+        getPrefs(context).edit(commit = true) {
+            putString("owner_real_name", realName.trim())
+        }
+    }
+
     fun loadOwnerRealName(context: android.content.Context, defaultVal: String) =
         getPrefs(context).getString("owner_real_name", defaultVal) ?: defaultVal
 

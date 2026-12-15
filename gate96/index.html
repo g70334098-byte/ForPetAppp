@@ -12,6 +12,8 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <!-- 카카오 공식 우편번호 · 도로명 주소 검색 서비스 v2 -->
+    <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
     <script>
         function switchPanel(panelName) {
             try {
@@ -1110,7 +1112,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.265 (Code 265)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.266 (Code 266)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
@@ -1651,8 +1653,8 @@
             <input type="hidden" id="edit-user-index">
 
             <div class="form-group">
-                <label>회원 성명</label>
-                <input type="text" id="form-user-name" placeholder="예: 홍길동 보호자님">
+                <label>보호자 실명</label>
+                <input type="text" id="form-user-name" placeholder="예: 홍길동">
             </div>
 
             <div class="form-group">
@@ -1666,8 +1668,16 @@
             </div>
 
             <div class="form-group">
-                <label>자택 도로명 주소</label>
-                <input type="text" id="form-user-address" placeholder="예: 부산 강서구 명지국제8로 150 101동 1502호">
+                <label style="display:flex; justify-content:space-between; align-items:center;">
+                    <span>자택 도로명 주소</span>
+                    <button type="button" class="btn-action" style="padding:4px 10px; font-size:11px; background:#0284c7;" onclick="openAdminUserPostcodeSearch()">🔍 우편번호 · 주소 검색</button>
+                </label>
+                <input type="text" id="form-user-address" placeholder="예: [46720] 부산 강서구 명지국제8로 150 (명지동)">
+            </div>
+
+            <div class="form-group">
+                <label>자택 상세 주소 (동/호수)</label>
+                <input type="text" id="form-user-detail-address" placeholder="예: 101동 1502호">
             </div>
 
             <div class="form-group">
@@ -3013,7 +3023,10 @@
                         snapshot.forEach(doc => {
                             const d = doc.data();
                             const provLabel = d.provider === "Kakao" ? "💛 카카오톡" : (d.provider === "Google" ? "🔴 Google" : (d.provider || "일반"));
-                            const fullAddr = ((d.address || "") + " " + (d.detailAddress || "")).trim();
+                            const roadAddr = (d.address || "").trim();
+                            const detailAddr = (d.detailAddress || "").trim();
+                            const fullAddr = (d.fullAddress || (roadAddr + " " + detailAddr)).trim();
+                            const resolvedRealName = (d.ownerRealName || d.realName || d.name || "회원").trim();
                             let parsedLogs = [];
                             if (d.point_logs_json) {
                                 try {
@@ -3024,9 +3037,12 @@
                             }
                             cloudUsers.push({
                                 docId: doc.id,
-                                name: d.name || "회원",
+                                name: resolvedRealName,
+                                ownerRealName: resolvedRealName,
                                 provider: provLabel + (d.email ? " (" + d.email + ")" : ""),
                                 phone: d.phone || doc.id,
+                                roadAddress: roadAddr,
+                                detailAddress: detailAddr,
                                 address: fullAddr || "주소 미등록 (마이페이지 설정 필요)",
                                 pet: d.pet || "반려동물 (등록 대기)",
                                 points: typeof d.points === 'number' ? d.points : 1000,
@@ -3153,13 +3169,13 @@
                 }, (err) => console.warn("Firestore orders sync:", err))
             );
 
-            // 최신 배포 버전(Code 265, v1.0.265) 자동 보장 및 동기화 (관리자 로그인 시 실행)
+            // 최신 배포 버전(Code 266, v1.0.266) 자동 보장 및 동기화 (관리자 로그인 시 실행)
             db.collection("app_config").doc("version_control").get().then((doc) => {
                 const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                if (!doc.exists || existingCode < 265) {
+                if (!doc.exists || existingCode < 266) {
                     db.collection("app_config").doc("version_control").set({
-                        minVersionCode: 265,
-                        latestVersionName: "1.0.265",
+                        minVersionCode: 266,
+                        latestVersionName: "1.0.266",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3246,8 +3262,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 265;
-                            const verName = data.latestVersionName || "1.0.265";
+                            const minCode = data.minVersionCode || 266;
+                            const verName = data.latestVersionName || "1.0.266";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3606,8 +3622,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.265 (Code 265)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 265 이상으로 설정하면 264 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "265");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.266 (Code 266)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 266 이상으로 설정하면 265 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "266");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3616,7 +3632,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.265):", "1.0.265") || "1.0.265";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.266):", "1.0.266") || "1.0.266";
 
             try {
                 const db = firebase.firestore();
@@ -3749,9 +3765,9 @@
 
             list.forEach((user, index) => {
                 if (!user) return;
-                const displayMemberName = user.name || user.realName || user.ownerRealName || "안심회원님";
+                const displayMemberName = user.ownerRealName || user.name || user.realName || "안심회원님";
                 const userPhone = user.phone || user.docId || "010-0000-0000";
-                const userAddr = user.address || "주소 미등록";
+                const userAddr = user.address || ((user.roadAddress || "") + " " + (user.detailAddress || "")).trim() || "주소 미등록";
                 const userPet = user.pet || "반려동물";
                 const providerStr = user.provider || "🔴 Google 계정";
 
@@ -4191,9 +4207,11 @@
                         <button class="btn-action btn-gold" style="padding:5px 10px; font-size:11px;" onclick="closeModal('user-detail-modal'); openPointAdjustModal(${index});">💰 포인트 지급/차감 하기</button>
                     </div>
                     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:13px; color:#1e293b; background:#ffffff; padding:12px; border-radius:8px; border:1px solid #e2dad0;">
+                        <div><b>보호자 실명</b>: <b style="color:#0f172a;">${user.ownerRealName || user.name || '미등록'}</b></div>
                         <div><b>보유 DB 포인트</b>: <b style="color:#d97706; font-size:15px;">${(user.points || 0).toLocaleString()} P</b> <span style="font-size:11px; color:#be123c;">(미사용 1년 후 소멸)</span></div>
                         <div><b>등록 반려동물</b>: <b style="color:#d97706;">${user.pet || '등록 대기'}</b></div>
-                        <div style="grid-column:span 2;"><b>자택 도로명 주소</b>: ${user.address}</div>
+                        <div><b>상세 주소 (동/호수)</b>: ${user.detailAddress || '미입력'}</div>
+                        <div style="grid-column:span 2;"><b>자택 도로명 주소</b>: ${user.roadAddress || user.address || '주소 미등록'}</div>
                     </div>
                 </div>
 
@@ -4374,6 +4392,37 @@
             persistData();
         }
 
+        // 📮 관리자 포털 카카오 우편번호 · 도로명 주소 검색 팝업
+        function openAdminUserPostcodeSearch() {
+            const PostcodeCtor = (window.kakao && window.kakao.Postcode) ? window.kakao.Postcode : (window.daum && window.daum.Postcode ? window.daum.Postcode : null);
+            if (!PostcodeCtor) {
+                alert("주소 검색 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");
+                return;
+            }
+            new PostcodeCtor({
+                oncomplete: function(data) {
+                    const roadAddr = data.roadAddress || data.autoRoadAddress || '';
+                    const jibunAddr = data.jibunAddress || data.autoJibunAddress || '';
+                    let extraRoadAddr = '';
+                    if (data.bname && /[동|로|가]$/g.test(data.bname)) {
+                        extraRoadAddr += data.bname;
+                    }
+                    if (data.buildingName && data.apartment === 'Y') {
+                        extraRoadAddr += (extraRoadAddr !== '' ? ', ' + data.buildingName : data.buildingName);
+                    }
+                    if (extraRoadAddr !== '') {
+                        extraRoadAddr = ' (' + extraRoadAddr + ')';
+                    }
+                    const baseAddr = roadAddr !== '' ? (roadAddr + extraRoadAddr) : jibunAddr;
+                    const formatted = data.zonecode ? `[${data.zonecode}] ${baseAddr}` : baseAddr;
+                    const addrInput = document.getElementById('form-user-address');
+                    const detailInput = document.getElementById('form-user-detail-address');
+                    if (addrInput) addrInput.value = formatted;
+                    if (detailInput) detailInput.focus();
+                }
+            }).open();
+        }
+
         // 신규/수정 회원 폼 (기본 1,000P 및 Firestore 실시간 연동)
         function openAddUserModal() {
             document.getElementById('user-modal-title').innerText = "➕ 신규 회원 직접 등록 (기본 1,000P)";
@@ -4382,6 +4431,7 @@
             document.getElementById('form-user-provider').value = "🔴 Google 계정 (g70334098@gmail.com)";
             document.getElementById('form-user-phone').value = "010-";
             document.getElementById('form-user-address').value = "";
+            document.getElementById('form-user-detail-address').value = "";
             document.getElementById('form-user-pet').value = "";
             document.getElementById('form-user-points').value = "1000";
             document.getElementById('user-form-modal').style.display = 'flex';
@@ -4389,20 +4439,25 @@
 
         function openEditUserModal(index) {
             const user = usersData[index];
-            document.getElementById('user-modal-title').innerText = "✏️ 회원 정보 및 보유 포인트 직접 수정";
+            document.getElementById('user-modal-title').innerText = "✏️ 회원 실명 · 도로명 주소 · 포인트 수정";
             document.getElementById('edit-user-index').value = index;
-            document.getElementById('form-user-name').value = user.name;
+            document.getElementById('form-user-name').value = user.ownerRealName || user.name || "";
             document.getElementById('form-user-provider').value = user.provider || "🔴 Google 계정";
-            document.getElementById('form-user-phone').value = user.phone;
-            document.getElementById('form-user-address').value = user.address;
-            document.getElementById('form-user-pet').value = user.pet;
+            document.getElementById('form-user-phone').value = user.phone || "";
+            document.getElementById('form-user-address').value = user.roadAddress || ((user.address && !user.address.includes("주소 미등록")) ? user.address : "");
+            document.getElementById('form-user-detail-address').value = user.detailAddress || "";
+            document.getElementById('form-user-pet').value = user.pet || "";
             document.getElementById('form-user-points').value = user.points;
             document.getElementById('user-form-modal').style.display = 'flex';
         }
 
         function saveUserForm() {
             const editIdx = document.getElementById('edit-user-index').value;
-            const phoneVal = document.getElementById('form-user-phone').value || "010-0000-0000";
+            const phoneVal = (document.getElementById('form-user-phone').value || "010-0000-0000").trim();
+            const realNameVal = (document.getElementById('form-user-name').value || "보호자님").trim();
+            const roadAddrVal = (document.getElementById('form-user-address').value || "").trim();
+            const detailAddrVal = (document.getElementById('form-user-detail-address').value || "").trim();
+            const fullAddrVal = (roadAddrVal + " " + detailAddrVal).trim();
             const inputPts = parseInt(document.getElementById('form-user-points').value, 10);
             const finalPts = isNaN(inputPts) ? 1000 : inputPts;
             const existingUser = editIdx !== "" ? usersData[editIdx] : null;
@@ -4423,10 +4478,13 @@
 
             const newUser = {
                 docId: existingUser ? (existingUser.docId || phoneVal) : phoneVal,
-                name: document.getElementById('form-user-name').value || "보호자님",
+                name: realNameVal,
+                ownerRealName: realNameVal,
                 provider: document.getElementById('form-user-provider').value || "🔴 Google 계정",
                 phone: phoneVal,
-                address: document.getElementById('form-user-address').value || "부산광역시",
+                roadAddress: roadAddrVal,
+                detailAddress: detailAddrVal,
+                address: fullAddrVal || "주소 미등록 (마이페이지 설정 필요)",
                 pet: document.getElementById('form-user-pet').value || "반려동물",
                 points: finalPts,
                 pointLogs: existingLogs
@@ -4434,18 +4492,21 @@
 
             if (editIdx !== "") {
                 usersData[editIdx] = newUser;
-                alert("💾 회원 정보 및 DB 포인트가 수정 저장되었습니다!");
+                alert("💾 보호자 실명 · 도로명 주소 · DB 포인트가 수정 저장되었습니다!");
             } else {
                 usersData.unshift(newUser);
-                alert("➕ 신규 회원이 DB에 등록되었습니다!");
+                alert("➕ 신규 회원이 Firebase DB에 등록되었습니다!");
             }
 
             if (newUser.docId && typeof firebase !== 'undefined' && firebase.apps.length) {
                 const nowTs = Date.now();
                 firebase.firestore().collection("users").doc(newUser.docId).set({
                     name: newUser.name,
+                    ownerRealName: newUser.ownerRealName,
                     phone: newUser.phone,
-                    address: newUser.address,
+                    address: newUser.roadAddress,
+                    detailAddress: newUser.detailAddress,
+                    fullAddress: fullAddrVal,
                     pet: newUser.pet,
                     points: newUser.points,
                     point_logs_json: JSON.stringify(newUser.pointLogs),
@@ -4479,6 +4540,6 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=265"></script>
+    <script src="admin_ops_live.js?v=266"></script>
 </body>
 </html>
