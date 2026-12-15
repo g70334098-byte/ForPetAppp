@@ -257,8 +257,110 @@
             '</div>';
     }
 
+    var authOpsUnsubscribers = [];
+    var publicOpsAttached = false;
+    var authObserverAttached = false;
+
+    function detachAuthOpsListeners() {
+        while (authOpsUnsubscribers.length > 0) {
+            var fn = authOpsUnsubscribers.pop();
+            try {
+                if (typeof fn === 'function') fn();
+            } catch (e) {}
+        }
+    }
+
+    function attachAuthOpsListeners(db) {
+        detachAuthOpsListeners();
+
+        // 1. SOS 실시간 리스너
+        authOpsUnsubscribers.push(
+            db.collection('guard_sos_alerts').onSnapshot(function (snap) {
+                var list = [];
+                snap.forEach(function (doc) {
+                    var d = doc.data() || {};
+                    list.push({
+                        id: doc.id,
+                        guardName: d.guardName || '담당 가드',
+                        carPlate: d.carPlate || '',
+                        lat: Number(d.lat) || 0,
+                        lng: Number(d.lng) || 0,
+                        reason: d.reason || '현장 긴급 호출',
+                        status: d.status || '긴급 접수',
+                        createdAt: Number(d.createdAt) || 0,
+                        resolvedAt: Number(d.resolvedAt) || 0
+                    });
+                });
+                list.sort(function (a, b) {
+                    var actDiff = (isSosActive(b) ? 1 : 0) - (isSosActive(a) ? 1 : 0);
+                    return actDiff !== 0 ? actDiff : (b.createdAt - a.createdAt);
+                });
+                sosAlertsCache = list;
+                renderSosBanner();
+                renderSettlementAndSosPanel();
+            }, function (err) {
+                console.warn('[admin_ops_live] guard_sos_alerts listener error:', err);
+            })
+        );
+
+        // 2. 가드 주간 정산 신청 실시간 리스너
+        authOpsUnsubscribers.push(
+            db.collection('settlement_requests').onSnapshot(function (snap) {
+                var list = [];
+                snap.forEach(function (doc) {
+                    var d = doc.data() || {};
+                    list.push({
+                        id: doc.id,
+                        guardName: d.guardName || '담당 가드',
+                        carPlate: d.carPlate || '',
+                        bankAccount: d.bankAccount || '',
+                        grossAmount: Number(d.grossAmount) || 0,
+                        netAmount: Number(d.netAmount) || 0,
+                        orderCount: Number(d.orderCount) || 0,
+                        status: d.status || '입금 대기',
+                        requestedAt: Number(d.requestedAt) || 0,
+                        processedAt: Number(d.processedAt) || 0
+                    });
+                });
+                list.sort(function (a, b) {
+                    var pDiff = (b.status === '입금 대기' ? 1 : 0) - (a.status === '입금 대기' ? 1 : 0);
+                    return pDiff !== 0 ? pDiff : (b.requestedAt - a.requestedAt);
+                });
+                settlementReqsCache = list;
+                renderGuardDutyBar();
+                renderSettlementAndSosPanel();
+            }, function (err) {
+                console.warn('[admin_ops_live] settlement_requests listener error:', err);
+            })
+        );
+
+        // 3. 가드 출근/운행 가능 상태 실시간 리스너 (guard_accounts)
+        authOpsUnsubscribers.push(
+            db.collection('guard_accounts').onSnapshot(function (snap) {
+                snap.forEach(function (doc) {
+                    var d = doc.data() || {};
+                    var name = (d.guardName || '').trim();
+                    if (!name) return;
+                    guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
+                        guardName: name,
+                        carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
+                        updatedAt: Number(d.updatedAt) || (guardOnlineMap[name] && guardOnlineMap[name].updatedAt) || 0
+                    });
+                });
+                renderGuardDutyBar();
+            }, function (err) {
+                console.warn('[admin_ops_live] guard_accounts listener error:', err);
+            })
+        );
+    }
+
     window.resolveWebSosAlert = function (alertId) {
         if (!alertId || typeof firebase === 'undefined' || !firebase.apps.length) return;
+        if (typeof firebase.auth === 'function' && !firebase.auth().currentUser) {
+            alert('🔐 먼저 상단 [Google 관리자 로그인] 버튼으로 관리자 계정에 로그인해 주세요.');
+            return;
+        }
         firebase.firestore().collection('guard_sos_alerts').doc(alertId).set({
             status: '처리 완료',
             resolvedAt: Date.now(),
@@ -272,6 +374,10 @@
 
     window.processWebSettlement = function (reqId, newStatus) {
         if (!reqId || typeof firebase === 'undefined' || !firebase.apps.length) return;
+        if (typeof firebase.auth === 'function' && !firebase.auth().currentUser) {
+            alert('🔐 먼저 상단 [Google 관리자 로그인] 버튼으로 관리자 계정에 로그인해 주세요.');
+            return;
+        }
         var label = newStatus === '입금 완료' ? '입금 완료 승인' : '반려';
         if (!confirm('해당 가드 정산 신청을 [' + label + '] 처리하시겠습니까?\n(처리 즉시 가드 앱 마이페이지에 실시간 반영됩니다.)')) return;
         firebase.firestore().collection('settlement_requests').doc(reqId).set({
@@ -294,66 +400,11 @@
         listenersAttached = true;
         var db = firebase.firestore();
 
-        // 1. SOS 실시간 리스너
-        db.collection('guard_sos_alerts').onSnapshot(function (snap) {
-            var list = [];
-            snap.forEach(function (doc) {
-                var d = doc.data() || {};
-                list.push({
-                    id: doc.id,
-                    guardName: d.guardName || '담당 가드',
-                    carPlate: d.carPlate || '',
-                    lat: Number(d.lat) || 0,
-                    lng: Number(d.lng) || 0,
-                    reason: d.reason || '현장 긴급 호출',
-                    status: d.status || '긴급 접수',
-                    createdAt: Number(d.createdAt) || 0,
-                    resolvedAt: Number(d.resolvedAt) || 0
-                });
-            });
-            list.sort(function (a, b) {
-                var actDiff = (isSosActive(b) ? 1 : 0) - (isSosActive(a) ? 1 : 0);
-                return actDiff !== 0 ? actDiff : (b.createdAt - a.createdAt);
-            });
-            sosAlertsCache = list;
-            renderSosBanner();
-            renderSettlementAndSosPanel();
-        }, function (err) {
-            console.warn('[admin_ops_live] guard_sos_alerts listener error:', err);
-        });
-
-        // 2. 가드 주간 정산 신청 실시간 리스너
-        db.collection('settlement_requests').onSnapshot(function (snap) {
-            var list = [];
-            snap.forEach(function (doc) {
-                var d = doc.data() || {};
-                list.push({
-                    id: doc.id,
-                    guardName: d.guardName || '담당 가드',
-                    carPlate: d.carPlate || '',
-                    bankAccount: d.bankAccount || '',
-                    grossAmount: Number(d.grossAmount) || 0,
-                    netAmount: Number(d.netAmount) || 0,
-                    orderCount: Number(d.orderCount) || 0,
-                    status: d.status || '입금 대기',
-                    requestedAt: Number(d.requestedAt) || 0,
-                    processedAt: Number(d.processedAt) || 0
-                });
-            });
-            list.sort(function (a, b) {
-                var pDiff = (b.status === '입금 대기' ? 1 : 0) - (a.status === '입금 대기' ? 1 : 0);
-                return pDiff !== 0 ? pDiff : (b.requestedAt - a.requestedAt);
-            });
-            settlementReqsCache = list;
-            renderGuardDutyBar();
-            renderSettlementAndSosPanel();
-        }, function (err) {
-            console.warn('[admin_ops_live] settlement_requests listener error:', err);
-        });
-
-        // 3. 가드 출근/운행 가능 상태 실시간 리스너 (guard_accounts + guard_live)
-        db.collection('guard_accounts').onSnapshot(function (snap) {
-            snap.forEach(function (doc) {
+        // 공개 읽기 허용 문서: 실시간 차량 상태(guard_live)
+        if (!publicOpsAttached) {
+            publicOpsAttached = true;
+            db.collection('guard_live').doc('ray_care_car').onSnapshot(function (doc) {
+                if (!doc.exists) return;
                 var d = doc.data() || {};
                 var name = (d.guardName || '').trim();
                 if (!name) return;
@@ -361,29 +412,31 @@
                     guardName: name,
                     carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
                     isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
-                    updatedAt: Number(d.updatedAt) || (guardOnlineMap[name] && guardOnlineMap[name].updatedAt) || 0
+                    updatedAt: Number(d.updatedAt) || Date.now()
                 });
+                renderGuardDutyBar();
+            }, function (err) {
+                console.warn('[admin_ops_live] guard_live listener error:', err);
             });
             renderGuardDutyBar();
-        }, function (err) {
-            console.warn('[admin_ops_live] guard_accounts listener error:', err);
-        });
+            renderSettlementAndSosPanel();
+        }
 
-        db.collection('guard_live').doc('ray_care_car').onSnapshot(function (doc) {
-            if (!doc.exists) return;
-            var d = doc.data() || {};
-            var name = (d.guardName || '').trim();
-            if (!name) return;
-            guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
-                guardName: name,
-                carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
-                isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
-                updatedAt: Number(d.updatedAt) || Date.now()
-            });
-            renderGuardDutyBar();
-        }, function (err) {
-            console.warn('[admin_ops_live] guard_live listener error:', err);
-        });
+        // 인증 필수 컬렉션은 Firebase Auth 로그인 이후에만 구독
+        if (typeof firebase.auth === 'function') {
+            if (!authObserverAttached) {
+                authObserverAttached = true;
+                firebase.auth().onAuthStateChanged(function (user) {
+                    if (user) {
+                        attachAuthOpsListeners(db);
+                    } else {
+                        detachAuthOpsListeners();
+                    }
+                });
+            }
+        } else {
+            attachAuthOpsListeners(db);
+        }
     }
 
     if (document.readyState === 'loading') {

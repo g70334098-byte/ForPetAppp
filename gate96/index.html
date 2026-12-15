@@ -8,8 +8,9 @@
     <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=6hlk7imesr"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <!-- Firebase Cloud Firestore 실시간 연동 SDK -->
+    <!-- Firebase Cloud Firestore & Auth 실시간 연동 SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
     <script>
         function switchPanel(panelName) {
@@ -1114,9 +1115,10 @@
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
 
-                <div id="db-status-badge" style="background:#ffffff; border:1px solid var(--border-color); padding:10px 16px; border-radius:12px; font-size:12px; font-weight:700; color:#0f172a; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
+                <div id="db-status-badge" style="background:#ffffff; border:1px solid var(--border-color); padding:10px 16px; border-radius:12px; font-size:12px; font-weight:700; color:#0f172a; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                     <span>☁️ Cloud DB:</span>
                     <span id="db-status-text" style="color:#f59e0b;">📡 연결 확인 중...</span>
+                    <button id="admin-auth-btn" type="button" onclick="signInAdminWithGoogle()" style="background:#2563eb; color:#ffffff; border:none; padding:5px 10px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">🔐 Google 관리자 로그인</button>
                 </div>
 
                 <div class="live-clock">
@@ -2877,50 +2879,135 @@
 
         // ☁️ Firebase Firestore 실시간 연동 (스마트폰 앱 ↔ 관리자 웹 포털 실시간 동기화)
         var isFirebaseSyncInitialized = false;
-        function initFirebaseSync() {
-            if (isFirebaseSyncInitialized) return;
-            try {
-                if (typeof firebase === 'undefined' || !firebase) {
-                    console.warn("Firebase SDK not loaded, running in offline mode.");
+        var adminFirestoreUnsubscribers = [];
+
+        function detachAdminFirestoreListeners() {
+            while (adminFirestoreUnsubscribers.length > 0) {
+                var unsub = adminFirestoreUnsubscribers.pop();
+                try {
+                    if (typeof unsub === 'function') unsub();
+                } catch (e) {}
+            }
+        }
+
+        function updateDbStatusUI(state, detail) {
+            const statusText = document.getElementById('db-status-text');
+            const authBtn = document.getElementById('admin-auth-btn');
+            const safeDetail = String(detail || '').replace(/[<>&"']/g, '');
+
+            if (state === 'connected') {
+                if (statusText) {
+                    statusText.innerText = "🟢 실시간 연동 정상 (" + (safeDetail || "forpetapp-c603e") + ")";
+                    statusText.style.color = "#047857";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🚪 로그아웃";
+                    authBtn.style.background = "#475569";
+                    authBtn.setAttribute('onclick', 'signOutAdminAuth()');
+                }
+            } else if (state === 'checking') {
+                if (statusText) {
+                    statusText.innerText = "📡 관리자 권한 확인 중" + (safeDetail ? " (" + safeDetail + ")" : "") + "...";
+                    statusText.style.color = "#0284c7";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🚪 로그아웃";
+                    authBtn.style.background = "#64748b";
+                    authBtn.setAttribute('onclick', 'signOutAdminAuth()');
+                }
+            } else if (state === 'permission_denied') {
+                if (statusText) {
+                    statusText.innerText = "🔒 관리자 권한 필요" + (safeDetail ? " (현재: " + safeDetail + ")" : "") + " · g70334098@gmail.com 로그인";
+                    statusText.style.color = "#dc2626";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🔄 관리자 계정 전환";
+                    authBtn.style.background = "#ea580c";
+                    authBtn.setAttribute('onclick', 'signInAdminWithGoogle()');
+                }
+            } else if (state === 'db_missing') {
+                if (statusText) {
+                    statusText.innerHTML = "⚠️ Firestore 활성화 필요 (<a href='https://console.firebase.google.com/project/forpetapp-c603e/firestore' target='_blank' rel='noopener' style='color:#dc2626; font-weight:bold; text-decoration:underline;'>콘솔에서 데이터베이스 만들기 클릭</a>)";
+                    statusText.style.color = "#dc2626";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🔐 Google 관리자 로그인";
+                    authBtn.style.background = "#2563eb";
+                    authBtn.setAttribute('onclick', 'signInAdminWithGoogle()');
+                }
+            } else if (state === 'error') {
+                if (statusText) {
+                    statusText.innerText = "⚠️ Cloud DB 오류 (" + (safeDetail || "연결 확인 필요") + ")";
+                    statusText.style.color = "#dc2626";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🔄 다시 로그인";
+                    authBtn.style.background = "#2563eb";
+                    authBtn.setAttribute('onclick', 'signInAdminWithGoogle()');
+                }
+            } else {
+                if (statusText) {
+                    statusText.innerText = "🔐 관리자 Google 로그인 필요 (보안 규칙 보호 중)";
+                    statusText.style.color = "#d97706";
+                }
+                if (authBtn) {
+                    authBtn.innerText = "🔐 Google 관리자 로그인";
+                    authBtn.style.background = "#2563eb";
+                    authBtn.setAttribute('onclick', 'signInAdminWithGoogle()');
+                }
+            }
+        }
+
+        function signInAdminWithGoogle() {
+            if (window.location.protocol === 'file:') {
+                alert("⚠️ 로컬 파일(file://)로 직접 열었을 때는 Google 보안 정책상 로그인이 제한됩니다.\n\n웹 주소(예: https://www.baldong.com/gate96/ 또는 GitHub Pages 주소)로 접속하신 뒤 [Google 관리자 로그인]을 눌러 주세요.");
+                return;
+            }
+            if (!isFirebaseSyncInitialized) {
+                initFirebaseSync();
+            }
+            if (typeof firebase === 'undefined' || !firebase.auth) {
+                alert("❌ Firebase Auth SDK가 로드되지 않았습니다. 네트워크 연결을 확인한 뒤 새로고침(Ctrl+F5)해 주세요.");
+                return;
+            }
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
+            firebase.auth().signInWithPopup(provider).catch((err) => {
+                const code = err && err.code ? err.code : '';
+                console.warn("Admin Google sign-in error:", code, err);
+                if (code === 'auth/popup-blocked' || code === 'auth/cancelled-popup-request') {
+                    firebase.auth().signInWithRedirect(provider);
+                } else if (code === 'auth/unauthorized-domain') {
+                    const host = window.location.hostname || '(현재 도메인)';
+                    alert(
+                        "⚠️ 현재 접속 도메인(" + host + ")이 Firebase 승인 도메인에 등록되지 않았습니다.\n\n" +
+                        "Firebase 콘솔 → Authentication → Settings → 승인된 도메인(Authorized domains)에\n" +
+                        "[" + host + "] 을 추가하신 뒤 다시 로그인해 주세요."
+                    );
+                } else if (code === 'auth/popup-closed-by-user') {
                     return;
+                } else {
+                    alert("❌ 관리자 Google 로그인 실패: " + (err && err.message ? err.message : code));
                 }
-                isFirebaseSyncInitialized = true;
-                const firebaseConfig = {
-                    apiKey: "AIzaSyD3T4gWVuK2S_V9FCF8dMjVUPNmNg_tuL4",
-                    authDomain: "forpetapp-c603e.firebaseapp.com",
-                    projectId: "forpetapp-c603e",
-                    storageBucket: "forpetapp-c603e.firebasestorage.app",
-                    messagingSenderId: "797590460763",
-                    appId: "1:797590460763:android:95849f156161f738f9e27e"
-                };
+            });
+        }
 
-                if (!firebase.apps || !firebase.apps.length) {
-                    firebase.initializeApp(firebaseConfig);
-                }
-                const db = firebase.firestore();
+        function signOutAdminAuth() {
+            if (typeof firebase !== 'undefined' && firebase.auth) {
+                firebase.auth().signOut().catch((err) => {
+                    console.warn("Admin sign-out error:", err);
+                });
+            }
+        }
 
-                // 🚗 0. 가드 차량 실시간 GPS 수신 (유효 좌표 lat > 1.0 검증으로 미국/바다 튀기 원천 차단)
-                db.collection("guard_live").doc("ray_care_car")
-                    .onSnapshot(function(doc) {
-                        if (doc && doc.exists) {
-                            var data = doc.data();
-                            if (data.lat && data.lng && data.lat > 1.0 && data.lng > 1.0) {
-                                if (typeof carMarker !== 'undefined' && carMarker) {
-                                    carMarker.setLatLng([data.lat, data.lng]);
-                                }
-                                var display = document.getElementById('guard-gps-display');
-                                if (display) display.innerText = '위도: ' + data.lat.toFixed(6) + ', 경도: ' + data.lng.toFixed(6) + ' (실시간 스마트폰 GPS)';
-                            }
-                        }
-                    }, function(err) { console.log("GPS listen error", err); });
+        function attachAdminFirestoreListeners(db, user) {
+            detachAdminFirestoreListeners();
+            const userEmail = (user && user.email) ? user.email : '';
 
-                // 1. 실시간 회원 DB (users 컬렉션) 및 계정별 포인트/내역 동기화
+            // 1. 실시간 회원 DB (users 컬렉션) 및 계정별 포인트/내역 동기화
+            adminFirestoreUnsubscribers.push(
                 db.collection("users").onSnapshot((snapshot) => {
-                    const statusText = document.getElementById('db-status-text');
-                    if (statusText) {
-                        statusText.innerHTML = "🟢 실시간 연동 정상 (forpetapp-c603e)";
-                        statusText.style.color = "#047857";
-                    }
+                    updateDbStatusUI('connected', userEmail || 'forpetapp-c603e');
                     if (snapshot) {
                         const cloudUsers = [];
                         snapshot.forEach(doc => {
@@ -2959,14 +3046,20 @@
                     }
                 }, (err) => {
                     console.warn("Firestore users sync:", err);
-                    const statusText = document.getElementById('db-status-text');
-                    if (statusText) {
-                        statusText.innerHTML = "⚠️ Firestore 활성화 필요 (<a href='https://console.firebase.google.com/project/forpetapp-c603e/firestore' target='_blank' style='color:#dc2626; font-weight:bold; text-decoration:underline;'>콘솔에서 데이터베이스 만들기 클릭</a>)";
-                        statusText.style.color = "#dc2626";
+                    const code = err && err.code ? String(err.code) : '';
+                    const msg = err && err.message ? String(err.message) : '';
+                    if (code === 'permission-denied' || msg.toLowerCase().includes('permission')) {
+                        updateDbStatusUI('permission_denied', userEmail);
+                    } else if (code === 'not-found' || code === 'failed-precondition') {
+                        updateDbStatusUI('db_missing', code);
+                    } else {
+                        updateDbStatusUI('error', code || '네트워크 확인 필요');
                     }
-                });
+                })
+            );
 
-                // 1-2. 실시간 이벤트/후기 검수 신청 (event_submissions 컬렉션) 동기화
+            // 1-2. 실시간 이벤트/후기 검수 신청 (event_submissions 컬렉션) 동기화
+            adminFirestoreUnsubscribers.push(
                 db.collection("event_submissions").onSnapshot((snapshot) => {
                     if (snapshot) {
                         const subs = [];
@@ -2995,9 +3088,11 @@
                         }
                         renderPointsDashboard();
                     }
-                }, (err) => console.warn("Firestore event_submissions sync:", err));
+                }, (err) => console.warn("Firestore event_submissions sync:", err))
+            );
 
-                // 2. 실시간 오더 DB (orders 컬렉션) 동기화 & 매출 정산 자동 연동
+            // 2. 실시간 오더 DB (orders 컬렉션) 동기화 & 매출 정산 자동 연동
+            adminFirestoreUnsubscribers.push(
                 db.collection("orders").onSnapshot((snapshot) => {
                     if (snapshot) {
                         const cloudOrders = [];
@@ -3055,36 +3150,24 @@
                         renderSalesTable();
                         console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", ordersData.length, "건");
                     }
-                }, (err) => console.warn("Firestore orders sync:", err));
+                }, (err) => console.warn("Firestore orders sync:", err))
+            );
 
-                // 3. 앱 필수 버전 (app_config / version_control) 실시간 동기화
-                db.collection("app_config").doc("version_control")
-                    .onSnapshot((doc) => {
-                        if (doc && doc.exists) {
-                            const data = doc.data();
-                            const minCode = data.minVersionCode || 261;
-                            const verName = data.latestVersionName || "1.0.261";
-                            const badgeText = document.getElementById('current-min-version');
-                            if (badgeText) {
-                                badgeText.innerText = `v${verName} (Code ${minCode})`;
-                            }
-                        }
-                    }, (err) => console.warn("Version config sync error:", err));
+            // 최신 배포 버전(Code 261, v1.0.261) 자동 보장 및 동기화 (관리자 로그인 시 실행)
+            db.collection("app_config").doc("version_control").get().then((doc) => {
+                const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
+                if (!doc.exists || existingCode < 261) {
+                    db.collection("app_config").doc("version_control").set({
+                        minVersionCode: 261,
+                        latestVersionName: "1.0.261",
+                        updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
+                        updatedAt: Date.now()
+                    }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
+                }
+            }).catch(e => console.warn("Auto version guarantee error:", e));
 
-                // 최신 배포 버전(Code 261, v1.0.261) 자동 보장 및 동기화
-                db.collection("app_config").doc("version_control").get().then((doc) => {
-                    const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 261) {
-                        db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 261,
-                            latestVersionName: "1.0.261",
-                            updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
-                            updatedAt: Date.now()
-                        }, { merge: true });
-                    }
-                }).catch(e => console.warn("Auto version guarantee error:", e));
-
-                // 4. 👨‍✈️ 가드 정산 계좌 (guard_accounts) 실시간 동기화
+            // 4. 👨‍✈️ 가드 정산 계좌 (guard_accounts) 실시간 동기화
+            adminFirestoreUnsubscribers.push(
                 db.collection("guard_accounts")
                     .onSnapshot((snapshot) => {
                         if (snapshot && !snapshot.empty) {
@@ -3102,9 +3185,11 @@
                             });
                             renderGuardsManagementTable();
                         }
-                    }, (err) => console.warn("Guard accounts sync:", err));
+                    }, (err) => console.warn("Guard accounts sync:", err))
+            );
 
-                // 5. 💸 회계 지출 내역 (expenses) 실시간 동기화
+            // 5. 💸 회계 지출 내역 (expenses) 실시간 동기화
+            adminFirestoreUnsubscribers.push(
                 db.collection("expenses")
                     .onSnapshot((snapshot) => {
                         if (snapshot && !snapshot.empty) {
@@ -3115,7 +3200,88 @@
                             expensesData = cloudExp;
                             renderExpensesTable();
                         }
-                    }, (err) => console.warn("Expenses sync:", err));
+                    }, (err) => console.warn("Expenses sync:", err))
+            );
+        }
+
+        function initFirebaseSync() {
+            if (isFirebaseSyncInitialized) return;
+            try {
+                if (typeof firebase === 'undefined' || !firebase) {
+                    console.warn("Firebase SDK not loaded, running in offline mode.");
+                    return;
+                }
+                isFirebaseSyncInitialized = true;
+                const firebaseConfig = {
+                    apiKey: "AIzaSyD3T4gWVuK2S_V9FCF8dMjVUPNmNg_tuL4",
+                    authDomain: "forpetapp-c603e.firebaseapp.com",
+                    projectId: "forpetapp-c603e",
+                    storageBucket: "forpetapp-c603e.firebasestorage.app",
+                    messagingSenderId: "797590460763",
+                    appId: "1:797590460763:android:95849f156161f738f9e27e"
+                };
+
+                if (!firebase.apps || !firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                const db = firebase.firestore();
+
+                // 🚗 0. 가드 차량 실시간 GPS 수신 (공개 읽기 허용 문서, 유효 좌표 lat > 1.0 검증)
+                db.collection("guard_live").doc("ray_care_car")
+                    .onSnapshot(function(doc) {
+                        if (doc && doc.exists) {
+                            var data = doc.data();
+                            if (data.lat && data.lng && data.lat > 1.0 && data.lng > 1.0) {
+                                if (typeof carMarker !== 'undefined' && carMarker) {
+                                    carMarker.setLatLng([data.lat, data.lng]);
+                                }
+                                var display = document.getElementById('guard-gps-display');
+                                if (display) display.innerText = '위도: ' + data.lat.toFixed(6) + ', 경도: ' + data.lng.toFixed(6) + ' (실시간 스마트폰 GPS)';
+                            }
+                        }
+                    }, function(err) { console.log("GPS listen error", err); });
+
+                // 3. 앱 필수 버전 (app_config / version_control) 실시간 조회 (공개 읽기 허용)
+                db.collection("app_config").doc("version_control")
+                    .onSnapshot((doc) => {
+                        if (doc && doc.exists) {
+                            const data = doc.data();
+                            const minCode = data.minVersionCode || 261;
+                            const verName = data.latestVersionName || "1.0.261";
+                            const badgeText = document.getElementById('current-min-version');
+                            if (badgeText) {
+                                badgeText.innerText = `v${verName} (Code ${minCode})`;
+                            }
+                        }
+                    }, (err) => console.warn("Version config sync error:", err));
+
+                // 🔐 Firebase Auth 세션 기반 관리자 DB 연동
+                if (typeof firebase.auth === 'function') {
+                    firebase.auth().getRedirectResult().catch((err) => {
+                        const code = err && err.code ? err.code : '';
+                        if (code === 'auth/unauthorized-domain') {
+                            const host = window.location.hostname || '(현재 도메인)';
+                            alert(
+                                "⚠️ 현재 접속 도메인(" + host + ")이 Firebase 승인 도메인에 등록되지 않았습니다.\n\n" +
+                                "Firebase 콘솔 → Authentication → Settings → 승인된 도메인에 [" + host + "] 을 추가해 주세요."
+                            );
+                        } else if (code) {
+                            console.warn("Redirect sign-in result error:", code, err);
+                        }
+                    });
+
+                    firebase.auth().onAuthStateChanged((user) => {
+                        if (user) {
+                            updateDbStatusUI('checking', user.email || '');
+                            attachAdminFirestoreListeners(db, user);
+                        } else {
+                            detachAdminFirestoreListeners();
+                            updateDbStatusUI('signed_out');
+                        }
+                    });
+                } else {
+                    updateDbStatusUI('signed_out');
+                }
 
             } catch (fbErr) {
                 console.warn("Firebase Init Error:", fbErr);
