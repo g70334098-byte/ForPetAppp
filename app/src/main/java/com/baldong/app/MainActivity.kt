@@ -243,9 +243,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            261L
+            262L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.261"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.262"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
