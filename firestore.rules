@@ -47,7 +47,7 @@ service cloud.firestore {
       // 신규 가입: 관리자 권한 주입(isAdmin, role!='USER') 및 초기 포인트 1000P 초과 조작 차단
       allow create: if isAdmin() || (
         isSignedIn()
-        && request.resource.data.keys().size() <= 50
+        && request.resource.data.keys().size() <= 65
         && validOptionalStr(request.resource.data, 'name', 60)
         && validOptionalStr(request.resource.data, 'phone', 30)
         && validOptionalStr(request.resource.data, 'email', 120)
@@ -62,7 +62,7 @@ service cloud.firestore {
       // 프로필·확장 데이터(반려동물/복약/접종/가계부/쿠폰) 수정: 권한 상승 및 포인트 임의 증액 차단
       allow update: if isAdmin() || (
         isSignedIn()
-        && request.resource.data.keys().size() <= 50
+        && request.resource.data.keys().size() <= 65
         && validOptionalStr(request.resource.data, 'name', 60)
         && validOptionalStr(request.resource.data, 'phone', 30)
         && validOptionalStr(request.resource.data, 'address', 200)
@@ -85,7 +85,7 @@ service cloud.firestore {
       allow get, list: if isSignedIn();
 
       allow create: if isSignedIn()
-        && request.resource.data.keys().size() <= 45
+        && request.resource.data.keys().size() <= 65
         && validStr(request.resource.data.petName, 60)
         && validStr(request.resource.data.hospitalName, 120)
         && validOptionalStr(request.resource.data, 'ownerName', 60)
@@ -97,7 +97,7 @@ service cloud.firestore {
 
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
-        && request.resource.data.keys().size() <= 45
+        && request.resource.data.keys().size() <= 65
         && validOptionalStr(request.resource.data, 'status', 80)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
         && validOptionalStr(request.resource.data, 'guardReview', 1000)

@@ -44,6 +44,7 @@ fun LoginScreen(
     var userId by remember { mutableStateOf("") }
     var userPw by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf("") }
+    var isAuthProcessing by remember { mutableStateOf(false) }
 
     var showNotRegisteredDialog by remember { mutableStateOf(false) }
     var unregAccountEmail by remember { mutableStateOf("") }
@@ -74,11 +75,13 @@ fun LoginScreen(
     fun verifyAndProcessLogin(targetEmail: String, displayName: String, provider: String) {
         currentProvider = provider
         currentAccountEmail = targetEmail
+        isAuthProcessing = true
 
         FirebaseSyncManager.checkUserExistsInCloud(
             userId = targetEmail,
             email = targetEmail,
             onError = { errMsg ->
+                isAuthProcessing = false
                 Toast.makeText(
                     context,
                     "서버 연결 확인에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요. ($errMsg)",
@@ -88,6 +91,7 @@ fun LoginScreen(
         ) { exists, userData ->
             if (!exists) {
                 // 탈퇴했거나 미가입된 계정 -> 로그인 차단 및 회원가입 유도
+                isAuthProcessing = false
                 unregAccountEmail = targetEmail
                 showNotRegisteredDialog = true
             } else {
@@ -129,6 +133,7 @@ fun LoginScreen(
                     points = userPts
                 )
 
+                isAuthProcessing = false
                 Toast.makeText(context, "🎉 ${finalName} 보호자님, 환영합니다!", Toast.LENGTH_SHORT).show()
                 onLoginSuccess(false, false, finalName)
             }
@@ -139,6 +144,7 @@ fun LoginScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode != android.app.Activity.RESULT_OK) {
+            isAuthProcessing = false
             Toast.makeText(context, "Google 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
@@ -165,6 +171,7 @@ fun LoginScreen(
         }
 
         if (signedInEmail.isNullOrEmpty()) {
+            isAuthProcessing = false
             Toast.makeText(context, "Google 계정 정보를 불러오지 못했습니다.", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
@@ -227,7 +234,11 @@ fun LoginScreen(
 
                 // Google 로그인 버튼
                 Button(
+                    enabled = !isAuthProcessing,
                     onClick = {
+                        if (isAuthProcessing) return@Button
+                        currentProvider = "Google"
+                        isAuthProcessing = true
                         try {
                             val intent = com.google.android.gms.common.AccountPicker.newChooseAccountIntent(
                                 com.google.android.gms.common.AccountPicker.AccountChooserOptions.Builder()
@@ -243,6 +254,7 @@ fun LoginScreen(
                                 val googleSignInClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
                                 googleSignInLauncher.launch(googleSignInClient.signInIntent)
                             } catch (_: Exception) {
+                                isAuthProcessing = false
                                 Toast.makeText(context, "Google 로그인 실행 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()
                             }
                         }
@@ -257,16 +269,47 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("🔴", fontSize = 15.sp)
-                        Text("Google 계정으로 로그인", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (isAuthProcessing && currentProvider == "Google") {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Text("Google 로그인 확인 중...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("🔴", fontSize = 15.sp)
+                            Text("Google 계정으로 로그인", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
                 // 카카오톡 간편 시작 버튼
                 Button(
+                    enabled = !isAuthProcessing,
                     onClick = {
+                        if (isAuthProcessing) return@Button
+                        currentProvider = "Kakao"
+                        isAuthProcessing = true
+
                         val handleKakaoLoginSuccess = { nick: String, email: String ->
                             verifyAndProcessLogin(targetEmail = email, displayName = nick, provider = "Kakao")
+                        }
+
+                        val fetchKakaoProfile = {
+                            UserApiClient.instance.me { user, meError ->
+                                if (meError != null || user == null) {
+                                    isAuthProcessing = false
+                                    Toast.makeText(context, "카카오 계정 정보를 불러오지 못했습니다. 네트워크 확인 후 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                                    return@me
+                                }
+                                val nick = user.kakaoAccount?.profile?.nickname
+                                    ?: user.properties?.get("nickname")
+                                    ?: "발자국보호자"
+                                val email = user.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                    ?: user.id?.let { "kakao_${it}@kakao.com" }
+                                if (email.isNullOrBlank()) {
+                                    isAuthProcessing = false
+                                    Toast.makeText(context, "카카오 고유 식별자를 확인하지 못했습니다. 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                                    return@me
+                                }
+                                handleKakaoLoginSuccess(nick, email)
+                            }
                         }
 
                         val isKakaoConfigErr: (Throwable) -> Boolean = { error ->
@@ -280,28 +323,22 @@ fun LoginScreen(
                         val doKakaoWebLogin = {
                             UserApiClient.instance.loginWithKakaoAccount(context) { token, error ->
                                 if (error != null) {
+                                    isAuthProcessing = false
                                     if (error is ClientError && error.reason == ClientErrorCause.Cancelled) {
                                         Toast.makeText(context, "카카오 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    // 키해시 미등록/설정 오류 시 기존 카카오 연동 계정(kakao_user@baldong.com)으로 부드럽게 로그인 복구
                                     if (isKakaoConfigErr(error)) {
-                                        handleKakaoLoginSuccess("발자국보호자", "kakao_user@baldong.com")
+                                        Toast.makeText(context, "⚠️ 카카오 앱 인증(키해시) 확인이 필요합니다. 잠시 후 다시 시도하거나 Google 로그인을 이용해 주세요.", Toast.LENGTH_LONG).show()
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 로그인 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()
                                     return@loginWithKakaoAccount
                                 }
                                 if (token != null) {
-                                    UserApiClient.instance.me { user, _ ->
-                                        val nick = user?.kakaoAccount?.profile?.nickname
-                                            ?: user?.properties?.get("nickname")
-                                            ?: "발자국보호자"
-                                        val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
-                                            ?: user?.id?.let { "kakao_${it}@kakao.com" }
-                                            ?: "kakao_user@baldong.com"
-                                        handleKakaoLoginSuccess(nick, email)
-                                    }
+                                    fetchKakaoProfile()
+                                } else {
+                                    isAuthProcessing = false
                                 }
                             }
                         }
@@ -311,21 +348,16 @@ fun LoginScreen(
                                 UserApiClient.instance.loginWithKakaoTalk(context) { token, error ->
                                     if (error != null) {
                                         if (error is ClientError && error.reason == ClientErrorCause.Cancelled) {
+                                            isAuthProcessing = false
                                             Toast.makeText(context, "카카오 로그인이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                             return@loginWithKakaoTalk
                                         }
-                                        // 카카오톡 앱 인증 불가/키해시 오류 시 웹 로그인으로 자동 전환
+                                        // 카카오톡 앱 인증 불가 시 카카오계정 웹 로그인으로 안전 전환
                                         doKakaoWebLogin()
                                     } else if (token != null) {
-                                        UserApiClient.instance.me { user, _ ->
-                                            val nick = user?.kakaoAccount?.profile?.nickname
-                                                ?: user?.properties?.get("nickname")
-                                                ?: "발자국보호자"
-                                            val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
-                                                ?: user?.id?.let { "kakao_${it}@kakao.com" }
-                                                ?: "kakao_user@baldong.com"
-                                            handleKakaoLoginSuccess(nick, email)
-                                        }
+                                        fetchKakaoProfile()
+                                    } else {
+                                        isAuthProcessing = false
                                     }
                                 }
                             } else {
@@ -345,8 +377,13 @@ fun LoginScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("💬", fontSize = 15.sp)
-                        Text("카카오톡으로 간편 로그인", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (isAuthProcessing && currentProvider == "Kakao") {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF191919))
+                            Text("카카오 로그인 확인 중...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("💬", fontSize = 15.sp)
+                            Text("카카오톡으로 간편 로그인", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 

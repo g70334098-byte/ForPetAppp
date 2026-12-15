@@ -52,6 +52,7 @@ fun SignUpScreen(
 
     var currentProvider by remember { mutableStateOf("Google") }
     var currentAccountEmail by remember { mutableStateOf("") }
+    var isAuthProcessing by remember { mutableStateOf(false) }
 
     // 전체 동의 핸들러
     fun updateAgreeAll(checked: Boolean) {
@@ -80,9 +81,18 @@ fun SignUpScreen(
 
         val targetUserId = if (currentAccountEmail.isNotBlank()) currentAccountEmail else if (savedPhone.isNotBlank()) savedPhone else "user_${System.currentTimeMillis()}"
 
+        isAuthProcessing = true
         FirebaseSyncManager.checkUserExistsInCloud(
             userId = targetUserId,
-            email = currentAccountEmail
+            email = currentAccountEmail,
+            onError = { errMsg ->
+                isAuthProcessing = false
+                Toast.makeText(
+                    context,
+                    "서버 연결 확인에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요. ($errMsg)",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         ) { exists, userData ->
             if (exists) {
                 // 이미 가입된 회원이 회원가입 화면으로 진입한 경우: 기존 포인트/프로필 보존 (1,000P 중복 지급 및 초기화 방지)
@@ -110,6 +120,7 @@ fun SignUpScreen(
                     card = userCard
                 )
 
+                isAuthProcessing = false
                 Toast.makeText(
                     context,
                     "이미 가입된 계정입니다. 기존 정보와 포인트(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(existingPts)}P)로 로그인합니다.",
@@ -117,22 +128,8 @@ fun SignUpScreen(
                 ).show()
                 onSignUpSuccess(false, false, existingName)
             } else {
-                // 신규 회원 -> 웰컴 1,000 포인트 최초 1회 지급
+                // 신규 회원 -> 웰컴 1,000 포인트 최초 1회 지급 (서버 저장 완료 확인 후 진입)
                 val userPts = 1000
-                PersistentStorageManager.saveUserId(context, targetUserId)
-                PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
-                PersistentStorageManager.saveUserProvider(context, currentProvider)
-                PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
-                PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
-                PersistentStorageManager.saveUserProfile(
-                    context = context,
-                    nickname = finalName,
-                    phone = savedPhone,
-                    address = userAddr,
-                    detailAddress = userDetail,
-                    card = userCard
-                )
-
                 FirebaseSyncManager.syncUserProfileToCloud(
                     userId = targetUserId,
                     name = finalName,
@@ -142,10 +139,32 @@ fun SignUpScreen(
                     address = userAddr,
                     detailAddress = userDetail,
                     points = userPts
-                )
-
-                Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
-                onSignUpSuccess(false, false, finalName)
+                ) { synced ->
+                    isAuthProcessing = false
+                    if (!synced) {
+                        Toast.makeText(
+                            context,
+                            "⚠️ 서버 회원가입 저장에 실패했습니다. 네트워크 연결을 확인한 뒤 다시 시도해 주세요.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        return@syncUserProfileToCloud
+                    }
+                    PersistentStorageManager.saveUserId(context, targetUserId)
+                    PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
+                    PersistentStorageManager.saveUserProvider(context, currentProvider)
+                    PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
+                    PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
+                    PersistentStorageManager.saveUserProfile(
+                        context = context,
+                        nickname = finalName,
+                        phone = savedPhone,
+                        address = userAddr,
+                        detailAddress = userDetail,
+                        card = userCard
+                    )
+                    Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
+                    onSignUpSuccess(false, false, finalName)
+                }
             }
         }
     }
@@ -154,6 +173,7 @@ fun SignUpScreen(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode != android.app.Activity.RESULT_OK) {
+            isAuthProcessing = false
             Toast.makeText(context, "Google 회원가입이 취소되었습니다.", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
@@ -180,6 +200,7 @@ fun SignUpScreen(
         }
 
         if (signedInEmail.isNullOrEmpty()) {
+            isAuthProcessing = false
             Toast.makeText(context, "Google 계정 정보를 불러오지 못했습니다.", Toast.LENGTH_SHORT).show()
             return@rememberLauncherForActivityResult
         }
@@ -187,7 +208,6 @@ fun SignUpScreen(
         val finalName = signedInName?.ifBlank { "발자국보호자" } ?: "발자국보호자"
         currentProvider = "Google"
         currentAccountEmail = signedInEmail
-        Toast.makeText(context, "🎉 Google 간편 가입으로 정상 진행합니다!", Toast.LENGTH_SHORT).show()
         processSignUpWithPhoneCheck(finalName)
     }
 
@@ -454,17 +474,41 @@ fun SignUpScreen(
 
                 // 💬 카카오톡 간편 가입 버튼
                 Button(
+                    enabled = !isAuthProcessing,
                     onClick = {
+                        if (isAuthProcessing) return@Button
                         if (!isRequiredAgreed()) {
                             Toast.makeText(context, "⚠️ 필수 약관(이용약관, 개인정보, 만 14세 이상)에 동의해 주세요.", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
 
+                        currentProvider = "Kakao"
+                        isAuthProcessing = true
                         val handleKakaoSuccess = { nick: String, email: String ->
                             currentProvider = "Kakao"
                             currentAccountEmail = email
-                            Toast.makeText(context, "💛 카카오톡 간편 가입으로 정상 진행합니다!", Toast.LENGTH_SHORT).show()
                             processSignUpWithPhoneCheck(nick)
+                        }
+
+                        val fetchKakaoProfile = {
+                            UserApiClient.instance.me { user, meError ->
+                                if (meError != null || user == null) {
+                                    isAuthProcessing = false
+                                    Toast.makeText(context, "카카오 계정 정보를 불러오지 못했습니다. 네트워크 확인 후 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                                    return@me
+                                }
+                                val nick = user.kakaoAccount?.profile?.nickname
+                                    ?: user.properties?.get("nickname")
+                                    ?: "발자국보호자"
+                                val email = user.kakaoAccount?.email?.takeIf { it.isNotBlank() }
+                                    ?: user.id?.let { "kakao_${it}@kakao.com" }
+                                if (email.isNullOrBlank()) {
+                                    isAuthProcessing = false
+                                    Toast.makeText(context, "카카오 고유 식별자를 확인하지 못했습니다. 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                                    return@me
+                                }
+                                handleKakaoSuccess(nick, email)
+                            }
                         }
 
                         val isKakaoConfigErr: (Throwable) -> Boolean = { error ->
@@ -478,28 +522,22 @@ fun SignUpScreen(
                         val doKakaoWebSignUp = {
                             UserApiClient.instance.loginWithKakaoAccount(context) { token, error ->
                                 if (error != null) {
+                                    isAuthProcessing = false
                                     if (error is ClientError && error.reason == ClientErrorCause.Cancelled) {
                                         Toast.makeText(context, "카카오 회원가입이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                         return@loginWithKakaoAccount
                                     }
-                                    // 키해시 미등록/설정 오류 시 기존 카카오 연동 계정(kakao_user@baldong.com)으로 부드럽게 진행
                                     if (isKakaoConfigErr(error)) {
-                                        handleKakaoSuccess("발자국보호자", "kakao_user@baldong.com")
+                                        Toast.makeText(context, "⚠️ 카카오 앱 인증(키해시) 확인이 필요합니다. 잠시 후 다시 시도하거나 Google 가입을 이용해 주세요.", Toast.LENGTH_LONG).show()
                                         return@loginWithKakaoAccount
                                     }
                                     Toast.makeText(context, "카카오 가입 실패: ${error.localizedMessage ?: "다시 시도해 주세요."}", Toast.LENGTH_SHORT).show()
                                     return@loginWithKakaoAccount
                                 }
                                 if (token != null) {
-                                    UserApiClient.instance.me { user, _ ->
-                                        val nick = user?.kakaoAccount?.profile?.nickname
-                                            ?: user?.properties?.get("nickname")
-                                            ?: "발자국보호자"
-                                        val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
-                                            ?: user?.id?.let { "kakao_${it}@kakao.com" }
-                                            ?: "kakao_user@baldong.com"
-                                        handleKakaoSuccess(nick, email)
-                                    }
+                                    fetchKakaoProfile()
+                                } else {
+                                    isAuthProcessing = false
                                 }
                             }
                         }
@@ -509,21 +547,16 @@ fun SignUpScreen(
                                 UserApiClient.instance.loginWithKakaoTalk(context) { token, error ->
                                     if (error != null) {
                                         if (error is ClientError && error.reason == ClientErrorCause.Cancelled) {
+                                            isAuthProcessing = false
                                             Toast.makeText(context, "카카오 회원가입이 취소되었습니다.", Toast.LENGTH_SHORT).show()
                                             return@loginWithKakaoTalk
                                         }
-                                        // 카카오톡 인증 불가/키해시 불일치 시 웹(계정) 로그인으로 연계하여 가입 보장
+                                        // 카카오톡 앱 인증 불가 시 카카오계정 웹 로그인으로 안전 전환
                                         doKakaoWebSignUp()
                                     } else if (token != null) {
-                                        UserApiClient.instance.me { user, _ ->
-                                            val nick = user?.kakaoAccount?.profile?.nickname
-                                                ?: user?.properties?.get("nickname")
-                                                ?: "발자국보호자"
-                                            val email = user?.kakaoAccount?.email?.takeIf { it.isNotBlank() }
-                                                ?: user?.id?.let { "kakao_${it}@kakao.com" }
-                                                ?: "kakao_user@baldong.com"
-                                            handleKakaoSuccess(nick, email)
-                                        }
+                                        fetchKakaoProfile()
+                                    } else {
+                                        isAuthProcessing = false
                                     }
                                 }
                             } else {
@@ -543,19 +576,28 @@ fun SignUpScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("💬", fontSize = 15.sp)
-                        Text("카카오톡으로 1초 가입하기", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (isAuthProcessing && currentProvider == "Kakao") {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color(0xFF191919))
+                            Text("카카오 가입 확인 중...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("💬", fontSize = 15.sp)
+                            Text("카카오톡으로 1초 가입하기", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
 
                 // 🔴 Google 간편 가입 버튼
                 Button(
+                    enabled = !isAuthProcessing,
                     onClick = {
+                        if (isAuthProcessing) return@Button
                         if (!isRequiredAgreed()) {
                             Toast.makeText(context, "⚠️ 필수 약관(이용약관, 개인정보, 만 14세 이상)에 동의해 주세요.", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
 
+                        currentProvider = "Google"
+                        isAuthProcessing = true
                         try {
                             val intent = com.google.android.gms.common.AccountPicker.newChooseAccountIntent(
                                 com.google.android.gms.common.AccountPicker.AccountChooserOptions.Builder()
@@ -571,6 +613,7 @@ fun SignUpScreen(
                                 val googleSignInClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
                                 googleSignUpLauncher.launch(googleSignInClient.signInIntent)
                             } catch (_: Exception) {
+                                isAuthProcessing = false
                                 Toast.makeText(context, "Google 회원가입 실행 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()
                             }
                         }
@@ -585,8 +628,13 @@ fun SignUpScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("🔴", fontSize = 15.sp)
-                        Text("Google 계정으로 가입하기", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        if (isAuthProcessing && currentProvider == "Google") {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = Color.White)
+                            Text("Google 가입 확인 중...", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("🔴", fontSize = 15.sp)
+                            Text("Google 계정으로 가입하기", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
