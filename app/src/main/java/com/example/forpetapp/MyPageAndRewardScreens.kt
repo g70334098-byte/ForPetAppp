@@ -145,7 +145,13 @@ fun MyPageScreen(
 
     // State for Nickname, Owner Real Name, Phone Number & Address (Bound to user profile)
     var nickname by remember(userNickname) { mutableStateOf(userNickname) }
-    var ownerRealNameState by remember { mutableStateOf(PersistentStorageManager.loadOwnerRealName(context, "홍길동")) }
+    var ownerRealNameState by remember(userNickname) {
+        mutableStateOf(
+            PersistentStorageManager.loadOwnerRealName(context, "")
+                .takeIf { it.isNotBlank() && it != "홍길동" }
+                ?: userNickname
+        )
+    }
     var userPhoneState by remember(userPhone) { mutableStateOf(userPhone) }
     var addressState by remember(userAddress) { mutableStateOf(userAddress) }
     var detailAddressState by remember(userDetailAddress) { mutableStateOf(userDetailAddress) }
@@ -169,7 +175,8 @@ fun MyPageScreen(
     var newCardExpiry by remember { mutableStateOf("") }
 
     // State for Push Notification & Terms Dialog
-    var pushEnabled by remember { mutableStateOf(true) }
+    val pushPrefs = remember(context) { context.getSharedPreferences("BaljagukAppDiskPrefs", android.content.Context.MODE_PRIVATE) }
+    var pushEnabled by remember { mutableStateOf(pushPrefs.getBoolean("push_notifications_enabled", true)) }
     var showTermsDialog by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -242,7 +249,7 @@ fun MyPageScreen(
                                 PersistentStorageManager.saveUserProfile(context, nickname, userPhoneState, addressState, detailAddressState, PersistentStorageManager.loadRegisteredCard(context))
                                 PersistentStorageManager.savePetProfile(
                                     context = context,
-                                    imageUriStr = null,
+                                    imageUriStr = PersistentStorageManager.loadPetImageUri(context),
                                     species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
                                     name = PersistentStorageManager.loadPetName(context, "초코"),
                                     owner = ownerRealNameState,
@@ -495,8 +502,8 @@ fun MyPageScreen(
                                 Text("010-3786-5394", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0284C7))
                             }
                             HorizontalDivider()
-                            Text("• 운영시간: 평일 09:00 ~ 18:00 (점심시간 12:00 ~ 13:00)", fontSize = 11.sp, color = Color.Gray)
-                            Text("• 야간 응급 콜센터: 24시간 연중무휴 (🚨 출동 대기 중)", fontSize = 11.sp, color = Color(0xFFD32F2F), fontWeight = FontWeight.Medium)
+                            Text("• 운영시간: 연중무휴 09:00 ~ 19:00", fontSize = 11.sp, color = Color.Gray)
+                            Text("• 🚨 긴급출동: 운영시간(09:00~19:00) 내 최우선 배차 (19시 이후 심야 출동 불가)", fontSize = 11.sp, color = Color(0xFFD32F2F), fontWeight = FontWeight.Medium)
                         }
                     }
 
@@ -568,7 +575,19 @@ fun MyPageScreen(
                         Text("응급 출동 및 상태 알림 수신", fontSize = 14.sp)
                         Switch(
                             checked = pushEnabled,
-                            onCheckedChange = { pushEnabled = it }
+                            onCheckedChange = { enabled ->
+                                pushEnabled = enabled
+                                pushPrefs.edit().putBoolean("push_notifications_enabled", enabled).apply()
+                                try {
+                                    val fcm = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+                                    if (enabled) fcm.subscribeToTopic("all_users") else fcm.unsubscribeFromTopic("all_users")
+                                } catch (_: Exception) {}
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "🔔 푸시 알림 수신이 켜졌습니다." else "🔕 푸시 알림 수신이 꺼졌습니다.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
                         )
                     }
 
@@ -827,8 +846,9 @@ fun MyPageScreen(
 
     // ⚠️ 회원 탈퇴 및 계정/데이터 영구 삭제 다이얼로그 (구글 플레이 정책 필수 준수)
     if (showDeleteAccountDialog) {
+        var isDeletingAccount by remember { mutableStateOf(false) }
         AlertDialog(
-            onDismissRequest = { showDeleteAccountDialog = false },
+            onDismissRequest = { if (!isDeletingAccount) showDeleteAccountDialog = false },
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -881,50 +901,76 @@ fun MyPageScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = !isDeletingAccount,
                     onClick = {
+                        if (isDeletingAccount) return@Button
+                        isDeletingAccount = true
                         val uid = PersistentStorageManager.loadUserId(context)
                         val uEmail = PersistentStorageManager.loadUserEmail(context)
                         val uPhone = userPhone.takeIf { it != "010-1234-5678" } ?: PersistentStorageManager.loadUserPhone(context, "")
 
-                        // 1. Cloud Firestore users 컬렉션에서 해당 회원 정보 완전 영구 삭제
-                        FirebaseSyncManager.deleteUserProfileFromCloud(userId = uid, email = uEmail, phone = uPhone)
+                        val completedFlag = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val finishAccountDeletion = {
+                            if (completedFlag.compareAndSet(false, true)) {
+                                // 2. Google Sign-In 계정 연동 해제 (토큰 및 권한 철회하여 재로그인 시 신규 가입 유도)
+                                try {
+                                    val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+                                        com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
+                                    ).build()
+                                    val googleClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
+                                    googleClient.revokeAccess()
+                                    googleClient.signOut()
+                                } catch (_: Exception) {}
 
-                        // 2. Google Sign-In 계정 연동 해제 (토큰 및 권한 철회하여 재로그인 시 신규 가입 유도)
-                        try {
-                            val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
-                                com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
-                            ).build()
-                            val googleClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
-                            googleClient.revokeAccess()
-                            googleClient.signOut()
-                        } catch (_: Exception) {}
+                                // 3. 카카오 계정 연동 해제 (앱 연결 해제)
+                                try {
+                                    com.kakao.sdk.user.UserApiClient.instance.unlink { }
+                                } catch (_: Exception) {}
 
-                        // 3. 카카오 계정 연동 해제 (앱 연결 해제)
-                        try {
-                            com.kakao.sdk.user.UserApiClient.instance.unlink { }
-                        } catch (_: Exception) {}
+                                // 4. Firebase Auth 로그아웃 (Cloud Firestore 삭제 완료 후 실행)
+                                try {
+                                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                                } catch (_: Exception) {}
 
-                        // 4. Firebase Auth 로그아웃
-                        try {
-                            com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
-                        } catch (_: Exception) {}
+                                // 5. 로컬 SharedPreferences 모든 세션/데이터 완전 초기화
+                                try {
+                                    PersistentStorageManager.clearAllData(context)
+                                } catch (_: Exception) {}
 
-                        // 5. 로컬 SharedPreferences 모든 세션/데이터 완전 초기화
-                        try {
-                            PersistentStorageManager.clearAllData(context)
-                        } catch (_: Exception) {}
+                                Toast.makeText(context, "회원 탈퇴가 완료되어 모든 데이터가 안전하게 파기되었습니다.", Toast.LENGTH_LONG).show()
+                                isDeletingAccount = false
+                                showDeleteAccountDialog = false
+                                onDeleteAccount()
+                            }
+                        }
 
-                        Toast.makeText(context, "회원 탈퇴가 완료되어 모든 데이터가 안전하게 파기되었습니다.", Toast.LENGTH_LONG).show()
-                        showDeleteAccountDialog = false
-                        onDeleteAccount()
+                        // 오프라인/지연 상황에서도 탈퇴 흐름이 멈추지 않도록 3초 안전 타임아웃 보장
+                        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                            finishAccountDeletion()
+                        }, 3000L)
+
+                        // 1. Cloud Firestore users / orders 컬렉션에서 해당 회원 정보 영구 삭제 완료 후 로그아웃 진행
+                        FirebaseSyncManager.deleteUserProfileFromCloud(
+                            userId = uid,
+                            email = uEmail,
+                            phone = uPhone,
+                            onComplete = {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    finishAccountDeletion()
+                                }
+                            }
+                        )
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
                 ) {
-                    Text("탈퇴 및 데이터 파기", fontWeight = FontWeight.Bold)
+                    Text(if (isDeletingAccount) "데이터 파기 중..." else "탈퇴 및 데이터 파기", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                OutlinedButton(onClick = { showDeleteAccountDialog = false }) {
+                OutlinedButton(
+                    enabled = !isDeletingAccount,
+                    onClick = { showDeleteAccountDialog = false }
+                ) {
                     Text("취소")
                 }
             }

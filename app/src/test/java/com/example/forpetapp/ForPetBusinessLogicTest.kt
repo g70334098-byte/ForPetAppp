@@ -251,4 +251,60 @@ class ForPetBusinessLogicTest {
         assertTrue(activeSos.isActive)
         assertFalse(resolvedSos.isActive)
     }
+
+    @Test
+    fun weightSurcharge_coversAllBoundaryTiersContinuously() {
+        assertEquals(0, BookingPricingEngine.calculateWeightSurcharge(5.0))
+        assertEquals(3_000, BookingPricingEngine.calculateWeightSurcharge(5.1))
+        assertEquals(3_000, BookingPricingEngine.calculateWeightSurcharge(8.0))
+        assertEquals(5_000, BookingPricingEngine.calculateWeightSurcharge(8.1))
+        assertEquals(5_000, BookingPricingEngine.calculateWeightSurcharge(12.0))
+        assertEquals(10_000, BookingPricingEngine.calculateWeightSurcharge(12.1))
+        assertEquals(10_000, BookingPricingEngine.calculateWeightSurcharge(13.0))
+
+        assertTrue(BookingPricingEngine.weightSurchargeLabel(12.5).contains("12.1kg 이상"))
+        assertTrue(BookingPricingEngine.weightSurchargeLabel(9.0).contains("8.1~12.0kg"))
+        assertTrue(BookingPricingEngine.weightSurchargeLabel(6.5).contains("5.1~8.0kg"))
+    }
+
+    @Test
+    fun fullBookingBreakdown_includesBaseMultiPetWaitingWeightCouponAndPoints() {
+        val result = BookingPricingEngine.calculatePrice(
+            serviceTrim = "🚗 당일 이동 (미예약 이동)",
+            isMultiPet = true,
+            petCount = 2,
+            waitingPackageHours = 3,
+            couponDiscount = 5_000,
+            requestedPoints = 2_000,
+            availableUserPoints = 10_000,
+            petWeightKg = 12.5
+        )
+        // 38,500 + 15,000 + 40,000 + 10,000 = 103,500; -5,000 -2,000 = 96,500
+        assertEquals(38_500, result.basePrice)
+        assertEquals(15_000, result.multiPetAddOn)
+        assertEquals(40_000, result.waitingPackagePrice)
+        assertEquals(10_000, result.weightSurcharge)
+        assertEquals(103_500, result.grossTotal)
+        assertEquals(5_000, result.couponDiscount)
+        assertEquals(2_000, result.appliedPoints)
+        assertEquals(96_500, result.finalPayableAmount)
+    }
+
+    @Test
+    fun emergencyDispatchInitialStatus_allowsFreeCancellationBeforeGuardAccepts() {
+        assertTrue(
+            BookingPricingEngine.isFreeCancellationAllowed(
+                status = "🚨 긴급 배차 대기 (최단거리 속응차)",
+                isCompleted = false,
+                dispatchStatus = "배차 대기"
+            )
+        )
+        assertFalse(
+            BookingPricingEngine.isFreeCancellationAllowed(
+                status = "🚨 긴급 배차 대기 (최단거리 속응차)",
+                isCompleted = false,
+                dispatchStatus = "ACCEPTED"
+            )
+        )
+    }
 }

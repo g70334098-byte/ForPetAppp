@@ -1754,6 +1754,8 @@ fun HomeScreenContent(
 
                             HorizontalDivider()
                             Text("📏 이동 거리 요금: 기본 10km 무료 (초과 시 1km당 400원 추가)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                            Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리", fontSize = 11.sp, color = Color(0xFF334155))
+                            Text("⏱️ 대기시간 패키지: 2시간 28,000원 / 3시간 40,000원 (선결제)", fontSize = 11.sp, color = Color(0xFF334155))
                         }
                     }
 
@@ -1772,7 +1774,7 @@ fun HomeScreenContent(
                             Text("• 5.0kg 이하: 기본 정찰 요금 포함 (+0원)", fontSize = 11.sp, color = Color(0xFF78350F))
                             Text("• 5.1kg ~ 8.0kg: +3,000원 추가", fontSize = 11.sp, color = Color(0xFF78350F))
                             Text("• 8.1kg ~ 12.0kg: +5,000원 추가", fontSize = 11.sp, color = Color(0xFF78350F))
-                            Text("• 13.0kg 이상: +10,000원 추가 (중·대형견 세이프티 가드 배차)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                            Text("• 12.1kg 이상: +10,000원 추가 (중·대형견 세이프티 가드 배차)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -1996,6 +1998,22 @@ fun HomeScreenContent(
         var pendingTossSuccessAction by remember { mutableStateOf<((com.example.forpetapp.ui.payment.TossPaymentResult?) -> Unit)?>(null) }
         var isMultiPetSelected by remember { mutableStateOf(false) }
         var multiPetCount by remember { mutableIntStateOf(2) }
+
+        val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
+        val bookingBreakdown = com.example.forpetapp.domain.BookingPricingEngine.calculatePrice(
+            serviceTrim = selectedServiceTrim,
+            isMultiPet = isMultiPetSelected,
+            petCount = multiPetCount,
+            waitingPackageHours = selectedWaitingPackage,
+            couponDiscount = selectedCoupon?.discountAmount ?: 0,
+            requestedPoints = usePointsAmount,
+            availableUserPoints = userPoints,
+            petWeightKg = activePetWeightNum
+        )
+        val bookingMaxUsablePoints = kotlin.math.min(
+            userPoints,
+            (bookingBreakdown.grossTotal - bookingBreakdown.couponDiscount).coerceAtLeast(0)
+        )
 
         AlertDialog(
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -2918,7 +2936,7 @@ fun HomeScreenContent(
                                     FilterChip(
                                         selected = isPkg2,
                                         onClick = { selectedWaitingPackage = 2 },
-                                        label = { Text("2. ⏱️ 2시간 패키지 (28,000원) - 🎉 4,200원 절약!", fontSize = 11.5.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
+                                        label = { Text("2. ⏱️ 2시간 패키지 (28,000원) · 10분 정산 대비 5,600원 절약!", fontSize = 11.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
                                     )
 
@@ -2926,7 +2944,7 @@ fun HomeScreenContent(
                                     FilterChip(
                                         selected = isPkg3,
                                         onClick = { selectedWaitingPackage = 3 },
-                                        label = { Text("3. ⏱️ 3시간 패키지 (40,000원) - 🎉 9,000원 절약!", fontSize = 11.5.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
+                                        label = { Text("3. ⏱️ 3시간 패키지 (40,000원) · 10분 정산 대비 10,400원 절약!", fontSize = 11.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE11D48), selectedLabelColor = Color.White)
                                     )
                                 }
@@ -3060,13 +3078,8 @@ fun HomeScreenContent(
 
                     // 8-2. 💰 보유 포인트 차감 사용 (계정별 보유 포인트 실시간 사용 및 사용처 내역 기록)
                     item {
-                        val basePriceForPoint = when {
-                            selectedServiceTrim.contains("긴급") -> 55000
-                            selectedServiceTrim.contains("미예약") -> 38500
-                            else -> 33000
-                        }
-                        val calcPriceForPoint = basePriceForPoint
-                        val maxUsablePoints = kotlin.math.min(userPoints, calcPriceForPoint)
+                        val maxUsablePoints = bookingMaxUsablePoints
+                        val appliedPointsStep1 = bookingBreakdown.appliedPoints
 
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -3091,13 +3104,13 @@ fun HomeScreenContent(
                                         }
                                     }
 
-                                    if (usePointsAmount > 0) {
+                                    if (appliedPointsStep1 > 0) {
                                         Surface(
                                             shape = RoundedCornerShape(6.dp),
                                             color = Color(0xFFDC2626)
                                         ) {
                                             Text(
-                                                "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)} P 차감 적용",
+                                                "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep1)} P 차감 적용",
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color.White,
@@ -3112,13 +3125,13 @@ fun HomeScreenContent(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     FilterChip(
-                                        selected = (usePointsAmount == 0),
+                                        selected = (appliedPointsStep1 == 0),
                                         onClick = { usePointsAmount = 0 },
                                         label = { Text("미사용", fontSize = 11.sp) }
                                     )
                                     if (userPoints >= 1000 && maxUsablePoints >= 1000) {
                                         FilterChip(
-                                            selected = (usePointsAmount == 1000),
+                                            selected = (appliedPointsStep1 == 1000),
                                             onClick = {
                                                 usePointsAmount = 1000
                                                 Toast.makeText(context, "💰 1,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
@@ -3128,7 +3141,7 @@ fun HomeScreenContent(
                                     }
                                     if (userPoints >= 2000 && maxUsablePoints >= 2000) {
                                         FilterChip(
-                                            selected = (usePointsAmount == 2000),
+                                            selected = (appliedPointsStep1 == 2000),
                                             onClick = {
                                                 usePointsAmount = 2000
                                                 Toast.makeText(context, "💰 2,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
@@ -3138,7 +3151,7 @@ fun HomeScreenContent(
                                     }
                                     if (userPoints >= 3000 && maxUsablePoints >= 3000) {
                                         FilterChip(
-                                            selected = (usePointsAmount == 3000),
+                                            selected = (appliedPointsStep1 == 3000),
                                             onClick = {
                                                 usePointsAmount = 3000
                                                 Toast.makeText(context, "💰 3,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
@@ -3148,7 +3161,7 @@ fun HomeScreenContent(
                                     }
                                     if (maxUsablePoints > 0) {
                                         FilterChip(
-                                            selected = (usePointsAmount == maxUsablePoints && usePointsAmount != 1000 && usePointsAmount != 2000 && usePointsAmount != 3000),
+                                            selected = (appliedPointsStep1 == maxUsablePoints && appliedPointsStep1 != 1000 && appliedPointsStep1 != 2000 && appliedPointsStep1 != 3000),
                                             onClick = {
                                                 usePointsAmount = maxUsablePoints
                                                 Toast.makeText(context, "💰 보유 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(maxUsablePoints)}P 전액 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
@@ -3158,7 +3171,7 @@ fun HomeScreenContent(
                                     }
                                 }
 
-                                if (usePointsAmount > 0) {
+                                if (appliedPointsStep1 > 0) {
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(8.dp),
@@ -3171,13 +3184,13 @@ fun HomeScreenContent(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
-                                                "✅ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)}P 차감 결제 적용 중",
+                                                "✅ ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep1)}P 차감 결제 적용 중",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFFDC2626)
                                             )
                                             Text(
-                                                "차감 후 금액: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format((calcPriceForPoint - usePointsAmount).coerceAtLeast(0))}원",
+                                                "차감 후 금액: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(bookingBreakdown.finalPayableAmount)}원",
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = Color(0xFF991B1B)
@@ -3193,27 +3206,7 @@ fun HomeScreenContent(
 
                     // 9. 예상 금액 미리보기 카드
                     item {
-                        val singleBasePrice = when {
-                            selectedServiceTrim.contains("긴급") -> 55000
-                            selectedServiceTrim.contains("미예약") -> 38500
-                            else -> 33000
-                        }
-                        val multiPetAddOn = if (isMultiPetSelected && multiPetCount >= 2) {
-                            val perPetAddOn = if (selectedServiceTrim.contains("긴급")) 25000 else 15000
-                            perPetAddOn * (multiPetCount - 1)
-                        } else 0
-                        val basePrice = singleBasePrice + multiPetAddOn
-                        val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                        val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
-                        val weightSurcharge = when {
-                            activePetWeightNum <= 5.0 -> 0
-                            activePetWeightNum in 5.01..8.0 -> 3000
-                            activePetWeightNum in 8.01..12.0 -> 5000
-                            else -> 10000
-                        }
-                        val calculatedPriceValue = basePrice + waitingPackagePrice + weightSurcharge
-                        val couponDiscount = 0
-                        val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
+                        val finalPrice = bookingBreakdown.finalPayableAmount
                         val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
 
                         Surface(
@@ -3283,25 +3276,15 @@ fun HomeScreenContent(
                 val reservationTag = if (isHospitalReserved) "(병원 예약 완료)" else "(당일 현장 접수)"
                 val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
 
-                val basePrice = when {
-                    selectedServiceTrim.contains("긴급") -> 55000
-                    selectedServiceTrim.contains("미예약") -> 38500
-                    else -> 33000
-                }
-                val addOptionsPrice = 0
-                val waitingPackagePrice = when (selectedWaitingPackage) { 2 -> 28000; 3 -> 40000; else -> 0 }
-                val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
-                val weightSurcharge = when {
-                    activePetWeightNum <= 5.0 -> 0
-                    activePetWeightNum in 5.01..8.0 -> 3000
-                    activePetWeightNum in 8.01..12.0 -> 5000
-                    else -> 10000
-                }
-                val calculatedPriceValue = basePrice + addOptionsPrice + waitingPackagePrice + weightSurcharge
-                val couponDiscount = 0
-                val finalPrice = (calculatedPriceValue - usePointsAmount).coerceAtLeast(0)
+                val basePrice = bookingBreakdown.basePrice
+                val multiPetAddOn = bookingBreakdown.multiPetAddOn
+                val waitingPackagePrice = bookingBreakdown.waitingPackagePrice
+                val weightSurcharge = bookingBreakdown.weightSurcharge
+                val couponDiscount = bookingBreakdown.couponDiscount
+                val appliedPointsStep2 = bookingBreakdown.appliedPoints
+                val finalPrice = bookingBreakdown.finalPayableAmount
                 val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
-                val maxUsablePoints = kotlin.math.min(userPoints, calculatedPriceValue)
+                val maxUsablePoints = bookingMaxUsablePoints
 
                 LazyColumn(
                     modifier = Modifier
@@ -3362,6 +3345,12 @@ fun HomeScreenContent(
                                     Text("기본 케어 이동 요금", fontSize = 12.sp, color = Color(0xFF78350F))
                                     Text("${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(basePrice)}원", fontSize = 12.sp)
                                 }
+                                if (multiPetAddOn > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("🐾 다둥이 추가 동행 (${multiPetCount}마리)", fontSize = 12.sp, color = Color(0xFF7C3AED), fontWeight = FontWeight.Bold)
+                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(multiPetAddOn)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7C3AED))
+                                    }
+                                }
                                 if (waitingPackagePrice > 0) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
@@ -3370,15 +3359,21 @@ fun HomeScreenContent(
                                 }
                                 if (weightSurcharge > 0) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        val weightTag = if (activePetWeightNum >= 13.0) "13kg 이상 (+10,000원 대형견)" else if (activePetWeightNum > 8.0) "9~12kg (+5,000원)" else "6~8kg (+3,000원)"
+                                        val weightTag = com.example.forpetapp.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)
                                         Text("⚖️ 몸무게 구간 추가금 ($weightTag)", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                     }
                                 }
-                                if (usePointsAmount > 0) {
+                                if (couponDiscount > 0) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("포인트 차감 할인 (${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)}P 사용)", fontSize = 12.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                                        Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                        Text("🎟️ 쿠폰 할인 (${selectedCoupon?.title ?: "쿠폰"})", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                                        Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                    }
+                                }
+                                if (appliedPointsStep2 > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("포인트 차감 할인 (${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep2)}P 사용)", fontSize = 12.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                                        Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep2)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                                     }
                                 } else if (maxUsablePoints > 0) {
                                     Surface(
@@ -3607,19 +3602,8 @@ fun HomeScreenContent(
                         Text("다음: 주문 확인 및 가결제 ➔", fontWeight = FontWeight.Bold)
                     }
                 } else {
-                    val singleBasePrice = when {
-                        selectedServiceTrim.contains("긴급") -> 55000
-                        selectedServiceTrim.contains("미예약") -> 38500
-                        else -> 33000
-                    }
-                    val multiPetAddOn = if (isMultiPetSelected && multiPetCount >= 2) {
-                        val perPetAddOn = if (selectedServiceTrim.contains("긴급")) 25000 else 15000
-                        perPetAddOn * (multiPetCount - 1)
-                    } else 0
-                    val basePrice = singleBasePrice + multiPetAddOn
-                    val calculatedPriceValue = basePrice
-                    val couponDiscount = selectedCoupon?.discountAmount ?: 0
-                    val finalPrice = (calculatedPriceValue - couponDiscount - usePointsAmount).coerceAtLeast(0)
+                    val appliedPoints = bookingBreakdown.appliedPoints
+                    val finalPrice = bookingBreakdown.finalPayableAmount
                     val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
 
                     Button(
@@ -3640,14 +3624,16 @@ fun HomeScreenContent(
                             val symptomStr = if (selectedSymptoms.isNotEmpty()) selectedSymptoms.joinToString(", ") else "상세상담"
                             val addressSummary = "📍 주소: $userAddress $userDetailAddress"
                             val insuranceNote = if (hasPetInsurance) " | 🐾 펫보험: $selectedInsuranceCompany (진단서/영수증 첨부 필수)" else ""
-                            val pointNote = if (usePointsAmount > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)}P 차감 결제 적용 (가결제 승인액: ${formattedPriceStr}원)" else ""
+                            val weightNote = if (bookingBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.example.forpetapp.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)}): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(bookingBreakdown.weightSurcharge)}원" else ""
+                            val pointNote = if (appliedPoints > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPoints)}P 차감 결제 적용 (가결제 승인액: ${formattedPriceStr}원)" else ""
                             val combinedNote = "$addressSummary | 목적: $purposeStr | 과목: $selectedDepartment ($symptomStr) | $entrySummary" +
-                                    (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + insuranceNote + pointNote
+                                    (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + insuranceNote + weightNote + pointNote
 
                             val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
                             val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
                             val currentUserId = PersistentStorageManager.loadUserId(context)
                             val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
+                            val currentUserProvider = PersistentStorageManager.loadUserProvider(context)
 
                             val encryptedDoorlock = if (homeEntryType.contains("도어락") && doorlockPassword.isNotBlank()) {
                                 com.example.forpetapp.security.DoorlockSecurityManager.encrypt(doorlockPassword.trim())
@@ -3688,19 +3674,20 @@ fun HomeScreenContent(
                                     doorlockPhotoUri = doorlockPhotoUri?.toString(),
                                     encryptedDoorlock = encryptedDoorlock,
                                     doorlockPurged = false,
-                                    usedPoints = usePointsAmount,
+                                    usedPoints = appliedPoints,
                                     couponId = selectedCoupon?.id,
+                                    multiPetDiscountAmount = bookingBreakdown.multiPetAddOn,
                                     vetQuestions = vetQuestionsInput.trim()
                                 )
                                 Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
-                                if (usePointsAmount > 0) {
-                                    val remainingPoints = (userPoints - usePointsAmount).coerceAtLeast(0)
+                                if (appliedPoints > 0) {
+                                    val remainingPoints = (userPoints - appliedPoints).coerceAtLeast(0)
                                     onUpdatePoints(remainingPoints)
                                     PersistentStorageManager.saveUserPoints(context, remainingPoints, currentUserId)
                                     PersistentStorageManager.recordPointTransaction(
                                         context = context,
                                         title = "🚙 [${newBooking.serviceType}] 예약 결제 차감 ($bookingPetName / $finalHospital)",
-                                        amount = -usePointsAmount,
+                                        amount = -appliedPoints,
                                         isEarned = false,
                                         customStatusText = "예약 결제 사용 차감 완료 (잔여: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(remainingPoints)}P)",
                                         userId = currentUserId
@@ -3710,6 +3697,9 @@ fun HomeScreenContent(
                                         name = finalOwnerName,
                                         phone = finalPhone,
                                         email = currentUserEmail,
+                                        provider = currentUserProvider,
+                                        address = userAddress,
+                                        detailAddress = userDetailAddress,
                                         points = remainingPoints
                                     )
                                     homePointLogRefreshKey++
@@ -3731,12 +3721,14 @@ fun HomeScreenContent(
                                     "가드 배차 승낙 대기 중입니다. 가드가 승낙하기 전까지 무료 취소 가능합니다."
                                 )
 
-                                val pointToastStr = if (usePointsAmount > 0) " (포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(usePointsAmount)}P 차감 결제 완료)" else ""
+                                val pointToastStr = if (appliedPoints > 0) " (포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPoints)}P 차감 결제 완료)" else ""
                                 Toast.makeText(
                                     context,
                                     "[$selectedSpecies] '$bookingPetName' 아이의 예약이 접수되었습니다!$pointToastStr 가드가 승낙할 때까지 무료 취소 가능합니다.",
                                     Toast.LENGTH_LONG
                                 ).show()
+                                usePointsAmount = 0
+                                selectedCoupon = null
                                 showBookingDialog = false
                                 bookingStep = 1
                                 onNavigateToBookingTab()
@@ -4475,7 +4467,7 @@ fun HomeScreenContent(
                                 pickupAddress = currentEmergencyPickup,
                                 hospitalName = finalEmergencyHospital,
                                 time = selectedDispatchTime,
-                                status = "🚨 긴급 배차 중 (최단거리 속응차)",
+                                status = "🚨 긴급 배차 대기 (최단거리 속응차)",
                                 vehicleInfo = "발자국동행 케어카 (운영시간 내 최우선 속응 차량 배차)",
                                 symptomNote = combinedEmergencyNote + pgAuditNote,
                                 estimatedPrice = if (pgRes.isSandbox) {
@@ -4484,10 +4476,11 @@ fun HomeScreenContent(
                                     "[$selectedEmergencyPaymentMethod] 55,000원"
                                 }
                             )
-                            Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} 긴급 미결제 예약 승인이 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                            val pgDoneLabel = if (pgRes.isSandbox) "긴급 미결제 예약 승인" else "긴급출동 결제 승인"
+                            Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}이 완료되었습니다!", Toast.LENGTH_SHORT).show()
                             onAddBooking(newEmergencyBooking)
                             com.example.forpetapp.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context)
-                            Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동 배차가 시작되었습니다!", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동 배차가 접수되었습니다! (출동 전 무료 취소 가능)", Toast.LENGTH_LONG).show()
                             showEmergencyPaymentDialog = false
                             showEmergencyDialog = false
                             onNavigateToBookingTab()
@@ -4496,7 +4489,15 @@ fun HomeScreenContent(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                 ) {
-                    Text("🚨 $selectedEmergencyPaymentMethod 긴급출동 예약 (미결제)", fontWeight = FontWeight.Bold)
+                    val emergencyProvider = com.example.forpetapp.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedEmergencyPaymentMethod)
+                    val isEmergencySandbox = com.example.forpetapp.ui.payment.TossPaymentsConfig.isProviderSandbox(emergencyProvider)
+                    Text(
+                        if (isEmergencySandbox)
+                            "🚨 $selectedEmergencyPaymentMethod 긴급출동 예약 (미결제)"
+                        else
+                            "🚨 $selectedEmergencyPaymentMethod 55,000원 긴급출동 예약",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             },
             dismissButton = {

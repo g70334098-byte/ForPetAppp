@@ -836,6 +836,9 @@ fun ForPetMainScreen(
                                 name = userNickname,
                                 phone = userPhone,
                                 email = currentUserEmail,
+                                provider = PersistentStorageManager.loadUserProvider(context),
+                                address = userAddress,
+                                detailAddress = userDetailAddress,
                                 points = restoredPoints
                             )
                         }

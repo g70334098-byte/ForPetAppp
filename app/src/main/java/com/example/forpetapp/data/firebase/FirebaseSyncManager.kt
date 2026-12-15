@@ -5,6 +5,8 @@ import android.content.Context
 import android.util.Log
 import com.example.forpetapp.data.model.BookingItem
 import com.example.forpetapp.service.ForPetFirebaseMessagingService
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -939,7 +941,7 @@ object FirebaseSyncManager {
         name: String,
         phone: String,
         email: String = "",
-        provider: String = "일반",
+        provider: String = "",
         address: String = "",
         detailAddress: String = "",
         points: Int = -1,
@@ -959,16 +961,16 @@ object FirebaseSyncManager {
                 } catch (_: Exception) { "" }
                 val userMap = hashMapOf<String, Any>(
                     "userId" to targetId,
-                    "name" to name,
-                    "phone" to phone,
-                    "email" to email,
-                    "provider" to provider,
-                    "address" to address,
-                    "detailAddress" to detailAddress,
                     "role" to "USER",
                     "authUid" to authUid,
                     "lastLoginAt" to System.currentTimeMillis()
                 )
+                if (name.isNotBlank()) userMap["name"] = name
+                if (phone.isNotBlank()) userMap["phone"] = phone
+                if (email.isNotBlank()) userMap["email"] = email
+                if (provider.isNotBlank()) userMap["provider"] = provider
+                if (address.isNotBlank()) userMap["address"] = address
+                if (detailAddress.isNotBlank()) userMap["detailAddress"] = detailAddress
                 if (points >= 0) {
                     userMap["points"] = points
                 }
@@ -984,6 +986,9 @@ object FirebaseSyncManager {
                 docRef.get().addOnSuccessListener { doc ->
                     if (!doc.exists()) {
                         userMap["createdAt"] = System.currentTimeMillis()
+                        if (!userMap.containsKey("provider")) {
+                            userMap["provider"] = "일반"
+                        }
                         if (points < 0) {
                             userMap["points"] = 1000
                         }
@@ -1001,6 +1006,9 @@ object FirebaseSyncManager {
                         }
                 }.addOnFailureListener {
                     userMap["createdAt"] = System.currentTimeMillis()
+                    if (!userMap.containsKey("provider")) {
+                        userMap["provider"] = "일반"
+                    }
                     if (points < 0) {
                         userMap["points"] = 1000
                     }
@@ -1142,40 +1150,54 @@ object FirebaseSyncManager {
     ) {
         ensureFirebaseAuthSession {
             try {
+                val tasks = mutableListOf<Task<*>>()
                 val docIds = listOf(userId, email, phone).map { it.trim() }.filter { it.isNotBlank() }.distinct()
                 docIds.forEach { id ->
-                    firestore.collection(USERS_COLLECTION).document(id).delete()
+                    tasks.add(firestore.collection(USERS_COLLECTION).document(id).delete())
+                }
+
+                fun deleteQueryResults(queryTask: Task<com.google.firebase.firestore.QuerySnapshot>): Task<*> {
+                    return queryTask.continueWithTask { t ->
+                        if (!t.isSuccessful || t.result == null) {
+                            Tasks.forResult(null)
+                        } else {
+                            val delTasks = t.result.documents.map { it.reference.delete() }
+                            if (delTasks.isEmpty()) Tasks.forResult(null) else Tasks.whenAllComplete(delTasks)
+                        }
+                    }
                 }
 
                 // 1. users 컬렉션에서 userId, email, phone 일치 문서 전수 삭제 (보안 규칙 limit<=10 준수)
                 if (userId.isNotBlank()) {
-                    firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).limit(10).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).limit(10).get()))
                 }
                 if (phone.isNotBlank()) {
-                    firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).limit(10).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).limit(10).get()))
                 }
                 if (email.isNotBlank()) {
-                    firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).limit(10).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).limit(10).get()))
                 }
 
                 // 2. orders 컬렉션에서도 탈퇴 회원의 예약/오더 내역 전수 삭제 (DB 및 홈페이지 완전 파기)
                 if (userId.isNotBlank()) {
-                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()))
                 }
                 if (email.isNotBlank()) {
-                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()))
                 }
                 if (phone.isNotBlank()) {
-                    firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()
-                        .addOnSuccessListener { qs -> qs.documents.forEach { it.reference.delete() } }
+                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()))
                 }
 
-                onComplete?.invoke(true)
+                if (tasks.isEmpty()) {
+                    onComplete?.invoke(true)
+                } else {
+                    Tasks.whenAllComplete(tasks)
+                        .addOnCompleteListener {
+                            Log.d(TAG, "deleteUserProfileFromCloud completed (${tasks.size} tasks)")
+                            onComplete?.invoke(true)
+                        }
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "deleteUserProfileFromCloud error: ${e.message}")
                 onComplete?.invoke(false)

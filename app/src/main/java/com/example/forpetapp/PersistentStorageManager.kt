@@ -2608,11 +2608,14 @@ object PersistentStorageManager {
         symptoms: String,
         birthMillis: Long?
     ) {
-        val rawImg = imageUriStr ?: ""
-        val encodedImg = com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, rawImg) ?: rawImg
+        val encodedImg = if (imageUriStr != null) {
+            if (imageUriStr.isBlank()) ""
+            else com.example.forpetapp.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, imageUriStr) ?: imageUriStr
+        } else null
         getPrefs(context).edit(commit = true) {
-            putString("pet_image_uri", if (encodedImg.isNotBlank()) encodedImg else rawImg)
-            putString("pet_species", species)
+            if (encodedImg != null) {
+                putString("pet_image_uri", encodedImg)
+            }
             putString("pet_species", species)
             putString("pet_name", name)
             putString("owner_real_name", owner)
