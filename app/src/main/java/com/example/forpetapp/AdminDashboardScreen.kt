@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -1020,71 +1021,78 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
 
                 else -> {
                     // 📢 탭 3: 전체 회원 공지/푸시 알림 발송
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = CardDefaults.cardColors(containerColor = Color.White),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
-                            Text("📢 전체 회원 공지 & 푸시 알림 발송", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
-                            Text(
-                                "작성된 공지는 Firestore `fcm_broadcasts`에 저장되며, 공지 이력 및 실시간 알림으로 전달됩니다.",
-                                fontSize = 11.5.sp,
-                                color = Color(0xFF64748B),
-                                lineHeight = 16.sp
-                            )
-
-                            OutlinedTextField(
-                                value = broadcastTitle,
-                                onValueChange = { broadcastTitle = it },
-                                label = { Text("공지 제목") },
-                                placeholder = { Text("예: 🐾 [발자국동행] 봄철 심장사상충 예방접종 이벤트 안내") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            OutlinedTextField(
-                                value = broadcastBody,
-                                onValueChange = { broadcastBody = it },
-                                label = { Text("공지 내용") },
-                                placeholder = { Text("회원들에게 전달할 안내 문구를 입력해 주세요.") },
-                                minLines = 3,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Button(
-                                enabled = !isSendingBroadcast && broadcastTitle.isNotBlank() && broadcastBody.isNotBlank(),
-                                onClick = {
-                                    isSendingBroadcast = true
-                                    FirebaseSyncManager.sendFcmBroadcastNotification(
-                                        context = context,
-                                        title = broadcastTitle.trim(),
-                                        body = broadcastBody.trim(),
-                                        targetAudience = "전체 가입 회원 (${adminMembersList.size}명)"
-                                    ) { ok ->
-                                        isSendingBroadcast = false
-                                        if (ok) {
-                                            broadcastTitle = ""
-                                            broadcastBody = ""
-                                            Toast.makeText(context, "📢 전체 공지/푸시 발송이 서버에 정상 등록되었습니다!", Toast.LENGTH_LONG).show()
-                                        } else {
-                                            Toast.makeText(context, "❌ 공지 전송 실패: 네트워크 또는 관리자 권한을 확인해 주세요.", Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                Text("📢 전체 회원 공지 & 푸시 알림 발송", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
                                 Text(
-                                    if (isSendingBroadcast) "전송 중..." else "🚀 전체 회원 공지/푸시 발송하기",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp
+                                    "작성된 공지는 실시간 알림 서버에 저장되며, 공지 이력 및 푸시 알림으로 전달됩니다.",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF64748B),
+                                    lineHeight = 16.sp
                                 )
+
+                                OutlinedTextField(
+                                    value = broadcastTitle,
+                                    onValueChange = { broadcastTitle = it },
+                                    label = { Text("공지 제목") },
+                                    placeholder = { Text("예: 🐾 [발자국동행] 봄철 심장사상충 예방접종 이벤트 안내") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                OutlinedTextField(
+                                    value = broadcastBody,
+                                    onValueChange = { broadcastBody = it },
+                                    label = { Text("공지 내용") },
+                                    placeholder = { Text("회원들에게 전달할 안내 문구를 입력해 주세요.") },
+                                    minLines = 3,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                Button(
+                                    enabled = !isSendingBroadcast && broadcastTitle.isNotBlank() && broadcastBody.isNotBlank(),
+                                    onClick = {
+                                        isSendingBroadcast = true
+                                        FirebaseSyncManager.sendFcmBroadcastNotification(
+                                            context = context,
+                                            title = broadcastTitle.trim(),
+                                            body = broadcastBody.trim(),
+                                            targetAudience = "전체 가입 회원 (${adminMembersList.size}명)"
+                                        ) { ok ->
+                                            isSendingBroadcast = false
+                                            if (ok) {
+                                                broadcastTitle = ""
+                                                broadcastBody = ""
+                                                Toast.makeText(context, "📢 전체 공지/푸시 발송이 서버에 정상 등록되었습니다!", Toast.LENGTH_LONG).show()
+                                            } else {
+                                                Toast.makeText(context, "❌ 공지 전송 실패: 네트워크 또는 관리자 권한을 확인해 주세요.", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                                ) {
+                                    Text(
+                                        if (isSendingBroadcast) "전송 중..." else "🚀 전체 회원 공지/푸시 발송하기",
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                }
                             }
                         }
                     }
@@ -1166,8 +1174,9 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
 
     // 💰 회원 포인트 직접 지급/차감 팝업
     memberForCustomPoints?.let { targetMember ->
-        var amountInput by remember { mutableStateOf("") }
-        var reasonInput by remember { mutableStateOf("관리자 특별 포인트 조정") }
+        var isDeductMode by remember(targetMember.docId) { mutableStateOf(false) }
+        var amountInput by remember(targetMember.docId) { mutableStateOf("") }
+        var reasonInput by remember(targetMember.docId) { mutableStateOf("관리자 특별 포인트 조정") }
 
         AlertDialog(
             onDismissRequest = { memberForCustomPoints = null },
@@ -1175,10 +1184,27 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("현재 보유: ${NumberFormat.getNumberInstance(Locale.KOREA).format(targetMember.points)}P", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = !isDeductMode,
+                            onClick = { isDeductMode = false },
+                            label = { Text("➕ 지급", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = isDeductMode,
+                            onClick = { isDeductMode = true },
+                            label = { Text("➖ 차감", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     OutlinedTextField(
                         value = amountInput,
                         onValueChange = { amountInput = it },
-                        label = { Text("조정 포인트 (차감 시 - 입력, 예: 5000 또는 -1000)") },
+                        label = { Text(if (isDeductMode) "차감할 포인트 (숫자만 입력, 예: 1000)" else "지급할 포인트 (숫자만 입력, 예: 5000)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -1194,10 +1220,18 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
             },
             confirmButton = {
                 Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDeductMode) Color(0xFFDC2626) else Color(0xFF0284C7)
+                    ),
                     onClick = {
-                        val delta = amountInput.trim().toIntOrNull()
-                        if (delta == null || delta == 0) {
-                            Toast.makeText(context, "0이 아닌 정수를 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                        val rawNum = amountInput.trim().toIntOrNull()
+                        val delta = when {
+                            rawNum == null || rawNum == 0 -> 0
+                            isDeductMode -> -kotlin.math.abs(rawNum)
+                            else -> rawNum
+                        }
+                        if (delta == 0) {
+                            Toast.makeText(context, "0보다 큰 숫자를 입력해 주세요.", Toast.LENGTH_SHORT).show()
                         } else {
                             FirebaseSyncManager.adminAdjustUserPointsInCloud(
                                 targetDocId = targetMember.docId,
@@ -1214,7 +1248,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                             memberForCustomPoints = null
                         }
                     }
-                ) { Text("적용", fontWeight = FontWeight.Bold) }
+                ) { Text(if (isDeductMode) "차감 적용" else "지급 적용", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { memberForCustomPoints = null }) { Text("취소") }

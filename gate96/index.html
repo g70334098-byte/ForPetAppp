@@ -1293,7 +1293,7 @@
 
                 <!-- 라이브 카메라 뷰박스 -->
                 <div style="position:relative; width:100%; height:260px; background:#1e293b; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
-                    <img src="hero_visual.jpg" style="width:100%; height:100%; object-fit:cover; opacity:0.85;" alt="바디캠 실시간 라이브">
+                    <img src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.85;" alt="바디캠 실시간 라이브">
 
                     <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.7); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px;">
                         <span id="bodycam-overlay-cam">🔴 CAM-01 [박찬헌 가드 바디캠]</span>
@@ -1712,7 +1712,7 @@
             </div>
 
             <div style="position:relative; width:100%; height:320px; background:#1e293b; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
-                <img src="hero_visual.jpg" style="width:100%; height:100%; object-fit:cover; opacity:0.9;" alt="바디캠 실시간 라이브">
+                <img src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.9;" alt="바디캠 실시간 라이브">
 
                 <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.8); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px;">
                     <span>🔴 CAM-01 [박찬헌 가드 전용 바디캠]</span>
@@ -2052,98 +2052,8 @@
         updateClock();
         window.updateClock = updateClock;
 
-        // 패널 스위칭 (왼쪽 메뉴 네비게이션 100% 확실한 클릭 보장)
-        function switchPanel(panelName) {
-            try {
-                console.log("▶ switchPanel called:", panelName);
-                const panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'];
-                panels.forEach(p => {
-                    const el = document.getElementById('panel-' + p);
-                    if (el) {
-                        if (p === panelName) {
-                            el.classList.add('active-panel');
-                            el.style.display = 'block';
-                        } else {
-                            el.classList.remove('active-panel');
-                            el.style.display = 'none';
-                        }
-                    }
-                    const menu = document.getElementById('menu-' + p);
-                    if (menu) {
-                        if (p === panelName) {
-                            menu.classList.add('active');
-                            menu.style.backgroundColor = '#0284c7';
-                            menu.style.color = '#ffffff';
-                        } else {
-                            menu.classList.remove('active');
-                            menu.style.backgroundColor = 'transparent';
-                            menu.style.color = '#94a3b8';
-                        }
-                    }
-                });
+        // switchPanel은 상단 <head>의 !important 호환 단일 구현(window.switchPanel)을 사용합니다.
 
-                if (panelName === 'expenses' && typeof renderExpensesTable === 'function') {
-                    renderExpensesTable();
-                }
-
-                if (panelName === 'guards' && typeof renderGuardsManagementTable === 'function') {
-                    renderGuardsManagementTable();
-                }
-
-                if (panelName === 'points' && typeof renderPointsDashboard === 'function') {
-                    renderPointsDashboard();
-                }
-
-                if (panelName === 'sales' && typeof renderSalesTable === 'function') {
-                    renderSalesTable();
-                }
-
-                if (panelName === 'users' && typeof renderUsersTable === 'function') {
-                    renderUsersTable();
-                }
-
-                if (panelName === 'orders' && typeof renderOrdersTable === 'function') {
-                    renderOrdersTable();
-                }
-
-                if (panelName === 'guard') {
-                    setTimeout(function() {
-                        if (typeof initGoogleMapEngine === 'function') {
-                            initGoogleMapEngine();
-                        }
-                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
-                            googleMap.invalidateSize(true);
-                        }
-                    }, 80);
-                    setTimeout(function() {
-                        if (typeof googleMap !== 'undefined' && googleMap && googleMap.invalidateSize) {
-                            googleMap.invalidateSize(true);
-                        }
-                    }, 300);
-                }
-
-                // 📱 모바일 퀵탭 동기화 & 서랍 메뉴 자동 닫기
-                panels.forEach(p => {
-                    const qtab = document.getElementById('mqtab-' + p);
-                    if (qtab) {
-                        if (p === panelName) {
-                            qtab.classList.add('active');
-                            if (qtab.scrollIntoView) {
-                                try { qtab.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (e) {}
-                            }
-                        } else {
-                            qtab.classList.remove('active');
-                        }
-                    }
-                });
-                if (typeof toggleMobileSidebar === 'function') toggleMobileSidebar(true);
-            } catch (err) {
-                console.error("switchPanel error:", err);
-            }
-        }
-        window.switchPanel = switchPanel;
-
-        // 드래그 마커 핀 위경도 영구 저장 관리 시스템
         // 드래그 마커 핀 위경도 영구 저장 관리 시스템
         var defaultPinCoords = {
             car: [35.0830000, 128.8950000],
@@ -2544,84 +2454,10 @@
             }
         }
 
-        function openAddGuardModal() {
-            document.getElementById('guard-modal-title').innerText = "👨‍✈️ 신규 케어가드 채용 & 차량 배차 등록";
-            document.getElementById('edit-guard-id').value = "";
-            document.getElementById('form-guard-name').value = "";
-            document.getElementById('form-guard-title').value = (guardsData.length + 1) + "호차 전담 케어가드";
-            document.getElementById('form-guard-car').value = "발동 케어카 (부산 " + (40 + guardsData.length) + "라 " + Math.floor(1000 + Math.random()*9000) + ")";
-            document.getElementById('form-guard-phone').value = "010-";
-            document.getElementById('guard-form-modal').style.display = 'flex';
-        }
-
         function openEditSelectedGuardModal() {
-            const guard = guardsData.find(g => g.id === selectedGuardId);
-            if (!guard) return;
-            document.getElementById('guard-modal-title').innerText = "✏️ 가드 정보 및 배차 차량 수정";
-            document.getElementById('edit-guard-id').value = guard.id;
-            document.getElementById('form-guard-name').value = guard.name;
-            document.getElementById('form-guard-title').value = guard.title;
-            document.getElementById('form-guard-car').value = guard.car;
-            document.getElementById('form-guard-phone').value = guard.phone;
-            document.getElementById('form-guard-status').value = guard.status;
-            document.getElementById('guard-form-modal').style.display = 'flex';
-        }
-
-        function saveGuardForm() {
-            const editId = document.getElementById('edit-guard-id').value;
-            const colors = ['#0284c7', '#10b981', '#d97706', '#8b5cf6', '#ec4899', '#06b6d4'];
-            const presetLocs = {
-                jakji: { lat: 35.0830000, lng: 128.8950000, name: "부산 강서구 작지마을 정류장 앞" },
-                myeongji: { lat: 35.0934000, lng: 128.9105000, name: "부산 강서구 명지국제8로 150 앞" },
-                hadan: { lat: 35.1064000, lng: 128.9605000, name: "부산 사하구 하단역 자이 앞" },
-                sasang: { lat: 35.1564000, lng: 128.9805000, name: "부산 사상구 사상역 센트럴 앞" },
-                yeonsan: { lat: 35.1818200, lng: 129.0823500, name: "부산 연제구 연산동 1953-1 앞" },
-                deokcheon: { lat: 35.2289650, lng: 129.0093850, name: "부산 북구 덕천동 561-2 앞" }
-            };
-            const presetKey = document.getElementById('form-guard-location-preset').value;
-            const chosenLoc = presetLocs[presetKey] || presetLocs.jakji;
-
-            if (editId !== "") {
-                const guard = guardsData.find(g => g.id === editId);
-                if (guard) {
-                    guard.name = document.getElementById('form-guard-name').value || guard.name;
-                    guard.title = document.getElementById('form-guard-title').value || guard.title;
-                    guard.car = document.getElementById('form-guard-car').value || guard.car;
-                    guard.phone = document.getElementById('form-guard-phone').value || guard.phone;
-                    guard.status = document.getElementById('form-guard-status').value;
-                    guard.statusBadge = guard.status.includes('운행') ? 'badge-active' : (guard.status.includes('대기') ? 'badge-pending' : 'badge-blue');
-                    alert(`💾 [${guard.name}] 정보가 성공적으로 수정 저장되었습니다!`);
-                }
-            } else {
-                const newId = "guard_" + Date.now();
-                const newCar = document.getElementById('form-guard-car').value || "발동 케어카";
-                const plateMatch = newCar.match(/\((.*?)\)/);
-                const newPlate = plateMatch ? plateMatch[1] : (newCar.split(' ')[1] || '케어카');
-                const newGuard = {
-                    id: newId,
-                    name: document.getElementById('form-guard-name').value || "신규 가드",
-                    title: document.getElementById('form-guard-title').value || "안심 케어가드",
-                    car: newCar,
-                    plate: newPlate,
-                    phone: document.getElementById('form-guard-phone').value || "010-0000-0000",
-                    status: document.getElementById('form-guard-status').value,
-                    statusBadge: "badge-active",
-                    locationName: chosenLoc.name,
-                    lat: chosenLoc.lat,
-                    lng: chosenLoc.lng,
-                    temp: "22.5 ℃",
-                    color: colors[guardsData.length % colors.length],
-                    bodycamCam: `CAM-0${guardsData.length + 1} [${document.getElementById('form-guard-name').value || '가드'} 바디캠]`,
-                    assignedPet: "배차 대기 중"
-                };
-                guardsData.push(newGuard);
-                selectedGuardId = newId;
-                alert(`🎉 [${newGuard.name}] 가드가 채용되어 ${newGuard.car} 차량과 함께 플릿에 정식 등록되었습니다!`);
-            }
-
-            closeModal('guard-form-modal');
-            persistGuards();
-            selectGuard(selectedGuardId);
+            const idx = guardsData.findIndex(g => g.id === selectedGuardId);
+            if (idx === -1) return;
+            openEditGuardModal(idx);
         }
 
         function deleteSelectedGuard() {
@@ -3226,8 +3062,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 194;
-                            const verName = data.latestVersionName || "1.0.194";
+                            const minCode = data.minVersionCode || 261;
+                            const verName = data.latestVersionName || "1.0.261";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3235,13 +3071,13 @@
                         }
                     }, (err) => console.warn("Version config sync error:", err));
 
-                // 최신 배포 버전(Code 194, v1.0.194) 자동 보장 및 동기화
+                // 최신 배포 버전(Code 261, v1.0.261) 자동 보장 및 동기화
                 db.collection("app_config").doc("version_control").get().then((doc) => {
                     const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                    if (!doc.exists || existingCode < 194) {
+                    if (!doc.exists || existingCode < 261) {
                         db.collection("app_config").doc("version_control").set({
-                            minVersionCode: 194,
-                            latestVersionName: "1.0.194",
+                            minVersionCode: 261,
+                            latestVersionName: "1.0.261",
                             updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                             updatedAt: Date.now()
                         }, { merge: true });
@@ -3253,8 +3089,10 @@
                     .onSnapshot((snapshot) => {
                         if (snapshot && !snapshot.empty) {
                             snapshot.forEach((doc) => {
-                                const d = doc.data();
-                                const foundIdx = guardsData.findIndex(g => g.name.includes(d.guardName) || d.guardName.includes(g.name));
+                                const d = doc.data() || {};
+                                const gName = (d.guardName || '').trim();
+                                if (!gName) return;
+                                const foundIdx = guardsData.findIndex(g => g && g.name && (g.name.includes(gName) || gName.includes(g.name)));
                                 if (foundIdx !== -1) {
                                     if (d.bankAccount) guardsData[foundIdx].bankAccount = d.bankAccount;
                                     if (typeof d.netEarnings === 'number') guardsData[foundIdx].net = d.netEarnings;
@@ -3452,7 +3290,26 @@
             }, 150);
         }
 
+        const GUARD_PRESET_LOCATIONS = {
+            jakji: { lat: 35.0830000, lng: 128.8950000, name: "부산 강서구 작지마을 정류장 앞" },
+            myeongji: { lat: 35.0934000, lng: 128.9105000, name: "부산 강서구 명지국제8로 150 삼정그린코아" },
+            hadan: { lat: 35.1064000, lng: 128.9605000, name: "부산 사하구 낙동대로 550 하단역 자이" },
+            sasang: { lat: 35.1564000, lng: 128.9805000, name: "부산 사상구 괘법동 사상역 센트럴" },
+            yeonsan: { lat: 35.1818200, lng: 129.0823500, name: "부산 연제구 연산동 1953-1 연산동물의료센터 앞" },
+            deokcheon: { lat: 35.2289650, lng: 129.0093850, name: "부산 북구 덕천동 561-2 동행동물의료센터 앞" }
+        };
+
+        function applyPresetLocationToGuard(presetKey) {
+            const preset = GUARD_PRESET_LOCATIONS[presetKey];
+            const addrEl = document.getElementById('form-guard-address');
+            if (preset && addrEl) {
+                addrEl.value = preset.name;
+            }
+        }
+
         function openAddGuardModal() {
+            const titleEl = document.getElementById('guard-modal-title');
+            if (titleEl) titleEl.innerText = "👨‍✈️ 신규 케어가드 채용 & 차량 배차 등록";
             document.getElementById('edit-guard-id').value = '';
             document.getElementById('form-guard-name').value = '';
             document.getElementById('form-guard-account-id').value = 'guard' + (guardsData.length + 1);
@@ -3461,25 +3318,33 @@
             document.getElementById('form-guard-car').value = '';
             document.getElementById('form-guard-bank').value = '';
             document.getElementById('form-guard-twitch').value = 'baldong00' + (guardsData.length + 1);
+            const statusEl = document.getElementById('form-guard-status');
+            if (statusEl) statusEl.value = '🟢 LIVE 운행';
             openModal('guard-form-modal');
         }
 
         function openEditGuardModal(idx) {
             const g = guardsData[idx];
             if (!g) return;
-            document.getElementById('edit-guard-id').value = idx;
+            const titleEl = document.getElementById('guard-modal-title');
+            if (titleEl) titleEl.innerText = "✏️ 가드 정보 및 배차 차량 수정";
+            document.getElementById('edit-guard-id').value = String(idx);
             document.getElementById('form-guard-name').value = g.name || '';
             document.getElementById('form-guard-account-id').value = g.accountId || '';
             document.getElementById('form-guard-phone').value = g.phone || '';
-            document.getElementById('form-guard-address').value = g.address || '';
-            document.getElementById('form-guard-car').value = g.carPlate || '';
+            document.getElementById('form-guard-address').value = g.address || g.locationName || '';
+            document.getElementById('form-guard-car').value = g.carPlate || g.car || '';
             document.getElementById('form-guard-bank').value = g.bankAccount || '';
             document.getElementById('form-guard-twitch').value = g.twitchChannel || '';
+            const statusEl = document.getElementById('form-guard-status');
+            if (statusEl && g.status) statusEl.value = g.status;
             openModal('guard-form-modal');
         }
 
         function saveGuardForm() {
             const idxStr = document.getElementById('edit-guard-id').value;
+            const editIdx = idxStr !== '' ? parseInt(idxStr, 10) : -1;
+            const existing = (editIdx >= 0 && guardsData[editIdx]) ? guardsData[editIdx] : null;
             const name = document.getElementById('form-guard-name').value.trim();
             const accountId = document.getElementById('form-guard-account-id').value.trim();
             const phone = document.getElementById('form-guard-phone').value.trim();
@@ -3487,31 +3352,41 @@
             const carPlate = document.getElementById('form-guard-car').value.trim();
             const bankAccount = document.getElementById('form-guard-bank').value.trim();
             const twitchChannel = document.getElementById('form-guard-twitch').value.trim() || 'baldong001';
+            const statusEl = document.getElementById('form-guard-status');
+            const guardStatus = statusEl ? statusEl.value : (existing && existing.status ? existing.status : '🟢 LIVE 운행');
+            const presetEl = document.getElementById('form-guard-location-preset');
+            const chosenLoc = (presetEl && GUARD_PRESET_LOCATIONS[presetEl.value]) || GUARD_PRESET_LOCATIONS.jakji;
 
             if (!name) {
                 alert("가드 성함을 입력해 주세요.");
                 return;
             }
 
-            const guardItem = {
-                id: idxStr !== '' ? guardsData[idxStr].id : ("guard_" + Date.now()),
+            const finalCar = carPlate || (existing && (existing.carPlate || existing.car)) || "발자국동행 케어카 (부산)";
+            const plateMatch = finalCar.match(/\((.*?)\)/);
+            const guardItem = Object.assign({}, existing || {}, {
+                id: existing ? existing.id : ("guard_" + Date.now()),
                 name: name,
                 accountId: accountId || "guard" + Date.now(),
                 phone: phone || "010-0000-0000",
-                address: address || "부산시",
-                carPlate: carPlate || "발동 케어카 (부산)",
-                car: carPlate || "발동 케어카 (부산)",
+                address: address || chosenLoc.name,
+                locationName: address || chosenLoc.name,
+                carPlate: finalCar,
+                car: finalCar,
+                plate: plateMatch ? plateMatch[1] : (existing && existing.plate ? existing.plate : finalCar),
                 bankAccount: bankAccount || "미등록",
                 twitchChannel: twitchChannel,
-                lat: 35.1795,
-                lng: 129.0756,
-                gross: idxStr !== '' ? guardsData[idxStr].gross : 0,
-                fee: idxStr !== '' ? guardsData[idxStr].fee : 0,
-                net: idxStr !== '' ? guardsData[idxStr].net : 0
-            };
+                status: guardStatus,
+                statusBadge: guardStatus.includes('운행') ? 'badge-active' : (guardStatus.includes('대기') ? 'badge-pending' : 'badge-blue'),
+                lat: existing && existing.lat ? existing.lat : chosenLoc.lat,
+                lng: existing && existing.lng ? existing.lng : chosenLoc.lng,
+                gross: existing ? (existing.gross || 0) : 0,
+                fee: existing ? (existing.fee || 0) : 0,
+                net: existing ? (existing.net || 0) : 0
+            });
 
-            if (idxStr !== '') {
-                guardsData[parseInt(idxStr)] = guardItem;
+            if (existing) {
+                guardsData[editIdx] = guardItem;
             } else {
                 guardsData.push(guardItem);
             }
@@ -3535,6 +3410,9 @@
             }
 
             renderGuardsManagementTable();
+            if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
+            if (typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
+            if (typeof selectGuard === 'function' && guardItem.id) selectGuard(guardItem.id);
             closeModal('guard-form-modal');
             alert(`✅ [${name}] 가드 정보가 성공적으로 저장 및 지도 관제에 연동되었습니다!`);
         }
@@ -3562,8 +3440,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.194 (Code 194)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 194 이상으로 설정하면 193 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "194");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.261 (Code 261)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 261 이상으로 설정하면 260 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "261");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3572,7 +3450,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.194):", "1.0.194") || "1.0.194";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.261):", "1.0.261") || "1.0.261";
 
             try {
                 const db = firebase.firestore();
@@ -4225,15 +4103,46 @@
 
         function saveReportFromModal() {
             const order = ordersData.find(o => o.id === selectedReportOrderId);
-            if (order) {
-                order.doctorNote = document.getElementById('report-doctor-note').value;
-                order.prescription = document.getElementById('report-prescription').value;
-                order.price = document.getElementById('report-final-price').value;
-                order.status = "4. 진료 완료 & 리포트 전송 🎉";
-                alert(`📤 [${order.pet}] 아이의 수의사 진료 리포트가 성공적으로 고객 앱으로 전송 및 저장되었습니다!`);
-                closeModal('report-modal');
-                persistData();
+            if (!order) return;
+            order.doctorNote = document.getElementById('report-doctor-note').value.trim();
+            order.prescription = document.getElementById('report-prescription').value.trim();
+            order.price = document.getElementById('report-final-price').value.trim();
+            order.status = "4. 진료 완료 & 리포트 전송 🎉";
+
+            if (order.id && typeof firebase !== 'undefined' && firebase.apps.length) {
+                firebase.firestore().collection("orders").doc(order.id).set({
+                    doctorNote: order.doctorNote,
+                    prescription: order.prescription,
+                    estimatedPrice: order.price,
+                    status: order.status,
+                    isCompleted: true,
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(e => console.warn("Report Firestore sync error:", e));
             }
+
+            alert(`📤 [${order.pet}] 아이의 수의사 진료 리포트가 성공적으로 고객 앱으로 전송 및 저장되었습니다!`);
+            closeModal('report-modal');
+            persistData();
+        }
+
+        function deleteReportOnlyFromModal() {
+            const order = ordersData.find(o => o.id === selectedReportOrderId);
+            if (!order) return;
+            if (!confirm(`[${order.pet}] 아이의 작성된 진료 소견 및 처방 리포트 내용만 삭제하시겠습니까?\n(예약 오더 자체는 유지됩니다.)`)) return;
+            order.doctorNote = "";
+            order.prescription = "";
+            if (order.id && typeof firebase !== 'undefined' && firebase.apps.length) {
+                firebase.firestore().collection("orders").doc(order.id).set({
+                    doctorNote: "",
+                    prescription: "",
+                    updatedAt: Date.now()
+                }, { merge: true }).catch(e => console.warn("Report delete Firestore sync error:", e));
+            }
+            document.getElementById('report-doctor-note').value = "";
+            document.getElementById('report-prescription').value = "";
+            alert(`🗑️ [${order.pet}] 아이의 진료 리포트 내용이 삭제되었습니다.`);
+            closeModal('report-modal');
+            persistData();
         }
 
         // 신규/수정 오더 폼
