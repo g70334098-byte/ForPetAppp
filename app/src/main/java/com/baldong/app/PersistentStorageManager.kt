@@ -31,9 +31,6 @@
 
 package com.baldong.app
 
-import com.baldong.app.ui.auth.LoginScreen
-import com.baldong.app.ui.auth.SignUpScreen
-import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
@@ -433,6 +430,33 @@ object PersistentStorageManager {
 
     fun loadUserProfileImage(context: android.content.Context): String? =
         getPrefs(context).getString("user_profile_image", null)
+
+    // 🎟️ 회원별 고유 6자리 추천인 코드 생성/로드 (계정별 영구 보존)
+    fun getOrCreateUserReferralCode(context: android.content.Context, userId: String? = null): String {
+        val sanitized = getSanitizedUserKey(context, userId)
+        val key = if (sanitized.isNotBlank()) "user_referral_code_$sanitized" else "user_referral_code"
+        val existing = getPrefs(context).getString(key, null)?.trim()
+        if (!existing.isNullOrBlank() && existing != "K7TB94") {
+            return existing
+        }
+        val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val seedSource = (userId?.takeIf { it.isNotBlank() } ?: loadUserId(context).ifBlank { "baldong_${System.currentTimeMillis()}" }).trim().lowercase()
+        val digest = try {
+            java.security.MessageDigest.getInstance("SHA-256").digest(seedSource.toByteArray(Charsets.UTF_8))
+        } catch (_: Exception) {
+            seedSource.toByteArray(Charsets.UTF_8)
+        }
+        val sb = StringBuilder("BD")
+        for (i in 0 until 4) {
+            val b = digest[i % digest.size].toInt() and 0xFF
+            sb.append(alphabet[b % alphabet.length])
+        }
+        val generated = sb.toString()
+        getPrefs(context).edit(commit = true) {
+            putString(key, generated)
+        }
+        return generated
+    }
 
     fun saveReferralRedeemed(context: android.content.Context, redeemed: Boolean, userId: String? = null) {
         val sanitized = getSanitizedUserKey(context, userId)

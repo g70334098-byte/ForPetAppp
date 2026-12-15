@@ -31,9 +31,6 @@
 
 package com.baldong.app
 
-import com.baldong.app.ui.auth.LoginScreen
-import com.baldong.app.ui.auth.SignUpScreen
-import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
@@ -2033,9 +2030,6 @@ fun EventAndPointRewardsDialog(
         mutableStateListOf<CouponItem>().apply {
             addAll(PersistentStorageManager.loadCouponList(context))
         }
-    }
-    val validReferralCodes = remember {
-        listOf("K7TB94", "SAHA25", "BALDONG", "BUSAN1", "RAY5394", "MALTESE", "CHOCO94")
     }
 
     AlertDialog(

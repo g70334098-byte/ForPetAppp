@@ -111,6 +111,7 @@ fun SignUpScreen(
                 PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
                 PersistentStorageManager.saveUserProvider(context, currentProvider)
                 PersistentStorageManager.saveUserPoints(context, existingPts, targetUserId)
+                PersistentStorageManager.saveOwnerRealName(context, existingName)
                 PersistentStorageManager.saveUserProfile(
                     context = context,
                     nickname = existingName,
@@ -130,15 +131,18 @@ fun SignUpScreen(
             } else {
                 // 신규 회원 -> 웰컴 1,000 포인트 최초 1회 지급 (서버 저장 완료 확인 후 진입)
                 val userPts = 1000
+                val userRefCode = PersistentStorageManager.getOrCreateUserReferralCode(context, targetUserId)
                 FirebaseSyncManager.syncUserProfileToCloud(
                     userId = targetUserId,
                     name = finalName,
+                    ownerRealName = finalName,
                     phone = savedPhone,
                     email = currentAccountEmail,
                     provider = currentProvider,
                     address = userAddr,
                     detailAddress = userDetail,
-                    points = userPts
+                    points = userPts,
+                    referralCode = userRefCode
                 ) { synced ->
                     isAuthProcessing = false
                     if (!synced) {
@@ -154,6 +158,7 @@ fun SignUpScreen(
                     PersistentStorageManager.saveUserProvider(context, currentProvider)
                     PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
                     PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
+                    PersistentStorageManager.saveOwnerRealName(context, finalName)
                     PersistentStorageManager.saveUserProfile(
                         context = context,
                         nickname = finalName,

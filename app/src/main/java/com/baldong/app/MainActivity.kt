@@ -33,7 +33,6 @@ package com.baldong.app
 
 import com.baldong.app.ui.auth.LoginScreen
 import com.baldong.app.ui.auth.SignUpScreen
-import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
@@ -243,9 +242,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            267L
+            268L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.267"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.268"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)

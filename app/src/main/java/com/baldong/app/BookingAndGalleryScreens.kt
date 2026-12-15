@@ -31,10 +31,7 @@
 
 package com.baldong.app
 
-import com.baldong.app.ui.auth.LoginScreen
-import com.baldong.app.ui.auth.SignUpScreen
 import com.baldong.app.ai.GeminiAiManager
-import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
@@ -110,7 +107,7 @@ fun BookingHistoryScreen(
     onNavigateToHome: () -> Unit,
     onRebookTwoWeeksLater: (BookingItem) -> Unit = {},
     onOneSecondRebook: (BookingItem) -> Unit = {},
-    onDeleteBooking: (BookingItem) -> Unit = {}
+    onDeleteBooking: (BookingItem, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     var historyTab by remember { mutableIntStateOf(0) } // 0: 진행 중, 1: 이전 예약 내역
@@ -1247,8 +1244,18 @@ fun BookingHistoryScreen(
         )
     }
 
-    // 🗑️ 예약 취소/삭제 확인 팝업
+    // 🗑️ 예약 취소 사유 선택 및 확인 팝업
     bookingToCancel?.let { target ->
+        val cancelReasonPresets = listOf(
+            "일정 변경",
+            "병원 변경 / 직접 방문",
+            "요금·결제 수단 변경",
+            "입력 착오 / 재예약",
+            "직접 입력"
+        )
+        var selectedCancelReason by remember(target.id) { mutableStateOf(cancelReasonPresets.first()) }
+        var customCancelReason by remember(target.id) { mutableStateOf("") }
+
         AlertDialog(
             onDismissRequest = { bookingToCancel = null },
             title = {
@@ -1257,11 +1264,16 @@ fun BookingHistoryScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text("🗑️", fontSize = 20.sp)
-                    Text("예약 취소 및 삭제 확인", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFDC2626))
+                    Text("예약 취소 사유 선택", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFFDC2626))
                 }
             },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = Color(0xFFF8FAFC),
@@ -1274,20 +1286,69 @@ fun BookingHistoryScreen(
                             Text("• 가결제액: ${target.estimatedPrice}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                         }
                     }
-                    Text("⚠️ 정말 예약을 취소하시겠습니까?", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                    Text("• 아직 가드가 배차를 승낙하기 전이므로 별도 위약금 없이 즉시 100% 무료 취소됩니다.", fontSize = 11.sp, color = Color(0xFF475569))
-                    Text("• 사전 가결제된 금액은 즉시 간편결제/카드사 승인 취소되며, 사용하신 포인트 및 쿠폰도 즉시 안전하게 원상 복원됩니다.", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
+
+                    Text("취소 사유를 선택해 주세요 (운영 개선에 반영됩니다)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0F172A))
+
+                    cancelReasonPresets.forEach { reason ->
+                        val isSelected = selectedCancelReason == reason
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isSelected) Color(0xFFFEF2F2) else Color.White,
+                            border = BorderStroke(1.dp, if (isSelected) Color(0xFFDC2626) else Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedCancelReason = reason }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isSelected) "●" else "○",
+                                    fontSize = 13.sp,
+                                    color = if (isSelected) Color(0xFFDC2626) else Color(0xFF94A3B8),
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = reason,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isSelected) Color(0xFF991B1B) else Color(0xFF334155)
+                                )
+                            }
+                        }
+                    }
+
+                    if (selectedCancelReason == "직접 입력") {
+                        OutlinedTextField(
+                            value = customCancelReason,
+                            onValueChange = { customCancelReason = it },
+                            label = { Text("취소 사유 직접 입력", fontSize = 12.sp) },
+                            placeholder = { Text("예: 아이 컨디션 회복으로 다음 주 방문 예정", fontSize = 11.5.sp) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    Text("• 가드 배차 승낙 전이므로 별도 위약금 없이 즉시 100% 무료 취소됩니다.", fontSize = 11.sp, color = Color(0xFF475569))
+                    Text("• 사전 가결제 금액과 사용 포인트·쿠폰도 즉시 안전하게 원상 복원됩니다.", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        val finalReason = if (selectedCancelReason == "직접 입력") {
+                            customCancelReason.trim().ifBlank { "보호자 직접 취소" }
+                        } else {
+                            selectedCancelReason
+                        }
                         bookingToCancel = null
-                        onDeleteBooking(target)
+                        onDeleteBooking(target, finalReason)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
                 ) {
-                    Text("예약 취소 및 삭제", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("예약 취소 확정", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             },
             dismissButton = {

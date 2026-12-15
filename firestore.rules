@@ -56,6 +56,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'detailAddress', 120)
         && validOptionalStr(request.resource.data, 'fullAddress', 320)
         && validOptionalStr(request.resource.data, 'fcmToken', 300)
+        && validOptionalStr(request.resource.data, 'referralCode', 30)
         && !('isAdmin' in request.resource.data)
         && (!('role' in request.resource.data) || request.resource.data.role == 'USER')
         && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 1000))
@@ -72,6 +73,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'detailAddress', 120)
         && validOptionalStr(request.resource.data, 'fullAddress', 320)
         && validOptionalStr(request.resource.data, 'fcmToken', 300)
+        && validOptionalStr(request.resource.data, 'referralCode', 30)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) || request.resource.data.role == 'USER')
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['points']) ||
@@ -102,8 +104,9 @@ service cloud.firestore {
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
         && request.resource.data.keys().size() <= 65
-        && validOptionalStr(request.resource.data, 'status', 80)
+        && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
+        && validOptionalStr(request.resource.data, 'cancelReason', 200)
         && validOptionalStr(request.resource.data, 'guardReview', 1000)
         && (!('guardRating' in request.resource.data) || (request.resource.data.guardRating is int && request.resource.data.guardRating >= 0 && request.resource.data.guardRating <= 5))
       );

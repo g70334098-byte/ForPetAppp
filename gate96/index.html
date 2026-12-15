@@ -1112,7 +1112,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.267 (Code 267)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.268 (Code 268)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
@@ -2022,16 +2022,17 @@
             return item;
         }
 
-        var ordersData = safeParseStorage('baljaguk_orders', defaultOrders.slice());
-        var usersData = safeParseStorage('baljaguk_users', defaultUsers.slice());
-        var salesData = safeParseStorage('baljaguk_sales', defaultSales.slice());
-        var eventSubmissionsData = safeParseStorage('baljaguk_event_submissions', defaultEventSubmissions.slice());
+        var ordersData = safeParseStorage('baljaguk_orders', []);
+        var usersData = safeParseStorage('baljaguk_users', []);
+        var salesData = safeParseStorage('baljaguk_sales', []);
+        var eventSubmissionsData = safeParseStorage('baljaguk_event_submissions', []);
         var guardsData = safeParseStorage('baljaguk_guards_data', defaultGuardsData.slice()).map(normalizeGuardItem);
         var expensesData = safeParseStorage('baljaguk_expenses_data', defaultExpensesData.slice());
 
-        if (!usersData || usersData.length === 0) usersData = defaultUsers.slice();
-        if (!ordersData || ordersData.length === 0) ordersData = defaultOrders.slice();
-        if (!salesData || salesData.length === 0) salesData = defaultSales.slice();
+        // 실운영 보호: 테스트용 더미 회원(defaultUsers) 자동 주입 차단 (Firestore 실회원만 표시)
+        if (!Array.isArray(usersData)) usersData = [];
+        if (!Array.isArray(ordersData)) ordersData = [];
+        if (!Array.isArray(salesData)) salesData = [];
         if (!guardsData || guardsData.length === 0) guardsData = defaultGuardsData.slice();
         if (!expensesData || expensesData.length === 0) expensesData = defaultExpensesData.slice();
 
@@ -3050,12 +3051,8 @@
                                 profileImage: d.profileImageUrl || d.photoUrl || d.profile_image || ""
                             });
                         });
-                        if (cloudUsers.length > 0) {
-                            usersData = cloudUsers;
-                            localStorage.setItem('baljaguk_users', JSON.stringify(usersData));
-                        } else {
-                            usersData = defaultUsers;
-                        }
+                        usersData = cloudUsers;
+                        localStorage.setItem('baljaguk_users', JSON.stringify(usersData));
                         renderUsersTable();
                         renderPointsDashboard();
                         console.log("☁️ Firestore 실시간 회원 & DB 포인트 동기화 완료:", usersData.length, "명");
@@ -3118,7 +3115,12 @@
                             const orderId = d.id || doc.id;
                             const priceStr = d.estimatedPrice || "30,000원";
                             const numericPrice = parseInt(String(priceStr).replace(/[^0-9]/g, ''), 10) || 30000;
-                            const statusStr = d.status || "1. 배차 대기 중";
+                            const rawStatus = d.status || "1. 배차 대기 중";
+                            const cancelReason = (d.cancelReason || "").trim();
+                            const isCancelled = String(d.dispatchStatus || "").toUpperCase() === "CANCELLED" || rawStatus.includes("취소") || cancelReason.length > 0;
+                            const statusStr = isCancelled
+                                ? (cancelReason && !rawStatus.includes(cancelReason) ? `❌ 예약 취소 (사유: ${cancelReason})` : rawStatus)
+                                : rawStatus;
 
                             cloudOrders.push({
                                 id: orderId,
@@ -3131,8 +3133,10 @@
                                 hospital: d.hospitalName || "동물병원",
                                 time: d.time || "시간 미정",
                                 status: statusStr,
+                                dispatchStatus: d.dispatchStatus || "",
+                                cancelReason: cancelReason,
                                 guard: d.vehicleInfo || "발동 케어카",
-                                price: priceStr,
+                                price: isCancelled ? "0원 (취소 환불)" : priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
                                 receiptImageUri: d.receiptImageUri || "",
@@ -3140,28 +3144,25 @@
                                 doorlockPhotoUri: d.doorlockPhotoUri || ""
                             });
 
-                            // 📊 실제 접수/완료 오더를 매출 관리 & 결제 정산 내역에 실시간 자동 반영
-                            autoSales.push({
-                                date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
-                                id: orderId,
-                                type: d.serviceType || "🏥 병원 진료 동행",
-                                owner: `${d.ownerName || "보호자"} (${d.petName || "아이"})`,
-                                price: numericPrice.toLocaleString() + " 원",
-                                discount: "0 원",
-                                final: numericPrice,
-                                method: "💳 카드 자동 가결제",
-                                status: (d.isCompleted || statusStr.includes("완료")) ? "정산 완료" : "가결제 승인"
-                            });
+                            // 📊 실제 접수/완료 오더만 매출 관리 & 결제 정산 내역에 실시간 반영 (취소/환불 오더는 매출에서 제외)
+                            if (!isCancelled) {
+                                autoSales.push({
+                                    date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
+                                    id: orderId,
+                                    type: d.serviceType || "🏥 병원 진료 동행",
+                                    owner: `${d.ownerName || "보호자"} (${d.petName || "아이"})`,
+                                    price: numericPrice.toLocaleString() + " 원",
+                                    discount: "0 원",
+                                    final: numericPrice,
+                                    method: "💳 카드 자동 가결제",
+                                    status: (d.isCompleted || statusStr.includes("완료")) ? "정산 완료" : "가결제 승인"
+                                });
+                            }
                         });
-                        if (cloudOrders.length > 0) {
-                            ordersData = cloudOrders;
-                            salesData = autoSales;
-                            localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
-                            localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
-                        } else {
-                            ordersData = defaultOrders;
-                            salesData = defaultSales;
-                        }
+                        ordersData = cloudOrders;
+                        salesData = autoSales;
+                        localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
+                        localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
                         renderOrdersTable();
                         renderSalesTable();
                         console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", ordersData.length, "건");
@@ -3169,13 +3170,13 @@
                 }, (err) => console.warn("Firestore orders sync:", err))
             );
 
-            // 최신 배포 버전(Code 267, v1.0.267) 자동 보장 및 동기화 (관리자 로그인 시 실행)
+            // 최신 배포 버전(Code 268, v1.0.268) 자동 보장 및 동기화 (관리자 로그인 시 실행)
             db.collection("app_config").doc("version_control").get().then((doc) => {
                 const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                if (!doc.exists || existingCode < 267) {
+                if (!doc.exists || existingCode < 268) {
                     db.collection("app_config").doc("version_control").set({
-                        minVersionCode: 267,
-                        latestVersionName: "1.0.267",
+                        minVersionCode: 268,
+                        latestVersionName: "1.0.268",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3262,8 +3263,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 267;
-                            const verName = data.latestVersionName || "1.0.267";
+                            const minCode = data.minVersionCode || 268;
+                            const verName = data.latestVersionName || "1.0.268";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3622,8 +3623,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.267 (Code 267)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 267 이상으로 설정하면 266 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "267");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.268 (Code 268)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 268 이상으로 설정하면 267 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "268");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3632,7 +3633,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.267):", "1.0.267") || "1.0.267";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.268):", "1.0.268") || "1.0.268";
 
             try {
                 const db = firebase.firestore();
@@ -3761,7 +3762,13 @@
             const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             tbody.innerHTML = '';
 
-            const list = (usersData && usersData.length > 0) ? usersData : defaultUsers;
+            const list = Array.isArray(usersData) ? usersData : [];
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:28px; color:#64748b; font-size:13px;">☁️ Cloud Firestore와 동기화된 실회원이 없거나 연결 대기 중입니다.<br><span style="font-size:11px; color:#94a3b8;">(실운영 보호를 위해 테스트용 샘플 더미 회원은 자동 숨김 처리되었습니다)</span></td></tr>`;
+                const memberCountElEmpty = document.getElementById('kpi-member-count');
+                if (memberCountElEmpty) memberCountElEmpty.innerText = "0 명";
+                return;
+            }
 
             list.forEach((user, index) => {
                 if (!user) return;
@@ -4540,6 +4547,6 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=267"></script>
+    <script src="admin_ops_live.js?v=268"></script>
 </body>
 </html>

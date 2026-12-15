@@ -110,7 +110,8 @@ internal fun parseGuardOrderWonAmount(priceText: String): Int {
 internal fun filterEligibleGuardOrders(orders: List<BookingItem>, guardName: String): List<BookingItem> {
     val cleanGuard = guardName.replace("가드", "").trim()
     return orders.filter { order ->
-        val isRefundOrCancel = order.status.contains("환불") || order.status.contains("취소")
+        val isRefundOrCancel = order.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+            order.status.contains("환불") || order.status.contains("취소")
         val isRejected = order.dispatchStatus == "배차 거절" || order.status.contains("거절")
         val assigned = order.assignedGuardName.trim()
         val isMineOrAccepted = when {
@@ -140,8 +141,18 @@ internal fun dialPhoneSafely(context: Context, phone: String) {
     }
 }
 
+/** 내비게이션 앱(티맵/카카오맵/네이버지도) 검색 인식률 향상을 위해 선행 우편번호 `[12345]` 및 라벨 제거 */
+internal fun sanitizeNavAddress(raw: String): String {
+    return raw
+        .trim()
+        .replace(Regex("^📍\\s*주소:?\\s*"), "")
+        .replace(Regex("^\\[\\d{5}]\\s*"), "")
+        .replace(Regex("\\s{2,}"), " ")
+        .trim()
+}
+
 internal fun launchExternalNavApp(context: Context, provider: String, destination: String) {
-    val query = destination.trim()
+    val query = sanitizeNavAddress(destination)
     if (query.isBlank()) {
         Toast.makeText(context, "목적지 주소가 비어 있습니다.", Toast.LENGTH_SHORT).show()
         return
@@ -775,21 +786,26 @@ fun DriverMainDashboardScreen(
         NumberFormat.getNumberInstance(Locale.KOREA).format(myNetEarnings)
     }
 
-    // 오더 상태별 분류 카운트
+    // 오더 상태별 분류 카운트 (취소/환불 오더 제외)
     val cleanMyGuard = remember(activeGuardName) { activeGuardName.replace("가드", "").trim() }
+    val isCancelledOrder: (BookingItem) -> Boolean = { o ->
+        o.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+            o.status.contains("환불") || o.status.contains("취소")
+    }
     val pendingOrders = driverOrders.filter { o ->
         !o.isCompleted &&
-            !o.status.contains("환불") && !o.status.contains("취소") &&
+            !isCancelledOrder(o) &&
             o.dispatchStatus != "배차 수락" && o.assignedGuardName.isBlank()
     }
     val activeMyOrders = driverOrders.filter { o ->
         !o.isCompleted &&
-            !o.status.contains("환불") && !o.status.contains("취소") &&
+            !isCancelledOrder(o) &&
             (o.dispatchStatus == "배차 수락" || o.assignedGuardName.isNotBlank()) &&
             (o.assignedGuardName.isBlank() || o.assignedGuardName.contains(cleanMyGuard) || cleanMyGuard.contains(o.assignedGuardName.replace("가드", "").trim()))
     }
     val completedOrders = driverOrders.filter { o ->
-        o.isCompleted || o.status.contains("귀가 완료") || o.status.contains("정산 완료")
+        !isCancelledOrder(o) &&
+            (o.isCompleted || o.status.contains("귀가 완료") || o.status.contains("정산 완료"))
     }
     val displayedOrders = when (selectedOrderFilter) {
         0 -> pendingOrders
@@ -1498,17 +1514,18 @@ fun DriverMainDashboardScreen(
         }
     }
 
-    // 🧭 원터치 길안내 앱 선택 다이얼로그 (티맵 / 카카오내비·맵 / 네이버지도 / 주소 복사)
-    navChooserTarget?.let { (title, destQuery) ->
+    // 🧭 원터치 길안내 앱 선택 다이얼로그 (티맵 / 카카오내비·맵 / 네이버지도 / 주소 복사 — 우편번호 자동 정제)
+    navChooserTarget?.let { (title, rawDestQuery) ->
+        val cleanDestQuery = sanitizeNavAddress(rawDestQuery)
         AlertDialog(
             onDismissRequest = { navChooserTarget = null },
             title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("목적지: $destQuery", fontSize = 12.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
+                    Text("목적지: $cleanDestQuery", fontSize = 12.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
                     Button(
                         onClick = {
-                            launchExternalNavApp(context, "tmap", destQuery)
+                            launchExternalNavApp(context, "tmap", cleanDestQuery)
                             navChooserTarget = null
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1519,7 +1536,7 @@ fun DriverMainDashboardScreen(
                     }
                     Button(
                         onClick = {
-                            launchExternalNavApp(context, "kakao", destQuery)
+                            launchExternalNavApp(context, "kakao", cleanDestQuery)
                             navChooserTarget = null
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1530,7 +1547,7 @@ fun DriverMainDashboardScreen(
                     }
                     Button(
                         onClick = {
-                            launchExternalNavApp(context, "naver", destQuery)
+                            launchExternalNavApp(context, "naver", cleanDestQuery)
                             navChooserTarget = null
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -1542,8 +1559,8 @@ fun DriverMainDashboardScreen(
                     OutlinedButton(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cm?.setPrimaryClip(ClipData.newPlainText("destination", destQuery))
-                            Toast.makeText(context, "📋 주소가 클립보드에 복사되었습니다.", Toast.LENGTH_SHORT).show()
+                            cm?.setPrimaryClip(ClipData.newPlainText("destination", cleanDestQuery))
+                            Toast.makeText(context, "📋 정제된 도로명 주소가 클립보드에 복사되었습니다.", Toast.LENGTH_SHORT).show()
                             navChooserTarget = null
                         },
                         modifier = Modifier.fillMaxWidth(),

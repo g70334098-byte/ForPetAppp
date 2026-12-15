@@ -31,10 +31,6 @@
 
 package com.baldong.app
 
-import com.baldong.app.ui.auth.LoginScreen
-import com.baldong.app.ui.auth.SignUpScreen
-import com.baldong.app.ai.GeminiAiManager
-import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
@@ -2184,7 +2180,11 @@ fun HomeScreenContent(
                                     onClick = {
                                         isMultiPetSelected = true
                                         multiPetCount = 2
-                                        bookingPetName = if (petList.size >= 2) "${petList[0].name} + ${petList[1].name} (동반)" else "두부 + 초코 (2마리 동반)"
+                                        bookingPetName = if (petList.size >= 2) {
+                                            "${petList[0].name} + ${petList[1].name} (동반)"
+                                        } else {
+                                            "${activePet.name.ifBlank { "우리 아이" }} 외 1마리 (2마리 동반)"
+                                        }
                                         selectedSpecies = if (selectedSpecies.contains("고양이")) "고양이 2마리" else "강아지 2마리"
                                     },
                                     label = { Text("🐾 2마리 동반 (-15,000원)", fontSize = 11.sp, fontWeight = if (is2Pet) FontWeight.Bold else FontWeight.Medium) },
@@ -3604,7 +3604,10 @@ fun HomeScreenContent(
                 if (bookingStep == 1) {
                     Button(
                         onClick = {
-                            if (customHospitalName.isBlank()) {
+                            if (userAddress.trim().isBlank()) {
+                                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
+                                showPostalCodeSearchDialog = true
+                            } else if (customHospitalName.isBlank()) {
                                 Toast.makeText(context, "방문하실 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
                                 showBookingHospitalPicker = true
                             } else {
@@ -3622,6 +3625,11 @@ fun HomeScreenContent(
 
                     Button(
                         onClick = {
+                            if (userAddress.trim().isBlank()) {
+                                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
+                                showPostalCodeSearchDialog = true
+                                return@Button
+                            }
                             val purposeList = mutableListOf<String>()
                             if (isCareSelected) purposeList.add("병원 진찰")
                             if (isMedicineSelected) purposeList.add("처방약 수령")
@@ -4479,6 +4487,11 @@ fun HomeScreenContent(
             confirmButton = {
                 Button(
                     onClick = {
+                        if (userAddress.trim().isBlank()) {
+                            Toast.makeText(context, "📍 긴급 출동 픽업 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
+                            showPostalCodeSearchDialog = true
+                            return@Button
+                        }
                         if (selectedEmergencyHospital.isBlank()) {
                             Toast.makeText(context, "이송할 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
                             showEmergencyHospitalPicker = true

@@ -348,6 +348,45 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 1-2b. 🗑️ 보호자 예약 취소 사유 기록 및 관리자·가드 실시간 동기화
+     * - Firestore 문서를 삭제하지 않고 CANCELLED + cancelReason으로 기록하여 관리자 포털에서 취소 통계 추적 가능
+     */
+    fun cancelOrderWithReasonToCloud(
+        orderId: String,
+        cancelReason: String,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        val cleanReason = cancelReason.trim().ifBlank { "보호자 직접 취소" }.take(120)
+        val statusText = "❌ 예약 취소 (${cleanReason.take(36)})"
+        ensureFirebaseAuthSession {
+            try {
+                val payload = hashMapOf<String, Any>(
+                    "status" to statusText,
+                    "dispatchStatus" to "CANCELLED",
+                    "cancelReason" to cleanReason,
+                    "cancelledAt" to System.currentTimeMillis(),
+                    "isCompleted" to true,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+                firestore.collection(ORDERS_COLLECTION)
+                    .document(orderId)
+                    .set(payload, SetOptions.merge())
+                    .addOnSuccessListener {
+                        Log.d(TAG, "Order cancelled with reason: $orderId -> $cleanReason")
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "cancelOrderWithReasonToCloud failed: ${e.message}")
+                        deleteOrderFromCloud(orderId, onComplete)
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "cancelOrderWithReasonToCloud exception: ${e.message}")
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
      * 1-3. 🔒 케어 완료 후 자택 도어락 비번 및 출입 정보 자동 영구 파기 (개인정보보호법 및 ISMS-P 준수)
      */
     fun purgeDoorlockFromCloud(orderId: String, onComplete: ((Boolean) -> Unit)? = null) {
@@ -949,6 +988,7 @@ object FirebaseSyncManager {
         profileImageUrl: String? = null,
         ownerRealName: String = "",
         syncAddressFields: Boolean = false,
+        referralCode: String = "",
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val targetId = userId.ifBlank { email.ifBlank { phone } }.trim()
@@ -982,6 +1022,7 @@ object FirebaseSyncManager {
                 if (phone.isNotBlank()) userMap["phone"] = phone.trim()
                 if (email.isNotBlank()) userMap["email"] = email.trim()
                 if (provider.isNotBlank()) userMap["provider"] = provider.trim()
+                if (referralCode.isNotBlank()) userMap["referralCode"] = referralCode.trim()
                 if (syncAddressFields || trimmedAddress.isNotBlank()) {
                     userMap["address"] = trimmedAddress
                 }
@@ -1781,7 +1822,6 @@ object FirebaseSyncManager {
                             if (sanitized.isNotBlank()) {
                                 editor.putInt("user_points_$sanitized", finalPoints)
                             }
-                            updated = true
                             editor.apply()
                             onPointsChanged(finalPoints)
                         } else if (updated) {
@@ -1949,7 +1989,7 @@ object FirebaseSyncManager {
             "bodycam" to booking.bodycamPhotoUri,
             "returnPhoto" to booking.returnPhotoUri
         )
-        val results = java.util.concurrent.ConcurrentHashMap<String, String?>()
+        val results = java.util.concurrent.ConcurrentHashMap<String, String>()
         val remaining = java.util.concurrent.atomic.AtomicInteger(tasks.size)
 
         fun checkDone() {
