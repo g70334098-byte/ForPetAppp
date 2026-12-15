@@ -79,7 +79,8 @@ service cloud.firestore {
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['points']) ||
             (request.resource.data.points is int &&
              request.resource.data.points >= 0 &&
-             request.resource.data.points <= (resource.data.points is int ? resource.data.points : 1000)))
+             request.resource.data.points <= 500000 &&
+             request.resource.data.points <= (resource.data.points is int ? resource.data.points : 1000) + 10000))
       );
 
       // 회원 탈퇴

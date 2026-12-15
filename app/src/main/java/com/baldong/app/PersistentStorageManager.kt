@@ -189,15 +189,32 @@ object PersistentStorageManager {
         return sanitized.ifBlank { "guest" }
     }
 
-    // 보유 포인트 영구 저장/로드 (.apply()로 UI 지연 없는 비동기 저장 + 계정별 격리 저장)
-    fun saveUserPoints(context: android.content.Context, points: Int, userId: String? = null) {
+    // 보유 포인트 영구 저장/로드 (타임스탬프 동시 기록으로 클라우드 지연 스냅샷에 의한 롤백 원천 차단)
+    fun saveUserPoints(
+        context: android.content.Context,
+        points: Int,
+        userId: String? = null,
+        timestamp: Long = System.currentTimeMillis()
+    ) {
         try {
             val sanitized = getSanitizedUserKey(context, userId)
-            getPrefs(context).edit {
+            getPrefs(context).edit(commit = true) {
                 putInt("user_points_$sanitized", points)
                 putInt("user_points", points)
+                putLong("user_points_${sanitized}_ts", timestamp)
+                putLong("user_points_ts", timestamp)
             }
         } catch (_: Exception) {}
+    }
+
+    fun loadUserPointsTimestamp(context: android.content.Context, userId: String? = null): Long {
+        return try {
+            val prefs = getPrefs(context)
+            val sanitized = getSanitizedUserKey(context, userId)
+            prefs.getLong("user_points_${sanitized}_ts", 0L)
+        } catch (_: Exception) {
+            0L
+        }
     }
 
     fun loadUserPoints(context: android.content.Context, defaultVal: Int = 1000, userId: String? = null): Int {

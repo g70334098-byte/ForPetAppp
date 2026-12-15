@@ -1781,6 +1781,7 @@ fun AttendanceRouletteModal(
         targetValue = rotationAngle,
         animationSpec = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
         finishedListener = {
+            if (wonAmount <= 0) return@animateFloatAsState
             isSpinning = false
             Toast.makeText(context, "🎉 축하합니다! 출석체크 룰렛에서 +${wonAmount}P 당첨되었습니다!", Toast.LENGTH_LONG).show()
             onPointEarned(wonAmount)
@@ -2170,9 +2171,8 @@ fun EventAndPointRewardsDialog(
                             userPoints = userPoints,
                             currentUserId = currentUserId,
                             onPointEarned = { wonAmount ->
-                                val newPoints = userPoints + wonAmount
-                                onUpdatePoints(newPoints)
-                                PersistentStorageManager.saveUserPoints(context, newPoints, currentUserId)
+                                val latestBasePoints = PersistentStorageManager.loadUserPoints(context, userPoints, currentUserId)
+                                val newPoints = latestBasePoints + wonAmount
                                 PersistentStorageManager.saveLastRouletteDate(context, todayYyyyMmDd, currentUserId)
                                 lastRouletteDate = todayYyyyMmDd
                                 PersistentStorageManager.recordPointTransaction(
@@ -2182,6 +2182,8 @@ fun EventAndPointRewardsDialog(
                                     isEarned = true,
                                     userId = currentUserId
                                 )
+                                PersistentStorageManager.saveUserPoints(context, newPoints, currentUserId)
+                                onUpdatePoints(newPoints)
                                 onOpenPointHistory()
                             },
                             onDismiss = { showRouletteWheelModal = false }

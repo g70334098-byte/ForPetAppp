@@ -1034,6 +1034,7 @@ object FirebaseSyncManager {
                 }
                 if (points >= 0) {
                     userMap["points"] = points
+                    userMap["points_ts"] = nowTs
                 }
                 if (!petSummary.isNullOrBlank()) {
                     userMap["pet"] = petSummary
@@ -1549,7 +1550,9 @@ object FirebaseSyncManager {
                         var changed = false
                         val sanitized = userId.trim().replace("[^a-zA-Z0-9_]".toRegex(), "_")
                         val cloudPoints = (doc.get("points") as? Number)?.toInt() ?: doc.getString("points")?.toIntOrNull()
-                        if (cloudPoints != null) {
+                        val cloudPointsTs = doc.getLong("points_ts") ?: 0L
+                        val localPointsTs = prefs.getLong("user_points_${sanitized}_ts", 0L)
+                        if (cloudPoints != null && (localPointsTs == 0L || cloudPointsTs > localPointsTs)) {
                             val localLogsKey = if (sanitized.isNotBlank()) "point_logs_json_$sanitized" else "point_logs_json"
                             val logsJson = prefs.getString(localLogsKey, null)
                             val hasSpent = logsJson?.contains("\"amount\":-") == true || logsJson?.contains("\"isEarned\":false") == true
@@ -1557,8 +1560,18 @@ object FirebaseSyncManager {
                             editor.putInt("user_points", finalPoints)
                             if (sanitized.isNotBlank()) {
                                 editor.putInt("user_points_$sanitized", finalPoints)
+                                if (cloudPointsTs > 0L) {
+                                    editor.putLong("user_points_${sanitized}_ts", cloudPointsTs)
+                                }
                             }
                             changed = true
+                        } else if (localPointsTs > 0L && localPointsTs > cloudPointsTs) {
+                            // 로컬 포인트(예: 출석 룰렛 적립 등)가 클라우드보다 최신이면 클라우드로 재동기화
+                            val localPts = prefs.getInt(
+                                if (sanitized.isNotBlank()) "user_points_$sanitized" else "user_points",
+                                1000
+                            )
+                            syncUserPointsAtomicallyToCloud(context, userId, localPts, localPointsTs)
                         }
                         val cloudProfileImg = doc.getString("profileImageUrl") ?: doc.getString("photoUrl") ?: doc.getString("profile_image")
                         if (!cloudProfileImg.isNullOrBlank()) {
@@ -1762,6 +1775,7 @@ object FirebaseSyncManager {
                 val nowTs = System.currentTimeMillis()
                 val updateData = hashMapOf<String, Any>(
                     "points" to newPts,
+                    "points_ts" to nowTs,
                     "point_logs_json" to updatedArray.toString(),
                     "point_logs_json_ts" to nowTs,
                     "updatedAt" to nowTs
@@ -1779,6 +1793,58 @@ object FirebaseSyncManager {
         } catch (e: Exception) {
             Log.e(TAG, "adminAdjustUserPointsInCloud error: ${e.message}")
             onComplete?.invoke(false, 0)
+        }
+    }
+
+    /**
+     * 12-1. 포인트 잔액 + 타임스탬프 + 포인트 내역을 단일 Atomic Write로 즉시 Firestore 동기화 (레이스 컨디션/롤백 방지)
+     */
+    fun syncUserPointsAtomicallyToCloud(
+        context: Context,
+        userId: String,
+        newPoints: Int,
+        timestamp: Long = System.currentTimeMillis(),
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        val targetId = userId.trim()
+        if (targetId.isBlank() || newPoints < 0) {
+            onComplete?.invoke(false)
+            return
+        }
+        ensureFirebaseAuthSession {
+            try {
+                val sanitized = targetId.replace("[^a-zA-Z0-9_]".toRegex(), "_")
+                val prefs = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+                val localLogsKey = if (sanitized.isNotBlank()) "point_logs_json_$sanitized" else "point_logs_json"
+                val localLogsJson = prefs.getString(localLogsKey, null)
+
+                val updateData = hashMapOf<String, Any>(
+                    "points" to newPoints,
+                    "points_ts" to timestamp,
+                    "updatedAt" to timestamp
+                )
+                if (!localLogsJson.isNullOrBlank()) {
+                    updateData["point_logs_json"] = localLogsJson
+                    updateData["point_logs_json_ts"] = timestamp
+                }
+
+                firestore.collection(USERS_COLLECTION)
+                    .document(targetId)
+                    .set(updateData, SetOptions.merge())
+                    .addOnSuccessListener {
+                        Log.d(TAG, "Atomic points synced to Firestore: $targetId -> ${newPoints}P (ts=$timestamp)")
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "Failed to atomically sync points: ${e.message}")
+                        logNonFatal("syncUserPointsAtomicallyToCloud", e)
+                        onComplete?.invoke(false)
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "syncUserPointsAtomicallyToCloud error: ${e.message}")
+                logNonFatal("syncUserPointsAtomicallyToCloud", e)
+                onComplete?.invoke(false)
+            }
         }
     }
 
@@ -1806,7 +1872,7 @@ object FirebaseSyncManager {
                         val cloudLogsTs = snapshot.getLong("point_logs_json_ts") ?: 0L
                         val localLogsKey = if (sanitized.isNotBlank()) "point_logs_json_$sanitized" else "point_logs_json"
                         val localLogsTs = prefs.getLong("${localLogsKey}_ts", 0L)
-                        if (cloudLogs != null && cloudLogsTs >= localLogsTs) {
+                        if (cloudLogs != null && cloudLogsTs > localLogsTs) {
                             editor.putString(localLogsKey, cloudLogs)
                             editor.putString("point_logs_json", cloudLogs)
                             editor.putLong("${localLogsKey}_ts", cloudLogsTs)
@@ -1814,13 +1880,18 @@ object FirebaseSyncManager {
                         }
 
                         val cloudPoints = (snapshot.get("points") as? Number)?.toInt() ?: snapshot.getString("points")?.toIntOrNull()
-                        if (cloudPoints != null) {
+                        val cloudPointsTs = snapshot.getLong("points_ts") ?: 0L
+                        val localPointsTs = prefs.getLong("user_points_${sanitized}_ts", 0L)
+                        if (cloudPoints != null && (localPointsTs == 0L || cloudPointsTs > localPointsTs)) {
                             val logsJson = prefs.getString(localLogsKey, null)
                             val hasSpent = logsJson?.contains("\"amount\":-") == true || logsJson?.contains("\"isEarned\":false") == true
                             val finalPoints = if (cloudPoints <= 0 && !hasSpent) 1000 else cloudPoints
                             editor.putInt("user_points", finalPoints)
                             if (sanitized.isNotBlank()) {
                                 editor.putInt("user_points_$sanitized", finalPoints)
+                                if (cloudPointsTs > 0L) {
+                                    editor.putLong("user_points_${sanitized}_ts", cloudPointsTs)
+                                }
                             }
                             editor.apply()
                             onPointsChanged(finalPoints)

@@ -843,18 +843,14 @@ fun BaldongMainScreen(
                     isAdminUser = isAdminUser,
                     userPoints = userPoints,
                     onUpdatePoints = {
+                        val nowTs = System.currentTimeMillis()
                         userPoints = it
-                        PersistentStorageManager.saveUserPoints(context, it, currentUserId)
-                        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                        PersistentStorageManager.saveUserPoints(context, it, currentUserId, nowTs)
+                        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserPointsAtomicallyToCloud(
+                            context = context,
                             userId = currentUserId,
-                            name = userNickname,
-                            phone = userPhone,
-                            email = currentUserEmail,
-                            provider = PersistentStorageManager.loadUserProvider(context),
-                            address = userAddress,
-                            detailAddress = userDetailAddress,
-                            points = it,
-                            petSummary = "$savedPetName ($savedPetType, ${savedPetWeight}kg)"
+                            newPoints = it,
+                            timestamp = nowTs
                         )
                     },
                     userReferralCode = userReferralCode,
@@ -920,9 +916,9 @@ fun BaldongMainScreen(
                         )
 
                         if (refundPoints > 0) {
+                            val nowTs = System.currentTimeMillis()
                             val restoredPoints = userPoints + refundPoints
                             userPoints = restoredPoints
-                            PersistentStorageManager.saveUserPoints(context, restoredPoints, currentUserId)
                             PersistentStorageManager.recordPointTransaction(
                                 context = context,
                                 title = "🔄 [예약 취소 환불] ${targetBooking.petName} 예약 사용 포인트 전액 환원",
@@ -931,15 +927,12 @@ fun BaldongMainScreen(
                                 customStatusText = "예약 취소 환불 완료 (복원 후: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(restoredPoints)}P)",
                                 userId = currentUserId
                             )
-                            com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                            PersistentStorageManager.saveUserPoints(context, restoredPoints, currentUserId, nowTs)
+                            com.baldong.app.data.firebase.FirebaseSyncManager.syncUserPointsAtomicallyToCloud(
+                                context = context,
                                 userId = currentUserId,
-                                name = userNickname,
-                                phone = userPhone,
-                                email = currentUserEmail,
-                                provider = PersistentStorageManager.loadUserProvider(context),
-                                address = userAddress,
-                                detailAddress = userDetailAddress,
-                                points = restoredPoints
+                                newPoints = restoredPoints,
+                                timestamp = nowTs
                             )
                         }
 
@@ -1025,18 +1018,14 @@ fun BaldongMainScreen(
                     isAdminUser = isAdminUser,
                     userPoints = userPoints,
                     onUpdatePoints = {
+                        val nowTs = System.currentTimeMillis()
                         userPoints = it
-                        PersistentStorageManager.saveUserPoints(context, it, currentUserId)
-                        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                        PersistentStorageManager.saveUserPoints(context, it, currentUserId, nowTs)
+                        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserPointsAtomicallyToCloud(
+                            context = context,
                             userId = currentUserId,
-                            name = userNickname,
-                            phone = userPhone,
-                            email = currentUserEmail,
-                            provider = PersistentStorageManager.loadUserProvider(context),
-                            address = userAddress,
-                            detailAddress = userDetailAddress,
-                            points = it,
-                            petSummary = "$savedPetName ($savedPetType, ${savedPetWeight}kg)"
+                            newPoints = it,
+                            timestamp = nowTs
                         )
                     },
                     userReferralCode = userReferralCode,
