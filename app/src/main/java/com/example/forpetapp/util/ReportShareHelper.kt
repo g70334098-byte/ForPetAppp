@@ -1,5 +1,6 @@
 package com.example.forpetapp.util
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Canvas
@@ -288,6 +289,12 @@ object ReportShareHelper {
                     if (!exists()) mkdirs()
                 }
                 val ts = System.currentTimeMillis()
+                // 24시간 이상 지난 임시 공유 캐시 파일 자동 정리 (용량 누적 방지)
+                reportsDir.listFiles()?.forEach { oldFile ->
+                    if (oldFile.isFile && (ts - oldFile.lastModified() > 24L * 60L * 60L * 1000L)) {
+                        try { oldFile.delete() } catch (_: Exception) {}
+                    }
+                }
                 val safePet = booking.petName.replace(Regex("[^a-zA-Z0-9가-힣_]"), "").ifBlank { "pet" }
                 val uris = ArrayList<Uri>()
                 val authority = "${context.packageName}.fileprovider"
@@ -332,6 +339,7 @@ object ReportShareHelper {
                             putExtra(Intent.EXTRA_STREAM, uris[0])
                             putExtra(Intent.EXTRA_SUBJECT, "[펫보험 청구 묶음] ${booking.petName} 진료 서류")
                             putExtra(Intent.EXTRA_TEXT, buildInsuranceSummaryText(booking))
+                            clipData = ClipData.newRawUri("펫보험 청구 서류", uris[0])
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                     } else {
@@ -340,11 +348,16 @@ object ReportShareHelper {
                             putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
                             putExtra(Intent.EXTRA_SUBJECT, "[펫보험 청구 묶음] ${booking.petName} 진료 서류 (${uris.size}건)")
                             putExtra(Intent.EXTRA_TEXT, buildInsuranceSummaryText(booking))
+                            val clip = ClipData.newRawUri("펫보험 청구 서류 묶음", uris[0])
+                            for (i in 1 until uris.size) {
+                                clip.addItem(ClipData.Item(uris[i]))
+                            }
+                            clipData = clip
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                     }
                     val chooser = Intent.createChooser(shareIntent, "🧾 펫보험 청구 서류 묶음 공유 (${uris.size}개 파일)")
-                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     context.startActivity(chooser)
                 }
             } catch (e: Exception) {
@@ -434,7 +447,7 @@ object ReportShareHelper {
 
         // 상단 헤더
         canvas.drawText("🐾 발자국동행 수의사 정식 진료 리포트", 40f, 60f, titlePaint)
-        canvas.drawText("발행처: (주)발자국동행 반려동물 안심병원 동행센터", 40f, 85f, subPaint)
+        canvas.drawText("발행처: (주)위드파우 | 발자국동행 반려동물 안심병원 동행센터", 40f, 85f, subPaint)
         val nowStr = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.KOREAN).format(Date())
         canvas.drawText("발행일시: $nowStr", 380f, 85f, subPaint)
         canvas.drawLine(40f, 100f, 555f, 100f, linePaint)
@@ -487,7 +500,7 @@ object ReportShareHelper {
 
         // 5. 하단 직인 및 보증
         if (y < 790f) {
-            canvas.drawText("상기 진료 동행 및 안심 케어 과정이 이상 없이 완료되었음을 공식 확인합니다.", 50f, y, subPaint); y += 30f
+            canvas.drawText("상기 진료 동행 및 안심 케어 과정이 이상 없이 완료되었음을 공식 확인합니다.", 40f, y, subPaint); y += 30f
             canvas.drawText("발자국동행 동물병원 동행 케어 총괄", 260f, y, boldPaint)
             val sealPaint = Paint().apply {
                 color = "#DC2626".toColorInt()

@@ -70,7 +70,7 @@ fun BookingQuickActionsBar(
     unreadChatCountByOrder: Map<String, Int>,
     onEditBooking: (BookingItem) -> Unit,
     onOpenChat: (BookingItem) -> Unit,
-    onOpenNearbyHospitals: () -> Unit
+    onOpenNearbyHospitals: () -> Unit,
 ) {
     val context = LocalContext.current
     val editableBooking = remember(bookingList.toList()) {
@@ -152,9 +152,8 @@ fun BookingQuickActionsBar(
                         label = "배차 전 예약 수정",
                         containerColor = Color(0xFFE0F2FE),
                         contentColor = Color(0xFF0369A1),
-                        borderColor = Color(0xFF7DD3FC),
-                        onClick = { onEditBooking(editableBooking) }
-                    )
+                        borderColor = Color(0xFF7DD3FC)
+                    ) { onEditBooking(editableBooking) }
                 }
 
                 if (insuranceTargetBooking != null) {
@@ -163,17 +162,15 @@ fun BookingQuickActionsBar(
                         label = "펫보험 서류 묶음 공유",
                         containerColor = Color(0xFFECFDF5),
                         contentColor = Color(0xFF047857),
-                        borderColor = Color(0xFF6EE7B7),
-                        onClick = { ReportShareHelper.sharePetInsuranceBundle(context, insuranceTargetBooking) }
-                    )
+                        borderColor = Color(0xFF6EE7B7)
+                    ) { ReportShareHelper.sharePetInsuranceBundle(context, insuranceTargetBooking) }
                     QuickActionChipButton(
                         emoji = "💾",
                         label = "보험서류 일괄저장",
                         containerColor = Color(0xFFF0FDF4),
                         contentColor = Color(0xFF15803D),
-                        borderColor = Color(0xFF86EFAC),
-                        onClick = { ReportShareHelper.saveAllInsuranceDocsToDevice(context, insuranceTargetBooking) }
-                    )
+                        borderColor = Color(0xFF86EFAC)
+                    ) { ReportShareHelper.saveAllInsuranceDocsToDevice(context, insuranceTargetBooking) }
                 }
 
                 if (chatTargetBooking != null) {
@@ -182,9 +179,8 @@ fun BookingQuickActionsBar(
                         label = if (totalUnread > 0) "안심톡 ($totalUnread)" else "1:1 안심톡",
                         containerColor = if (totalUnread > 0) Color(0xFFFEE2E2) else Color(0xFFEEF2FF),
                         contentColor = if (totalUnread > 0) Color(0xFFB91C1C) else Color(0xFF3730A3),
-                        borderColor = if (totalUnread > 0) Color(0xFFFCA5A5) else Color(0xFFC7D2FE),
-                        onClick = { onOpenChat(chatTargetBooking) }
-                    )
+                        borderColor = if (totalUnread > 0) Color(0xFFFCA5A5) else Color(0xFFC7D2FE)
+                    ) { onOpenChat(chatTargetBooking) }
                 }
 
                 QuickActionChipButton(
@@ -207,7 +203,7 @@ private fun QuickActionChipButton(
     containerColor: Color,
     contentColor: Color,
     borderColor: Color,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.clickable(onClick = onClick),
@@ -239,7 +235,7 @@ private fun QuickActionChipButton(
 fun PreDispatchBookingEditDialog(
     booking: BookingItem,
     onDismiss: () -> Unit,
-    onUpdated: (BookingItem) -> Unit
+    onUpdated: (BookingItem) -> Unit,
 ) {
     val context = LocalContext.current
     var editedTime by remember(booking.id) { mutableStateOf(booking.time) }
@@ -252,7 +248,11 @@ fun PreDispatchBookingEditDialog(
     val matchingHospitals = remember(editedHospital) {
         val q = editedHospital.trim()
         if (q.length < 2) emptyList()
-        else allHospitals.filter { it.name.contains(q, ignoreCase = true) || it.region.contains(q, ignoreCase = true) }.take(4)
+        else allHospitals
+            .asSequence()
+            .filter { it.name.contains(q, ignoreCase = true) || it.region.contains(q, ignoreCase = true) }
+            .take(4)
+            .toList()
     }
 
     AlertDialog(
@@ -403,7 +403,7 @@ fun PreDispatchBookingEditDialog(
 @Composable
 fun NearbyHospitalsDistanceDialog(
     onDismiss: () -> Unit,
-    onSelectForBooking: (HospitalInfo) -> Unit
+    onSelectForBooking: (HospitalInfo) -> Unit,
 ) {
     val context = LocalContext.current
     val allHospitals = remember { PersistentStorageManager.loadHospitalList(context) }
@@ -681,7 +681,7 @@ private fun resolveBestUserLatLng(context: Context): Triple<Double, Double, Bool
     if (!fineGranted && !coarseGranted) return defaultBusan
 
     return try {
-        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return defaultBusan
+        val lm = (context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager) ?: return defaultBusan
         val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)
         var best: Location? = null
         for (p in providers) {
@@ -708,7 +708,7 @@ fun PetWeightChartAndTimelineDialog(
     petName: String,
     currentWeightStr: String,
     bookingList: List<BookingItem>,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val uid = remember { PersistentStorageManager.loadUserId(context) }
@@ -729,7 +729,7 @@ fun PetWeightChartAndTimelineDialog(
 
     val medicalVisits = remember(bookingList.toList(), petName) {
         val filtered = bookingList.filter { it.petName.equals(petName, ignoreCase = true) || petName.isBlank() }
-        (if (filtered.isNotEmpty()) filtered else bookingList)
+        filtered.ifEmpty { bookingList }
             .sortedByDescending { it.id }
     }
 
@@ -874,7 +874,7 @@ fun PetWeightChartAndTimelineDialog(
                                     records = records,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(170.dp)
+                                        .height(175.dp)
                                 )
 
                                 Row(
@@ -1160,24 +1160,30 @@ private fun DocBadge(text: String) {
 @Composable
 private fun WeightLineChartCanvas(
     records: List<WeightRecord>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     val displayRecords = remember(records) { records.takeLast(12) }
-    Box(
+    Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
             .background(Color(0xFFF8FAFC))
-            .padding(horizontal = 12.dp, vertical = 14.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (displayRecords.isEmpty()) {
-            Text(
-                "체중 기록을 추가하면 추이 그래프가 표시됩니다.",
-                color = Color(0xFF94A3B8),
-                fontSize = 12.sp,
-                modifier = Modifier.align(Alignment.Center)
-            )
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    "체중 기록을 추가하면 추이 그래프가 표시됩니다.",
+                    color = Color(0xFF94A3B8),
+                    fontSize = 12.sp
+                )
+            }
         } else {
-            Canvas(modifier = Modifier.fillMaxSize()) {
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) {
                 val w = size.width
                 val h = size.height
                 val minVal = (displayRecords.minOf { it.weightKg } - 0.5).coerceAtLeast(0.0)
@@ -1198,7 +1204,7 @@ private fun WeightLineChartCanvas(
                 val points = displayRecords.mapIndexed { idx, rec ->
                     val x = if (displayRecords.size == 1) w / 2f else (w * idx / (displayRecords.size - 1).toFloat())
                     val norm = ((rec.weightKg - minVal) / range).toFloat().coerceIn(0f, 1f)
-                    val y = h - (norm * (h - 20f)) - 10f
+                    val y = h - (norm * (h - 24f)) - 12f
                     Offset(x, y)
                 }
 
@@ -1244,11 +1250,9 @@ private fun WeightLineChartCanvas(
                 }
             }
 
-            // 좌측 하단 / 우측 하단 날짜 표시
+            // 하단 날짜 축 (그래프 영역과 분리되어 점과 겹치지 않음)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(

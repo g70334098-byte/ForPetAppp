@@ -24,29 +24,30 @@ object PetHealthExtrasStore {
         val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         val raw = prefs.getString(KEY_WEIGHT_RECORDS, null)
         val parsed = parseWeightRecordsJson(raw)
+        val normalizedFilter = petNameFilter?.trim().orEmpty()
         val list = if (parsed.isEmpty()) {
             // 기존 프로필에 등록된 체중으로 첫 기준 기록 자동 생성
-            val currentPet = petNameFilter?.ifBlank { null } ?: PersistentStorageManager.loadPetName(context, "우리 아이")
+            val currentPet = normalizedFilter.ifBlank { PersistentStorageManager.loadPetName(context, "우리 아이").ifBlank { "우리 아이" } }
             val currentWeight = PersistentStorageManager.loadPetWeight(context, "4.5").toDoubleOrNull() ?: 4.5
             val todayStr = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(Date())
             listOf(
                 WeightRecord(
-                    id = "init_${currentPet}",
+                    id = "init_$currentPet",
                     petName = currentPet,
                     weightKg = currentWeight,
                     dateText = todayStr,
                     note = "프로필 기준 체중",
-                    recordedAt = System.currentTimeMillis()
+                    recordedAt = System.currentTimeMillis() - 1000L
                 )
             )
         } else {
             parsed
         }
-        return if (petNameFilter.isNullOrBlank()) {
+        return if (normalizedFilter.isEmpty()) {
             list.sortedBy { it.recordedAt }
         } else {
-            val filtered = list.filter { it.petName == petNameFilter }
-            (if (filtered.isNotEmpty()) filtered else list).sortedBy { it.recordedAt }
+            val filtered = list.filter { it.petName == normalizedFilter }
+            filtered.ifEmpty { list }.sortedBy { it.recordedAt }
         }
     }
 
@@ -62,7 +63,7 @@ object PetHealthExtrasStore {
                     result.add(
                         WeightRecord(
                             id = obj.optString("id").ifBlank { "w_$i" },
-                            petName = obj.optString("petName", "우리 아이"),
+                            petName = obj.optString("petName", "우리 아이").ifBlank { "우리 아이" },
                             weightKg = w,
                             dateText = obj.optString("dateText", ""),
                             note = obj.optString("note", ""),
@@ -106,15 +107,34 @@ object PetHealthExtrasStore {
     }
 
     fun addWeightRecord(context: Context, petName: String, weightKg: Double, note: String = ""): List<WeightRecord> {
+        val cleanPetName = petName.trim().ifBlank { "우리 아이" }
         val existing = parseWeightRecordsJson(
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_WEIGHT_RECORDS, null)
         ).toMutableList()
         val now = System.currentTimeMillis()
         val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(Date(now))
+
+        // 최초 기록 추가 시 기존 프로필 체중이 다르면 기준점으로 자동 보존하여 바로 2점 추이 그래프 형성
+        if (existing.none { it.petName == cleanPetName }) {
+            val baselineWeight = PersistentStorageManager.loadPetWeight(context, "").toDoubleOrNull()
+            if (baselineWeight != null && baselineWeight > 0.0 && kotlin.math.abs(baselineWeight - weightKg) >= 0.01) {
+                existing.add(
+                    WeightRecord(
+                        id = "init_${cleanPetName}_${now - 1000L}",
+                        petName = cleanPetName,
+                        weightKg = baselineWeight,
+                        dateText = dateStr,
+                        note = "프로필 기준 체중",
+                        recordedAt = now - 1000L
+                    )
+                )
+            }
+        }
+
         existing.add(
             WeightRecord(
                 id = "w_$now",
-                petName = petName.ifBlank { "우리 아이" },
+                petName = cleanPetName,
                 weightKg = weightKg,
                 dateText = dateStr,
                 note = note.trim(),
@@ -122,15 +142,17 @@ object PetHealthExtrasStore {
             )
         )
         saveWeightRecords(context, existing)
-        return existing.filter { it.petName == petName }.sortedBy { it.recordedAt }
+        return existing.filter { it.petName == cleanPetName }.sortedBy { it.recordedAt }
     }
 
     fun deleteWeightRecord(context: Context, recordId: String, petName: String): List<WeightRecord> {
+        val cleanPetName = petName.trim().ifBlank { "우리 아이" }
         val existing = parseWeightRecordsJson(
             context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).getString(KEY_WEIGHT_RECORDS, null)
         ).filterNot { it.id == recordId }
         saveWeightRecords(context, existing)
-        return existing.filter { it.petName == petName }.sortedBy { it.recordedAt }
+        val filtered = existing.filter { it.petName == cleanPetName }
+        return filtered.ifEmpty { loadWeightRecords(context, cleanPetName) }.sortedBy { it.recordedAt }
     }
 
     /**

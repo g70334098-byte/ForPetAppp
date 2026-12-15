@@ -169,7 +169,10 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             com.example.forpetapp.ui.theme.ForpetappTheme {
-                ForPetApp(widgetBookingLaunchNonce = widgetBookingLaunchNonce)
+                ForPetApp(
+                    widgetBookingLaunchNonce = widgetBookingLaunchNonce,
+                    onResetWidgetBookingLaunch = { widgetBookingLaunchNonce = 0 }
+                )
             }
         }
     }
@@ -186,7 +189,10 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
-fun ForPetApp(widgetBookingLaunchNonce: Int = 0) {
+fun ForPetApp(
+    widgetBookingLaunchNonce: Int = 0,
+    onResetWidgetBookingLaunch: () -> Unit = {}
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("forpet_prefs", Context.MODE_PRIVATE) }
     var isOnboarded by remember { mutableStateOf(prefs.getBoolean("is_onboarded", false)) }
@@ -444,6 +450,7 @@ fun ForPetApp(widgetBookingLaunchNonce: Int = 0) {
                     },
                     onLogout = {
                         PersistentStorageManager.clearUserSession(context)
+                        onResetWidgetBookingLaunch()
                         showPetSetupOnSignUp = false
                         currentScreen = ScreenState.LOGIN
                     }
@@ -457,12 +464,16 @@ fun ForPetApp(widgetBookingLaunchNonce: Int = 0) {
                         try {
                             context.stopService(Intent(context, com.example.forpetapp.service.GuardGpsForegroundService::class.java))
                         } catch (_: Exception) {}
+                        onResetWidgetBookingLaunch()
                         currentScreen = ScreenState.LOGIN
                     }
                 )
                 ScreenState.ADMIN -> AdminMainDashboardScreen(
                     adminName = currentAdminName,
-                    onLogout = { currentScreen = ScreenState.LOGIN }
+                    onLogout = {
+                        onResetWidgetBookingLaunch()
+                        currentScreen = ScreenState.LOGIN
+                    }
                 )
             }
         }

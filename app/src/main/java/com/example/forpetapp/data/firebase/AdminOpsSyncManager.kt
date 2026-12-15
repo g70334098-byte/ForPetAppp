@@ -67,7 +67,7 @@ object AdminOpsSyncManager {
                     }
                     val list = snapshot.documents.map { doc ->
                         GuardSosAlert(
-                            id = doc.getString("id") ?: doc.id,
+                            id = doc.id,
                             guardName = doc.getString("guardName") ?: "담당 가드",
                             carPlate = doc.getString("carPlate") ?: "",
                             lat = doc.getDouble("lat") ?: 0.0,
@@ -199,7 +199,8 @@ object AdminOpsSyncManager {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
                     for (doc in snapshot.documents) {
-                        val gName = doc.getString("guardName")?.trim().orEmpty().ifBlank { doc.id }
+                        val gName = doc.getString("guardName")?.trim().orEmpty()
+                        if (gName.isBlank()) continue
                         val prev = byName[gName]
                         byName[gName] = GuardLiveStatus(
                             docId = doc.id,
@@ -226,7 +227,7 @@ object AdminOpsSyncManager {
                             docId = prev?.docId ?: doc.id,
                             guardName = gName,
                             carPlate = doc.getString("carPlate") ?: prev?.carPlate.orEmpty(),
-                            isOnline = doc.getBoolean("isOnline") ?: false,
+                            isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,
                             lat = doc.getDouble("lat") ?: prev?.lat ?: 0.0,
                             lng = doc.getDouble("lng") ?: prev?.lng ?: 0.0,
                             updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()

@@ -17,7 +17,8 @@
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function fmtMoney(n) {
@@ -42,6 +43,23 @@
     function isSosActive(alert) {
         var st = String(alert.status || '');
         return st.indexOf('완료') === -1 && st.indexOf('해제') === -1 && st.toUpperCase() !== 'RESOLVED';
+    }
+
+    function resolveGuardPhoneDigits(guardName) {
+        var fallback = '01026545394';
+        try {
+            if (typeof guardsData !== 'undefined' && Array.isArray(guardsData) && guardName) {
+                var shortName = String(guardName).split(' ')[0];
+                var found = guardsData.find(function (g) {
+                    return g && g.name && (g.name === guardName || g.name.indexOf(shortName) !== -1);
+                });
+                if (found && found.phone) {
+                    var digits = String(found.phone).replace(/[^0-9+]/g, '');
+                    if (digits.length >= 9) return digits;
+                }
+            }
+        } catch (e) {}
+        return fallback;
     }
 
     function ensureSosBannerContainer() {
@@ -94,10 +112,12 @@
         }
         var top = active[0];
         var hasGps = Number(top.lat) > 1 && Number(top.lng) > 1;
+        var naverCoords = Number(top.lat).toFixed(6) + ',' + Number(top.lng).toFixed(6);
         var mapBtn = hasGps
-            ? '<a href="https://map.naver.com/v5/search/' + encodeURIComponent(top.lat + ',' + top.lng) +
-              '" target="_blank" style="background:#7f1d1d;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">📍 현장 지도</a>'
+            ? '<a href="https://map.naver.com/v5/search/' + naverCoords +
+              '" target="_blank" rel="noopener" style="background:#7f1d1d;color:#fff;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;">📍 현장 지도</a>'
             : '';
+        var dialDigits = resolveGuardPhoneDigits(top.guardName);
 
         container.style.display = 'block';
         container.innerHTML =
@@ -108,7 +128,7 @@
             (hasGps ? '    <div style="font-size:11px;color:#fecaca;margin-top:3px;">📍 GPS: ' + Number(top.lat).toFixed(5) + ', ' + Number(top.lng).toFixed(5) + '</div>' : '') +
             '  </div>' +
             '  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
-            '    <a href="tel:01026545394" style="background:#ffffff;color:#b91c1c;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:800;text-decoration:none;">📞 가드 직통 전화</a>' +
+            '    <a href="tel:' + escHtml(dialDigits) + '" style="background:#ffffff;color:#b91c1c;padding:7px 12px;border-radius:8px;font-size:12px;font-weight:800;text-decoration:none;">📞 가드 직통 전화</a>' +
             mapBtn +
             '    <button type="button" onclick="window.resolveWebSosAlert(\'' + escHtml(top.id) + '\')" style="background:#16a34a;color:#fff;border:none;padding:7px 14px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;">✅ 확인 / 처리 완료</button>' +
             '  </div>' +
@@ -206,8 +226,9 @@
         } else {
             sosRowsHtml = sosAlertsCache.map(function (a) {
                 var active = isSosActive(a);
+                var coords = Number(a.lat).toFixed(6) + ',' + Number(a.lng).toFixed(6);
                 var gpsText = (Number(a.lat) > 1 && Number(a.lng) > 1)
-                    ? '<a href="https://map.naver.com/v5/search/' + encodeURIComponent(a.lat + ',' + a.lng) + '" target="_blank" style="color:#0284c7;font-weight:700;">' + Number(a.lat).toFixed(4) + ', ' + Number(a.lng).toFixed(4) + ' 🗺️</a>'
+                    ? '<a href="https://map.naver.com/v5/search/' + coords + '" target="_blank" rel="noopener" style="color:#0284c7;font-weight:700;">' + Number(a.lat).toFixed(4) + ', ' + Number(a.lng).toFixed(4) + ' 🗺️</a>'
                     : '-';
                 var action = active
                     ? '<button type="button" class="btn-action btn-green" style="padding:5px 10px;font-size:11px;" onclick="window.resolveWebSosAlert(\'' + escHtml(a.id) + '\')">✅ 처리 완료</button>'
@@ -279,7 +300,7 @@
             snap.forEach(function (doc) {
                 var d = doc.data() || {};
                 list.push({
-                    id: d.id || doc.id,
+                    id: doc.id,
                     guardName: d.guardName || '담당 가드',
                     carPlate: d.carPlate || '',
                     lat: Number(d.lat) || 0,
@@ -334,13 +355,13 @@
         db.collection('guard_accounts').onSnapshot(function (snap) {
             snap.forEach(function (doc) {
                 var d = doc.data() || {};
-                var name = (d.guardName || doc.id || '').trim();
+                var name = (d.guardName || '').trim();
                 if (!name) return;
                 guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
                     guardName: name,
                     carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
-                    isOnline: Boolean(d.isOnline),
-                    updatedAt: Number(d.updatedAt) || 0
+                    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
+                    updatedAt: Number(d.updatedAt) || (guardOnlineMap[name] && guardOnlineMap[name].updatedAt) || 0
                 });
             });
             renderGuardDutyBar();
@@ -356,7 +377,7 @@
             guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
                 guardName: name,
                 carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
-                isOnline: Boolean(d.isOnline),
+                isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
                 updatedAt: Number(d.updatedAt) || Date.now()
             });
             renderGuardDutyBar();
