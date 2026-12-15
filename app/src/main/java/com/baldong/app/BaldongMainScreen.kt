@@ -41,7 +41,6 @@ import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.ui.components.BookingQuickActionsBar
 import com.baldong.app.ui.components.NearbyHospitalsDistanceDialog
-import com.baldong.app.ui.components.PetWeightChartAndTimelineDialog
 import com.baldong.app.ui.components.PreDispatchBookingEditDialog
 import com.baldong.app.util.AuthSecurityHelper
 import com.baldong.app.util.ReportShareHelper
@@ -189,10 +188,9 @@ fun BaldongMainScreen(
     var savedBirthMillis by remember { mutableStateOf(PersistentStorageManager.loadPetBirthMillis(context)) }
     val userReferralCode = remember { "K7TB94" }
 
-    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #6 주변병원, #7 체중그래프/타임라인, #8 안심톡)
+    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #6 주변병원, #8 안심톡)
     var editingBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showNearbyHospitalsDialog by remember { mutableStateOf(false) }
-    var showWeightTimelineDialog by remember { mutableStateOf(false) }
     var activeChatBooking by remember { mutableStateOf<BookingItem?>(null) }
     var unreadChatCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var driverMsgCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -685,46 +683,6 @@ fun BaldongMainScreen(
                 }
             }
 
-            // 📍 #6 & ⚖️ #7 홈/반려동물 탭 상단 스마트 퀵 바
-            if (selectedTab == 0 || selectedTab == 2) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Surface(
-                        modifier = Modifier.clickable { showNearbyHospitalsDialog = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFFFF7ED),
-                        border = BorderStroke(1.dp, Color(0xFFFDBA74))
-                    ) {
-                        Text(
-                            "📍 내 주변 114 병원 거리순",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFC2410C),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier.clickable { showWeightTimelineDialog = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFFE0F2FE),
-                        border = BorderStroke(1.dp, Color(0xFF7DD3FC))
-                    ) {
-                        Text(
-                            "⚖️ ${savedPetName} 체중 그래프 & 진료 타임라인",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0369A1),
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-
             // ⚡ #4/#5/#8 예약 탭 상단 빠른 실행 허브 (배차 전 예약 수정 · 펫보험 원클릭 묶음 · 1:1 안심톡)
             if (selectedTab == 1 && bookingList.isNotEmpty()) {
                 BookingQuickActionsBar(
@@ -1015,16 +973,6 @@ fun BaldongMainScreen(
                 )
                 selectedTab = 0
             }
-        )
-    }
-
-    // ⚖️ #7 반려동물 체중 변화 그래프 & 진료 타임라인 다이얼로그
-    if (showWeightTimelineDialog) {
-        PetWeightChartAndTimelineDialog(
-            petName = savedPetName,
-            currentWeightStr = savedPetWeight,
-            bookingList = bookingList,
-            onDismiss = { showWeightTimelineDialog = false }
         )
     }
 
