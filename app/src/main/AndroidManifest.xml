@@ -48,7 +48,7 @@
         android:label="발자국동행"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Forpetapp">
+        android:theme="@style/Theme.Baldong">
 
         <!-- 🗺️ NAVER MAPS Client ID 연동 -->
         <meta-data
@@ -80,7 +80,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density|fontScale"
-            android:theme="@style/Theme.Forpetapp"
+            android:theme="@style/Theme.Baldong"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

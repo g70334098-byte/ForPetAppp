@@ -15,7 +15,7 @@ if (localPropertiesFile.exists()) {
 }
 
 android {
-    namespace = "com.example.forpetapp"
+    namespace = "com.baldong.app"
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
