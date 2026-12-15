@@ -1,6 +1,10 @@
 package com.example.forpetapp
 
+import com.example.forpetapp.data.PetHealthExtrasStore
+import com.example.forpetapp.data.firebase.AdminOpsSyncManager
+import com.example.forpetapp.data.model.HospitalInfo
 import com.example.forpetapp.domain.BookingPricingEngine
+import com.example.forpetapp.domain.HospitalDistanceEngine
 import com.example.forpetapp.service.CareReminderScheduler
 import com.example.forpetapp.ui.payment.TossPaymentsConfig
 import com.example.forpetapp.util.AuthSecurityHelper
@@ -159,5 +163,92 @@ class ForPetBusinessLogicTest {
         assertTrue(TossPaymentsConfig.generateOrderIdFor(kakao).startsWith("KPAY_"))
         assertTrue(TossPaymentsConfig.generateOrderIdFor(toss).startsWith("BALDONG_"))
         assertTrue(TossPaymentsConfig.generateOrderIdFor(card).startsWith("CARD_"))
+    }
+
+    @Test
+    fun hospitalDistanceEngine_calculatesHaversineSortsNearestAndAppliesFilters() {
+        // 부산시청(35.1796, 129.0756) ~ 해운대(35.1631, 129.1636) 약 8.2km
+        val km = HospitalDistanceEngine.calculateDistanceKm(35.1796, 129.0756, 35.1631, 129.1636)
+        assertTrue(km in 7.0..9.5)
+        assertTrue(HospitalDistanceEngine.estimateDriveMinutes(km) >= 15)
+        assertTrue(HospitalDistanceEngine.formatDistanceAndEta(0.45).startsWith("450m"))
+        assertTrue(HospitalDistanceEngine.formatDistanceAndEta(2.3).startsWith("2.3km"))
+
+        val hospitals = listOf(
+            HospitalInfo(
+                name = "해운대 24시 응급동물의료센터",
+                region = "해운대구",
+                type = "24시 응급",
+                address = "부산 해운대구",
+                phone = "051-000-0001",
+                businessHours = "24시 연중무휴",
+                parkingInfo = "건물 지하 무료 주차 완비"
+            ),
+            HospitalInfo(
+                name = "연산 일반 동물병원",
+                region = "연제구",
+                type = "일반 진료",
+                address = "부산 연제구",
+                phone = "051-000-0002",
+                businessHours = "09:00 ~ 19:00",
+                parkingInfo = "주차 불가"
+            ),
+            HospitalInfo(
+                name = "서면 야간 동물병원",
+                region = "부산진구",
+                type = "야간 진료",
+                address = "부산 부산진구",
+                phone = "051-000-0003",
+                businessHours = "10:00 ~ 22:00 야간진료",
+                parkingInfo = "전용 주차장 가능"
+            )
+        )
+        val coords = mapOf(
+            "해운대 24시 응급동물의료센터" to (35.1631 to 129.1636),
+            "연산 일반 동물병원" to (35.1820 to 129.0780),
+            "서면 야간 동물병원" to (35.1578 to 129.0595)
+        )
+
+        val sortedAll = HospitalDistanceEngine.filterAndSortByDistance(
+            hospitals = hospitals,
+            userLat = 35.1796,
+            userLng = 129.0756,
+            filter = HospitalDistanceEngine.HospitalFilter.ALL,
+            coordProvider = { coords[it.name] ?: (0.0 to 0.0) }
+        )
+        assertEquals("연산 일반 동물병원", sortedAll.first().hospital.name)
+        assertEquals("해운대 24시 응급동물의료센터", sortedAll.last().hospital.name)
+
+        val only24h = HospitalDistanceEngine.filterAndSortByDistance(
+            hospitals = hospitals,
+            userLat = 35.1796,
+            userLng = 129.0756,
+            filter = HospitalDistanceEngine.HospitalFilter.HOURS_24,
+            coordProvider = { coords[it.name] ?: (0.0 to 0.0) }
+        )
+        assertEquals(1, only24h.size)
+        assertEquals("해운대 24시 응급동물의료센터", only24h.first().hospital.name)
+
+        val onlyParking = HospitalDistanceEngine.filterAndSortByDistance(
+            hospitals = hospitals,
+            userLat = 35.1796,
+            userLng = 129.0756,
+            filter = HospitalDistanceEngine.HospitalFilter.PARKING,
+            coordProvider = { coords[it.name] ?: (0.0 to 0.0) }
+        )
+        assertEquals(2, onlyParking.size)
+        assertFalse(onlyParking.any { it.hospital.name.contains("연산") })
+    }
+
+    @Test
+    fun chatUnreadCounterAndSosAlertStatus_behaveConsistently() {
+        assertEquals(0, PetHealthExtrasStore.computeUnreadCount(lastReadCount = 3, currentDriverMsgCount = 3))
+        assertEquals(2, PetHealthExtrasStore.computeUnreadCount(lastReadCount = 3, currentDriverMsgCount = 5))
+        assertEquals(0, PetHealthExtrasStore.computeUnreadCount(lastReadCount = 6, currentDriverMsgCount = 4))
+
+        val activeSos = AdminOpsSyncManager.GuardSosAlert(id = "sos1", status = "긴급 접수")
+        val resolvedSos = AdminOpsSyncManager.GuardSosAlert(id = "sos2", status = "처리 완료")
+        assertTrue(activeSos.isActive)
+        assertFalse(resolvedSos.isActive)
     }
 }

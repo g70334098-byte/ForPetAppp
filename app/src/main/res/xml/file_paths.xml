@@ -6,4 +6,7 @@
     <files-path
         name="guard_camera_files"
         path="camera/" />
+    <cache-path
+        name="shared_reports"
+        path="reports/" />
 </paths>

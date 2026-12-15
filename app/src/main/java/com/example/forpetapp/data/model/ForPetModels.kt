@@ -25,7 +25,7 @@ data class PetProfile(
     val imageUriStr: String? = null,
     val species: String = "강아지",
     val name: String = "초코",
-    val ownerRealName: String = "홍길동",
+    val ownerRealName: String = "",
     val type: String = "말티즈",
     val gender: String = "남아",
     val neutered: Boolean = true,
@@ -34,6 +34,16 @@ data class PetProfile(
     val symptoms: String = "슬개골 탈구 2기, 정기 검진 권장",
     val birthMillis: Long? = null,
     val petTags: String = "",
+)
+
+// ⚖️ 반려동물 체중 변화 이력 데이터 클래스
+data class WeightRecord(
+    val id: String = System.currentTimeMillis().toString(),
+    val petName: String,
+    val weightKg: Double,
+    val dateText: String,
+    val note: String = "",
+    val recordedAt: Long = System.currentTimeMillis(),
 )
 
 fun generateFormattedOrderId(): String {
@@ -156,5 +166,3 @@ data class QuickBookingPrefill(
     val trimType: String = "📅 예약 진료 (예약 O)",
     val bannerMessage: String = ""
 )
-
-

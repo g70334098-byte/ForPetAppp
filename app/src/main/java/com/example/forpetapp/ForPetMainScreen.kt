@@ -34,10 +34,18 @@ package com.example.forpetapp
 import com.example.forpetapp.ui.auth.LoginScreen
 import com.example.forpetapp.ui.auth.SignUpScreen
 import com.example.forpetapp.ai.GeminiAiManager
+import com.example.forpetapp.data.PetHealthExtrasStore
+import com.example.forpetapp.data.firebase.AdminOpsSyncManager
 import com.example.forpetapp.data.firebase.FirebaseSyncManager
 import com.example.forpetapp.data.model.*
 import com.example.forpetapp.service.ForPetFirebaseMessagingService
+import com.example.forpetapp.ui.components.BookingQuickActionsBar
+import com.example.forpetapp.ui.components.NearbyHospitalsDistanceDialog
+import com.example.forpetapp.ui.components.PetWeightChartAndTimelineDialog
+import com.example.forpetapp.ui.components.PreDispatchBookingEditDialog
+import com.example.forpetapp.util.AuthSecurityHelper
 import com.example.forpetapp.util.ReportShareHelper
+import com.example.forpetapp.widget.ForPetAppWidgetProvider
 import kotlinx.coroutines.launch
 import com.example.forpetapp.security.AppSecurityManager
 import com.example.forpetapp.security.SecurityScanResult
@@ -110,14 +118,23 @@ fun ForPetMainScreen(
     isAdminUser: Boolean = false,
     isLargeFontMode: Boolean = false,
     showPetSetupOnSignUp: Boolean = false,
+    initialTab: Int = 0,
+    widgetLaunchNonce: Int = 0,
     onToggleLargeFontMode: (Boolean) -> Unit = {},
     onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedTab by remember { mutableIntStateOf(initialTab) }
     var backPressedTime by remember { mutableLongStateOf(0L) }
     var showWelcomePetSetupDialog by remember(showPetSetupOnSignUp) { mutableStateOf(showPetSetupOnSignUp) }
     var quickBookingPrefill by remember { mutableStateOf<com.example.forpetapp.data.model.QuickBookingPrefill?>(null) }
+
+    // 📱 #9 홈 화면 위젯 탭 시 즉시 [예약/실시간 추적] 탭으로 이동
+    LaunchedEffect(widgetLaunchNonce) {
+        if (widgetLaunchNonce > 0) {
+            selectedTab = 1
+        }
+    }
 
     // 🗺️ 관리자가 수동 수정한 동물병원 핀 좌표 Firestore 실시간 클라우드 수신
     DisposableEffect(Unit) {
@@ -149,9 +166,9 @@ fun ForPetMainScreen(
     val currentUserEmail = remember { PersistentStorageManager.loadUserEmail(context) }
     var userPoints by remember(currentUserId) { mutableIntStateOf(PersistentStorageManager.loadUserPoints(context, 1000, currentUserId)) }
 
-    // 디스크 파일(SharedPreferences)에서 영구 정보 초기화 로드
+    // 디스크 파일(SharedPreferences)에서 영구 정보 초기화 로드 (샘플 하드코딩 기본값 제거)
     var userNickname by remember { mutableStateOf(PersistentStorageManager.loadUserNickname(context, "발자국동행보호자")) }
-    var userPhone by remember { mutableStateOf(PersistentStorageManager.loadUserPhone(context, "010-1234-5678")) }
+    var userPhone by remember { mutableStateOf(PersistentStorageManager.loadUserPhone(context, "")) }
     var userAddress by remember { mutableStateOf(PersistentStorageManager.loadUserAddress(context, "")) }
     var userDetailAddress by remember { mutableStateOf(PersistentStorageManager.loadUserDetailAddress(context, "")) }
     var savedRegisteredCard by remember { mutableStateOf(PersistentStorageManager.loadRegisteredCard(context)) }
@@ -162,15 +179,24 @@ fun ForPetMainScreen(
     var savedPetImageUri by remember { mutableStateOf(initialPetUri) }
     var savedPetSpecies by remember { mutableStateOf(PersistentStorageManager.loadPetSpecies(context, "강아지")) }
     var savedPetName by remember { mutableStateOf(PersistentStorageManager.loadPetName(context, "초코")) }
-    var savedOwnerRealName by remember { mutableStateOf(PersistentStorageManager.loadOwnerRealName(context, "홍길동")) }
+    var savedOwnerRealName by remember { mutableStateOf(PersistentStorageManager.loadOwnerRealName(context, "")) }
     var savedPetType by remember { mutableStateOf(PersistentStorageManager.loadPetType(context, "말티즈")) }
     var savedGender by remember { mutableStateOf(PersistentStorageManager.loadPetGender(context, "남아")) }
     var savedIsNeutered by remember { mutableStateOf(PersistentStorageManager.loadPetNeutered(context, true)) }
     var savedPetWeight by remember { mutableStateOf(PersistentStorageManager.loadPetWeight(context, "4.5")) }
     var savedPetHospital by remember { mutableStateOf(PersistentStorageManager.loadPetHospital(context, "명지24시온누리메디컬센터")) }
-    var savedPetSymptoms by remember { mutableStateOf(PersistentStorageManager.loadPetSymptoms(context, "구토 및 식욕 부진, 슬개골 탈구 2기")) }
+    var savedPetSymptoms by remember { mutableStateOf(PersistentStorageManager.loadPetSymptoms(context, "")) }
     var savedBirthMillis by remember { mutableStateOf(PersistentStorageManager.loadPetBirthMillis(context)) }
     val userReferralCode = remember { "K7TB94" }
+
+    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #6 주변병원, #7 체중그래프/타임라인, #8 안심톡)
+    var editingBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var showNearbyHospitalsDialog by remember { mutableStateOf(false) }
+    var showWeightTimelineDialog by remember { mutableStateOf(false) }
+    var activeChatBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var unreadChatCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var driverMsgCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
+    var latestUnreadBanner by remember { mutableStateOf<Pair<BookingItem, ChatMessage>?>(null) }
 
     if (showWelcomePetSetupDialog) {
         AlertDialog(
@@ -225,7 +251,7 @@ fun ForPetMainScreen(
         )
     }
 
-    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너 (보호자 화면 실시간 연동 - 본인 계정 오더만 필터링)
+    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너 (보호자 화면 실시간 연동 - 본인 계정 오더만 필터링 + #9 홈 위젯 자동 갱신)
     DisposableEffect(currentUserId) {
         val listenerReg = com.example.forpetapp.data.firebase.FirebaseSyncManager.listenToCloudOrders { cloudOrders ->
             val myOrders = cloudOrders.filter { order ->
@@ -260,11 +286,64 @@ fun ForPetMainScreen(
             bookingList.clear()
             bookingList.addAll(myOrders)
             PersistentStorageManager.saveBookingList(context, myOrders, currentUserId)
+            // 📱 #9 Firestore 실시간 오더 변동 시 스마트폰 홈 화면 위젯 자동 갱신
+            try {
+                ForPetAppWidgetProvider.updateAllWidgets(context)
+            } catch (_: Exception) {}
         }
         onDispose {
             listenerReg?.remove()
         }
     }
+
+    // 💬 #8 1:1 안심톡 실시간 안 읽은 메시지 카운트 & 상단 인앱 배너 감시
+    val monitoredOrderIdsKey = bookingList
+        .filter { !it.isCompleted }
+        .ifEmpty { bookingList.take(3) }
+        .joinToString(",") { it.id }
+
+    DisposableEffect(monitoredOrderIdsKey) {
+        val ids = monitoredOrderIdsKey.split(",").filter { it.isNotBlank() }
+        val regs = AdminOpsSyncManager.listenToMultipleOrderChats(ids) { orderId, msgs ->
+            val driverMsgs = msgs.filter { it.isDriver }
+            val currentCount = driverMsgs.size
+            driverMsgCountByOrder = driverMsgCountByOrder + (orderId to currentCount)
+
+            if (activeChatBooking?.id == orderId) {
+                PetHealthExtrasStore.markOrderChatRead(context, orderId, currentCount)
+                unreadChatCountByOrder = unreadChatCountByOrder + (orderId to 0)
+            } else {
+                val lastRead = PetHealthExtrasStore.getLastReadDriverMsgCount(context, orderId)
+                val unread = PetHealthExtrasStore.computeUnreadCount(lastRead, currentCount)
+                val prevUnread = unreadChatCountByOrder[orderId] ?: 0
+                unreadChatCountByOrder = unreadChatCountByOrder + (orderId to unread)
+
+                if (unread > 0 && unread > prevUnread) {
+                    val lastMsg = driverMsgs.lastOrNull()
+                    val order = bookingList.firstOrNull { it.id == orderId }
+                    if (lastMsg != null && order != null) {
+                        latestUnreadBanner = order to lastMsg
+                    }
+                }
+            }
+        }
+        onDispose {
+            regs.forEach { it.remove() }
+        }
+    }
+
+    val totalUnreadChats = unreadChatCountByOrder.values.sum()
+
+    fun openOrderChat(booking: BookingItem) {
+        val cnt = driverMsgCountByOrder[booking.id] ?: 0
+        PetHealthExtrasStore.markOrderChatRead(context, booking.id, cnt)
+        unreadChatCountByOrder = unreadChatCountByOrder + (booking.id to 0)
+        if (latestUnreadBanner?.first?.id == booking.id) {
+            latestUnreadBanner = null
+        }
+        activeChatBooking = booking
+    }
+
     var locationStatusText by remember { mutableStateOf("📍 실제 GPS 위치 확인 중...") }
     var showNotificationCenter by remember { mutableStateOf(false) }
     var showDisplaySettingsDialog by remember { mutableStateOf(false) }
@@ -301,6 +380,7 @@ fun ForPetMainScreen(
             com.example.forpetapp.data.firebase.FirebaseSyncManager.restoreUserExtendedDataFromCloud(context, currentUserId) {
                 userPoints = PersistentStorageManager.loadUserPoints(context, 1000, currentUserId)
             }
+            AdminOpsSyncManager.restoreWeightRecordsFromCloud(context, currentUserId)
         }
         Toast.makeText(context, "📍 [발자국동행] 어플 실행 - 필수 스마트폰 GPS 위치 권한 확인 중...", Toast.LENGTH_SHORT).show()
         locationPermissionLauncher.launch(
@@ -412,7 +492,25 @@ fun ForPetMainScreen(
                         modifier = Modifier.clickable { selectedTab = 1 }.padding(4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("📅", fontSize = 18.sp)
+                        Box(contentAlignment = Alignment.TopEnd) {
+                            Text("📅", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                            if (totalUnreadChats > 0) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color(0xFFDC2626),
+                                    modifier = Modifier.defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                                ) {
+                                    Text(
+                                        text = if (totalUnreadChats > 9) "9+" else totalUnreadChats.toString(),
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 0.5.dp)
+                                    )
+                                }
+                            }
+                        }
                         Text(
                             "예약",
                             fontSize = 11.sp,
@@ -454,18 +552,72 @@ fun ForPetMainScreen(
                 .padding(paddingValues)
                 .background(Color(0xFFEFE5D5))
         ) {
-            // 🚨 운행/이송 중 실시간 가드 직통 긴급 통화 배너
+            // 💬 #8 실시간 1:1 안심톡 새 메시지 인앱 알림 배너 (터치 시 즉시 안심톡 열기)
+            latestUnreadBanner?.let { (bannerOrder, bannerMsg) ->
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .clickable { openOrderChat(bannerOrder) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF0F172A),
+                    border = BorderStroke(1.2.dp, Color(0xFF38BDF8)),
+                    shadowElevation = 4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("💬", fontSize = 18.sp)
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "${bannerMsg.senderName} • 새 안심톡 도착",
+                                    color = Color(0xFF38BDF8),
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.5.sp
+                                )
+                                Text(
+                                    bannerMsg.messageText.ifBlank { "📷 새로운 현장 케어 사진을 보냈습니다." },
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        TextButton(onClick = { latestUnreadBanner = null }) {
+                            Text("닫기", color = Color(0xFF94A3B8), fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+
+            // 🚨 운행/이송 중 실시간 가드 직통 긴급 통화 배너 (#10 동적 담당 가드 연락처 매칭)
             if (activeOrder != null) {
+                val assignedGuardProfile = remember(activeOrder.assignedGuardName, activeOrder.vehicleInfo) {
+                    AuthSecurityHelper.resolveGuardForBooking(activeOrder.assignedGuardName, activeOrder.vehicleInfo)
+                }
+                val dialDigits = assignedGuardProfile.phone.filter { it.isDigit() }.ifBlank {
+                    AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE.filter { it.isDigit() }
+                }
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .clickable {
                             try {
-                                val intent = Intent(Intent.ACTION_DIAL, "tel:01037865394".toUri())
+                                val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(context, "전화 앱을 열 수 없습니다. (010-3786-5394)", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "전화 앱을 열 수 없습니다. (${assignedGuardProfile.phone})", Toast.LENGTH_SHORT).show()
                             }
                         },
                     shape = RoundedCornerShape(12.dp),
@@ -506,7 +658,7 @@ fun ForPetMainScreen(
                                     }
                                 }
                                 Text(
-                                    "${activeOrder.petName} 보호자동행 케어 • 터치 시 펫케어가드 직통 전화",
+                                    "${activeOrder.petName} • ${assignedGuardProfile.name} 직통 전화 연결",
                                     fontSize = 11.sp,
                                     color = Color(0xFFB91C1C),
                                     maxLines = 1,
@@ -531,6 +683,57 @@ fun ForPetMainScreen(
                         }
                     }
                 }
+            }
+
+            // 📍 #6 & ⚖️ #7 홈/반려동물 탭 상단 스마트 퀵 바
+            if (selectedTab == 0 || selectedTab == 2) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.clickable { showNearbyHospitalsDialog = true },
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFFFF7ED),
+                        border = BorderStroke(1.dp, Color(0xFFFDBA74))
+                    ) {
+                        Text(
+                            "📍 내 주변 114 병원 거리순",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFC2410C),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier.clickable { showWeightTimelineDialog = true },
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, Color(0xFF7DD3FC))
+                    ) {
+                        Text(
+                            "⚖️ ${savedPetName} 체중 그래프 & 진료 타임라인",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0369A1),
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            // ⚡ #4/#5/#8 예약 탭 상단 빠른 실행 허브 (배차 전 예약 수정 · 펫보험 원클릭 묶음 · 1:1 안심톡)
+            if (selectedTab == 1 && bookingList.isNotEmpty()) {
+                BookingQuickActionsBar(
+                    bookingList = bookingList,
+                    unreadChatCountByOrder = unreadChatCountByOrder,
+                    onEditBooking = { editingBooking = it },
+                    onOpenChat = { openOrderChat(it) },
+                    onOpenNearbyHospitals = { showNearbyHospitalsDialog = true }
+                )
             }
 
             Box(
@@ -569,7 +772,7 @@ fun ForPetMainScreen(
                         bookingList.add(0, newBooking)
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                         try {
-                            com.example.forpetapp.widget.ForPetAppWidgetProvider.updateAllWidgets(context)
+                            ForPetAppWidgetProvider.updateAllWidgets(context)
                         } catch (_: Exception) {}
                     },
                     onNavigateToBookingTab = { selectedTab = 1 }
@@ -607,7 +810,7 @@ fun ForPetMainScreen(
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                         com.example.forpetapp.data.firebase.FirebaseSyncManager.deleteOrderFromCloud(targetBooking.id)
                         try {
-                            com.example.forpetapp.widget.ForPetAppWidgetProvider.updateAllWidgets(context)
+                            ForPetAppWidgetProvider.updateAllWidgets(context)
                         } catch (_: Exception) {}
 
                         // 💰 포인트 자동 환불 처리 (예약 시 차감된 포인트 전액 즉시 복원)
@@ -770,6 +973,70 @@ fun ForPetMainScreen(
             }
         }
         }
+    }
+
+    // ✏️ #4 배차 수락 전 예약 정보 수정 다이얼로그
+    editingBooking?.let { target ->
+        PreDispatchBookingEditDialog(
+            booking = target,
+            onDismiss = { editingBooking = null },
+            onUpdated = { updated ->
+                val idx = bookingList.indexOfFirst { it.id == updated.id }
+                if (idx >= 0) {
+                    bookingList[idx] = updated
+                    PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
+                    try {
+                        ForPetAppWidgetProvider.updateAllWidgets(context)
+                    } catch (_: Exception) {}
+                }
+                editingBooking = null
+            }
+        )
+    }
+
+    // 📍 #6 내 주변 114개 제휴 동물병원 GPS 거리순 정렬 다이얼로그
+    if (showNearbyHospitalsDialog) {
+        NearbyHospitalsDistanceDialog(
+            onDismiss = { showNearbyHospitalsDialog = false },
+            onSelectForBooking = { hospital ->
+                quickBookingPrefill = QuickBookingPrefill(
+                    hospitalName = hospital.name,
+                    pickupAddress = userAddress,
+                    pickupDetailAddress = userDetailAddress,
+                    trimType = if (hospital.businessHours.contains("24시") || hospital.type.contains("응급")) {
+                        "🚨 긴급 진료 (당일 출동)"
+                    } else {
+                        "📅 예약 진료 (예약 O)"
+                    },
+                    bannerMessage = "📍 [${hospital.name}] 가까운 제휴 병원으로 자동 설정되었습니다!"
+                )
+                selectedTab = 0
+            }
+        )
+    }
+
+    // ⚖️ #7 반려동물 체중 변화 그래프 & 진료 타임라인 다이얼로그
+    if (showWeightTimelineDialog) {
+        PetWeightChartAndTimelineDialog(
+            petName = savedPetName,
+            currentWeightStr = savedPetWeight,
+            bookingList = bookingList,
+            onDismiss = { showWeightTimelineDialog = false }
+        )
+    }
+
+    // 💬 #8 1:1 안심톡 다이얼로그 (배너/빠른실행에서 바로 오픈)
+    activeChatBooking?.let { chatBooking ->
+        DriverChatDialog(
+            booking = chatBooking,
+            isGuardSide = false,
+            onDismiss = {
+                val cnt = driverMsgCountByOrder[chatBooking.id] ?: 0
+                PetHealthExtrasStore.markOrderChatRead(context, chatBooking.id, cnt)
+                unreadChatCountByOrder = unreadChatCountByOrder + (chatBooking.id to 0)
+                activeChatBooking = null
+            }
+        )
     }
 
     if (showNotificationCenter) {

@@ -38,6 +38,7 @@ import com.example.forpetapp.data.firebase.FirebaseSyncManager
 import com.example.forpetapp.data.model.*
 import com.example.forpetapp.service.ForPetFirebaseMessagingService
 import com.example.forpetapp.util.ReportShareHelper
+import com.example.forpetapp.widget.ForPetAppWidgetProvider
 import kotlinx.coroutines.launch
 import com.example.forpetapp.security.AppSecurityManager
 import com.example.forpetapp.security.SecurityScanResult
@@ -105,9 +106,16 @@ import java.util.Date
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    private var widgetBookingLaunchNonce by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+
+        if (intent?.getBooleanExtra(ForPetAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false) == true) {
+            widgetBookingLaunchNonce += 1
+        }
 
         try {
             KakaoSdk.init(this, "a1f087e3d3c32d7724ebbcc750b89649")
@@ -161,8 +169,16 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             com.example.forpetapp.ui.theme.ForpetappTheme {
-                ForPetApp()
+                ForPetApp(widgetBookingLaunchNonce = widgetBookingLaunchNonce)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(ForPetAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false)) {
+            widgetBookingLaunchNonce += 1
         }
     }
 }
@@ -170,20 +186,20 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
-fun ForPetApp() {
+fun ForPetApp(widgetBookingLaunchNonce: Int = 0) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("forpet_prefs", Context.MODE_PRIVATE) }
     var isOnboarded by remember { mutableStateOf(prefs.getBoolean("is_onboarded", false)) }
     var isTermsAgreed by remember { mutableStateOf(prefs.getBoolean("is_terms_agreed", false)) }
 
-    var currentScreen by androidx.compose.runtime.saveable.rememberSaveable { 
+    var currentScreen by androidx.compose.runtime.saveable.rememberSaveable {
         mutableStateOf(
             when {
                 !isOnboarded -> ScreenState.ONBOARDING
                 !isTermsAgreed -> ScreenState.TERMS
                 else -> ScreenState.LOGIN
             }
-        ) 
+        )
     }
     var isAdminUser by remember { mutableStateOf(false) }
     var currentAdminName by remember { mutableStateOf("최지훈 대표님") }
@@ -221,9 +237,9 @@ fun ForPetApp() {
                 packageInfo.versionCode.toLong()
             }
         } else {
-            68L
+            261L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.68"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.261"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -255,7 +271,7 @@ fun ForPetApp() {
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            260L
+            261L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {
@@ -420,6 +436,8 @@ fun ForPetApp() {
                     isAdminUser = isAdminUser,
                     isLargeFontMode = isLargeFontMode,
                     showPetSetupOnSignUp = showPetSetupOnSignUp,
+                    initialTab = if (widgetBookingLaunchNonce > 0) 1 else 0,
+                    widgetLaunchNonce = widgetBookingLaunchNonce,
                     onToggleLargeFontMode = { enabled ->
                         isLargeFontMode = enabled
                         PersistentStorageManager.saveLargeFontMode(context, isLargeFontMode)
@@ -512,4 +530,3 @@ fun AdaptiveAppIcon(
         }
     }
 }
-

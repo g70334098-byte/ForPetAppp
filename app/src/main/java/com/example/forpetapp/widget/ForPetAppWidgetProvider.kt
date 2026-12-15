@@ -23,17 +23,30 @@ class ForPetAppWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        const val EXTRA_OPEN_BOOKING_TAB = "extra_open_booking_tab"
+
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
             val views = RemoteViews(context.packageName, R.layout.widget_forpet_care)
 
-            val bookingList = PersistentStorageManager.loadBookingList(context)
+            val uid = PersistentStorageManager.loadUserId(context)
+            val bookingList = PersistentStorageManager.loadBookingList(context, uid)
+                .ifEmpty { PersistentStorageManager.loadBookingList(context) }
             val latestBooking = bookingList.firstOrNull { !it.isCompleted } ?: bookingList.firstOrNull()
 
             if (latestBooking != null) {
-                views.setTextViewText(R.id.widget_tv_status, "${latestBooking.petName} ${latestBooking.status}")
+                views.setTextViewText(R.id.widget_tv_status, "${latestBooking.petName} · ${latestBooking.status}")
                 views.setTextViewText(R.id.widget_tv_destination, "목적지: ${latestBooking.hospitalName}")
                 views.setTextViewText(R.id.widget_tv_vehicle, "🚗 ${latestBooking.vehicleInfo}")
-                views.setTextViewText(R.id.widget_tv_badge, "🟢 LIVE GPS")
+                val badgeText = when {
+                    latestBooking.isCompleted -> "✅ 진료 완료"
+                    latestBooking.dispatchStatus.contains("수락") ||
+                        latestBooking.status.contains("출동") ||
+                        latestBooking.status.contains("이동") ||
+                        latestBooking.status.contains("픽업") ||
+                        latestBooking.status.contains("진료") -> "🟢 LIVE GPS"
+                    else -> "🕒 배차 대기"
+                }
+                views.setTextViewText(R.id.widget_tv_badge, badgeText)
             } else {
                 views.setTextViewText(R.id.widget_tv_status, "예약된 안심 동행 일정이 없습니다.")
                 views.setTextViewText(R.id.widget_tv_destination, "발자국동행 앱에서 24시 케어카를 예약하세요.")
@@ -41,13 +54,14 @@ class ForPetAppWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_tv_badge, "대기 중")
             }
 
-            // 위젯 탭 시 앱 메인화면 바로가기
+            // 위젯 탭 시 앱 [예약/실시간 추적] 탭으로 바로 이동
             val intent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(EXTRA_OPEN_BOOKING_TAB, latestBooking != null)
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
-                0,
+                appWidgetId,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
