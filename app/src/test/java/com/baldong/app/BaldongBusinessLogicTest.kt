@@ -11,7 +11,7 @@ import com.baldong.app.util.AuthSecurityHelper
 import org.junit.Assert.*
 import org.junit.Test
 
-class ForPetBusinessLogicTest {
+class BaldongBusinessLogicTest {
 
     @Test
     fun regularBooking_withCouponAndPoints_calculatesExactTotal() {

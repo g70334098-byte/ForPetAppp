@@ -97,7 +97,7 @@ async function sendPushToCustomer({ userId, userEmail, title, body, data = {} })
     android: {
       priority: "high",
       notification: {
-        channelId: "forpet_urgent_channel",
+        channelId: "baldong_urgent_channel",
         sound: "default",
       },
     },

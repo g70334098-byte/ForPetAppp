@@ -36,9 +36,9 @@ import com.baldong.app.ui.auth.SignUpScreen
 import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
-import com.baldong.app.widget.ForPetAppWidgetProvider
+import com.baldong.app.widget.BaldongAppWidgetProvider
 import kotlinx.coroutines.launch
 import com.baldong.app.security.AppSecurityManager
 import com.baldong.app.security.SecurityScanResult
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
-        if (intent?.getBooleanExtra(ForPetAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false) == true) {
+        if (intent?.getBooleanExtra(BaldongAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false) == true) {
             widgetBookingLaunchNonce += 1
         }
 
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             com.baldong.app.ui.theme.BaldongTheme {
-                ForPetApp(
+                BaldongApp(
                     widgetBookingLaunchNonce = widgetBookingLaunchNonce,
                     onResetWidgetBookingLaunch = { widgetBookingLaunchNonce = 0 }
                 )
@@ -180,7 +180,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(ForPetAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false)) {
+        if (intent.getBooleanExtra(BaldongAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false)) {
             widgetBookingLaunchNonce += 1
         }
     }
@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
 
 
 @Composable
-fun ForPetApp(
+fun BaldongApp(
     widgetBookingLaunchNonce: Int = 0,
     onResetWidgetBookingLaunch: () -> Unit = {}
 ) {
@@ -438,7 +438,7 @@ fun ForPetApp(
                     },
                     onBackToLogin = { currentScreen = ScreenState.LOGIN }
                 )
-                ScreenState.MAIN -> ForPetMainScreen(
+                ScreenState.MAIN -> BaldongMainScreen(
                     isAdminUser = isAdminUser,
                     isLargeFontMode = isLargeFontMode,
                     showPetSetupOnSignUp = showPetSetupOnSignUp,

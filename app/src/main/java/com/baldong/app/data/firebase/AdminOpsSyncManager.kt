@@ -13,7 +13,7 @@ import com.google.firebase.firestore.SetOptions
  */
 object AdminOpsSyncManager {
 
-    private const val TAG = "ForPetAdminOpsSync"
+    private const val TAG = "BaldongAdminOpsSync"
     private const val ORDERS_COLLECTION = "orders"
     private const val USERS_COLLECTION = "users"
     private const val SOS_COLLECTION = "guard_sos_alerts"
@@ -275,7 +275,7 @@ object AdminOpsSyncManager {
                 .addOnSuccessListener {
                     FirebaseSyncManager.syncPublicTrackingSnapshot(updatedBooking)
                     try {
-                        com.baldong.app.widget.ForPetAppWidgetProvider.updateAllWidgets(context)
+                        com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
                     } catch (_: Exception) {}
                     onComplete?.invoke(true, "✏️ 예약 정보가 실시간으로 수정되었습니다.")
                 }

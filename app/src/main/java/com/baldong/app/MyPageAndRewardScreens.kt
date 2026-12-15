@@ -36,7 +36,7 @@ import com.baldong.app.ui.auth.SignUpScreen
 import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
 import kotlinx.coroutines.launch
 import com.baldong.app.security.AppSecurityManager
@@ -1957,7 +1957,7 @@ fun EventAndPointRewardsDialog(
         }
     }
     val validReferralCodes = remember {
-        listOf("K7TB94", "SAHA25", "FORPET", "BUSAN1", "RAY5394", "MALTESE", "CHOCO94")
+        listOf("K7TB94", "SAHA25", "BALDONG", "BUSAN1", "RAY5394", "MALTESE", "CHOCO94")
     }
 
     AlertDialog(

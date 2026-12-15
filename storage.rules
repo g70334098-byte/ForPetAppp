@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// 발자국동행(ForPetApp) Firebase Storage 보안 규칙
+// 발자국동행(Baldong) Firebase Storage 보안 규칙
 // - 영수증 / 처방전 / 수의사 소견서 / 바디캠 스냅샷 / 1:1 채팅 사진 클라우드 영구 저장용
 // - 이미지 파일 전용(image/*), 파일당 최대 10MB 제한, 인증 사용자만 업로드 허용
 service firebase.storage {

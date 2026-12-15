@@ -4,7 +4,7 @@ package com.baldong.app.data.firebase
 import android.content.Context
 import android.util.Log
 import com.baldong.app.data.model.BookingItem
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.firestore.FieldValue
@@ -19,7 +19,7 @@ import com.google.firebase.firestore.SetOptions
  */
 object FirebaseSyncManager {
 
-    private const val TAG = "ForPetFirebaseSync"
+    private const val TAG = "BaldongFirebaseSync"
     private const val USERS_COLLECTION = "users"
     private const val ORDERS_COLLECTION = "orders"
     private const val GUARD_LIVE_COLLECTION = "guard_live"
@@ -404,13 +404,13 @@ object FirebaseSyncManager {
                             ),
                             SetOptions.merge()
                         )
-                    ForPetFirebaseMessagingService.sendLocalNotification(
+                    BaldongFirebaseMessagingService.sendLocalNotification(
                         context,
                         "🐾 [발자국동행 케어 현황] $petName",
                         newStatus,
                     )
                     try {
-                        com.baldong.app.widget.ForPetAppWidgetProvider.updateAllWidgets(context)
+                        com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
                     } catch (we: Exception) {
                         Log.e(TAG, "Widget update failed: ${we.message}")
                     }
@@ -805,7 +805,7 @@ object FirebaseSyncManager {
             firestore.collection("fcm_broadcasts")
                 .add(broadcastData)
                 .addOnSuccessListener {
-                    ForPetFirebaseMessagingService.sendLocalNotification(context, title, body)
+                    BaldongFirebaseMessagingService.sendLocalNotification(context, title, body)
                     onComplete?.invoke(true)
                 }
                 .addOnFailureListener { err ->
@@ -2043,7 +2043,7 @@ object FirebaseSyncManager {
                             trackingToken = token
                         )
                     )
-                    ForPetFirebaseMessagingService.sendLocalNotification(
+                    BaldongFirebaseMessagingService.sendLocalNotification(
                         context,
                         if (accept) "✅ 배차 수락 완료 (${booking.petName})" else "🔄 배차 거절 전송 (${booking.petName})",
                         if (accept) "$guardName 배정이 확정되었습니다." else "거절 사유: ${rejectReason.ifBlank { "일정 불가" }}"

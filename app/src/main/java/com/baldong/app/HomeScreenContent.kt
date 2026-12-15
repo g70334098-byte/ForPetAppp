@@ -36,7 +36,7 @@ import com.baldong.app.ui.auth.SignUpScreen
 import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
 import kotlinx.coroutines.launch
 import com.baldong.app.security.AppSecurityManager
@@ -3715,7 +3715,7 @@ fun HomeScreenContent(
 
                                 // ☁️ Cloud Firestore 실시간 연동 및 FCM 알림
                                 com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newBooking, context)
-                                com.baldong.app.service.ForPetFirebaseMessagingService.sendLocalNotification(
+                                com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
                                     context,
                                     "🚗 [예약 접수 완료] $bookingPetName",
                                     "가드 배차 승낙 대기 중입니다. 가드가 승낙하기 전까지 무료 취소 가능합니다."

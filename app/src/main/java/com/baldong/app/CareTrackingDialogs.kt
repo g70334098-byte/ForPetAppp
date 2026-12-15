@@ -36,7 +36,7 @@ import com.baldong.app.ui.auth.SignUpScreen
 import com.baldong.app.ai.GeminiAiManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.util.ReportShareHelper
 import kotlinx.coroutines.launch
 import com.baldong.app.security.AppSecurityManager
@@ -1320,7 +1320,7 @@ fun DriverChatDialog(
 
                                     FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
 
-                                    com.baldong.app.service.ForPetFirebaseMessagingService.sendLocalNotification(
+                                    com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
                                         context,
                                         "💬 [1:1 안심톡] $mySenderName",
                                         textToSend

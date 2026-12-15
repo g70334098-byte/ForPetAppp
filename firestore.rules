@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// 발자국동행(ForPetApp) Cloud Firestore 보안 규칙
+// 발자국동행(Baldong) Cloud Firestore 보안 규칙
 // - 일반 회원(Google/Kakao SDK + Firebase 익명 인증 세션) 및 가드/관리자(Custom Claims) 모두 정상 동작하도록 설계
 // - 비인증 외부 접근(request.auth == null) 차단, 관리자 전용 컬렉션/승인 권한 분리, 포인트 임의 증액 차단, 용량/길이 DoS 제한
 service cloud.firestore {

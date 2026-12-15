@@ -19,12 +19,12 @@ import com.google.firebase.messaging.RemoteMessage
  * - 오더 상태 변경 (픽업 완료, 병원 도착, 진료 완료 등) 실시간 헤드업 알림 수신
  * - 관리자 긴급 공지 및 가드 실시간 배차 알림 처리
  */
-class ForPetFirebaseMessagingService : FirebaseMessagingService() {
+class BaldongFirebaseMessagingService : FirebaseMessagingService() {
 
     @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        android.util.Log.d("ForPetFCM", "New FCM registration token: $token")
+        android.util.Log.d("BaldongFCM", "New FCM registration token: $token")
         // 디바이스 로컬 설정에 FCM 토큰 저장 + 로그인 회원/가드 문서에 클라우드 동기화
         val prefs = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
         prefs.edit { putString("fcm_device_token", token) }
@@ -42,7 +42,7 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(remoteMessage: RemoteMessage) {
         super.onMessageReceived(remoteMessage)
-        android.util.Log.d("ForPetFCM", "FCM Message received from: ${remoteMessage.from}")
+        android.util.Log.d("BaldongFCM", "FCM Message received from: ${remoteMessage.from}")
 
         val title = remoteMessage.notification?.title
             ?: remoteMessage.data["title"]
@@ -55,7 +55,7 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
     }
 
     private fun sendHeadsUpNotification(title: String, body: String) {
-        val channelId = "forpet_urgent_channel"
+        val channelId = "baldong_urgent_channel"
         val notificationManager = getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -99,7 +99,7 @@ class ForPetFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         fun sendLocalNotification(context: Context, title: String, body: String) {
-            val channelId = "forpet_urgent_channel"
+            val channelId = "baldong_urgent_channel"
             val notificationManager = context.getSystemService(NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

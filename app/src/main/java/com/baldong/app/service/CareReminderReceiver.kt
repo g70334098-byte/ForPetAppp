@@ -44,7 +44,7 @@ class CareReminderReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        const val CHANNEL_ID = "forpet_care_reminders"
+        const val CHANNEL_ID = "baldong_care_reminders"
         const val EXTRA_TITLE = "care_title"
         const val EXTRA_BODY = "care_body"
         const val EXTRA_NOTIFICATION_ID = "care_notif_id"

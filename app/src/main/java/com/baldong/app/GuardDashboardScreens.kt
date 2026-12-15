@@ -81,7 +81,7 @@ import androidx.core.net.toUri
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.BookingItem
 import com.baldong.app.data.model.ChatMessage
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.service.GuardGpsForegroundService
 import com.baldong.app.util.AuthSecurityHelper
 import com.baldong.app.util.ReportShareHelper
@@ -1834,7 +1834,7 @@ fun DriverMainDashboardScreen(
                                 if (idx2 != -1) driverOrders[idx2] = syncedOrder
                             }
 
-                            ForPetFirebaseMessagingService.sendLocalNotification(
+                            BaldongFirebaseMessagingService.sendLocalNotification(
                                 context,
                                 "📄 [발자국동행] 수의사 진료 리포트 & 영수증 도착!",
                                 "[${currentReportOrder.petName}] 아이의 진료 리포트 및 영수증 사진이 전송되었습니다."
@@ -1869,7 +1869,7 @@ fun DriverMainDashboardScreen(
                 PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
                 FirebaseSyncManager.updateOrderStatus(context, order.id, updatedStatus, order.petName)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                ForPetFirebaseMessagingService.sendLocalNotification(
+                BaldongFirebaseMessagingService.sendLocalNotification(
                     context,
                     "✍️ [안심 인계 서명 완료] ${order.petName}",
                     "현장 전자 서명 인증이 완료되어 발동 케어카로 안전하게 탑승했습니다."

@@ -14,7 +14,7 @@ import com.baldong.app.R
 /**
  * 🐾 발자국동행 스마트폰 홈 화면 실시간 안심 케어 관제 위젯
  */
-class ForPetAppWidgetProvider : AppWidgetProvider() {
+class BaldongAppWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         for (appWidgetId in appWidgetIds) {
@@ -26,7 +26,7 @@ class ForPetAppWidgetProvider : AppWidgetProvider() {
         const val EXTRA_OPEN_BOOKING_TAB = "extra_open_booking_tab"
 
         fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int) {
-            val views = RemoteViews(context.packageName, R.layout.widget_forpet_care)
+            val views = RemoteViews(context.packageName, R.layout.widget_baldong_care)
 
             val uid = PersistentStorageManager.loadUserId(context)
             val bookingList = PersistentStorageManager.loadBookingList(context, uid)
@@ -74,7 +74,7 @@ class ForPetAppWidgetProvider : AppWidgetProvider() {
             try {
                 val appWidgetManager = AppWidgetManager.getInstance(context)
                 val ids = appWidgetManager.getAppWidgetIds(
-                    ComponentName(context, ForPetAppWidgetProvider::class.java),
+                    ComponentName(context, BaldongAppWidgetProvider::class.java),
                 )
                 if (ids.isNotEmpty()) {
                     for (id in ids) {

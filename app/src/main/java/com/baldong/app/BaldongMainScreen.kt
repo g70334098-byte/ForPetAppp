@@ -38,14 +38,14 @@ import com.baldong.app.data.PetHealthExtrasStore
 import com.baldong.app.data.firebase.AdminOpsSyncManager
 import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.*
-import com.baldong.app.service.ForPetFirebaseMessagingService
+import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.ui.components.BookingQuickActionsBar
 import com.baldong.app.ui.components.NearbyHospitalsDistanceDialog
 import com.baldong.app.ui.components.PetWeightChartAndTimelineDialog
 import com.baldong.app.ui.components.PreDispatchBookingEditDialog
 import com.baldong.app.util.AuthSecurityHelper
 import com.baldong.app.util.ReportShareHelper
-import com.baldong.app.widget.ForPetAppWidgetProvider
+import com.baldong.app.widget.BaldongAppWidgetProvider
 import kotlinx.coroutines.launch
 import com.baldong.app.security.AppSecurityManager
 import com.baldong.app.security.SecurityScanResult
@@ -114,7 +114,7 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ForPetMainScreen(
+fun BaldongMainScreen(
     isAdminUser: Boolean = false,
     isLargeFontMode: Boolean = false,
     showPetSetupOnSignUp: Boolean = false,
@@ -288,7 +288,7 @@ fun ForPetMainScreen(
             PersistentStorageManager.saveBookingList(context, myOrders, currentUserId)
             // 📱 #9 Firestore 실시간 오더 변동 시 스마트폰 홈 화면 위젯 자동 갱신
             try {
-                ForPetAppWidgetProvider.updateAllWidgets(context)
+                BaldongAppWidgetProvider.updateAllWidgets(context)
             } catch (_: Exception) {}
         }
         onDispose {
@@ -772,7 +772,7 @@ fun ForPetMainScreen(
                         bookingList.add(0, newBooking)
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                         try {
-                            ForPetAppWidgetProvider.updateAllWidgets(context)
+                            BaldongAppWidgetProvider.updateAllWidgets(context)
                         } catch (_: Exception) {}
                     },
                     onNavigateToBookingTab = { selectedTab = 1 }
@@ -810,7 +810,7 @@ fun ForPetMainScreen(
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                         com.baldong.app.data.firebase.FirebaseSyncManager.deleteOrderFromCloud(targetBooking.id)
                         try {
-                            ForPetAppWidgetProvider.updateAllWidgets(context)
+                            BaldongAppWidgetProvider.updateAllWidgets(context)
                         } catch (_: Exception) {}
 
                         // 💰 포인트 자동 환불 처리 (예약 시 차감된 포인트 전액 즉시 복원)
@@ -989,7 +989,7 @@ fun ForPetMainScreen(
                     bookingList[idx] = updated
                     PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                     try {
-                        ForPetAppWidgetProvider.updateAllWidgets(context)
+                        BaldongAppWidgetProvider.updateAllWidgets(context)
                     } catch (_: Exception) {}
                 }
                 editingBooking = null
