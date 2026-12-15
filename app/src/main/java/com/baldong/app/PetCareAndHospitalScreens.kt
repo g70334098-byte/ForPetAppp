@@ -1658,6 +1658,8 @@ fun MyPetDetailScreen(
     var genderDropdownExpanded by remember { mutableStateOf(false) }
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
+    var showHospitalPickerDialog by remember { mutableStateOf(false) }
+    val hospitalList = remember { PersistentStorageManager.loadHospitalList(context) }
 
     var showAddPetModal by remember { mutableStateOf(false) }
     var newPetNameInput by remember { mutableStateOf("") }
@@ -1954,13 +1956,59 @@ fun MyPetDetailScreen(
                         singleLine = true
                     )
 
-                    OutlinedTextField(
-                        value = petHospital,
-                        onValueChange = { petHospital = it },
-                        label = { Text("주 이용 병원") },
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text("주 이용 병원", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showHospitalPickerDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(
+                                1.dp,
+                                if (petHospital.isNotBlank()) Color(0xFF0284C7) else Color(0xFFCBD5E1)
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("🏥", fontSize = 16.sp)
+                                    Text(
+                                        text = petHospital.ifBlank { "눌러서 동물병원을 선택해 주세요" },
+                                        fontSize = 14.5.sp,
+                                        fontWeight = if (petHospital.isNotBlank()) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (petHospital.isNotBlank()) Color(0xFF0F172A) else Color(0xFF94A3B8),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color(0xFFE0F2FE)
+                                ) {
+                                    Text(
+                                        text = "병원 선택 ▾",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0284C7),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                     OutlinedTextField(
                         value = petSymptoms,
@@ -2077,6 +2125,21 @@ fun MyPetDetailScreen(
             }
         )
     }
+
+    if (showHospitalPickerDialog) {
+        BusanHospitalPickerDialog(
+            hospitals = hospitalList,
+            selectedHospitalName = petHospital,
+            initialTypeFilter = "전체",
+            accentColor = Color(0xFF0284C7),
+            onSelect = { picked ->
+                petHospital = picked.name
+                isSaved = false
+                showHospitalPickerDialog = false
+            },
+            onDismiss = { showHospitalPickerDialog = false }
+        )
+    }
 }
 
 @Composable
@@ -2091,6 +2154,7 @@ fun BusanHospitalPickerDialog(
     val context = LocalContext.current
     var selectedMainCity by remember(initialTypeFilter) { mutableStateOf(initialTypeFilter.ifBlank { "전체" }) }
     var selectedSubDistrict by remember { mutableStateOf("전체") }
+    var searchQuery by remember { mutableStateOf("") }
     var tempSelectedHospital by remember(selectedHospitalName, hospitals) {
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
@@ -2139,7 +2203,13 @@ fun BusanHospitalPickerDialog(
             true
         }
 
-        mainMatch && subMatch
+        val query = searchQuery.trim()
+        val queryMatch = query.isEmpty() ||
+            item.name.contains(query, ignoreCase = true) ||
+            addr.contains(query, ignoreCase = true) ||
+            item.type.contains(query, ignoreCase = true)
+
+        mainMatch && subMatch && queryMatch
     }
 
     var currentLat by remember { mutableDoubleStateOf(35.0830) }
@@ -2182,9 +2252,25 @@ fun BusanHospitalPickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(520.dp),
+                    .height(540.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("🔍 병원명·지역 검색 (예: 온누리, 명지, 해운대)", fontSize = 12.5.sp) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            TextButton(onClick = { searchQuery = "" }) {
+                                Text("지우기", fontSize = 11.sp, color = Color.Gray)
+                            }
+                        }
+                    }
+                )
+
                 // 1단계: 주요 지역 및 24시 구분 (Main City / 24H)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("📍 지역 선택 (부산 / 양산 / 24시 응급)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
