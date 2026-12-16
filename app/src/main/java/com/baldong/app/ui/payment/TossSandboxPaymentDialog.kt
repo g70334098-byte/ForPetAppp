@@ -931,12 +931,31 @@ private fun TossPayWebViewCheckoutContent(
                 .weight(1f)
                 .fillMaxWidth()
         ) {
+            var paymentWebViewRef by remember { mutableStateOf<WebView?>(null) }
+            DisposableEffect(Unit) {
+                onDispose {
+                    try {
+                        paymentWebViewRef?.apply {
+                            stopLoading()
+                            loadUrl("about:blank")
+                            clearHistory()
+                            removeAllViews()
+                            destroy()
+                        }
+                        paymentWebViewRef = null
+                    } catch (_: Exception) {}
+                }
+            }
+
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        paymentWebViewRef = this
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.javaScriptCanOpenWindowsAutomatically = true
                         settings.setSupportMultipleWindows(false)
                         webViewClient = object : WebViewClient() {

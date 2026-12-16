@@ -27,12 +27,14 @@ class GuardGpsForegroundService : Service() {
     private var locationListener: LocationListener? = null
     private var isTrackingStarted: Boolean = false
 
+    private var isAuthorizedAndRunning: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
-        ensureForegroundAndTrack()
+        isAuthorizedAndRunning = ensureForegroundAndTrack()
     }
 
-    private fun ensureForegroundAndTrack() {
+    private fun ensureForegroundAndTrack(): Boolean {
         try {
             // 🛡️ 승인된 가드 계정 검증: SharedPreferences에 is_guard_authorized_device 플래그 확인
             val pref = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
@@ -49,9 +51,15 @@ class GuardGpsForegroundService : Service() {
 
             if (!isGuardAuthorized || !isOnDuty || (!hasFineLocation && !hasCoarseLocation)) {
                 android.util.Log.w("GuardGpsService", "Unauthorized, off-duty, or missing location permission. Stopping service safely.")
-                // Android O+ ForegroundServiceDidNotStartInTimeException 방어: 권한 없음/퇴근 상태에서는 안전 종료
+                // Android O+ ForegroundServiceDidNotStartInTimeException 방지:
+                // startForegroundService() 호출 후 5초 내 startForeground()를 거친 뒤 즉시 안전 종료
+                if (hasFineLocation || hasCoarseLocation || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    try {
+                        startForegroundServiceNotification()
+                    } catch (_: Exception) {}
+                }
                 stopSelf()
-                return
+                return false
             }
 
             startForegroundServiceNotification()
@@ -59,9 +67,11 @@ class GuardGpsForegroundService : Service() {
                 startContinuousGpsTracking()
                 isTrackingStarted = true
             }
+            return true
         } catch (e: Exception) {
             android.util.Log.e("GuardGpsService", "Service safe error catch: ${e.message}")
             stopSelf()
+            return false
         }
     }
 
@@ -71,7 +81,7 @@ class GuardGpsForegroundService : Service() {
         if ((Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) && (notificationManager != null)) {
             val channel = NotificationChannel(
                 channelId,
-                "발자국동행 가드 법인차량 24시간 GPS 관제",
+                "발자국동행 가드 법인차량 실시간 GPS 관제",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
                 description = "가드 법인 단말기 실시간 지도 관제 연동"
@@ -81,7 +91,7 @@ class GuardGpsForegroundService : Service() {
 
         val notification = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.ic_menu_compass)
-            .setContentTitle("📡 [법인 가드 관제] 24시 실시간 GPS 가동 중")
+            .setContentTitle("📡 [법인 가드 관제] 실시간 GPS 가동 중")
             .setContentText("가드 단말기 GPS 실시간 위치가 관제 센터 지도로 동기화됩니다.")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
@@ -186,8 +196,8 @@ class GuardGpsForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        ensureForegroundAndTrack()
-        return START_STICKY
+        isAuthorizedAndRunning = ensureForegroundAndTrack()
+        return if (isAuthorizedAndRunning) START_STICKY else START_NOT_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

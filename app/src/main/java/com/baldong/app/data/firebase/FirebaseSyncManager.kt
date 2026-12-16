@@ -111,11 +111,15 @@ object FirebaseSyncManager {
             val array = org.json.JSONArray(existingJson)
             val obj = org.json.JSONObject().apply {
                 put("id", booking.id)
+                put("userId", booking.userId)
+                put("userEmail", booking.userEmail)
                 put("serviceTrim", booking.serviceTrim)
                 put("serviceType", booking.serviceType)
                 put("species", booking.species)
                 put("petName", booking.petName)
                 put("ownerName", booking.ownerName)
+                put("ownerPhone", booking.ownerPhone)
+                put("pickupAddress", booking.pickupAddress)
                 put("hospitalName", booking.hospitalName)
                 put("time", booking.time)
                 put("status", booking.status)
@@ -135,8 +139,8 @@ object FirebaseSyncManager {
                 put("guardRating", booking.guardRating)
                 put("guardReview", booking.guardReview)
                 put("protectorGuardRating", booking.protectorGuardRating)
-                put("protectorGuardReview", booking.protectorGuardReview ?: "")
-                put("petCareNote", booking.petCareNote ?: "")
+                put("protectorGuardReview", booking.protectorGuardReview)
+                put("petCareNote", booking.petCareNote)
                 put("doorlockPhotoUri", booking.doorlockPhotoUri ?: "")
                 put("encryptedDoorlock", booking.encryptedDoorlock ?: "")
                 put("doorlockPurged", booking.doorlockPurged)
@@ -144,6 +148,14 @@ object FirebaseSyncManager {
                 put("couponId", booking.couponId ?: "")
                 put("multiPetDiscountAmount", booking.multiPetDiscountAmount)
                 put("selectedPetList", booking.selectedPetList ?: "")
+                put("familyPhone", booking.familyPhone)
+                put("petTags", booking.petTags)
+                put("vetQuestions", booking.vetQuestions)
+                put("vetAnswers", booking.vetAnswers)
+                put("dispatchStatus", booking.dispatchStatus)
+                put("assignedGuardName", booking.assignedGuardName)
+                put("dispatchRejectReason", booking.dispatchRejectReason)
+                put("trackingToken", booking.trackingToken)
             }
             array.put(obj)
             prefs.edit().putString(KEY_PENDING_ORDERS, array.toString()).apply()
@@ -182,13 +194,17 @@ object FirebaseSyncManager {
                     val obj = orderArr.getJSONObject(i)
                     val booking = BookingItem(
                         id = obj.getString("id"),
+                        userId = obj.optString("userId", ""),
+                        userEmail = obj.optString("userEmail", ""),
                         serviceTrim = obj.optString("serviceTrim", "📅 예약 진료 (예약 O)"),
                         serviceType = obj.optString("serviceType", "병원 진료 동행"),
                         species = obj.optString("species", "강아지"),
-                        petName = obj.optString("petName", "초코"),
+                        petName = obj.optString("petName", ""),
                         ownerName = obj.optString("ownerName", "보호자"),
-                        hospitalName = obj.optString("hospitalName", "명지24시온누리메디컬센터"),
-                        time = obj.optString("time", "오늘 오전 10:00"),
+                        ownerPhone = obj.optString("ownerPhone", ""),
+                        pickupAddress = obj.optString("pickupAddress", ""),
+                        hospitalName = obj.optString("hospitalName", ""),
+                        time = obj.optString("time", ""),
                         status = obj.optString("status", "예약 확정 (배차 완료)"),
                         vehicleInfo = obj.optString("vehicleInfo", "발동 케어카"),
                         symptomNote = obj.optString("symptomNote", ""),
@@ -214,7 +230,15 @@ object FirebaseSyncManager {
                         usedPoints = obj.optInt("usedPoints", 0),
                         couponId = obj.optString("couponId").ifEmpty { null },
                         multiPetDiscountAmount = obj.optInt("multiPetDiscountAmount", 0),
-                        selectedPetList = obj.optString("selectedPetList").ifEmpty { null }
+                        selectedPetList = obj.optString("selectedPetList").ifEmpty { null },
+                        familyPhone = obj.optString("familyPhone", ""),
+                        petTags = obj.optString("petTags", ""),
+                        vetQuestions = obj.optString("vetQuestions", ""),
+                        vetAnswers = obj.optString("vetAnswers", ""),
+                        dispatchStatus = obj.optString("dispatchStatus", "배차 대기"),
+                        assignedGuardName = obj.optString("assignedGuardName", ""),
+                        dispatchRejectReason = obj.optString("dispatchRejectReason", ""),
+                        trackingToken = obj.optString("trackingToken", "")
                     )
                     syncOrderToCloud(booking, context)
                 }
@@ -240,88 +264,98 @@ object FirebaseSyncManager {
         }
     }
 
+    private val backgroundSyncExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+
     /**
-     * 1. 신규 배차/진료 예약 오더를 Cloud Firestore로 업로드 및 동기화 (오프라인 큐 보증)
+     * 1. 신규 배차/진료 예약 오더를 Cloud Firestore로 업로드 및 동기화 (오프라인 큐 보증 + 백그라운드 이미지 인코딩)
      */
     fun syncOrderToCloud(booking: BookingItem, context: Context? = null, onComplete: ((Boolean) -> Unit)? = null) {
-        try {
-            val encodedReceipt = if (context != null) encodeImageUriToDataUrl(context, booking.receiptImageUri) else booking.receiptImageUri
-            val encodedClinicalNote = if (context != null) encodeImageUriToDataUrl(context, booking.clinicalNoteImageUri) else booking.clinicalNoteImageUri
-            val encodedPrescription = if (context != null) encodeImageUriToDataUrl(context, booking.prescriptionImageUri) else booking.prescriptionImageUri
-            val encodedBodycam = if (context != null) encodeImageUriToDataUrl(context, booking.bodycamPhotoUri) else booking.bodycamPhotoUri
-            val encodedReturnPhoto = if (context != null) encodeImageUriToDataUrl(context, booking.returnPhotoUri) else booking.returnPhotoUri
-            val encodedDoorlock = if (context != null) encodeImageUriToDataUrl(context, booking.doorlockPhotoUri) else booking.doorlockPhotoUri
+        val appContext = context?.applicationContext
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        backgroundSyncExecutor.execute {
+            try {
+                val encodedReceipt = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.receiptImageUri) else booking.receiptImageUri
+                val encodedClinicalNote = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.clinicalNoteImageUri) else booking.clinicalNoteImageUri
+                val encodedPrescription = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.prescriptionImageUri) else booking.prescriptionImageUri
+                val encodedBodycam = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.bodycamPhotoUri) else booking.bodycamPhotoUri
+                val encodedReturnPhoto = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.returnPhotoUri) else booking.returnPhotoUri
+                val encodedDoorlock = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.doorlockPhotoUri) else booking.doorlockPhotoUri
 
-            val trackingToken = getOrCreateTrackingToken(booking)
-            val authUid = try {
-                com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
-            } catch (_: Exception) { "" }
+                val trackingToken = getOrCreateTrackingToken(booking)
+                val authUid = try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                } catch (_: Exception) { "" }
 
-            val orderMap = hashMapOf(
-                "id" to booking.id,
-                "authUid" to authUid,
-                "userId" to booking.userId,
-                "userEmail" to booking.userEmail,
-                "serviceTrim" to booking.serviceTrim,
-                "serviceType" to booking.serviceType,
-                "species" to booking.species,
-                "petName" to booking.petName,
-                "ownerName" to booking.ownerName,
-                "ownerPhone" to booking.ownerPhone,
-                "pickupAddress" to booking.pickupAddress,
-                "hospitalName" to booking.hospitalName,
-                "time" to booking.time,
-                "status" to booking.status,
-                "vehicleInfo" to booking.vehicleInfo,
-                "symptomNote" to booking.symptomNote,
-                "estimatedPrice" to booking.estimatedPrice,
-                "waitingPackageHours" to booking.waitingPackageHours,
-                "isCompleted" to booking.isCompleted,
-                "doctorNote" to booking.doctorNote,
-                "prescription" to booking.prescription,
-                "receiptImageUri" to (encodedReceipt ?: ""),
-                "clinicalNoteImageUri" to (encodedClinicalNote ?: ""),
-                "prescriptionImageUri" to (encodedPrescription ?: ""),
-                "bodycamPhotoUri" to (encodedBodycam ?: ""),
-                "bodycamLiveUrl" to (booking.bodycamLiveUrl ?: ""),
-                "returnPhotoUri" to (encodedReturnPhoto ?: ""),
-                "guardRating" to booking.guardRating,
-                "guardReview" to booking.guardReview,
-                "protectorGuardRating" to booking.protectorGuardRating,
-                "protectorGuardReview" to (booking.protectorGuardReview ?: ""),
-                "petCareNote" to (booking.petCareNote ?: ""),
-                "doorlockPhotoUri" to (encodedDoorlock ?: ""),
-                "encryptedDoorlock" to (booking.encryptedDoorlock ?: ""),
-                "doorlockPurged" to booking.doorlockPurged,
-                "usedPoints" to booking.usedPoints,
-                "couponId" to (booking.couponId ?: ""),
-                "multiPetDiscountAmount" to booking.multiPetDiscountAmount,
-                "selectedPetList" to (booking.selectedPetList ?: ""),
-                "dispatchStatus" to booking.dispatchStatus.ifBlank { "배차 대기" },
-                "assignedGuardName" to booking.assignedGuardName,
-                "dispatchRejectReason" to booking.dispatchRejectReason,
-                "trackingToken" to trackingToken,
-                "updatedAt" to System.currentTimeMillis(),
-            )
+                val orderMap = hashMapOf(
+                    "id" to booking.id,
+                    "authUid" to authUid,
+                    "userId" to booking.userId,
+                    "userEmail" to booking.userEmail,
+                    "serviceTrim" to booking.serviceTrim,
+                    "serviceType" to booking.serviceType,
+                    "species" to booking.species,
+                    "petName" to booking.petName,
+                    "ownerName" to booking.ownerName,
+                    "ownerPhone" to booking.ownerPhone,
+                    "pickupAddress" to booking.pickupAddress,
+                    "hospitalName" to booking.hospitalName,
+                    "time" to booking.time,
+                    "status" to booking.status,
+                    "vehicleInfo" to booking.vehicleInfo,
+                    "symptomNote" to booking.symptomNote,
+                    "estimatedPrice" to booking.estimatedPrice,
+                    "waitingPackageHours" to booking.waitingPackageHours,
+                    "isCompleted" to booking.isCompleted,
+                    "doctorNote" to booking.doctorNote,
+                    "prescription" to booking.prescription,
+                    "receiptImageUri" to (encodedReceipt ?: ""),
+                    "clinicalNoteImageUri" to (encodedClinicalNote ?: ""),
+                    "prescriptionImageUri" to (encodedPrescription ?: ""),
+                    "bodycamPhotoUri" to (encodedBodycam ?: ""),
+                    "bodycamLiveUrl" to (booking.bodycamLiveUrl ?: ""),
+                    "returnPhotoUri" to (encodedReturnPhoto ?: ""),
+                    "guardRating" to booking.guardRating,
+                    "guardReview" to booking.guardReview,
+                    "protectorGuardRating" to booking.protectorGuardRating,
+                    "protectorGuardReview" to booking.protectorGuardReview,
+                    "petCareNote" to booking.petCareNote,
+                    "doorlockPhotoUri" to (encodedDoorlock ?: ""),
+                    "encryptedDoorlock" to (booking.encryptedDoorlock ?: ""),
+                    "doorlockPurged" to booking.doorlockPurged,
+                    "usedPoints" to booking.usedPoints,
+                    "couponId" to (booking.couponId ?: ""),
+                    "multiPetDiscountAmount" to booking.multiPetDiscountAmount,
+                    "selectedPetList" to (booking.selectedPetList ?: ""),
+                    "familyPhone" to booking.familyPhone,
+                    "petTags" to booking.petTags,
+                    "vetQuestions" to booking.vetQuestions,
+                    "vetAnswers" to booking.vetAnswers,
+                    "dispatchStatus" to booking.dispatchStatus.ifBlank { "배차 대기" },
+                    "assignedGuardName" to booking.assignedGuardName,
+                    "dispatchRejectReason" to booking.dispatchRejectReason,
+                    "trackingToken" to trackingToken,
+                    "updatedAt" to System.currentTimeMillis(),
+                )
 
-            firestore.collection(ORDERS_COLLECTION)
-                .document(booking.id)
-                .set(orderMap, SetOptions.merge())
-                .addOnSuccessListener {
-                    Log.d(TAG, "Order successfully synced to cloud: ${booking.id}")
-                    syncPublicTrackingSnapshot(booking.copy(trackingToken = trackingToken))
-                    onComplete?.invoke(true)
-                }
-                .addOnFailureListener { e ->
-                    Log.e(TAG, "Failed to sync order: ${e.message}")
-                    logNonFatal("syncOrderToCloud", e)
-                    if (context != null) enqueuePendingOrder(context, booking)
-                    onComplete?.invoke(false)
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "Sync order exception: ${e.message}")
-            if (context != null) enqueuePendingOrder(context, booking)
-            onComplete?.invoke(false)
+                firestore.collection(ORDERS_COLLECTION)
+                    .document(booking.id)
+                    .set(orderMap, SetOptions.merge())
+                    .addOnSuccessListener {
+                        Log.d(TAG, "Order synced to Firestore: ${booking.id}")
+                        syncPublicTrackingSnapshot(booking.copy(trackingToken = trackingToken))
+                        mainHandler.post { onComplete?.invoke(true) }
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "Failed to sync order: ${e.message}")
+                        logNonFatal("syncOrderToCloud", e)
+                        if (appContext != null) enqueuePendingOrder(appContext, booking)
+                        mainHandler.post { onComplete?.invoke(false) }
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "Firestore sync exception: ${e.message}")
+                if (appContext != null) enqueuePendingOrder(appContext, booking)
+                mainHandler.post { onComplete?.invoke(false) }
+            }
         }
     }
 
@@ -384,7 +418,7 @@ object FirebaseSyncManager {
                                 )
                             )
                         } else {
-                            val token = "TRK_" + orderId.replace(Regex("[^a-zA-Z0-9]"), "")
+                            val token = "TRK_" + orderId.replace(Regex("[^a-zA-Z0-9]"), "") + "_BALDONG"
                             if (token.length >= 12) {
                                 firestore.collection("public_tracking")
                                     .document(token)
@@ -458,8 +492,8 @@ object FirebaseSyncManager {
                 )
                 .addOnSuccessListener {
                     Log.d(TAG, "Order status updated: $orderId -> $newStatus")
-                    // 가족 실시간 추적 공개 문서에도 최신 상태 반영
-                    val token = "TRK_${orderId.replace("[^a-zA-Z0-9]".toRegex(), "")}"
+                    // 가족 실시간 추적 공개 문서에도 최신 상태 반영 (공유 토큰과 동일 키 사용)
+                    val token = "TRK_${orderId.replace("[^a-zA-Z0-9]".toRegex(), "")}_BALDONG"
                     firestore.collection("public_tracking").document(token)
                         .set(
                             mapOf(
@@ -469,11 +503,7 @@ object FirebaseSyncManager {
                             ),
                             SetOptions.merge()
                         )
-                    BaldongFirebaseMessagingService.sendLocalNotification(
-                        context,
-                        "🐾 [발자국동행 케어 현황] $petName",
-                        newStatus,
-                    )
+                    // 원격 보호자 푸시 알림은 Cloud Functions(FCM)에서 발송되므로 가드 본인 폰 로컬 알림 중복 제거
                     try {
                         com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
                     } catch (we: Exception) {
@@ -644,6 +674,10 @@ object FirebaseSyncManager {
                                     couponId = doc.getString("couponId"),
                                     multiPetDiscountAmount = (doc.get("multiPetDiscountAmount") as? Number)?.toInt() ?: doc.getString("multiPetDiscountAmount")?.toIntOrNull() ?: 0,
                                     selectedPetList = doc.getString("selectedPetList"),
+                                    familyPhone = doc.getString("familyPhone") ?: "",
+                                    petTags = doc.getString("petTags") ?: "",
+                                    vetQuestions = doc.getString("vetQuestions") ?: "",
+                                    vetAnswers = doc.getString("vetAnswers") ?: "",
                                     dispatchStatus = doc.getString("dispatchStatus") ?: "배차 대기",
                                     assignedGuardName = doc.getString("assignedGuardName") ?: "",
                                     dispatchRejectReason = doc.getString("dispatchRejectReason") ?: "",
@@ -1031,7 +1065,7 @@ object FirebaseSyncManager {
     /**
      * 🔐 Firebase Auth 세션이 비어 있을 때(로그아웃 직후·앱 콜드 스타트 직후 등) 익명 세션을 보장한 뒤 콜백 실행
      */
-    private fun ensureFirebaseAuthSession(onReady: () -> Unit) {
+    fun ensureFirebaseAuthSession(onReady: () -> Unit) {
         try {
             val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
             if (auth.currentUser != null) {
@@ -1111,6 +1145,7 @@ object FirebaseSyncManager {
                 }
                 if (!petSummary.isNullOrBlank()) {
                     userMap["pet"] = petSummary
+                    userMap["petSummary"] = petSummary
                 }
                 if (!profileImageUrl.isNullOrBlank()) {
                     userMap["profileImageUrl"] = profileImageUrl
@@ -1140,12 +1175,9 @@ object FirebaseSyncManager {
                             onComplete?.invoke(false)
                         }
                 }.addOnFailureListener {
-                    userMap["createdAt"] = System.currentTimeMillis()
+                    // 일시적 조회 실패 시 기존 회원의 포인트를 1,000P로 덮어쓰지 않도록 points 미지정 시 제외
                     if (!userMap.containsKey("provider")) {
                         userMap["provider"] = "일반"
-                    }
-                    if (points < 0) {
-                        userMap["points"] = 1000
                     }
                     docRef.set(userMap, SetOptions.merge())
                         .addOnCompleteListener { onComplete?.invoke(it.isSuccessful) }
@@ -1414,7 +1446,9 @@ object FirebaseSyncManager {
                                     phone = doc.getString("phone")?.ifBlank { "연락처 미등록" } ?: "연락처 미등록",
                                     email = doc.getString("email").orEmpty(),
                                     provider = doc.getString("provider")?.ifBlank { "일반" } ?: "일반",
-                                    petSummary = doc.getString("petSummary")?.ifBlank { "미등록" } ?: "미등록",
+                                    petSummary = doc.getString("pet")?.ifBlank { null }
+                                        ?: doc.getString("petSummary")?.ifBlank { null }
+                                        ?: "미등록",
                                     points = (doc.get("points") as? Number)?.toInt()
                                         ?: doc.getString("points")?.toIntOrNull()
                                         ?: 0
@@ -1571,56 +1605,6 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 1-3. g70334098 보호자님 예시 진료 리포트 오더 보장 및 생성
-     */
-    fun ensureSampleReportOrderForUser(
-        context: Context? = null,
-        ownerNick: String = "g70334098",
-        ownerEmail: String = "g70334098@gmail.com",
-        ownerPhone: String = "010-3786-5394"
-    ) {
-        try {
-            val sampleId = "ORD-20261112-G70334098"
-            val docRef = firestore.collection(ORDERS_COLLECTION).document(sampleId)
-            docRef.get().addOnSuccessListener { doc ->
-                if (!doc.exists()) {
-                    val sampleOrder = BookingItem(
-                        id = sampleId,
-                        userId = "g70334098",
-                        userEmail = ownerEmail,
-                        serviceTrim = "📅 예약 진료 (예약 O)",
-                        serviceType = "🏥 1:1 병원 안심 진료 동행",
-                        species = "강아지",
-                        petName = "초코",
-                        ownerName = ownerNick,
-                        ownerPhone = ownerPhone,
-                        pickupAddress = "부산 강서구 명지국제8로 230 (더샵명지퍼스트월드)",
-                        hospitalName = "닥터펫동물의료센터 (부산진구 개금동)",
-                        time = "2026.11.12 14:00 (진료 및 귀가 완료)",
-                        status = "5. 귀가 및 케어 완료",
-                        vehicleInfo = "발자국동행 전용 케어카 (박찬헌 가드 동행)",
-                        symptomNote = "📍 픽업: 부산 강서구 명지국제8로 230 | 증상: 정기 건강검진 및 슬개골 탈구 촉진 검사, 펫보험 진단서 발급 요청",
-                        estimatedPrice = "35,000원 (정산 완료)",
-                        isCompleted = true,
-                        doctorNote = "[신경계 및 근골격계 정밀 검진 결과]\n" +
-                            "1. 신체 검사: 체중 3.8kg, 체온 38.4℃(정상), 심박수 및 호흡수 모두 안정적인 정상 범위입니다.\n" +
-                            "2. 슬개골 탈구 촉진: 양측 슬개골 좌우 2기 유지 중이나, 염증 소견이나 보행 파행 증상은 관찰되지 않았습니다. 근육량이 양호하여 현재 수술 단계는 아니며, 관절 영양제 복용과 미끄럼 방지 매트 환경 유지를 권장합니다.\n" +
-                            "3. 귀/피부 검사: 외이도 청결 상태 양호, 경미한 피부 건조증에 대해 보습 약용 샴푸 처방 완료되었습니다.\n" +
-                            "4. 담당의 종합 소견: 아이가 병원 진료 및 대기 시간 동안 가드님 품에서 매우 얌전하고 안정적으로 협조해 주었습니다. 6개월 후 정기 리체크를 권장합니다.",
-                        prescription = "• 조제약: 관절 보조제(콘드로이틴/글루코사민) 30일분 하루 1회 식후 복용\n" +
-                            "• 약용 샴푸: 저자극 세라마이드 보습 샴푸 (주 1회 목욕 시 사용)\n" +
-                            "• 주의사항: 소파 및 침대 점프 착지 제한, 산책 시 평지 위주 20~30분 가벼운 운동 권장",
-                        doorlockPurged = true
-                    )
-                    syncOrderToCloud(sampleOrder, context)
-                }
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "ensureSampleReportOrderForUser error: ${e.message}")
-        }
-    }
-
-    /**
      * 10. 다중 반려동물, 복약 알리미, 예방접종, 의료 가계부, 보유 쿠폰 데이터를 Firestore users/{userId} 문서에 실시간 백업
      */
     fun syncUserExtendedDataToCloud(userId: String, fieldKey: String, jsonValue: String, timestamp: Long = System.currentTimeMillis()) {
@@ -1662,10 +1646,7 @@ object FirebaseSyncManager {
                         val cloudPointsTs = doc.getLong("points_ts") ?: 0L
                         val localPointsTs = prefs.getLong("user_points_${sanitized}_ts", 0L)
                         if (cloudPoints != null && (localPointsTs == 0L || cloudPointsTs > localPointsTs)) {
-                            val localLogsKey = if (sanitized.isNotBlank()) "point_logs_json_$sanitized" else "point_logs_json"
-                            val logsJson = prefs.getString(localLogsKey, null)
-                            val hasSpent = logsJson?.contains("\"amount\":-") == true || logsJson?.contains("\"isEarned\":false") == true
-                            val finalPoints = if (cloudPoints <= 0 && !hasSpent) 1000 else cloudPoints
+                            val finalPoints = cloudPoints.coerceAtLeast(0)
                             editor.putInt("user_points", finalPoints)
                             if (sanitized.isNotBlank()) {
                                 editor.putInt("user_points_$sanitized", finalPoints)
@@ -1756,34 +1737,36 @@ object FirebaseSyncManager {
         postUrl: String,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        try {
-            val cleanId = userId.ifBlank { userPhone }.trim().replace("[^a-zA-Z0-9_@.-]".toRegex(), "_")
-            val docId = if (cleanId.isNotBlank()) "blog_$cleanId" else "blog_${System.currentTimeMillis()}"
-            val data = hashMapOf<String, Any>(
-                "id" to docId,
-                "type" to "BLOG_YOUTUBE",
-                "category" to "📝 네이버 블로그 / 유튜브 포스팅",
-                "userId" to userId.ifBlank { userPhone },
-                "userName" to userName,
-                "userPhone" to userPhone,
-                "postUrl" to postUrl,
-                "content" to postUrl,
-                "rewardPoints" to 10000,
-                "status" to "검토 대기중 (관리자 확인 후 10,000P 지급)",
-                "submittedAt" to System.currentTimeMillis()
-            )
-            firestore.collection("event_submissions")
-                .document(docId)
-                .set(data, SetOptions.merge())
-                .addOnSuccessListener {
-                    onComplete?.invoke(true)
-                }
-                .addOnFailureListener {
-                    onComplete?.invoke(false)
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "submitBlogYoutubeEventToCloud error: ${e.message}")
-            onComplete?.invoke(false)
+        ensureFirebaseAuthSession {
+            try {
+                val cleanId = userId.ifBlank { userPhone }.trim().replace("[^a-zA-Z0-9_@.-]".toRegex(), "_")
+                val docId = if (cleanId.isNotBlank()) "blog_${cleanId}_${System.currentTimeMillis()}" else "blog_${System.currentTimeMillis()}"
+                val data = hashMapOf<String, Any>(
+                    "id" to docId,
+                    "type" to "BLOG_YOUTUBE",
+                    "category" to "📝 네이버 블로그 / 유튜브 포스팅",
+                    "userId" to userId.ifBlank { userPhone },
+                    "userName" to userName,
+                    "userPhone" to userPhone,
+                    "postUrl" to postUrl,
+                    "content" to postUrl,
+                    "rewardPoints" to 10000,
+                    "status" to "검토 대기",
+                    "submittedAt" to System.currentTimeMillis()
+                )
+                firestore.collection("event_submissions")
+                    .document(docId)
+                    .set(data)
+                    .addOnSuccessListener {
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener {
+                        onComplete?.invoke(false)
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "submitBlogYoutubeEventToCloud error: ${e.message}")
+                onComplete?.invoke(false)
+            }
         }
     }
 
@@ -1798,35 +1781,37 @@ object FirebaseSyncManager {
         reviewContent: String,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
-        try {
-            val cleanId = userId.ifBlank { userPhone }.trim().replace("[^a-zA-Z0-9_@.-]".toRegex(), "_")
-            val docId = if (cleanId.isNotBlank()) "review_${cleanId}_${System.currentTimeMillis() % 100000}" else "review_${System.currentTimeMillis()}"
-            val data = hashMapOf<String, Any>(
-                "id" to docId,
-                "type" to "PHOTO_REVIEW",
-                "category" to "📸 어플 내 생생후기 (사진+글 작성)",
-                "userId" to userId.ifBlank { userPhone },
-                "userName" to userName,
-                "userPhone" to userPhone,
-                "petInfo" to petInfo,
-                "postUrl" to "[앱 내 포토후기] $reviewContent",
-                "content" to reviewContent,
-                "rewardPoints" to 3000,
-                "status" to "검토 대기중 (관리자 확인 후 3,000P 지급)",
-                "submittedAt" to System.currentTimeMillis()
-            )
-            firestore.collection("event_submissions")
-                .document(docId)
-                .set(data, SetOptions.merge())
-                .addOnSuccessListener {
-                    onComplete?.invoke(true)
-                }
-                .addOnFailureListener {
-                    onComplete?.invoke(false)
-                }
-        } catch (e: Exception) {
-            Log.e(TAG, "submitPhotoReviewEventToCloud error: ${e.message}")
-            onComplete?.invoke(false)
+        ensureFirebaseAuthSession {
+            try {
+                val cleanId = userId.ifBlank { userPhone }.trim().replace("[^a-zA-Z0-9_@.-]".toRegex(), "_")
+                val docId = if (cleanId.isNotBlank()) "review_${cleanId}_${System.currentTimeMillis()}" else "review_${System.currentTimeMillis()}"
+                val data = hashMapOf<String, Any>(
+                    "id" to docId,
+                    "type" to "PHOTO_REVIEW",
+                    "category" to "📸 어플 내 생생후기 (사진+글 작성)",
+                    "userId" to userId.ifBlank { userPhone },
+                    "userName" to userName,
+                    "userPhone" to userPhone,
+                    "petInfo" to petInfo,
+                    "postUrl" to "[앱 내 포토후기] $reviewContent",
+                    "content" to reviewContent,
+                    "rewardPoints" to 3000,
+                    "status" to "검토 대기",
+                    "submittedAt" to System.currentTimeMillis()
+                )
+                firestore.collection("event_submissions")
+                    .document(docId)
+                    .set(data)
+                    .addOnSuccessListener {
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener {
+                        onComplete?.invoke(false)
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "submitPhotoReviewEventToCloud error: ${e.message}")
+                onComplete?.invoke(false)
+            }
         }
     }
 
@@ -1998,9 +1983,7 @@ object FirebaseSyncManager {
                         val cloudPointsTs = snapshot.getLong("points_ts") ?: 0L
                         val localPointsTs = prefs.getLong("user_points_${sanitized}_ts", 0L)
                         if (cloudPoints != null && (localPointsTs == 0L || cloudPointsTs > localPointsTs)) {
-                            val logsJson = prefs.getString(localLogsKey, null)
-                            val hasSpent = logsJson?.contains("\"amount\":-") == true || logsJson?.contains("\"isEarned\":false") == true
-                            val finalPoints = if (cloudPoints <= 0 && !hasSpent) 1000 else cloudPoints
+                            val finalPoints = cloudPoints.coerceAtLeast(0)
                             editor.putInt("user_points", finalPoints)
                             if (sanitized.isNotBlank()) {
                                 editor.putInt("user_points_$sanitized", finalPoints)
@@ -2310,11 +2293,7 @@ object FirebaseSyncManager {
                             trackingToken = token
                         )
                     )
-                    BaldongFirebaseMessagingService.sendLocalNotification(
-                        context,
-                        if (accept) "✅ 배차 수락 완료 (${booking.petName})" else "🔄 배차 거절 전송 (${booking.petName})",
-                        if (accept) "$guardName 배정이 확정되었습니다." else "거절 사유: ${rejectReason.ifBlank { "일정 불가" }}"
-                    )
+                    // 보호자 원격 푸시는 Cloud Functions(FCM)로 발송되므로 가드 기기 중복 로컬 알림 생략
                     onComplete?.invoke(true)
                 }
                 .addOnFailureListener { e ->

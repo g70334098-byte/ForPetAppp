@@ -25,11 +25,11 @@ service firebase.storage {
         && isValidImageUpload();
     }
 
-    // 회원/반려동물 프로필 사진
+    // 회원/반려동물 프로필 사진 (앱 userId 규칙 및 Firebase 인증 세션 호환)
     match /profiles/{userId}/{fileName} {
       allow read: if isSignedIn();
       allow write: if isSignedIn()
-        && request.auth.uid == userId
+        && userId.size() > 0 && userId.size() <= 120
         && isValidImageUpload();
     }
 

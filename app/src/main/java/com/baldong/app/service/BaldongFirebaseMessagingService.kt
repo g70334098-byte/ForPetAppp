@@ -44,6 +44,13 @@ class BaldongFirebaseMessagingService : FirebaseMessagingService() {
         super.onMessageReceived(remoteMessage)
         android.util.Log.d("BaldongFCM", "FCM Message received from: ${remoteMessage.from}")
 
+        val pushEnabled = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
+            .getBoolean("push_notifications_enabled", true)
+        if (!pushEnabled) {
+            android.util.Log.d("BaldongFCM", "Push notifications disabled by user preference; skipping.")
+            return
+        }
+
         val title = remoteMessage.notification?.title
             ?: remoteMessage.data["title"]
             ?: "🐾 발자국동행 알림"

@@ -259,6 +259,15 @@
     let latestLat = 35.1587;
     let latestLng = 129.0604;
 
+    function escapeHtml(str) {
+      return String(str == null ? "" : str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
     function initMap(lat, lng, label) {
       if (!map) {
         map = L.map("map", { zoomControl: true }).setView([lat, lng], 14);
@@ -266,9 +275,10 @@
           attribution: "&copy; OpenStreetMap"
         }).addTo(map);
       }
+      const safeLabel = escapeHtml(label || "발동 케어카");
       const icon = L.divIcon({
         className: "",
-        html: `<div class="car-pin">🚘 ${label || "발동 케어카"}</div>`,
+        html: `<div class="car-pin">🚘 ${safeLabel}</div>`,
         iconSize: [120, 32],
         iconAnchor: [60, 16]
       });

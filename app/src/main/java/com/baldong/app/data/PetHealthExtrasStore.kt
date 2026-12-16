@@ -26,29 +26,39 @@ object PetHealthExtrasStore {
         val parsed = parseWeightRecordsJson(raw)
         val normalizedFilter = petNameFilter?.trim().orEmpty()
         val list = if (parsed.isEmpty()) {
-            // 기존 프로필에 등록된 체중으로 첫 기준 기록 자동 생성
-            val currentPet = normalizedFilter.ifBlank { PersistentStorageManager.loadPetName(context, "우리 아이").ifBlank { "우리 아이" } }
-            val currentWeight = PersistentStorageManager.loadPetWeight(context, "4.5").toDoubleOrNull() ?: 4.5
-            val todayStr = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(Date())
-            listOf(
-                WeightRecord(
-                    id = "init_$currentPet",
-                    petName = currentPet,
-                    weightKg = currentWeight,
-                    dateText = todayStr,
-                    note = "프로필 기준 체중",
-                    recordedAt = System.currentTimeMillis() - 1000L
+            // 실제 등록된 반려동물과 체중이 있는 경우에만 기준 기록 표시 (미등록 가상 펫 자동 생성 금지)
+            val savedPet = normalizedFilter.ifBlank { PersistentStorageManager.loadPetName(context, "").trim() }
+            val currentWeight = PersistentStorageManager.loadPetWeight(context, "").toDoubleOrNull()
+            if (savedPet.isNotBlank() && currentWeight != null && currentWeight > 0.0) {
+                val todayStr = SimpleDateFormat("yyyy.MM.dd", Locale.KOREA).format(Date())
+                listOf(
+                    WeightRecord(
+                        id = "init_$savedPet",
+                        petName = savedPet,
+                        weightKg = currentWeight,
+                        dateText = todayStr,
+                        note = "프로필 기준 체중",
+                        recordedAt = System.currentTimeMillis() - 1000L
+                    )
                 )
-            )
+            } else {
+                emptyList()
+            }
         } else {
             parsed
         }
         return if (normalizedFilter.isEmpty()) {
             list.sortedBy { it.recordedAt }
         } else {
-            val filtered = list.filter { it.petName == normalizedFilter }
-            filtered.ifEmpty { list }.sortedBy { it.recordedAt }
+            list.filter { it.petName == normalizedFilter }.sortedBy { it.recordedAt }
         }
+    }
+
+    fun clearWeightRecords(context: Context) {
+        context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE).edit()
+            .remove(KEY_WEIGHT_RECORDS)
+            .remove(KEY_WEIGHT_RECORDS_TS)
+            .apply()
     }
 
     fun parseWeightRecordsJson(raw: String?): List<WeightRecord> {

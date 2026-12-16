@@ -6,8 +6,6 @@
     <title>발자국동행 가드 실시간 관제 지도</title>
     <link rel="stylesheet" href="leaflet.css" />
     <script src="leaflet.js"></script>
-    <!-- 🗺️ NAVER MAPS API V3 (Client ID: 6hlk7imesr) -->
-    <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=6hlk7imesr"></script>
     <style>
         * {
             box-sizing: border-box;
@@ -441,7 +439,7 @@
                     html: '<div class="guard-pin-container">' +
                           '<div class="guard-pin-card">' +
                           '<div class="guard-pin-icon">👨‍✈️</div>' +
-                          '<span class="guard-pin-title">박찬헌</span>' +
+                          '<span class="guard-pin-title">발동 가드</span>' +
                           '<span class="guard-pin-live">LIVE</span>' +
                           '</div>' +
                           '<div class="guard-pin-pointer"></div>' +
@@ -453,10 +451,10 @@
                 markers.car = L.marker([carLat, carLng], { icon: carIcon }).addTo(map);
                 markers.car.bindPopup(
                     '<div style="min-width:210px;">' +
-                    '<b style="font-size:14px;color:#0284c7;">🚙 발동 케어카 (부산 38가 5394)</b><br>' +
-                    '👨‍✈️ <b>담당 가드:</b> 박찬헌 가드<br>' +
+                    '<b style="font-size:14px;color:#0284c7;">🚙 발동 케어카 (출동 대기)</b><br>' +
+                    '👨‍✈️ <b>담당 가드:</b> 실시간 배정 대기<br>' +
                     '📍 <b>현재 위치:</b> 실시간 GPS 수신 중<br>' +
-                    '⚡ <b>운행 상태:</b> 1:1 안심 진료 동행 이송 중<br>' +
+                    '⚡ <b>운행 상태:</b> 1:1 안심 진료 동행 관제<br>' +
                     '<span style="font-size:11px;color:#64748b;">(위도: ' + carLat.toFixed(6) + ', 경도: ' + carLng.toFixed(6) + ')</span>' +
                     '</div>'
                 );

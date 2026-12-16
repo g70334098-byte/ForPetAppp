@@ -108,6 +108,18 @@ class MainActivity : ComponentActivity() {
 
     private var widgetBookingLaunchNonce by mutableIntStateOf(0)
     private var careCalendarLaunchNonce by mutableIntStateOf(0)
+    private var deepLinkTrackingUrl by mutableStateOf<String?>(null)
+
+    private fun extractTrackingDeepLink(incoming: Intent?): String? {
+        val data = incoming?.data ?: return null
+        val host = data.host?.lowercase(Locale.ROOT) ?: return null
+        val path = data.path?.lowercase(Locale.ROOT) ?: ""
+        return if ((host == "baldong.com" || host == "www.baldong.com") && path.startsWith("/track")) {
+            data.toString()
+        } else {
+            null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -118,6 +130,9 @@ class MainActivity : ComponentActivity() {
         }
         if (intent?.getBooleanExtra("open_care_calendar", false) == true) {
             careCalendarLaunchNonce += 1
+        }
+        extractTrackingDeepLink(intent)?.let { url ->
+            deepLinkTrackingUrl = url
         }
 
         try {
@@ -144,10 +159,17 @@ class MainActivity : ComponentActivity() {
             }
         } catch (_: Exception) {}
 
-        // 🔔 FCM 원격 푸시 토큰 취득 및 공지 토픽 구독
+        // 🔔 FCM 원격 푸시 토큰 취득 및 사용자 알림 ON/OFF 설정에 맞춘 토픽 구독 동기화
         try {
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("all_users")
-            com.google.firebase.messaging.FirebaseMessaging.getInstance().token
+            val pushEnabled = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
+                .getBoolean("push_notifications_enabled", true)
+            val fcm = com.google.firebase.messaging.FirebaseMessaging.getInstance()
+            if (pushEnabled) {
+                fcm.subscribeToTopic("all_users")
+            } else {
+                fcm.unsubscribeFromTopic("all_users")
+            }
+            fcm.token
                 .addOnSuccessListener { token ->
                     if (!token.isNullOrBlank()) {
                         getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
@@ -175,7 +197,10 @@ class MainActivity : ComponentActivity() {
                 BaldongApp(
                     widgetBookingLaunchNonce = widgetBookingLaunchNonce,
                     careCalendarLaunchNonce = careCalendarLaunchNonce,
-                    onResetWidgetBookingLaunch = { widgetBookingLaunchNonce = 0 }
+                    deepLinkTrackingUrl = deepLinkTrackingUrl,
+                    onResetWidgetBookingLaunch = { widgetBookingLaunchNonce = 0 },
+                    onResetCareCalendarLaunch = { careCalendarLaunchNonce = 0 },
+                    onDismissDeepLinkTracking = { deepLinkTrackingUrl = null }
                 )
             }
         }
@@ -190,6 +215,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra("open_care_calendar", false)) {
             careCalendarLaunchNonce += 1
         }
+        extractTrackingDeepLink(intent)?.let { url ->
+            deepLinkTrackingUrl = url
+        }
     }
 }
 
@@ -199,7 +227,10 @@ class MainActivity : ComponentActivity() {
 fun BaldongApp(
     widgetBookingLaunchNonce: Int = 0,
     careCalendarLaunchNonce: Int = 0,
-    onResetWidgetBookingLaunch: () -> Unit = {}
+    deepLinkTrackingUrl: String? = null,
+    onResetWidgetBookingLaunch: () -> Unit = {},
+    onResetCareCalendarLaunch: () -> Unit = {},
+    onDismissDeepLinkTracking: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("forpet_prefs", Context.MODE_PRIVATE) }
@@ -251,9 +282,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            271L
+            273L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.271"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.273"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -285,7 +316,7 @@ fun BaldongApp(
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            261L
+            273L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {
@@ -464,6 +495,7 @@ fun BaldongApp(
                     onLogout = {
                         PersistentStorageManager.clearUserSession(context)
                         onResetWidgetBookingLaunch()
+                        onResetCareCalendarLaunch()
                         showPetSetupOnSignUp = false
                         currentScreen = ScreenState.LOGIN
                     }
@@ -505,9 +537,68 @@ fun BaldongApp(
                     adminName = currentAdminName,
                     onLogout = {
                         onResetWidgetBookingLaunch()
+                        onResetCareCalendarLaunch()
                         currentScreen = ScreenState.LOGIN
                     }
                 )
+            }
+
+            if (!deepLinkTrackingUrl.isNullOrBlank()) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = onDismissDeepLinkTracking,
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    var trackedWebView by remember { mutableStateOf<android.webkit.WebView?>(null) }
+                    DisposableEffect(Unit) {
+                        onDispose {
+                            try {
+                                trackedWebView?.stopLoading()
+                                trackedWebView?.loadUrl("about:blank")
+                                trackedWebView?.destroy()
+                            } catch (_: Exception) {}
+                            trackedWebView = null
+                        }
+                    }
+                    Surface(modifier = Modifier.fillMaxSize(), color = Color.White) {
+                        Column(modifier = Modifier.fillMaxSize().systemBarsPadding()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF0F172A))
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "🐾 가족 실시간 케어 위치 추적",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 15.sp
+                                )
+                                TextButton(onClick = onDismissDeepLinkTracking) {
+                                    Text("닫기 ✕", color = Color(0xFFFBBF24), fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx ->
+                                    android.webkit.WebView(ctx).apply {
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        webViewClient = android.webkit.WebViewClient()
+                                        loadUrl(deepLinkTrackingUrl)
+                                        trackedWebView = this
+                                    }
+                                },
+                                update = { wv ->
+                                    if (wv.url != deepLinkTrackingUrl) {
+                                        wv.loadUrl(deepLinkTrackingUrl)
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
             }
         }
     }

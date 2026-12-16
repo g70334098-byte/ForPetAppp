@@ -27,6 +27,9 @@ object CloudBitmapCache {
     fun put(key: String, bitmap: Bitmap) {
         if (!bitmap.isRecycled) cache.put(key, bitmap)
     }
+    fun remove(key: String) {
+        cache.remove(key)
+    }
 }
 
 /**
@@ -77,18 +80,28 @@ fun rememberCloudImageBitmap(uriOrUrl: String?): Bitmap? {
     return bitmap
 }
 
-fun savePetImageToInternalStorage(context: Context, uri: Uri): String? {
+/**
+ * 📸 갤러리 임시 content:// URI를 앱 내부 영구 저장소로 고유 파일명 복사 (다중 펫/영수증/후기 사진 보존)
+ */
+fun saveImageToInternalStorage(context: Context, uri: Uri, prefix: String = "img"): String? {
     return try {
         val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-        val outputFile = File(context.filesDir, "saved_pet_profile.jpg")
+        val uniqueSuffix = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
+        val outputFile = File(context.filesDir, "${prefix}_${uniqueSuffix}.jpg")
         val outputStream = FileOutputStream(outputFile)
         inputStream.use { input ->
             outputStream.use { output ->
                 input.copyTo(output)
             }
         }
-        Uri.fromFile(outputFile).toString()
+        val fileUri = Uri.fromFile(outputFile).toString()
+        CloudBitmapCache.remove(fileUri)
+        fileUri
     } catch (_: Exception) {
         uri.toString()
     }
+}
+
+fun savePetImageToInternalStorage(context: Context, uri: Uri): String? {
+    return saveImageToInternalStorage(context, uri, prefix = "pet_profile")
 }

@@ -118,6 +118,11 @@ fun fetchRealDeviceLocation(context: android.content.Context, onLocationResult: 
                 location = locationManager.getLastKnownLocation(android.location.LocationManager.NETWORK_PROVIDER)
             }
 
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            fun deliverResult(text: String) {
+                mainHandler.post { onLocationResult(text) }
+            }
+
             if (location != null) {
                 val lat = location.latitude
                 val lng = location.longitude
@@ -132,42 +137,50 @@ fun fetchRealDeviceLocation(context: android.content.Context, onLocationResult: 
                                 val district = addr.subLocality ?: addr.thoroughfare ?: ""
                                 val addressStr = "$city $district".trim()
                                 if (addressStr.isNotEmpty()) {
-                                    onLocationResult("📍 $addressStr (실제 GPS 수신)")
+                                    deliverResult("📍 $addressStr (실제 GPS 수신)")
                                 } else {
-                                    onLocationResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                                    deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
                                 }
                             } else {
-                                onLocationResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                                deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
                             }
                         }
 
                         override fun onError(errorMessage: String?) {
-                            onLocationResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                            deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
                         }
                     })
                 } else {
-                    @Suppress("DEPRECATION")
-                    val addresses = geocoder.getFromLocation(lat, lng, 1)
-                    if (!addresses.isNullOrEmpty()) {
-                        val addr = addresses[0]
-                        val city = addr.locality ?: addr.adminArea ?: ""
-                        val district = addr.subLocality ?: addr.thoroughfare ?: ""
-                        val addressStr = "$city $district".trim()
-                        if (addressStr.isNotEmpty()) {
-                            onLocationResult("📍 $addressStr (실제 GPS 수신)")
-                        } else {
-                            onLocationResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                    java.util.concurrent.Executors.newSingleThreadExecutor().execute {
+                        try {
+                            @Suppress("DEPRECATION")
+                            val addresses = geocoder.getFromLocation(lat, lng, 1)
+                            if (!addresses.isNullOrEmpty()) {
+                                val addr = addresses[0]
+                                val city = addr.locality ?: addr.adminArea ?: ""
+                                val district = addr.subLocality ?: addr.thoroughfare ?: ""
+                                val addressStr = "$city $district".trim()
+                                if (addressStr.isNotEmpty()) {
+                                    deliverResult("📍 $addressStr (실제 GPS 수신)")
+                                } else {
+                                    deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                                }
+                            } else {
+                                deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
+                            }
+                        } catch (_: Exception) {
+                            deliverResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
                         }
-                    } else {
-                        onLocationResult("📍 GPS 수신 완료 (${String.format(java.util.Locale.KOREA, "%.3f, %.3f", lat, lng)})")
                     }
                 }
             } else {
-                onLocationResult("📍 GPS 위치 수신 완료")
+                deliverResult("📍 GPS 위치 수신 완료")
             }
         }
     } catch (_: Exception) {
-        onLocationResult("📍 GPS 위치 연결 완료")
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            onLocationResult("📍 GPS 위치 연결 완료")
+        }
     }
 }
 
@@ -564,8 +577,17 @@ object PersistentStorageManager {
             remove("pet_expense_list_json_ts")
             remove("favorite_hospitals_json")
             remove("favorite_addresses_json")
+            remove("marketing_consent_agreed")
         }
+        com.baldong.app.data.PetHealthExtrasStore.clearWeightRecords(context)
     }
+
+    fun saveMarketingConsent(context: android.content.Context, agreed: Boolean) {
+        getPrefs(context).edit(commit = true) { putBoolean("marketing_consent_agreed", agreed) }
+    }
+
+    fun loadMarketingConsent(context: android.content.Context): Boolean =
+        getPrefs(context).getBoolean("marketing_consent_agreed", false)
 
     fun loadUserId(context: android.content.Context): String {
         val id = getPrefs(context).getString("user_id", "") ?: ""

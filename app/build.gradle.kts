@@ -26,8 +26,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 272
-        versionName = "1.0.272"
+        versionCode = 273
+        versionName = "1.0.273"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -40,24 +40,34 @@ android {
         localeFilters += listOf("ko")
     }
 
+    val releaseStorePassword = System.getenv("KEYSTORE_STORE_PASSWORD")
+        ?: localProperties.getProperty("KEYSTORE_STORE_PASSWORD")
+        ?: ""
+    val releaseKeyAlias = System.getenv("KEYSTORE_KEY_ALIAS")
+        ?: localProperties.getProperty("KEYSTORE_KEY_ALIAS")
+        ?: "baldong"
+    val releaseKeyPassword = System.getenv("KEYSTORE_KEY_PASSWORD")
+        ?: localProperties.getProperty("KEYSTORE_KEY_PASSWORD")
+        ?: ""
+    val releaseKeystoreFile = file("${rootProject.projectDir}/baldong-release-key.jks")
+    val hasReleaseSigning = releaseKeystoreFile.exists() && releaseStorePassword.isNotBlank() && releaseKeyPassword.isNotBlank()
+
     signingConfigs {
-        create("release") {
-            storeFile = file("${rootProject.projectDir}/baldong-release-key.jks")
-            storePassword = System.getenv("KEYSTORE_STORE_PASSWORD") 
-                ?: localProperties.getProperty("KEYSTORE_STORE_PASSWORD") 
-                ?: "baldong1234"
-            keyAlias = System.getenv("KEYSTORE_KEY_ALIAS") 
-                ?: localProperties.getProperty("KEYSTORE_KEY_ALIAS") 
-                ?: "baldong"
-            keyPassword = System.getenv("KEYSTORE_KEY_PASSWORD") 
-                ?: localProperties.getProperty("KEYSTORE_KEY_PASSWORD") 
-                ?: "baldong1234"
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
         release {
             isMinifyEnabled = true
@@ -69,7 +79,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {
@@ -177,7 +189,7 @@ abstract class ExportReleaseArtifactTask : DefaultTask() {
     }
 }
 
-val exportVersionName = android.defaultConfig.versionName ?: "1.0.271"
+val exportVersionName = android.defaultConfig.versionName ?: "1.0.273"
 val exportUserHome = File(System.getProperty("user.home"))
 val exportDesktopCandidates = listOf(
     File(exportUserHome, "OneDrive/Desktop"),

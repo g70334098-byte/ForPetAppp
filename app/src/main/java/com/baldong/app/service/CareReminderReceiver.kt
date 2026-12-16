@@ -101,3 +101,17 @@ class CareReminderReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * 🔁 기기 재부팅 / 앱 업데이트 후 투약·예방접종 알람 자동 복구 리시버
+ */
+class CareReminderBootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            try {
+                CareReminderScheduler.scheduleAllCareReminders(context.applicationContext)
+            } catch (_: Exception) {}
+        }
+    }
+}

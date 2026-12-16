@@ -573,7 +573,12 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            val canDispatchGuard = !order.isCompleted &&
+                                                !order.status.contains("취소") &&
+                                                !order.status.contains("환불") &&
+                                                !order.dispatchStatus.contains("취소")
                                             Button(
+                                                enabled = canDispatchGuard,
                                                 onClick = {
                                                     val guards = AuthSecurityHelper.guardDirectory
                                                     val currentIdx = guards.indexOfFirst { it.name == order.assignedGuardName }
@@ -592,7 +597,11 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                                             ) {
-                                                Text("👨‍✈️ 가드 배차", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                Text(
+                                                    if (canDispatchGuard) "👨‍✈️ 가드 배차" else "배차 불가",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
 
                                             Button(

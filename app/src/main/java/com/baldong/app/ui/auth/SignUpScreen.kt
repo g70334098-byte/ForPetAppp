@@ -115,6 +115,7 @@ fun SignUpScreen(
                 PersistentStorageManager.saveUserId(context, targetUserId)
                 PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
                 PersistentStorageManager.saveUserProvider(context, currentProvider)
+                PersistentStorageManager.saveMarketingConsent(context, agreeMarketing)
                 PersistentStorageManager.saveUserPoints(context, existingPts, targetUserId)
                 PersistentStorageManager.saveOwnerRealName(context, existingName)
                 PersistentStorageManager.saveUserProfile(
@@ -162,6 +163,7 @@ fun SignUpScreen(
                     PersistentStorageManager.saveUserId(context, targetUserId)
                     PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
                     PersistentStorageManager.saveUserProvider(context, currentProvider)
+                    PersistentStorageManager.saveMarketingConsent(context, agreeMarketing)
                     PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
                     PersistentStorageManager.saveOwnerRealName(context, finalName)
                     PersistentStorageManager.saveUserProfile(

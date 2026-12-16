@@ -56,8 +56,8 @@ class BaldongAppWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_tv_badge, badgeText)
             } else {
                 views.setTextViewText(R.id.widget_tv_status, "예약된 안심 동행 일정이 없습니다.")
-                views.setTextViewText(R.id.widget_tv_destination, "발자국동행 앱에서 24시 케어카를 예약하세요.")
-                views.setTextViewText(R.id.widget_tv_vehicle, "🚗 24시 응급/예약 항시 대기 중")
+                views.setTextViewText(R.id.widget_tv_destination, "발자국동행 앱에서 안심 케어카를 예약하세요.")
+                views.setTextViewText(R.id.widget_tv_vehicle, "🚗 연중무휴 09:00~19:00 안심 케어 대기 중")
                 views.setTextViewText(R.id.widget_tv_badge, "대기 중")
             }
 

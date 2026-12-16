@@ -7,8 +7,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -196,6 +198,8 @@ fun LoginScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFEFE5D5))
+            .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
@@ -501,9 +505,17 @@ fun LoginScreen(
                                 errorMessage = ""
                                 com.google.firebase.auth.FirebaseAuth.getInstance()
                                     .signInWithEmailAndPassword("$trimmedId@baldong.com", trimmedPw)
-                                    .addOnCompleteListener {
-                                        Toast.makeText(context, "👑 총괄 대표 관리자 대시보드 ($verifiedAdminName)로 로그인되었습니다!", Toast.LENGTH_SHORT).show()
-                                        onLoginSuccess(true, true, verifiedAdminName)
+                                    .addOnCompleteListener { task ->
+                                        if (task.isSuccessful) {
+                                            Toast.makeText(context, "👑 총괄 대표 관리자 대시보드 ($verifiedAdminName)로 로그인되었습니다!", Toast.LENGTH_SHORT).show()
+                                            onLoginSuccess(true, true, verifiedAdminName)
+                                        } else {
+                                            errorMessage = "⚠️ 서버 관리자 인증 실패: ${task.exception?.localizedMessage ?: "네트워크 또는 Firebase 계정 상태를 확인해 주세요."}"
+                                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                                            FirebaseSyncManager.ensureFirebaseAuthSession {
+                                                onLoginSuccess(true, true, verifiedAdminName)
+                                            }
+                                        }
                                     }
                                 return@Button
                             }
@@ -554,7 +566,20 @@ fun LoginScreen(
 
                                 com.google.firebase.auth.FirebaseAuth.getInstance()
                                     .signInWithEmailAndPassword("$trimmedId@baldong.com", trimmedPw)
-                                    .addOnCompleteListener { finishGuardSignIn() }
+                                    .addOnCompleteListener { task ->
+                                        if (task.isSuccessful) {
+                                            finishGuardSignIn()
+                                        } else {
+                                            Toast.makeText(
+                                                context,
+                                                "⚠️ 가드 클라우드 인증 지연(${task.exception?.localizedMessage ?: "네트워크 확인"}) — 익명 세션으로 복구 시도합니다.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            FirebaseSyncManager.ensureFirebaseAuthSession {
+                                                finishGuardSignIn()
+                                            }
+                                        }
+                                    }
                             } else {
                                 errorMessage = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
                                 Toast.makeText(context, "아이디 및 비밀번호를 확인해 주세요.", Toast.LENGTH_SHORT).show()

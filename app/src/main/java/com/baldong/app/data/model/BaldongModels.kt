@@ -24,14 +24,14 @@ data class PetProfile(
     val id: String = System.currentTimeMillis().toString(),
     val imageUriStr: String? = null,
     val species: String = "강아지",
-    val name: String = "초코",
+    val name: String = "",
     val ownerRealName: String = "",
-    val type: String = "말티즈",
+    val type: String = "",
     val gender: String = "남아",
     val neutered: Boolean = true,
-    val weight: String = "4.5",
-    val hospital: String = "명지24시온누리메디컬센터",
-    val symptoms: String = "슬개골 탈구 2기, 정기 검진 권장",
+    val weight: String = "",
+    val hospital: String = "",
+    val symptoms: String = "",
     val birthMillis: Long? = null,
     val petTags: String = "",
 )
@@ -48,8 +48,9 @@ data class WeightRecord(
 
 fun generateFormattedOrderId(): String {
     val now = java.util.Date()
-    val dateStr = java.text.SimpleDateFormat("yyyyMMddHHmm", java.util.Locale.KOREAN).format(now)
-    return "$dateStr-1"
+    val dateStr = java.text.SimpleDateFormat("yyyyMMddHHmmss", java.util.Locale.KOREAN).format(now)
+    val suffix = java.util.UUID.randomUUID().toString().replace("-", "").take(4).uppercase(java.util.Locale.US)
+    return "$dateStr-$suffix"
 }
 
 // 📅 예약 정보 데이터 클래스 (3가지 트림: 긴급 55,000원 / 당일미예약 38,500원 / 예약진료 33,000원)

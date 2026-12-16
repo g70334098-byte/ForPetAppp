@@ -90,19 +90,24 @@ async function sendPushToCustomer({ userId, userEmail, title, body, data = {} })
     return false;
   }
 
-  await admin.messaging().send({
-    token,
-    notification: { title, body },
-    data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? "")])),
-    android: {
-      priority: "high",
-      notification: {
-        channelId: "baldong_urgent_channel",
-        sound: "default",
+  try {
+    await admin.messaging().send({
+      token,
+      notification: { title, body },
+      data: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? "")])),
+      android: {
+        priority: "high",
+        notification: {
+          channelId: "baldong_urgent_channel",
+          sound: "default",
+        },
       },
-    },
-  });
-  return true;
+    });
+    return true;
+  } catch (err) {
+    logger.warn("Customer FCM send failed (stale/invalid token ignored)", { userId, userEmail, error: String(err) });
+    return false;
+  }
 }
 
 /**
@@ -117,34 +122,38 @@ exports.onOrderCreated = onDocumentCreated(
     const orderId = event.params.orderId;
     const petName = order.petName || "반려동물";
     const hospitalName = order.hospitalName || "지정 병원";
-    const trackingToken = order.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}`;
+    const trackingToken = order.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`;
     const trackingUrl = `https://baldong.com/track.html?t=${encodeURIComponent(trackingToken)}`;
 
     // 1) 가드 전원에게 신규 배차 호출 원격 FCM 푸시 발송
-    const guardSnaps = await db.collection("guard_accounts").get();
-    const guardTokens = guardSnaps.docs
-      .map((d) => d.data()?.fcmToken)
-      .filter((t) => typeof t === "string" && t.length > 10);
+    try {
+      const guardSnaps = await db.collection("guard_accounts").get();
+      const guardTokens = guardSnaps.docs
+        .map((d) => d.data()?.fcmToken)
+        .filter((t) => typeof t === "string" && t.length > 10);
 
-    if (guardTokens.length > 0) {
-      await admin.messaging().sendEachForMulticast({
-        tokens: [...new Set(guardTokens)],
-        notification: {
-          title: `🚨 신규 동행 배차 요청 (${petName})`,
-          body: `${hospitalName} · ${order.time || "즉시 확인"} | 앱에서 배차 수락/거절을 선택해 주세요.`,
-        },
-        data: { type: "NEW_DISPATCH", orderId },
-        android: { priority: "high" },
-      });
-    } else {
-      await admin.messaging().send({
-        topic: "guards",
-        notification: {
-          title: `🚨 신규 동행 배차 요청 (${petName})`,
-          body: `${hospitalName} · 앱에서 배차 수락/거절을 선택해 주세요.`,
-        },
-        data: { type: "NEW_DISPATCH", orderId },
-      });
+      if (guardTokens.length > 0) {
+        await admin.messaging().sendEachForMulticast({
+          tokens: [...new Set(guardTokens)],
+          notification: {
+            title: `🚨 신규 동행 배차 요청 (${petName})`,
+            body: `${hospitalName} · ${order.time || "즉시 확인"} | 앱에서 배차 수락/거절을 선택해 주세요.`,
+          },
+          data: { type: "NEW_DISPATCH", orderId },
+          android: { priority: "high" },
+        });
+      } else {
+        await admin.messaging().send({
+          topic: "guards",
+          notification: {
+            title: `🚨 신규 동행 배차 요청 (${petName})`,
+            body: `${hospitalName} · 앱에서 배차 수락/거절을 선택해 주세요.`,
+          },
+          data: { type: "NEW_DISPATCH", orderId },
+        });
+      }
+    } catch (fcmErr) {
+      logger.warn("onOrderCreated FCM dispatch failed (continuing to Alimtalk)", { orderId, error: String(fcmErr) });
     }
 
     // 2) 보호자 카카오 알림톡 접수 확인 + 가족용 실시간 추적 링크 발송
@@ -176,7 +185,7 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     const petName = after.petName || "반려동물";
     const hospitalName = after.hospitalName || "동물병원";
     const guardName = after.assignedGuardName || "담당 가드";
-    const trackingToken = after.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}`;
+    const trackingToken = after.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`;
     const trackingUrl = `https://baldong.com/track.html?t=${encodeURIComponent(trackingToken)}`;
 
     let title = `🐾 ${petName} 동행 상태 업데이트`;
@@ -198,16 +207,20 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     } else if (dispatchChanged && isCancelled) {
       title = `❌ ${petName} 동행 예약 취소 완료`;
       body = `${hospitalName} 동행 예약이 취소 처리되었습니다.`;
-      // 취소 시 가드 토픽에도 즉시 알림 전송
-      await admin.messaging().send({
-        topic: "guards",
-        notification: {
-          title: `❌ 예약 취소 안내 (${petName})`,
-          body: `${hospitalName} · ${after.cancelReason || "보호자 직접 취소"}`,
-        },
-        data: { type: "ORDER_CANCELLED", orderId },
-        android: { priority: "high" },
-      });
+      // 취소 시 가드 토픽에도 즉시 알림 전송 (실패해도 알림톡은 계속 진행)
+      try {
+        await admin.messaging().send({
+          topic: "guards",
+          notification: {
+            title: `❌ 예약 취소 안내 (${petName})`,
+            body: `${hospitalName} · ${after.cancelReason || "보호자 직접 취소"}`,
+          },
+          data: { type: "ORDER_CANCELLED", orderId },
+          android: { priority: "high" },
+        });
+      } catch (cancelFcmErr) {
+        logger.warn("Cancel guard topic FCM failed", { orderId, error: String(cancelFcmErr) });
+      }
     } else if (dispatchChanged && isRefunded) {
       title = `💳 ${petName} 예약 환불 취소 완료`;
       body = `${hospitalName} 예약의 가결제 환불 취소가 완료되었습니다.`;

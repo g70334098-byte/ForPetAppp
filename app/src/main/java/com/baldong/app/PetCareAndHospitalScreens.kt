@@ -1399,7 +1399,9 @@ fun PetMedicalExpenseDialog(
         val receiptPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
         ) { uri: Uri? ->
-            receiptUriStr = uri?.toString()
+            receiptUriStr = uri?.let {
+                com.baldong.app.util.saveImageToInternalStorage(context, it, "receipt") ?: it.toString()
+            }
         }
 
         AlertDialog(
@@ -1606,27 +1608,20 @@ fun PetMedicalExpenseDialog(
     }
 }
 
-// 💉 반려동물 D-Day 일정 데이터 클래스
-data class PetDDayItem(
-    val id: String = System.currentTimeMillis().toString(),
-    val title: String,
-    val targetDateMillis: Long
-)
-
 // 🐶 반려동물 프로필 화면
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyPetDetailScreen(
     savedImageUri: Uri? = null,
     savedPetSpecies: String = "강아지",
-    savedPetName: String = "초코",
-    savedOwnerRealName: String = "홍길동",
-    savedPetType: String = "말티즈",
+    savedPetName: String = "",
+    savedOwnerRealName: String = "",
+    savedPetType: String = "",
     savedGender: String = "남아",
     savedIsNeutered: Boolean = true,
-    savedPetWeight: String = "4.5",
-    savedPetHospital: String = "명지24시온누리메디컬센터",
-    savedPetSymptoms: String = "구토 및 식욕 부진, 슬개골 탈구 2기",
+    savedPetWeight: String = "",
+    savedPetHospital: String = "",
+    savedPetSymptoms: String = "",
     savedBirthMillis: Long? = null,
     onSavePetProfile: (Uri?, String, String, String, String, String, Boolean, String, String, String, Long?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> }
 ) {
@@ -1642,19 +1637,20 @@ fun MyPetDetailScreen(
         if (found >= 0) found else 0
     }
     var selectedPetIndex by remember { mutableIntStateOf(initialIdx) }
-    val currentActivePet = petProfileList.getOrNull(initialIdx)
+    val currentActivePet = petProfileList.getOrNull(selectedPetIndex)
+    val activePetKey = currentActivePet?.id ?: "empty"
 
-    var petImageUri by remember(savedImageUri) { mutableStateOf(currentActivePet?.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } } ?: savedImageUri) }
-    var petSpecies by remember(savedPetSpecies) { mutableStateOf(currentActivePet?.species ?: savedPetSpecies) }
-    var petName by remember(savedPetName) { mutableStateOf(currentActivePet?.name ?: savedPetName) }
-    var ownerRealName by remember(savedOwnerRealName) { mutableStateOf(currentActivePet?.ownerRealName ?: savedOwnerRealName) }
-    var petType by remember(savedPetType) { mutableStateOf(currentActivePet?.type ?: savedPetType) }
-    var selectedGender by remember(savedGender) { mutableStateOf(currentActivePet?.gender ?: savedGender) }
-    var isNeutered by remember(savedIsNeutered) { mutableStateOf(currentActivePet?.neutered ?: savedIsNeutered) }
-    var petWeight by remember(savedPetWeight) { mutableStateOf(currentActivePet?.weight ?: savedPetWeight) }
-    var petHospital by remember(savedPetHospital) { mutableStateOf(currentActivePet?.hospital ?: savedPetHospital) }
-    var petSymptoms by remember(savedPetSymptoms) { mutableStateOf(currentActivePet?.symptoms ?: savedPetSymptoms) }
-    var selectedBirthMillis by remember(savedBirthMillis) { mutableStateOf(currentActivePet?.birthMillis ?: savedBirthMillis) }
+    var petImageUri by remember(activePetKey) { mutableStateOf(currentActivePet?.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } } ?: savedImageUri) }
+    var petSpecies by remember(activePetKey) { mutableStateOf(currentActivePet?.species ?: savedPetSpecies) }
+    var petName by remember(activePetKey) { mutableStateOf(currentActivePet?.name ?: savedPetName) }
+    var ownerRealName by remember(activePetKey) { mutableStateOf(currentActivePet?.ownerRealName?.ifBlank { savedOwnerRealName } ?: savedOwnerRealName) }
+    var petType by remember(activePetKey) { mutableStateOf(currentActivePet?.type ?: savedPetType) }
+    var selectedGender by remember(activePetKey) { mutableStateOf(currentActivePet?.gender ?: savedGender) }
+    var isNeutered by remember(activePetKey) { mutableStateOf(currentActivePet?.neutered ?: savedIsNeutered) }
+    var petWeight by remember(activePetKey) { mutableStateOf(currentActivePet?.weight ?: savedPetWeight) }
+    var petHospital by remember(activePetKey) { mutableStateOf(currentActivePet?.hospital ?: savedPetHospital) }
+    var petSymptoms by remember(activePetKey) { mutableStateOf(currentActivePet?.symptoms ?: savedPetSymptoms) }
+    var selectedBirthMillis by remember(activePetKey) { mutableStateOf(currentActivePet?.birthMillis ?: savedBirthMillis) }
     var genderDropdownExpanded by remember { mutableStateOf(false) }
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
@@ -1681,7 +1677,7 @@ fun MyPetDetailScreen(
         val aText = if (age < 0) "0살" else "${age}살"
         Pair(bText, aText)
     } else {
-        Pair("2021년 05월 12일", "3살")
+        Pair("생년월일 미등록", "나이 미등록")
     }
 
     LazyColumn(
@@ -1722,6 +1718,7 @@ fun MyPetDetailScreen(
                                             }
                                             if (petProfileList.isNotEmpty()) {
                                                 val nextPet = petProfileList[selectedPetIndex]
+                                                val nextUri = nextPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
                                                 petName = nextPet.name
                                                 petSpecies = nextPet.species
                                                 petType = nextPet.type
@@ -1731,8 +1728,22 @@ fun MyPetDetailScreen(
                                                 petHospital = nextPet.hospital
                                                 petSymptoms = nextPet.symptoms
                                                 selectedBirthMillis = nextPet.birthMillis
-                                                petImageUri = nextPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
+                                                ownerRealName = nextPet.ownerRealName.ifBlank { savedOwnerRealName }
+                                                petImageUri = nextUri
                                                 PersistentStorageManager.saveActivePetId(context, nextPet.id)
+                                                onSavePetProfile(
+                                                    nextUri,
+                                                    nextPet.species,
+                                                    nextPet.name,
+                                                    ownerRealName,
+                                                    nextPet.type,
+                                                    nextPet.gender,
+                                                    nextPet.neutered,
+                                                    nextPet.weight,
+                                                    nextPet.hospital,
+                                                    nextPet.symptoms,
+                                                    nextPet.birthMillis
+                                                )
                                             }
                                             PersistentStorageManager.saveMultiPetList(context, petProfileList)
                                             Toast.makeText(context, "🗑️ [${removedName}] 프로필이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
@@ -1767,6 +1778,7 @@ fun MyPetDetailScreen(
                                 onClick = {
                                     selectedPetIndex = idx
                                     val targetPet = petProfileList[idx]
+                                    val targetUri = targetPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
                                     petName = targetPet.name
                                     petSpecies = targetPet.species
                                     petType = targetPet.type
@@ -1776,9 +1788,23 @@ fun MyPetDetailScreen(
                                     petHospital = targetPet.hospital
                                     petSymptoms = targetPet.symptoms
                                     selectedBirthMillis = targetPet.birthMillis
-                                    ownerRealName = targetPet.ownerRealName
-                                    petImageUri = targetPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
+                                    ownerRealName = targetPet.ownerRealName.ifBlank { savedOwnerRealName }
+                                    petImageUri = targetUri
+                                    isSaved = false
                                     PersistentStorageManager.saveActivePetId(context, targetPet.id)
+                                    onSavePetProfile(
+                                        targetUri,
+                                        targetPet.species,
+                                        targetPet.name,
+                                        ownerRealName,
+                                        targetPet.type,
+                                        targetPet.gender,
+                                        targetPet.neutered,
+                                        targetPet.weight,
+                                        targetPet.hospital,
+                                        targetPet.symptoms,
+                                        targetPet.birthMillis
+                                    )
                                 },
                                 label = { Text("${if (pet.species == "강아지") "🐶" else "🐱"} ${pet.name}", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
@@ -2020,28 +2046,55 @@ fun MyPetDetailScreen(
 
                     Button(
                         onClick = {
+                            if (petName.trim().isEmpty()) {
+                                Toast.makeText(context, "반려동물 이름을 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
                             isSaved = true
-                            if (selectedPetIndex < petProfileList.size) {
+                            val trimmedName = petName.trim()
+                            val trimmedType = petType.trim()
+                            val trimmedWeight = petWeight.trim()
+                            val trimmedHospital = petHospital.trim()
+                            val trimmedSymptoms = petSymptoms.trim()
+                            if (selectedPetIndex in petProfileList.indices) {
                                 val currentPet = petProfileList[selectedPetIndex]
                                 val updatedPet = currentPet.copy(
-                                    name = petName,
+                                    name = trimmedName,
                                     species = petSpecies,
                                     ownerRealName = ownerRealName,
-                                    type = petType,
+                                    type = trimmedType,
                                     gender = selectedGender,
                                     neutered = isNeutered,
-                                    weight = petWeight,
-                                    hospital = petHospital,
-                                    symptoms = petSymptoms,
+                                    weight = trimmedWeight,
+                                    hospital = trimmedHospital,
+                                    symptoms = trimmedSymptoms,
                                     birthMillis = selectedBirthMillis,
                                     imageUriStr = petImageUri?.toString()
                                 )
                                 petProfileList[selectedPetIndex] = updatedPet
                                 PersistentStorageManager.saveMultiPetList(context, petProfileList)
                                 PersistentStorageManager.saveActivePetId(context, updatedPet.id)
+                            } else {
+                                val createdPet = PetProfile(
+                                    name = trimmedName,
+                                    species = petSpecies,
+                                    ownerRealName = ownerRealName,
+                                    type = trimmedType,
+                                    gender = selectedGender,
+                                    neutered = isNeutered,
+                                    weight = trimmedWeight,
+                                    hospital = trimmedHospital,
+                                    symptoms = trimmedSymptoms,
+                                    birthMillis = selectedBirthMillis,
+                                    imageUriStr = petImageUri?.toString()
+                                )
+                                petProfileList.add(createdPet)
+                                selectedPetIndex = petProfileList.lastIndex
+                                PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                                PersistentStorageManager.saveActivePetId(context, createdPet.id)
                             }
-                            onSavePetProfile(petImageUri, petSpecies, petName, ownerRealName, petType, selectedGender, isNeutered, petWeight, petHospital, petSymptoms, selectedBirthMillis)
-                            Toast.makeText(context, "💾 반려동물('$petName') 프로필 데이터가 상단 탭 및 디스크 파일에 영구 저장되었습니다!", Toast.LENGTH_LONG).show()
+                            onSavePetProfile(petImageUri, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
+                            Toast.makeText(context, "💾 반려동물('$trimmedName') 프로필 데이터가 상단 탭 및 디스크 파일에 영구 저장되었습니다!", Toast.LENGTH_LONG).show()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2095,11 +2148,19 @@ fun MyPetDetailScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        if (newPetNameInput.isNotEmpty()) {
+                        if (newPetNameInput.trim().isNotEmpty()) {
                             val newPet = PetProfile(
                                 name = newPetNameInput.trim(),
                                 species = newPetSpeciesInput,
-                                type = if (newPetSpeciesInput == "강아지") "푸들" else "코리안숏헤어"
+                                ownerRealName = ownerRealName.ifBlank { savedOwnerRealName },
+                                type = if (newPetSpeciesInput == "강아지") "푸들" else "코리안숏헤어",
+                                gender = "남아",
+                                neutered = true,
+                                weight = "",
+                                hospital = "",
+                                symptoms = "",
+                                birthMillis = null,
+                                imageUriStr = null
                             )
                             petProfileList.add(newPet)
                             PersistentStorageManager.saveMultiPetList(context, petProfileList)
@@ -2108,6 +2169,27 @@ fun MyPetDetailScreen(
                             petName = newPet.name
                             petSpecies = newPet.species
                             petType = newPet.type
+                            selectedGender = newPet.gender
+                            isNeutered = newPet.neutered
+                            petWeight = ""
+                            petHospital = ""
+                            petSymptoms = ""
+                            selectedBirthMillis = null
+                            petImageUri = null
+                            isSaved = false
+                            onSavePetProfile(
+                                null,
+                                newPet.species,
+                                newPet.name,
+                                newPet.ownerRealName,
+                                newPet.type,
+                                newPet.gender,
+                                newPet.neutered,
+                                "",
+                                "",
+                                "",
+                                null
+                            )
                             Toast.makeText(context, "🎉 [${newPet.name}] 아이 프로필이 추가되었습니다!", Toast.LENGTH_SHORT).show()
                             newPetNameInput = ""
                             showAddPetModal = false

@@ -300,20 +300,23 @@ fun MyPageScreen(
 
                                 PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
                                 PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetail, PersistentStorageManager.loadRegisteredCard(context))
-                                PersistentStorageManager.savePetProfile(
-                                    context = context,
-                                    imageUriStr = PersistentStorageManager.loadPetImageUri(context),
-                                    species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
-                                    name = PersistentStorageManager.loadPetName(context, "초코"),
-                                    owner = cleanRealName,
-                                    type = PersistentStorageManager.loadPetType(context, "말티즈"),
-                                    gender = PersistentStorageManager.loadPetGender(context, "남아"),
-                                    neutered = PersistentStorageManager.loadPetNeutered(context, true),
-                                    weight = PersistentStorageManager.loadPetWeight(context, "4.2"),
-                                    hospital = PersistentStorageManager.loadPetHospital(context, "명지24시온누리메디컬센터"),
-                                    symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
-                                    birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
-                                )
+                                val existingPetName = PersistentStorageManager.loadPetName(context, "")
+                                if (existingPetName.isNotBlank()) {
+                                    PersistentStorageManager.savePetProfile(
+                                        context = context,
+                                        imageUriStr = PersistentStorageManager.loadPetImageUri(context),
+                                        species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
+                                        name = existingPetName,
+                                        owner = cleanRealName,
+                                        type = PersistentStorageManager.loadPetType(context, ""),
+                                        gender = PersistentStorageManager.loadPetGender(context, "남아"),
+                                        neutered = PersistentStorageManager.loadPetNeutered(context, true),
+                                        weight = PersistentStorageManager.loadPetWeight(context, ""),
+                                        hospital = PersistentStorageManager.loadPetHospital(context, ""),
+                                        symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
+                                        birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
+                                    )
+                                }
                                 onUpdateProfile(cleanRealName, cleanPhone, cleanAddress, cleanDetail, profileImageState)
                                 Toast.makeText(context, "💾 보호자 실명 및 도로명 주소가 앱과 클라우드(관리자 DB)에 저장되었습니다!", Toast.LENGTH_LONG).show()
                             },
@@ -829,7 +832,7 @@ fun MyPageScreen(
                     item {
                         Text("제 1 조 (목적 및 서비스 개요)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Text(
-                            "본 약관은 '발자국동행'이 제공하는 반려동물 안심 이동 케어, 병원 진료 동행, 24시 야간 응급 출동 서비스 및 이에 수반되는 제반 서비스의 이용 조건 및 절차를 규정함을 목적으로 합니다.",
+                            "본 약관은 '발자국동행'이 제공하는 반려동물 안심 이동 케어, 병원 진료 동행, 긴급 출동 서비스 및 이에 수반되는 제반 서비스의 이용 조건 및 절차를 규정함을 목적으로 합니다.",
                             fontSize = 11.sp,
                             color = Color(0xFF475569),
                             lineHeight = 15.sp
@@ -841,7 +844,7 @@ fun MyPageScreen(
                         Text("제 2 조 (수집하는 개인정보 항목 및 목적)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Text(
                             "• 수집 항목: 보호자 실명, 비상 연락처, 닉네임, GPS 위치 정보, 반려동물 정보(이름, 품종, 생년월일, 기저질환 및 진료 내역), 결제 카드 정보.\n" +
-                            "• 이용 목적: 픽업 드라이버 최단거리 배차, 24시 응급센터 최우선 이송, 제휴 동물병원 진료 동행 및 리포트 전달.",
+                            "• 이용 목적: 픽업 드라이버 최단거리 배차, 응급센터 최우선 이송, 제휴 동물병원 진료 동행 및 리포트 전달.",
                             fontSize = 11.sp,
                             color = Color(0xFF475569),
                             lineHeight = 15.sp
@@ -993,9 +996,17 @@ fun MyPageScreen(
                                     com.kakao.sdk.user.UserApiClient.instance.unlink { }
                                 } catch (_: Exception) {}
 
-                                // 4. Firebase Auth 로그아웃 (Cloud Firestore 삭제 완료 후 실행)
+                                // 4. Firebase Auth 계정 삭제 시도 및 로그아웃 (Cloud Firestore 삭제 완료 후 실행)
                                 try {
-                                    com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+                                    val firebaseAuth = com.google.firebase.auth.FirebaseAuth.getInstance()
+                                    val fbUser = firebaseAuth.currentUser
+                                    if (fbUser != null) {
+                                        fbUser.delete().addOnCompleteListener {
+                                            try { firebaseAuth.signOut() } catch (_: Exception) {}
+                                        }
+                                    } else {
+                                        firebaseAuth.signOut()
+                                    }
                                 } catch (_: Exception) {}
 
                                 // 5. 로컬 SharedPreferences 모든 세션/데이터 완전 초기화
@@ -1425,7 +1436,10 @@ fun PhotoReviewWriteDialog(
     val reviewPhotoLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
-        uri?.let { reviewImageUri = it }
+        uri?.let { picked ->
+            val copied = com.baldong.app.util.saveImageToInternalStorage(context, picked, "photo_review")
+            reviewImageUri = copied?.toUri() ?: picked
+        }
     }
 
     AlertDialog(
@@ -1738,7 +1752,7 @@ fun IdentityVerificationDialog(
             if (isCodeSent) {
                 Button(
                     onClick = {
-                        if (otpCode.trim() == generatedOtp || otpCode.trim() == "123456" || otpCode.trim() == "942800") {
+                        if (!generatedOtp.isNullOrBlank() && otpCode.trim() == generatedOtp) {
                             Toast.makeText(context, "✅ 본인 실명 인증이 정상 완료되었습니다!", Toast.LENGTH_SHORT).show()
                             onVerified(realName.trim(), phoneNum.trim())
                         } else {
@@ -2882,7 +2896,7 @@ fun PostalCodeSearchDialog(
     }
 }
 
-// 🕊️ 24시 반려동물 장례식장 연계 및 안심 운구 신청 다이얼로그
+// 🕊️ 반려동물 장례식장 연계 및 안심 운구 신청 다이얼로그
 @Composable
 fun PetFuneralBookingDialog(
     userNickname: String,
@@ -2890,7 +2904,7 @@ fun PetFuneralBookingDialog(
     userAddress: String,
     userDetailAddress: String,
     defaultPetSpecies: String = "강아지",
-    defaultPetName: String = "초코",
+    defaultPetName: String = "",
     onDismiss: () -> Unit,
     onAddBooking: (BookingItem) -> Unit
 ) {
@@ -2936,7 +2950,7 @@ fun PetFuneralBookingDialog(
                 // 1. 반려동물 구분 및 기본 정보
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("1. 반려동물 기본 정보 🐾", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                        Text("1. 반려동물 & 보호자 연락처 🐾", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilterChip(
                                 selected = (petSpecies == "강아지"),
@@ -2955,7 +2969,18 @@ fun PetFuneralBookingDialog(
                         OutlinedTextField(
                             value = petName,
                             onValueChange = { petName = it },
-                            label = { Text("아이 이름") },
+                            label = { Text("아이 이름 (필수)") },
+                            placeholder = { Text("예: 초코") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+
+                        OutlinedTextField(
+                            value = ownerPhone,
+                            onValueChange = { ownerPhone = it },
+                            label = { Text("보호자 연락처 (필수)") },
+                            placeholder = { Text("예: 010-1234-5678") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -2970,7 +2995,7 @@ fun PetFuneralBookingDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("📍 픽업/운구 고객 자택 주소", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                            Text("📍 픽업/운구 고객 자택 주소 (필수)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
                             TextButton(
                                 onClick = { showAddressSearch = true },
                                 contentPadding = PaddingValues(0.dp)
@@ -3063,11 +3088,27 @@ fun PetFuneralBookingDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val trimmedPetName = petName.trim()
+                    val trimmedPhone = ownerPhone.trim()
+                    val trimmedAddr = funeralAddress.trim()
+                    if (trimmedPetName.isEmpty()) {
+                        Toast.makeText(context, "아이 이름을 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    if (trimmedPhone.length < 9) {
+                        Toast.makeText(context, "연락받으실 보호자 전화번호를 정확히 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    if (trimmedAddr.isEmpty()) {
+                        Toast.makeText(context, "픽업/운구 출발 주소를 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+
                     val finalFuneralHome = customFuneralHomeName.trim().ifEmpty { "이용 희망 장례식장 (상담 후 결정)" }
-                    val noteSummary = "📍 주소: $funeralAddress $funeralDetailAddress | 절차: $selectedProcType | $finalFuneralHome" +
+                    val noteSummary = "📍 주소: $trimmedAddr $funeralDetailAddress | 절차: $selectedProcType | $finalFuneralHome" +
                             if (customNote.isNotEmpty()) " | 메모: $customNote" else ""
 
-                    val currentFuneralAddr = ("$funeralAddress $funeralDetailAddress").trim().ifEmpty { "보호자 자택" }
+                    val currentFuneralAddr = ("$trimmedAddr $funeralDetailAddress").trim()
                     val currentUserId = PersistentStorageManager.loadUserId(context)
                     val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
 
@@ -3077,9 +3118,9 @@ fun PetFuneralBookingDialog(
                         serviceTrim = "🕊️ 장례 안심 운구",
                         serviceType = "🕊️ 장례 안심 운구 서비스",
                         species = petSpecies,
-                        petName = petName,
-                        ownerName = ownerName,
-                        ownerPhone = userPhone,
+                        petName = trimmedPetName,
+                        ownerName = ownerName.trim().ifBlank { userNickname },
+                        ownerPhone = trimmedPhone,
                         pickupAddress = currentFuneralAddr,
                         hospitalName = finalFuneralHome,
                         time = "장례 안심 운구 접수완료",
@@ -3090,7 +3131,7 @@ fun PetFuneralBookingDialog(
                     )
                     onAddBooking(newFuneralBooking)
                     com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newFuneralBooking, context)
-                    Toast.makeText(context, "🕊️ '$petName' 아이의 장례 안심 운구 예약이 접수되었습니다. 전문 상담사가 확인 후 곧 연락드릴 예정입니다.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "🕊️ '$trimmedPetName' 아이의 장례 안심 운구 예약이 접수되었습니다. 전문 상담사가 확인 후 곧 연락드릴 예정입니다.", Toast.LENGTH_LONG).show()
                     onDismiss()
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF334155))

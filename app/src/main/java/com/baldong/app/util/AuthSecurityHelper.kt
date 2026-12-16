@@ -11,8 +11,8 @@ object AuthSecurityHelper {
 
     private const val AUTH_SALT = "BaldongAuthSalt#2026!"
 
-    /** 발자국동행 공식 운영 고객센터 연락처 (임시 번호 1588-0000 전면 교체) */
-    const val OFFICIAL_SUPPORT_PHONE = "010-2654-5394"
+    /** 발자국동행 공식 운영 고객센터 연락처 (010-3786-5394 통일) */
+    const val OFFICIAL_SUPPORT_PHONE = "010-3786-5394"
     const val OFFICIAL_SUPPORT_HOURS = "평일·주말 09:00~19:00"
 
     data class AdminAccount(
@@ -51,7 +51,7 @@ object AuthSecurityHelper {
             loginIds = listOf("driver", "guard1"),
             name = "박찬헌 가드",
             title = "발자국동행 전담 케어 가드 1호",
-            phone = "010-2654-5394",
+            phone = OFFICIAL_SUPPORT_PHONE,
             plateNumber = "부산 38가 5394",
             vehicleLabel = "발동 케어카 1호 (부산 38가 5394)"
         ),
@@ -59,7 +59,7 @@ object AuthSecurityHelper {
             loginIds = listOf("guard2"),
             name = "김민수 가드",
             title = "발자국동행 전담 케어 가드 2호",
-            phone = "010-2654-5394",
+            phone = OFFICIAL_SUPPORT_PHONE,
             plateNumber = "부산 42나 7721",
             vehicleLabel = "발동 케어카 2호 (부산 42나 7721)"
         ),
@@ -67,7 +67,7 @@ object AuthSecurityHelper {
             loginIds = listOf("guard3"),
             name = "이지은 가드",
             title = "발자국동행 전담 케어 가드 3호",
-            phone = "010-2654-5394",
+            phone = OFFICIAL_SUPPORT_PHONE,
             plateNumber = "부산 60수 8888",
             vehicleLabel = "발동 케어카 3호 (부산 60수 8888)"
         )

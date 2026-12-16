@@ -46,7 +46,7 @@
     }
 
     function resolveGuardPhoneDigits(guardName) {
-        var fallback = '01026545394';
+        var fallback = '01037865394';
         try {
             if (typeof guardsData !== 'undefined' && Array.isArray(guardsData) && guardName) {
                 var shortName = String(guardName).split(' ')[0];

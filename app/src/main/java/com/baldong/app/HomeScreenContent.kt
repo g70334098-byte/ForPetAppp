@@ -3775,8 +3775,9 @@ fun HomeScreenContent(
                                     pickupAddress = currentPickupAddr,
                                     hospitalName = finalHospital,
                                     time = "오늘 $selectedBookingTime",
-                                    status = "접수 대기 (AI 배차 완료: $aiGuardName)",
+                                    status = "접수 대기 (AI 배차 추천: $aiGuardName)",
                                     vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
+                                    dispatchStatus = "배차 대기",
                                     assignedGuardName = aiGuardName,
                                     symptomNote = combinedNote + pgAuditNote,
                                     estimatedPrice = if (pgResult?.isSandbox == true) {
@@ -4673,8 +4674,9 @@ fun HomeScreenContent(
                                 pickupAddress = currentEmergencyPickup,
                                 hospitalName = finalEmergencyHospital,
                                 time = selectedDispatchTime,
-                                status = "🚨 긴급 배차 대기 (AI 배차 완료: $aiGuardName)",
+                                status = "🚨 긴급 배차 대기 (AI 배차 추천: $aiGuardName)",
                                 vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
+                                dispatchStatus = "배차 대기",
                                 assignedGuardName = aiGuardName,
                                 symptomNote = combinedEmergencyNote + pgAuditNote,
                                 estimatedPrice = if (pgRes?.isSandbox == true) {

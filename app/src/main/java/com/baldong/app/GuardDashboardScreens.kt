@@ -802,16 +802,25 @@ fun DriverMainDashboardScreen(
         o.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
             o.status.contains("환불") || o.status.contains("취소")
     }
+    val isOrderAccepted: (BookingItem) -> Boolean = { o ->
+        o.dispatchStatus == "배차 수락" || o.dispatchStatus.equals("ACCEPTED", ignoreCase = true)
+    }
+    val matchesMyGuardOrUnassigned: (BookingItem) -> Boolean = { o ->
+        o.assignedGuardName.isBlank() ||
+            o.assignedGuardName.contains(cleanMyGuard) ||
+            cleanMyGuard.contains(o.assignedGuardName.replace("가드", "").trim())
+    }
     val pendingOrders = driverOrders.filter { o ->
         !o.isCompleted &&
             !isCancelledOrder(o) &&
-            o.dispatchStatus != "배차 수락" && o.assignedGuardName.isBlank()
+            !isOrderAccepted(o) &&
+            matchesMyGuardOrUnassigned(o)
     }
     val activeMyOrders = driverOrders.filter { o ->
         !o.isCompleted &&
             !isCancelledOrder(o) &&
-            (o.dispatchStatus == "배차 수락" || o.assignedGuardName.isNotBlank()) &&
-            (o.assignedGuardName.isBlank() || o.assignedGuardName.contains(cleanMyGuard) || cleanMyGuard.contains(o.assignedGuardName.replace("가드", "").trim()))
+            isOrderAccepted(o) &&
+            matchesMyGuardOrUnassigned(o)
     }
     val completedOrders = driverOrders.filter { o ->
         !isCancelledOrder(o) &&
@@ -1064,9 +1073,7 @@ fun DriverMainDashboardScreen(
                             }
                             val pickupAddrText = order.pickupAddress.trim()
                             val isOrderCancelled = isCancelledOrder(order)
-                            val isDispatchAccepted = order.dispatchStatus == "배차 수락" ||
-                                order.dispatchStatus.equals("ACCEPTED", ignoreCase = true) ||
-                                order.assignedGuardName.isNotBlank()
+                            val isDispatchAccepted = isOrderAccepted(order)
                             val isDispatchRejected = order.dispatchStatus == "배차 거절" ||
                                 order.dispatchStatus.equals("REJECTED", ignoreCase = true)
                             val isMyAcceptedOrder = isDispatchAccepted && !isOrderCancelled && (
@@ -1887,12 +1894,6 @@ fun DriverMainDashboardScreen(
                                 if (idx2 != -1) driverOrders[idx2] = syncedOrder
                             }
 
-                            BaldongFirebaseMessagingService.sendLocalNotification(
-                                context,
-                                "📄 [발자국동행] 수의사 진료 리포트 & 영수증 도착!",
-                                "[${currentReportOrder.petName}] 아이의 진료 리포트 및 영수증 사진이 전송되었습니다."
-                            )
-
                             Toast.makeText(context, "📤 진료 리포트·영수증 전송 완료! 이제 5단계(귀가 출발)로 진행해 주세요.", Toast.LENGTH_LONG).show()
                             selectedOrderForReport = null
                         }
@@ -1921,11 +1922,6 @@ fun DriverMainDashboardScreen(
                 if (idx != -1) driverOrders[idx] = updatedOrder
                 PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                BaldongFirebaseMessagingService.sendLocalNotification(
-                    context,
-                    "✍️ [안심 인계 서명 완료] ${order.petName}",
-                    "현장 전자 서명 인증이 완료되어 발동 케어카로 안전하게 탑승했습니다."
-                )
                 Toast.makeText(context, "✍️ '${order.petName}' 아이의 안심 인계 서명이 정상 등록되었습니다!", Toast.LENGTH_SHORT).show()
                 selectedOrderForHandOff = null
             },
@@ -2513,11 +2509,11 @@ fun GuardMapScreen(
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = true
-                        settings.allowContentAccess = true
+                        settings.allowContentAccess = false
                         @Suppress("DEPRECATION")
-                        settings.allowFileAccessFromFileURLs = true
+                        settings.allowFileAccessFromFileURLs = false
                         @Suppress("DEPRECATION")
-                        settings.allowUniversalAccessFromFileURLs = true
+                        settings.allowUniversalAccessFromFileURLs = false
                         settings.setSupportZoom(false)
                         settings.builtInZoomControls = false
                         settings.displayZoomControls = false

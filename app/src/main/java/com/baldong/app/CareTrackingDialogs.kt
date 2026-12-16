@@ -470,7 +470,12 @@ fun LiveGpsMapDialog(
 
                         Button(
                             onClick = {
-                                val intent = Intent(Intent.ACTION_DIAL, "tel:01026545394".toUri())
+                                val dialDigits = (
+                                    com.baldong.app.util.AuthSecurityHelper.guardDirectory
+                                        .firstOrNull { assignedGuardName.contains(it.name.substringBefore(" ")) }?.phone
+                                        ?: com.baldong.app.util.AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE
+                                ).filter { it.isDigit() }
+                                val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
                                 context.startActivity(intent)
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -616,6 +621,22 @@ fun BodycamStreamDialog(
                             </html>
                         """.trimIndent()
 
+                        var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                try {
+                                    bodycamWebViewRef?.apply {
+                                        stopLoading()
+                                        loadUrl("about:blank")
+                                        clearHistory()
+                                        removeAllViews()
+                                        destroy()
+                                    }
+                                    bodycamWebViewRef = null
+                                } catch (_: Exception) {}
+                            }
+                        }
+
                         AndroidView(
                             factory = { ctx ->
                                 android.webkit.WebView(ctx).apply {
@@ -623,11 +644,9 @@ fun BodycamStreamDialog(
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.databaseEnabled = true
-                                    settings.allowFileAccess = true
-                                    settings.allowContentAccess = true
+                                    settings.allowFileAccess = false
+                                    settings.allowContentAccess = false
                                     settings.mediaPlaybackRequiresUserGesture = false
-                                    @Suppress("DEPRECATION")
-                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
                                     webChromeClient = android.webkit.WebChromeClient()
                                     webViewClient = object : android.webkit.WebViewClient() {
                                         override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
@@ -635,6 +654,7 @@ fun BodycamStreamDialog(
                                         }
                                     }
                                     loadDataWithBaseURL("https://localhost", twitchIframeHtml, "text/html", "UTF-8", null)
+                                    bodycamWebViewRef = this
                                 }
                             },
                             modifier = Modifier.fillMaxSize()
@@ -950,48 +970,40 @@ fun TimelineProgressDialog(
                                     modifier = Modifier.padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text("📍 시간대별 GPS 실제 이동 경로", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                    val pickupAddrLabel = booking.pickupAddress.ifBlank { "보호자 지정 픽업지" }
+                                    val hospitalLabel = booking.hospitalName.ifBlank { "지정 제휴 동물병원" }
+                                    val guardVehicleLabel = booking.vehicleInfo.ifBlank { "발자국동행 안심 케어카" }
+                                    val bookedTimeLabel = booking.time.ifBlank { "예약 시간 기준" }
+                                    val statusLabel = booking.status.ifBlank { "진행 대기" }
+
+                                    Text("📍 예약 기준 케어 이동 타임라인", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
 
                                     RouteWaypointItem(
-                                        time = "10:30",
+                                        time = bookedTimeLabel,
                                         icon = "🏠",
-                                        title = "출발: 보호자 자택 픽업 완료",
-                                        detail = "부산 강서구 명지국제8로 (아이 체온 38.4℃ 양호)"
+                                        title = "1단계 · 픽업지 출발 준비",
+                                        detail = "$pickupAddrLabel ($guardVehicleLabel)"
                                     )
 
                                     RouteWaypointItem(
-                                        time = "10:45",
+                                        time = "이동 중",
                                         icon = "🚙",
-                                        title = "명지국제대로 안심 주행 중",
-                                        detail = "시속 45km 정속 주행 / 안심 바디캠 가동 ON"
+                                        title = "2단계 · 안심 이동 케어",
+                                        detail = "$pickupAddrLabel → $hospitalLabel 정속 안심 운행"
                                     )
 
                                     RouteWaypointItem(
-                                        time = "11:00",
+                                        time = "진료 단계",
                                         icon = "🏥",
-                                        title = "목적지 병원 도착 & 현장 접수",
-                                        detail = "${booking.hospitalName} 도착 / 대기실 이동"
+                                        title = "3단계 · 목적지 병원 도착 & 진료 동행",
+                                        detail = "$hospitalLabel 현장 접수 및 수의사 진료 동행"
                                     )
 
                                     RouteWaypointItem(
-                                        time = "11:20",
-                                        icon = "🩺",
-                                        title = "수의사 정밀 진료 & 검진 동행",
-                                        detail = "소견서/처방전/진단서 발급 및 처방약 수령"
-                                    )
-
-                                    RouteWaypointItem(
-                                        time = "12:15",
-                                        icon = "🚗",
-                                        title = "귀가 출발 (하단교차로 경유)",
-                                        detail = "아이 탑승 확인 및 자택 방향 안심 운행"
-                                    )
-
-                                    RouteWaypointItem(
-                                        time = "12:35",
-                                        icon = "🎉",
-                                        title = "자택 앞 안전 귀가 및 안심 인계",
-                                        detail = "보호자 직접 인계 완료 (바디캠 자동 종료)"
+                                        time = "현재 상태",
+                                        icon = if (booking.isCompleted) "🎉" else "🛡️",
+                                        title = if (booking.isCompleted) "4단계 · 안전 귀가 및 보호자 인계 완료" else "4단계 · 실시간 케어 진행 중",
+                                        detail = if (booking.doctorNote.isNotBlank()) "현재 상태: $statusLabel · 리포트 작성 완료" else "현재 상태: $statusLabel"
                                     )
                                 }
                             }
@@ -1318,12 +1330,6 @@ fun DriverChatDialog(
                                     inputChatText = ""
 
                                     FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
-
-                                    com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
-                                        context,
-                                        "💬 [1:1 안심톡] $mySenderName",
-                                        textToSend
-                                    )
                                 }
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
@@ -1425,14 +1431,7 @@ fun CareAlbumShareDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 photoList.take(3).forEach { uriStr ->
-                                    val bitmap = remember(uriStr) {
-                                        try {
-                                            val uri = android.net.Uri.parse(uriStr)
-                                            context.contentResolver.openInputStream(uri).use { stream ->
-                                                android.graphics.BitmapFactory.decodeStream(stream)
-                                            }
-                                        } catch (_: Exception) { null }
-                                    }
+                                    val bitmap = com.baldong.app.util.rememberCloudImageBitmap(uriStr)
                                     bitmap?.let { b ->
                                         Image(
                                             bitmap = b.asImageBitmap(),
@@ -1692,11 +1691,15 @@ fun PetHandOffSignatureDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("보호자 스마트폰에 전송된 4자리 안심 핀코드", fontSize = 12.sp, color = Color(0xFF334155))
+                        Text("보호자 확인용 4자리 숫자 안심 핀코드", fontSize = 12.sp, color = Color(0xFF334155))
                         OutlinedTextField(
                             value = inputOtpCode,
-                            onValueChange = { if (it.length <= 4) inputOtpCode = it },
-                            placeholder = { Text("예: 1004", fontSize = 14.sp) },
+                            onValueChange = { raw ->
+                                val digitsOnly = raw.filter { it.isDigit() }
+                                if (digitsOnly.length <= 4) inputOtpCode = digitsOnly
+                            },
+                            placeholder = { Text("숫자 4자리", fontSize = 14.sp) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
                             modifier = Modifier.width(160.dp),
                             textStyle = androidx.compose.ui.text.TextStyle(
@@ -1706,7 +1709,7 @@ fun PetHandOffSignatureDialog(
                                 letterSpacing = 4.sp
                             )
                         )
-                        Text("※ 기본 테스트용 안심 코드: 1004", fontSize = 10.sp, color = Color(0xFF0284C7))
+                        Text("보호자와 합의한 숫자 4자리 안심 핀코드를 입력해 주세요.", fontSize = 10.sp, color = Color(0xFF0284C7))
                     }
                 }
             }
@@ -1718,8 +1721,8 @@ fun PetHandOffSignatureDialog(
                         Toast.makeText(context, "서명 패드에 서명을 진행해 주세요.", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
-                    if (selectedTab == 1 && inputOtpCode != "1004" && inputOtpCode.length != 4) {
-                        Toast.makeText(context, "유효한 4자리 안심 핀코드를 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                    if (selectedTab == 1 && (inputOtpCode.length != 4 || !inputOtpCode.all { it.isDigit() })) {
+                        Toast.makeText(context, "유효한 숫자 4자리 안심 핀코드를 입력해 주세요.", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
 

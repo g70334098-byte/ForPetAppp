@@ -112,7 +112,8 @@ service cloud.firestore {
         && (!('guardRating' in request.resource.data) || (request.resource.data.guardRating is int && request.resource.data.guardRating >= 0 && request.resource.data.guardRating <= 5))
       );
 
-      allow delete: if isAdmin() || isSignedIn();
+      // 오더 영구 삭제는 관리자 전용 (일반 회원은 취소 상태 업데이트만 수행)
+      allow delete: if isAdmin();
 
       // ===== 2-1. 보호자-가드 실시간 1:1 채팅 (orders/{orderId}/chats) =====
       match /chats/{msgId} {
@@ -133,16 +134,27 @@ service cloud.firestore {
     match /public_tracking/{trackingToken} {
       allow get: if trackingToken.size() >= 12;
       allow list: if false;
-      allow create, update: if isSignedIn()
+      allow create: if isSignedIn()
         && trackingToken.size() >= 12
         && request.resource.data.keys().hasOnly([
           'orderId', 'petName', 'species', 'hospitalName', 'status',
           'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
           'updatedAt', 'isCompleted', 'ownerAuthUid'
         ])
-        && validStr(request.resource.data.petName, 60)
-        && validStr(request.resource.data.hospitalName, 120)
-        && validStr(request.resource.data.status, 80);
+        && validOptionalStr(request.resource.data, 'petName', 60)
+        && validOptionalStr(request.resource.data, 'hospitalName', 120)
+        && validOptionalStr(request.resource.data, 'status', 80);
+      allow update: if isSignedIn()
+        && trackingToken.size() >= 12
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'petName', 'species', 'hospitalName', 'status',
+          'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
+          'updatedAt', 'isCompleted', 'ownerAuthUid'
+        ])
+        && validOptionalStr(request.resource.data, 'petName', 60)
+        && validOptionalStr(request.resource.data, 'hospitalName', 120)
+        && validOptionalStr(request.resource.data, 'status', 80)
+        && validOptionalStr(request.resource.data, 'dispatchStatus', 40);
       allow delete: if isAdmin();
     }
 
@@ -189,7 +201,7 @@ service cloud.firestore {
         && request.resource.data.keys().size() <= 15
         && validOptionalStr(request.resource.data, 'url', 500)
         && validOptionalStr(request.resource.data, 'status', 40)
-        && request.resource.data.status == '검토 대기';
+        && request.resource.data.status in ['검토 대기', '검토 대기중'];
       allow update, delete: if isAdmin();
     }
 
