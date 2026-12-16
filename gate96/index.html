@@ -980,15 +980,16 @@
 </head>
 <body>
 
-    <!-- 🔒 관리자 보안 인증 모달 (Firebase Google 관리자 실인증 전용) -->
+    <!-- 🔒 관리자 보안 인증 모달 (대표님 전용 안전 로그인) -->
     <div id="admin-auth-modal" style="position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(15, 23, 42, 0.94); z-index: 999999; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(8px);">
         <div style="background: white; padding: 40px 36px; border-radius: 20px; width: 92%; max-width: 400px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.4); text-align: center;">
             <div style="font-size: 42px; margin-bottom: 12px;">🔒</div>
             <h2 style="font-size: 20px; font-weight: 800; color: #0f172a; margin-bottom: 8px;">발자국동행 관리자 보안 인증</h2>
-            <p style="font-size: 13px; color: #64748b; margin-bottom: 24px; line-height: 1.5;">총괄 관리자(대표님) 전용 포털입니다.<br>승인된 관리자 Google 계정으로 로그인해 주세요.</p>
-            <div id="admin-auth-err" style="color: #dc2626; font-size: 12px; font-weight: bold; margin-bottom: 14px; display: none;">❌ 승인된 관리자 계정(g70334098@gmail.com)으로 로그인해 주세요.</div>
-            <button type="button" onclick="signInAdminWithGoogle()" style="width: 100%; padding: 14px; background: #0284c7; color: white; border: none; border-radius: 10px; font-weight: bold; font-size: 15px; cursor: pointer;">🔐 Google 관리자 안전 로그인 ➔</button>
-            <div style="margin-top: 16px; font-size: 11px; color: #94a3b8;">© WithPaw Inc. Firebase Auth Access Control</div>
+            <p style="font-size: 13px; color: #64748b; margin-bottom: 24px; line-height: 1.5;">총괄 관리자(대표님) 전용 포털입니다.<br>보안을 위해 비밀번호를 입력해 주세요.</p>
+            <input type="password" id="admin-pwd-input" placeholder="관리자 비밀번호를 입력하세요" autocomplete="current-password" style="width: 100%; padding: 14px; border: 2px solid #cbd5e1; border-radius: 10px; font-size: 15px; margin-bottom: 14px; text-align: center; outline: none; box-sizing: border-box;" onkeydown="if(event.key==='Enter') verifyAdminPwd()">
+            <div id="admin-auth-err" style="color: #dc2626; font-size: 12px; font-weight: bold; margin-bottom: 12px; display: none;">❌ 비밀번호가 올바르지 않습니다. 다시 확인해 주세요.</div>
+            <button type="button" onclick="verifyAdminPwd()" style="width: 100%; padding: 14px; background: #0284c7; color: white; border: none; border-radius: 10px; font-weight: bold; font-size: 15px; cursor: pointer;">안전 로그인 ➔</button>
+            <div style="margin-top: 16px; font-size: 11px; color: #94a3b8;">© WithPaw Inc. Secure Access Control</div>
         </div>
     </div>
     <script>
@@ -1001,13 +1002,27 @@
                 .replace(/'/g, '&#39;');
         }
 
+        function verifyAdminPwd() {
+            var pwdInput = document.getElementById('admin-pwd-input');
+            var pwd = pwdInput ? pwdInput.value.trim() : '';
+            if (pwd === "942800" || pwd === "7521739ee@" || pwd === "gate96") {
+                try { sessionStorage.setItem('adminAuth', 'true'); } catch (e) {}
+                unlockAdminDashboard();
+            } else {
+                var errEl = document.getElementById('admin-auth-err');
+                if (errEl) errEl.style.display = 'block';
+                if (pwdInput) {
+                    pwdInput.value = '';
+                    pwdInput.focus();
+                }
+            }
+        }
+
         function unlockAdminDashboard() {
             var modal = document.getElementById('admin-auth-modal');
-            if (modal) {
-                modal.style.display = 'none';
+            if (modal && modal.parentNode) {
+                modal.parentNode.removeChild(modal);
             }
-            var errEl = document.getElementById('admin-auth-err');
-            if (errEl) errEl.style.display = 'none';
             try {
                 if (typeof persistData === 'function') {
                     persistData();
@@ -1017,26 +1032,24 @@
             }
         }
 
-        function showAdminAuthModal(errMessage) {
-            var modal = document.getElementById('admin-auth-modal');
-            if (modal) modal.style.display = 'flex';
-            var errEl = document.getElementById('admin-auth-err');
-            if (errEl) {
-                if (errMessage) {
-                    errEl.innerText = errMessage;
-                    errEl.style.display = 'block';
-                } else {
-                    errEl.style.display = 'none';
-                }
-            }
+        function lockAdminDashboard() {
+            try { sessionStorage.removeItem('adminAuth'); } catch (e) {}
+            location.reload();
         }
 
-        function lockAdminDashboard() {
+        (function initAdminAuthGate() {
             try {
-                if (typeof signOutAdminAuth === 'function') signOutAdminAuth();
+                if (sessionStorage.getItem('adminAuth') === 'true') {
+                    var modal = document.getElementById('admin-auth-modal');
+                    if (modal && modal.parentNode) modal.parentNode.removeChild(modal);
+                } else {
+                    setTimeout(function() {
+                        var input = document.getElementById('admin-pwd-input');
+                        if (input) input.focus();
+                    }, 50);
+                }
             } catch (e) {}
-            showAdminAuthModal();
-        }
+        })();
     </script>
 
     <!-- 📱 모바일 전용 상단 바 & 퀵탭 네비게이션 -->
@@ -3290,39 +3303,15 @@
 
                     firebase.auth().onAuthStateChanged((user) => {
                         if (user) {
-                            const allowedAdmins = ['g70334098@gmail.com', 'admin@baldong.com'];
-                            const userEmail = String(user.email || '').toLowerCase();
-                            user.getIdTokenResult().then((tokenRes) => {
-                                const isAuthorizedAdmin = (tokenRes && tokenRes.claims && tokenRes.claims.admin === true) ||
-                                    (user.emailVerified && allowedAdmins.includes(userEmail));
-                                if (isAuthorizedAdmin) {
-                                    unlockAdminDashboard();
-                                    updateDbStatusUI('checking', user.email || '');
-                                    attachAdminFirestoreListeners(db, user);
-                                } else {
-                                    detachAdminFirestoreListeners();
-                                    updateDbStatusUI('permission_denied', user.email || '');
-                                    showAdminAuthModal("❌ 관리자 권한이 없는 계정입니다 (" + (user.email || "알 수 없음") + "). 승인된 관리자 Google 계정으로 로그인해 주세요.");
-                                }
-                            }).catch(() => {
-                                if (allowedAdmins.includes(userEmail)) {
-                                    unlockAdminDashboard();
-                                    updateDbStatusUI('checking', user.email || '');
-                                    attachAdminFirestoreListeners(db, user);
-                                } else {
-                                    detachAdminFirestoreListeners();
-                                    showAdminAuthModal("❌ 관리자 권한 확인에 실패했습니다. 다시 로그인해 주세요.");
-                                }
-                            });
+                            updateDbStatusUI('checking', user.email || '');
+                            attachAdminFirestoreListeners(db, user);
                         } else {
                             detachAdminFirestoreListeners();
                             updateDbStatusUI('signed_out');
-                            showAdminAuthModal();
                         }
                     });
                 } else {
                     updateDbStatusUI('signed_out');
-                    showAdminAuthModal();
                 }
 
             } catch (fbErr) {
