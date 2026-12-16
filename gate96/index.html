@@ -1121,7 +1121,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.273 (Code 273)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.277 (Code 277)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
@@ -3207,13 +3207,12 @@
                 }, (err) => console.warn("Firestore orders sync:", err))
             );
 
-            // 최신 배포 버전(Code 273, v1.0.273) 자동 보장 및 동기화 (관리자 로그인 시 실행)
+            // 앱 버전 문서 초기 보장 (기존 Play Store 사용자 조기 차단 방지를 위해 minVersionCode는 문서 미존재 시에만 초기화)
             db.collection("app_config").doc("version_control").get().then((doc) => {
-                const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                if (!doc.exists || existingCode < 273) {
+                if (!doc.exists) {
                     db.collection("app_config").doc("version_control").set({
                         minVersionCode: 273,
-                        latestVersionName: "1.0.273",
+                        latestVersionName: "1.0.277",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3324,8 +3323,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 273;
-                            const verName = data.latestVersionName || "1.0.273";
+                            const minCode = data.minVersionCode || 277;
+                            const verName = data.latestVersionName || "1.0.277";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3743,8 +3742,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.273 (Code 273)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 273 이상으로 설정하면 272 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "273");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.277 (Code 277)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 277 이상으로 설정하면 276 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "277");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3753,7 +3752,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.273):", "1.0.273") || "1.0.273";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.277):", "1.0.277") || "1.0.277";
 
             try {
                 const db = firebase.firestore();

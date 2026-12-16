@@ -772,64 +772,15 @@ fun BookingHistoryScreen(
                         }
                     }
 
-                    // 📸 담당 가드가 등록한 병원 영수증 / 처방전 실물 사진 카드
-                    if (!booking.receiptImageUri.isNullOrBlank() || !booking.prescriptionImageUri.isNullOrBlank()) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("🧾", fontSize = 16.sp)
-                                        Text("등록된 병원 영수증 & 처방전 사진", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF15803D))
-                                    }
-                                    Text("터치 시 확대", fontSize = 10.sp, color = Color(0xFF166534))
-                                }
-                                booking.receiptImageUri?.takeIf { it.isNotBlank() }?.let { rUri ->
-                                    val bmp = com.baldong.app.util.rememberCloudImageBitmap(rUri)
-                                    bmp?.let {
-                                        Text("• 병원 진료비 영수증 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
-                                        Image(
-                                            bitmap = it.asImageBitmap(),
-                                            contentDescription = "영수증 사진",
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(140.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { previewImageBitmap = it },
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                }
-                                booking.prescriptionImageUri?.takeIf { it.isNotBlank() }?.let { pUri ->
-                                    val bmp = com.baldong.app.util.rememberCloudImageBitmap(pUri)
-                                    bmp?.let {
-                                        Text("• 처방전 및 약 봉투 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
-                                        Image(
-                                            bitmap = it.asImageBitmap(),
-                                            contentDescription = "처방전 사진",
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(140.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .clickable { previewImageBitmap = it },
-                                            contentScale = ContentScale.Crop
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    // 📸 담당 가드가 등록한 탑승·귀가·영수증·처방전(다중) 실물 사진 카드
+                    GuardianAttachedPhotosCard(
+                        booking = booking,
+                        title = "가드 현장 인증샷 & 영수증·처방전",
+                        accentColor = Color(0xFF15803D),
+                        containerColor = Color(0xFFF0FDF4),
+                        borderColor = Color(0xFFBBF7D0),
+                        onPreviewBitmap = { previewImageBitmap = it }
+                    )
 
                     // 드라이버 현재 위치 GPS
                     Surface(
@@ -1092,53 +1043,23 @@ fun BookingHistoryScreen(
                         }
                     }
 
-                    // 📸 가드가 업로드한 병원 정산 영수증 & 처방전 실제 사진 렌더링 (Base64 클라우드 공유)
-                    if (!report.receiptImageUri.isNullOrBlank() || !report.prescriptionImageUri.isNullOrBlank()) {
+                    // 📸 가드가 업로드한 탑승·귀가 인증샷 & 병원 영수증·처방전 다중 사진 렌더링
+                    val hasAnyReportPhotos = !report.pickupPhotoUri.isNullOrBlank() ||
+                        !report.returnPhotoUri.isNullOrBlank() ||
+                        !report.receiptImageUri.isNullOrBlank() ||
+                        report.extraReceiptImageUris.any { it.isNotBlank() } ||
+                        !report.prescriptionImageUri.isNullOrBlank() ||
+                        report.extraPrescriptionImageUris.any { it.isNotBlank() }
+                    if (hasAnyReportPhotos) {
                         item {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(containerColor = Color.White),
-                                border = BorderStroke(1.dp, Color(0xFFBAE6FD))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text("📸 첨부된 병원 영수증 / 처방전 실물 사진", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
-                                    report.receiptImageUri?.takeIf { it.isNotBlank() }?.let { rUri ->
-                                        val bmp = com.baldong.app.util.rememberCloudImageBitmap(rUri)
-                                        bmp?.let {
-                                            Text("🧾 병원 진료비 영수증 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
-                                            Image(
-                                                bitmap = it.asImageBitmap(),
-                                                contentDescription = "영수증 사진",
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(160.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { previewImageBitmap = it },
-                                                contentScale = ContentScale.Crop
-                                            )
-                                        }
-                                    }
-                                    report.prescriptionImageUri?.takeIf { it.isNotBlank() }?.let { pUri ->
-                                        val bmp = com.baldong.app.util.rememberCloudImageBitmap(pUri)
-                                        bmp?.let {
-                                            Text("💊 처방전 및 약 봉투 사진 (터치하여 고화질 확대)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
-                                            Image(
-                                                bitmap = it.asImageBitmap(),
-                                                contentDescription = "처방전 사진",
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(160.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .clickable { previewImageBitmap = it },
-                                                contentScale = ContentScale.Crop
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                            GuardianAttachedPhotosCard(
+                                booking = report,
+                                title = "첨부된 현장 인증샷 & 영수증·처방전 실물 사진",
+                                accentColor = Color(0xFF0284C7),
+                                containerColor = Color.White,
+                                borderColor = Color(0xFFBAE6FD),
+                                onPreviewBitmap = { previewImageBitmap = it }
+                            )
                         }
                     }
 
@@ -2083,8 +2004,15 @@ fun DigitalReceiptDialog(
                                     color = Color(0xFF475569),
                                     lineHeight = 14.5.sp
                                 )
-                                if (!booking.receiptImageUri.isNullOrBlank()) {
-                                    Text("📸 병원비 실비 수납 영수증 원본 첨부 완료", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                val receiptCount = (listOfNotNull(booking.receiptImageUri) + booking.extraReceiptImageUris)
+                                    .filter { it.isNotBlank() }.distinct().size
+                                if (receiptCount > 0) {
+                                    Text(
+                                        "📸 병원비 실비 수납 영수증 원본 ${receiptCount}장 첨부 완료",
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0284C7)
+                                    )
                                 }
                             }
                         }
@@ -2100,4 +2028,222 @@ fun DigitalReceiptDialog(
             }
         }
     )
+}
+
+@Composable
+private fun GuardianAttachedPhotosCard(
+    booking: BookingItem,
+    title: String,
+    accentColor: Color,
+    containerColor: Color,
+    borderColor: Color,
+    onPreviewBitmap: (android.graphics.Bitmap) -> Unit
+) {
+    val pickupUri = booking.pickupPhotoUri?.takeIf { it.isNotBlank() }
+    val returnUri = booking.returnPhotoUri?.takeIf { it.isNotBlank() }
+    val receiptUris = remember(booking.receiptImageUri, booking.extraReceiptImageUris) {
+        (listOfNotNull(booking.receiptImageUri) + booking.extraReceiptImageUris)
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+    val prescriptionUris = remember(booking.prescriptionImageUri, booking.extraPrescriptionImageUris) {
+        (listOfNotNull(booking.prescriptionImageUri) + booking.extraPrescriptionImageUris)
+            .filter { it.isNotBlank() }
+            .distinct()
+    }
+
+    val totalCount = (if (pickupUri != null) 1 else 0) +
+        (if (returnUri != null) 1 else 0) +
+        receiptUris.size +
+        prescriptionUris.size
+
+    if (totalCount == 0 && booking.extraWaitingMinutes <= 0) return
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("📸", fontSize = 15.sp)
+                    Text(
+                        if (totalCount > 0) "$title (${totalCount}장)" else title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = accentColor
+                    )
+                }
+                if (totalCount > 0) {
+                    Text("터치 시 확대", fontSize = 10.sp, color = accentColor.copy(alpha = 0.8f), softWrap = false)
+                }
+            }
+
+            if (booking.extraWaitingMinutes > 0) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                ) {
+                    Text(
+                        "⏱️ 병원 진료 대기 연장 기록: +${booking.extraWaitingMinutes}분",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            if (pickupUri != null || returnUri != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (pickupUri != null) {
+                        val bmp = com.baldong.app.util.rememberCloudImageBitmap(pickupUri)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("🚗 안전 탑승 인증샷", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "안전 탑승 인증샷",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(125.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onPreviewBitmap(bmp) },
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+                    }
+                    if (returnUri != null) {
+                        val bmp = com.baldong.app.util.rememberCloudImageBitmap(returnUri)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("🏠 안전 귀가 인증샷", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D))
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "안전 귀가 인증샷",
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(125.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onPreviewBitmap(bmp) },
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (receiptUris.isNotEmpty()) {
+                GuardianPhotoStripSection(
+                    label = "🧾 병원 진료비 영수증 (${receiptUris.size}장)",
+                    uris = receiptUris,
+                    labelColor = Color(0xFF166534),
+                    onPreviewBitmap = onPreviewBitmap
+                )
+            }
+
+            if (prescriptionUris.isNotEmpty()) {
+                GuardianPhotoStripSection(
+                    label = "💊 처방전 및 약 봉투 (${prescriptionUris.size}장)",
+                    uris = prescriptionUris,
+                    labelColor = Color(0xFF334155),
+                    onPreviewBitmap = onPreviewBitmap
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuardianPhotoStripSection(
+    label: String,
+    uris: List<String>,
+    labelColor: Color,
+    onPreviewBitmap: (android.graphics.Bitmap) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = labelColor)
+        if (uris.size == 1) {
+            val bmp = com.baldong.app.util.rememberCloudImageBitmap(uris.first())
+            bmp?.let {
+                Image(
+                    bitmap = it.asImageBitmap(),
+                    contentDescription = label,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(145.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onPreviewBitmap(it) },
+                    contentScale = ContentScale.Crop
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                uris.forEachIndexed { idx, uri ->
+                    val bmp = com.baldong.app.util.rememberCloudImageBitmap(uri)
+                    bmp?.let {
+                        Box(
+                            modifier = Modifier
+                                .width(170.dp)
+                                .height(135.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPreviewBitmap(it) }
+                        ) {
+                            Image(
+                                bitmap = it.asImageBitmap(),
+                                contentDescription = "$label ${idx + 1}",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                            Surface(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(6.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.Black.copy(alpha = 0.65f)
+                            ) {
+                                Text(
+                                    "${idx + 1}/${uris.size}",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

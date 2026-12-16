@@ -21,7 +21,7 @@ service firebase.storage {
     match /orders/{orderId}/{category}/{fileName} {
       allow read: if isSignedIn();
       allow write: if isSignedIn()
-        && category in ['receipts', 'prescriptions', 'clinical_notes', 'bodycam', 'return_photos', 'chats']
+        && category in ['receipts', 'prescriptions', 'clinical_notes', 'bodycam', 'pickup_photos', 'return_photos', 'chats']
         && isValidImageUpload();
     }
 
