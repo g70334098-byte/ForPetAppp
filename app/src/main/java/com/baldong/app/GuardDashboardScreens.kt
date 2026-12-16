@@ -123,9 +123,18 @@ internal fun filterEligibleGuardOrders(orders: List<BookingItem>, guardName: Str
     }
 }
 
-internal fun extractOwnerPhoneNumber(ownerName: String): String? {
+internal fun extractOwnerPhoneNumber(text: String): String? {
     val regex = Regex("""0\d{1,2}[- ]?\d{3,4}[- ]?\d{4}""")
-    return regex.find(ownerName)?.value?.replace("-", "")?.replace(" ", "")
+    return regex.find(text)?.value?.replace("-", "")?.replace(" ", "")
+}
+
+/** 실제 예약 오더에서 보호자 전화번호를 안전하게 추출 (ownerPhone 최우선 -> ownerName -> symptomNote 순) */
+internal fun resolveOrderOwnerPhone(order: BookingItem): String {
+    val direct = order.ownerPhone.replace("[^0-9+]".toRegex(), "")
+    if (direct.length >= 9) return direct
+    return extractOwnerPhoneNumber(order.ownerName)
+        ?: extractOwnerPhoneNumber(order.symptomNote)
+        ?: ""
 }
 
 internal fun dialPhoneSafely(context: Context, phone: String) {
@@ -637,6 +646,7 @@ fun DriverMainDashboardScreen(
     var selectedOrderForHandOff by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForQuickNotify by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForReject by remember { mutableStateOf<BookingItem?>(null) }
+    var orderPendingStep6Confirm by remember { mutableStateOf<BookingItem?>(null) }
     var unlockedDoorlockId by remember { mutableStateOf<String?>(null) }
 
     // 📋 오더 상태별 필터 탭 (0=수락 대기, 1=내 진행 중, 2=완료, 3=전체)
@@ -1049,8 +1059,21 @@ fun DriverMainDashboardScreen(
                     ) {
                         items(displayedOrders, key = { it.id }) { order ->
                             val isDoorlockUnlocked = unlockedDoorlockId == order.id
-                            val ownerPhone = remember(order.ownerName) { extractOwnerPhoneNumber(order.ownerName) }
+                            val ownerPhone = remember(order.ownerPhone, order.ownerName, order.symptomNote) {
+                                resolveOrderOwnerPhone(order)
+                            }
                             val pickupAddrText = order.pickupAddress.trim()
+                            val isOrderCancelled = isCancelledOrder(order)
+                            val isDispatchAccepted = order.dispatchStatus == "배차 수락" ||
+                                order.dispatchStatus.equals("ACCEPTED", ignoreCase = true) ||
+                                order.assignedGuardName.isNotBlank()
+                            val isDispatchRejected = order.dispatchStatus == "배차 거절" ||
+                                order.dispatchStatus.equals("REJECTED", ignoreCase = true)
+                            val isMyAcceptedOrder = isDispatchAccepted && !isOrderCancelled && (
+                                order.assignedGuardName.isBlank() ||
+                                    order.assignedGuardName.contains(cleanMyGuard) ||
+                                    cleanMyGuard.contains(order.assignedGuardName.replace("가드", "").trim())
+                                )
 
                             fun updateOrderInList(updated: BookingItem) {
                                 val realIdx = driverOrders.indexOfFirst { it.id == order.id }
@@ -1092,7 +1115,11 @@ fun DriverMainDashboardScreen(
                                             text = order.status,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (order.isCompleted) Color(0xFF15803D) else Color(0xFF0284C7),
+                                            color = when {
+                                                isOrderCancelled || isDispatchRejected -> Color(0xFFDC2626)
+                                                order.isCompleted -> Color(0xFF15803D)
+                                                else -> Color(0xFF0284C7)
+                                            },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1100,11 +1127,23 @@ fun DriverMainDashboardScreen(
 
                                     HorizontalDivider()
 
-                                    val isDispatchAccepted = order.dispatchStatus == "배차 수락" || order.assignedGuardName.isNotBlank()
-                                    val isDispatchRejected = order.dispatchStatus == "배차 거절"
-
-                                    // 신규 배차 수락/거절 배너
-                                    if (!order.isCompleted && !isDispatchAccepted) {
+                                    // 취소된 오더 배너 또는 신규 배차 수락/거절 배너
+                                    if (isOrderCancelled) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = Color(0xFFFEF2F2),
+                                            border = BorderStroke(1.dp, Color(0xFFFECACA))
+                                        ) {
+                                            Text(
+                                                "❌ 보호자가 취소한 예약입니다. (${order.status})",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 11.5.sp,
+                                                color = Color(0xFFB91C1C),
+                                                modifier = Modifier.padding(10.dp)
+                                            )
+                                        }
+                                    } else if (!order.isCompleted && !isDispatchAccepted) {
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(10.dp),
@@ -1264,7 +1303,7 @@ fun DriverMainDashboardScreen(
                                         }
                                         Button(
                                             onClick = {
-                                                if (ownerPhone != null) {
+                                                if (ownerPhone.isNotBlank()) {
                                                     dialPhoneSafely(context, ownerPhone)
                                                 } else {
                                                     Toast.makeText(context, "예약 정보에 보호자 전화번호가 없습니다.", Toast.LENGTH_SHORT).show()
@@ -1279,13 +1318,13 @@ fun DriverMainDashboardScreen(
                                         }
                                     }
 
-                                    // 🔑 자택 도어락/출입키 보안 열람 카드 (6단계 안전 귀가 완료 시에만 영구 파기!)
-                                    val isDoorlockPurged = order.doorlockPurged || order.isCompleted || order.status.contains("안전 귀가 완료")
+                                    // 🔑 자택 도어락/출입키 보안 열람 카드 (담당 가드가 배차 수락한 경우에만 열람 가능, 6단계 완료 시 영구 파기)
+                                    val isDoorlockPurged = order.doorlockPurged || order.isCompleted || isOrderCancelled || order.status.contains("안전 귀가 완료")
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(10.dp),
-                                        color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
-                                        border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
+                                        color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
+                                        border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(12.dp),
@@ -1297,15 +1336,15 @@ fun DriverMainDashboardScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(if (isDoorlockPurged) "🔒" else "🔑", fontSize = 14.sp)
+                                                    Text(if (isDoorlockPurged || !isMyAcceptedOrder) "🔒" else "🔑", fontSize = 14.sp)
                                                     Text(
                                                         if (isDoorlockPurged) "자택 출입키 정보 (영구 파기됨)" else "자택 출입 & 도어락 보안 정보",
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 12.sp,
-                                                        color = if (isDoorlockPurged) Color(0xFF64748B) else Color(0xFF92400E)
+                                                        color = if (isDoorlockPurged || !isMyAcceptedOrder) Color(0xFF64748B) else Color(0xFF92400E)
                                                     )
                                                 }
-                                                if (!isDoorlockPurged) {
+                                                if (!isDoorlockPurged && isMyAcceptedOrder) {
                                                     TextButton(
                                                         onClick = { unlockedDoorlockId = if (isDoorlockUnlocked) null else order.id },
                                                         contentPadding = PaddingValues(0.dp)
@@ -1321,7 +1360,9 @@ fun DriverMainDashboardScreen(
                                             }
 
                                             if (isDoorlockPurged) {
-                                                Text("✅ 6단계 안전 귀가 완료로 비밀번호 및 현관 사진이 DB에서 영구 파기되었습니다.", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
+                                                Text("✅ 안전 귀가 완료 또는 취소 처리로 비밀번호 및 현관 사진이 DB에서 영구 파기되었습니다.", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
+                                            } else if (!isMyAcceptedOrder) {
+                                                Text("🔒 개인정보 보호를 위해 배차 수락 완료 후 담당 가드 본인만 출입키를 열람할 수 있습니다.", fontSize = 11.sp, color = Color(0xFF64748B))
                                             } else if (isDoorlockUnlocked) {
                                                 val decryptedPassword = remember(order.encryptedDoorlock) {
                                                     if (!order.encryptedDoorlock.isNullOrBlank()) {
@@ -1343,7 +1384,6 @@ fun DriverMainDashboardScreen(
                                                         onClick = {
                                                             val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
                                                             updateOrderInList(updatedOrder)
-                                                            FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
                                                             FirebaseSyncManager.syncOrderToCloud(updatedOrder)
                                                             Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
                                                         },
@@ -1358,68 +1398,63 @@ fun DriverMainDashboardScreen(
                                         }
                                     }
 
-                                    // 📍 동선 단계 실시간 업데이트 스위치 (1~6단계)
-                                    Text("📍 실시간 동선 상태 변경 스위치", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        listOf(
-                                            "1. 픽업 출동 (운행 시작) 🚗",
-                                            "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
-                                            "3. 병원 도착 및 진료 동행 접수 🏥",
-                                            "4. 진료 완료 & 영수증/처방전 등록 🧾",
-                                            "5. 귀가 이송 출발 🏠",
-                                            "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
-                                        ).forEach { statusStep ->
-                                            val isSelected = order.status.contains(statusStep.take(2))
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    when {
-                                                        statusStep.contains("2. 자택 도착") -> selectedOrderForHandOff = order
-                                                        statusStep.contains("4. 진료 완료 & 영수증") -> selectedOrderForReport = order
-                                                        statusStep.contains("6. 안전 귀가 완료") -> {
-                                                            val updatedOrder = order.copy(
-                                                                status = "6. 안전 귀가 완료 🎉",
-                                                                isCompleted = true,
-                                                                doorlockPurged = true,
-                                                                encryptedDoorlock = null,
-                                                                doorlockPhotoUri = null
-                                                            )
-                                                            updateOrderInList(updatedOrder)
-                                                            FirebaseSyncManager.updateOrderStatus(context, order.id, "6. 안전 귀가 완료 🎉", order.petName)
-                                                            FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
-                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                                                            sendSystemPushNotification(
-                                                                context,
-                                                                "🎉 [발자국동행] 안전 귀가 완료 & 콜 마감",
-                                                                "[${order.petName}] 아이의 안심 이송이 완료되었습니다. 도어락 비번이 영구 파기되었습니다."
-                                                            )
-                                                            Toast.makeText(context, "🔒 6단계 안전 귀가 완료: 도어락 비번이 영구 파기되었습니다.", Toast.LENGTH_LONG).show()
-                                                        }
-                                                        else -> {
-                                                            val updatedOrder = order.copy(status = statusStep)
-                                                            updateOrderInList(updatedOrder)
-                                                            FirebaseSyncManager.updateOrderStatus(context, order.id, statusStep, order.petName)
-                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                    // 📍 동선 단계 실시간 업데이트 스위치 (1~6단계 — 배차 수락된 내 오더에서만 조작 가능)
+                                    if (!isOrderCancelled) {
+                                        Text("📍 실시간 동선 상태 변경 스위치", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
+                                        if (!isMyAcceptedOrder && !order.isCompleted) {
+                                            Text(
+                                                "※ 위에서 [✅ 배차 수락] 완료 후 담당 가드만 1~6단계 동선 상태를 변경할 수 있습니다.",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        } else {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                listOf(
+                                                    "1. 픽업 출동 (운행 시작) 🚗",
+                                                    "2. 자택 도착 및 아이 안심 픽업 완료 🐶",
+                                                    "3. 병원 도착 및 진료 동행 접수 🏥",
+                                                    "4. 진료 완료 & 영수증/처방전 등록 🧾",
+                                                    "5. 귀가 이송 출발 🏠",
+                                                    "6. 안전 귀가 완료 (비번 자동 파기) 🎉"
+                                                ).forEach { statusStep ->
+                                                    val isSelected = order.status.contains(statusStep.take(2))
+                                                    FilterChip(
+                                                        selected = isSelected,
+                                                        enabled = isMyAcceptedOrder && !order.isCompleted,
+                                                        onClick = {
                                                             when {
-                                                                statusStep.contains("1. 픽업 출동") -> {
-                                                                    sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발", "[${order.petName}] 아이를 만나러 발동 케어카가 출발했습니다.")
-                                                                    Toast.makeText(context, "🚗 픽업 출동 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                statusStep.contains("2. 자택 도착") -> selectedOrderForHandOff = order
+                                                                statusStep.contains("4. 진료 완료 & 영수증") -> selectedOrderForReport = order
+                                                                statusStep.contains("6. 안전 귀가 완료") -> {
+                                                                    // 오터치로 인한 조기 마감 및 비번 파기 방지: 확인 다이얼로그 경유
+                                                                    orderPendingStep6Confirm = order
                                                                 }
-                                                                statusStep.contains("3. 병원 도착") -> {
-                                                                    sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 도착하여 진료 접수 중입니다.")
-                                                                    Toast.makeText(context, "🏥 병원 도착 알림 전송 완료", Toast.LENGTH_SHORT).show()
-                                                                }
-                                                                statusStep.contains("5. 귀가 이송") -> {
-                                                                    sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료를 마치고 안전하게 자택으로 귀가 중입니다.")
-                                                                    Toast.makeText(context, "🏠 귀가 이송 출발 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                else -> {
+                                                                    val updatedOrder = order.copy(status = statusStep)
+                                                                    updateOrderInList(updatedOrder)
+                                                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                                    when {
+                                                                        statusStep.contains("1. 픽업 출동") -> {
+                                                                            sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발", "[${order.petName}] 아이를 만나러 발동 케어카가 출발했습니다.")
+                                                                            Toast.makeText(context, "🚗 픽업 출동 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                        }
+                                                                        statusStep.contains("3. 병원 도착") -> {
+                                                                            sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 도착하여 진료 접수 중입니다.")
+                                                                            Toast.makeText(context, "🏥 병원 도착 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                        }
+                                                                        statusStep.contains("5. 귀가 이송") -> {
+                                                                            sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료를 마치고 안전하게 자택으로 귀가 중입니다.")
+                                                                            Toast.makeText(context, "🏠 귀가 이송 출발 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                                                                        }
+                                                                    }
                                                                 }
                                                             }
-                                                        }
-                                                    }
-                                                },
-                                                label = { Text(statusStep, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                                                modifier = Modifier.fillMaxWidth()
-                                            )
+                                                        },
+                                                        label = { Text(statusStep, fontSize = 11.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
 
@@ -1884,7 +1919,6 @@ fun DriverMainDashboardScreen(
                 val idx = driverOrders.indexOfFirst { it.id == order.id }
                 if (idx != -1) driverOrders[idx] = updatedOrder
                 PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                FirebaseSyncManager.updateOrderStatus(context, order.id, updatedStatus, order.petName)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
                 BaldongFirebaseMessagingService.sendLocalNotification(
                     context,
@@ -1903,6 +1937,61 @@ fun DriverMainDashboardScreen(
         GuardQuickNotificationDialog(
             order = order,
             onDismiss = { selectedOrderForQuickNotify = null }
+        )
+    }
+
+    // ✅ 6단계 안전 귀가 완료 확인 다이얼로그 (실수 터치로 인한 조기 마감 및 도어락 비번 파기 방지)
+    orderPendingStep6Confirm?.let { step6Order ->
+        AlertDialog(
+            onDismissRequest = { orderPendingStep6Confirm = null },
+            title = { Text("🎉 안전 귀가 완료 확인", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF15803D)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "'${step6Order.petName}' 아이가 보호자 자택에 안전하게 귀가·인계 완료되었습니까?",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF0F172A)
+                    )
+                    Text(
+                        "• 완료 처리 즉시 해당 콜이 마감되고, 자택 도어락 비밀번호 및 현관 사진이 DB에서 영구 파기됩니다.",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val updatedOrder = step6Order.copy(
+                            status = "6. 안전 귀가 완료 🎉",
+                            isCompleted = true,
+                            doorlockPurged = true,
+                            encryptedDoorlock = null,
+                            doorlockPhotoUri = null
+                        )
+                        val idx = driverOrders.indexOfFirst { it.id == step6Order.id }
+                        if (idx != -1) {
+                            driverOrders[idx] = updatedOrder
+                            PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                        }
+                        FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                        sendSystemPushNotification(
+                            context,
+                            "🎉 [발자국동행] 안전 귀가 완료 & 콜 마감",
+                            "[${step6Order.petName}] 아이의 안심 이송이 완료되었습니다. 도어락 비번이 영구 파기되었습니다."
+                        )
+                        Toast.makeText(context, "🔒 6단계 안전 귀가 완료: 도어락 비번이 영구 파기되었습니다.", Toast.LENGTH_LONG).show()
+                        orderPendingStep6Confirm = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
+                ) {
+                    Text("안전 귀가 완료 확정", fontWeight = FontWeight.Bold, color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { orderPendingStep6Confirm = null }) { Text("취소") }
+            }
         )
     }
 
@@ -2157,8 +2246,8 @@ fun GuardQuickNotificationDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val phone = remember(order.ownerName) {
-        extractOwnerPhoneNumber(order.ownerName) ?: ""
+    val phone = remember(order.ownerPhone, order.ownerName, order.symptomNote) {
+        resolveOrderOwnerPhone(order)
     }
 
     val templates = listOf(

@@ -102,7 +102,12 @@ object BookingPricingEngine {
         dispatchStatus: String = "PENDING"
     ): Boolean {
         if (isCompleted) return false
-        if (dispatchStatus.equals("ACCEPTED", ignoreCase = true)) return false
+        if (dispatchStatus.equals("ACCEPTED", ignoreCase = true) ||
+            dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+            dispatchStatus.contains("수락") ||
+            dispatchStatus.contains("취소")
+        ) return false
+        if (status.contains("취소") || status.contains("환불")) return false
         val startedKeywords = listOf("출발", "픽업", "도착", "진료", "이동", "귀가", "수락", "배차 확정")
         if (startedKeywords.any { status.contains(it) }) return false
         return status.contains("대기") || status.contains("접수") || status == "예약 확정 (배차 완료)"

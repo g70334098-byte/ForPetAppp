@@ -70,7 +70,6 @@ fun BookingQuickActionsBar(
     unreadChatCountByOrder: Map<String, Int>,
     onEditBooking: (BookingItem) -> Unit,
     onOpenChat: (BookingItem) -> Unit,
-    onOpenNearbyHospitals: () -> Unit,
 ) {
     val context = LocalContext.current
     val editableBooking = remember(bookingList.toList()) {
@@ -97,6 +96,7 @@ fun BookingQuickActionsBar(
             ?: bookingList.firstOrNull()
     }
     val totalUnread = unreadChatCountByOrder.values.sum()
+    if (editableBooking == null && insuranceTargetBooking == null && chatTargetBooking == null) return
 
     Surface(
         modifier = Modifier
@@ -182,15 +182,6 @@ fun BookingQuickActionsBar(
                         borderColor = if (totalUnread > 0) Color(0xFFFCA5A5) else Color(0xFFC7D2FE)
                     ) { onOpenChat(chatTargetBooking) }
                 }
-
-                QuickActionChipButton(
-                    emoji = "📍",
-                    label = "내 주변 병원 거리순",
-                    containerColor = Color(0xFFFFF7ED),
-                    contentColor = Color(0xFFC2410C),
-                    borderColor = Color(0xFFFDBA74),
-                    onClick = onOpenNearbyHospitals
-                )
             }
         }
     }

@@ -463,7 +463,7 @@ fun LiveGpsMapDialog(
                             Text("안전운행 중 🟢", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF16A34A))
                         }
                         HorizontalDivider()
-                        val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                        val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                         Text("• 이송 담당: $assignedGuardName (안전속도 준수 및 차내 실시간 소독 완료)", fontSize = 11.sp, color = Color.Gray)
 
                         Button(
@@ -704,7 +704,7 @@ fun BodycamStreamDialog(
                         modifier = Modifier.padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                        val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                         Text("• 이송 차량: ${booking.vehicleInfo.ifBlank { "발동 케어카 (펫전용차)" }}", fontSize = 11.sp, color = Color.Gray)
                         Text("• 담당 가드: $assignedGuardName (바디캠 착용 & 1:1 집중 케어 중)", fontSize = 11.sp, color = Color.Gray)
                         Text("• 보안 안내: 바디캠 관제 영상은 30일간 안전 암호화 보관됩니다.", fontSize = 10.sp, color = Color(0xFF0284C7))
@@ -866,7 +866,7 @@ fun TimelineProgressDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         item {
-                            val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                            val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                             Text("담당 가드($assignedGuardName)가 실시간으로 기록한 ${booking.petName} 아이의 케어 현황입니다.", fontSize = 11.sp, color = Color.Gray)
                         }
 
@@ -930,7 +930,7 @@ fun TimelineProgressDialog(
                                     }
                                     Text("• 주행 거리: 총 8.7 km (왕복 안전 운행)", fontSize = 11.sp, color = Color(0xFF15803D))
                                     Text("• 급가속/급감속: 0회 (반려동물 전용 정속 주행)", fontSize = 11.sp, color = Color(0xFF15803D))
-                                    val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                                    val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                                     Text("• 배차 차량: ${booking.vehicleInfo.ifBlank { "발동 케어카 (펫전용차)" }} / $assignedGuardName", fontSize = 11.sp, color = Color(0xFF15803D))
                                 }
                             }
@@ -1456,7 +1456,7 @@ fun CareAlbumShareDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text("🛡️", fontSize = 20.sp)
-                                    val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                                    val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                                     Text("$assignedGuardName 가 1:1 라이브 밀착 케어로 안전하게 병원 동행을 완료하였습니다.", fontSize = 11.sp, color = Color(0xFF334155), lineHeight = 15.sp)
                                 }
                             }
@@ -1485,7 +1485,7 @@ fun CareAlbumShareDialog(
                             🐶 아이 이름: $petName ($species)
                             🏥 방문 병원: $hospital
                             👨‍⚕️ 수의사 소견: $doctorNote
-                            🚗 담당 가드: ${ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)} (${booking.vehicleInfo})
+                            🚗 담당 가드: ${booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }} (${booking.vehicleInfo})
                             
                             💡 반려동물 24H 안심 케어 이송 전문 서비스 '발자국동행'
                             www.baldong.com
@@ -1577,7 +1577,7 @@ fun PetHandOffSignatureDialog(
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         Text("• 대상 아이: ${booking.petName} (${booking.species})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF15803D))
-                        val assignedGuardName = ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo)
+                        val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                         Text("• 담당 가드: $assignedGuardName (${booking.vehicleInfo.ifBlank { "발동 케어카" }})", fontSize = 11.sp, color = Color(0xFF166534))
                         Text("• 인계 장소: 보호자 자택 현관 (안심 인계 확인)", fontSize = 11.sp, color = Color(0xFF166534))
                     }

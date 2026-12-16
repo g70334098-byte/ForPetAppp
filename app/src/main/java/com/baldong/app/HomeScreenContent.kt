@@ -3704,8 +3704,6 @@ fun HomeScreenContent(
                                 Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
                                 if (appliedPoints > 0) {
                                     val remainingPoints = (userPoints - appliedPoints).coerceAtLeast(0)
-                                    onUpdatePoints(remainingPoints)
-                                    PersistentStorageManager.saveUserPoints(context, remainingPoints, currentUserId)
                                     PersistentStorageManager.recordPointTransaction(
                                         context = context,
                                         title = "🚙 [${newBooking.serviceType}] 예약 결제 차감 ($bookingPetName / $finalHospital)",
@@ -3714,16 +3712,7 @@ fun HomeScreenContent(
                                         customStatusText = "예약 결제 사용 차감 완료 (잔여: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(remainingPoints)}P)",
                                         userId = currentUserId
                                     )
-                                    com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
-                                        userId = currentUserId,
-                                        name = finalOwnerName,
-                                        phone = finalPhone,
-                                        email = currentUserEmail,
-                                        provider = currentUserProvider,
-                                        address = userAddress,
-                                        detailAddress = userDetailAddress,
-                                        points = remainingPoints
-                                    )
+                                    onUpdatePoints(remainingPoints)
                                     homePointLogRefreshKey++
                                 }
                                 selectedCoupon?.let { sel ->

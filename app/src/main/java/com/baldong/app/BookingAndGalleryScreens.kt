@@ -347,7 +347,12 @@ fun BookingHistoryScreen(
                                     }
 
                                     // 👨‍👩‍👧‍👦 앱 미설치 가족용 실시간 위치 공유 웹 링크 + 배차 상태 안내
-                                    if (booking.dispatchStatus == "ACCEPTED" || booking.assignedGuardName.isNotBlank()) {
+                                    val isAcceptedDispatch = booking.dispatchStatus.equals("ACCEPTED", ignoreCase = true) ||
+                                        booking.dispatchStatus.contains("수락") ||
+                                        booking.assignedGuardName.isNotBlank()
+                                    val isRejectedDispatch = booking.dispatchStatus.equals("REJECTED", ignoreCase = true) ||
+                                        booking.dispatchStatus.contains("거절")
+                                    if (isAcceptedDispatch) {
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(8.dp),
@@ -362,7 +367,7 @@ fun BookingHistoryScreen(
                                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                             )
                                         }
-                                    } else if (booking.dispatchStatus == "REJECTED") {
+                                    } else if (isRejectedDispatch) {
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(8.dp),
@@ -897,12 +902,11 @@ fun BookingHistoryScreen(
                 }
             },
             confirmButton = {
-                val isCancellable = !booking.isCompleted &&
-                        (booking.status.contains("대기") || booking.status.contains("접수") || booking.status == "예약 확정 (배차 완료)") &&
-                        !booking.status.contains("출발") && !booking.status.contains("픽업") &&
-                        !booking.status.contains("도착") && !booking.status.contains("진료") &&
-                        !booking.status.contains("이동") && !booking.status.contains("귀가") &&
-                        !booking.status.contains("수락") && !booking.status.contains("배차 확정 (가드 수락 완료)")
+                val isCancellable = com.baldong.app.domain.BookingPricingEngine.isFreeCancellationAllowed(
+                    status = booking.status,
+                    isCompleted = booking.isCompleted,
+                    dispatchStatus = booking.dispatchStatus
+                )
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (isCancellable) {

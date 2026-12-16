@@ -242,9 +242,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            269L
+            270L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.269"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.270"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -456,9 +456,29 @@ fun BaldongApp(
                 )
                 ScreenState.DRIVER -> DriverMainDashboardScreen(
                     onLogout = {
-                        // 로그아웃 시 백그라운드 GPS 포그라운드 서비스 즉시 종료 및 가드 인증 플래그 해제
-                        context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE).edit {
+                        // 로그아웃 시 백그라운드 GPS 포그라운드 서비스 즉시 종료, 관제 지도 오프라인 전환 및 가드 세션 정리
+                        val guardPrefs = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+                        val savedGuardName = guardPrefs.getString("last_logged_guard_name", null)
+                            ?: guardPrefs.getString("logged_guard_name", null)
+                            ?: ""
+                        val savedPlate = guardPrefs.getString("logged_guard_plate", null) ?: ""
+                        val lastLat = guardPrefs.getString("guard_last_lat", null)?.toDoubleOrNull() ?: 35.0957
+                        val lastLng = guardPrefs.getString("guard_last_lng", null)?.toDoubleOrNull() ?: 128.9182
+                        if (savedGuardName.isNotBlank()) {
+                            com.baldong.app.data.firebase.FirebaseSyncManager.updateGuardDutyStatus(
+                                guardName = savedGuardName,
+                                carPlate = savedPlate,
+                                isOnline = false,
+                                lat = lastLat,
+                                lng = lastLng
+                            )
+                        }
+                        guardPrefs.edit {
                             putBoolean("is_guard_authorized_device", false)
+                            putBoolean("guard_is_on_duty", false)
+                            remove("last_logged_guard_name")
+                            remove("logged_guard_name")
+                            remove("logged_guard_plate")
                         }
                         try {
                             context.stopService(Intent(context, com.baldong.app.service.GuardGpsForegroundService::class.java))

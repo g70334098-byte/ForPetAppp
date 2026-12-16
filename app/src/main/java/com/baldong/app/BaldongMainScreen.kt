@@ -828,8 +828,7 @@ fun BaldongMainScreen(
                     bookingList = bookingList,
                     unreadChatCountByOrder = unreadChatCountByOrder,
                     onEditBooking = { editingBooking = it },
-                    onOpenChat = { openOrderChat(it) },
-                    onOpenNearbyHospitals = { showNearbyHospitalsDialog = true }
+                    onOpenChat = { openOrderChat(it) }
                 )
             }
 

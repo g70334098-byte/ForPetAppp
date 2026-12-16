@@ -143,11 +143,17 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
     }
 
     // 💰 환불/취소 건을 제외한 정확한 원화 금액 합산
+    val isExcludedOrder: (BookingItem) -> Boolean = { order ->
+        order.dispatchStatus.equals("REFUNDED", ignoreCase = true) ||
+            order.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+            order.status.contains("환불") ||
+            order.status.contains("취소")
+    }
     val todayTotalAmount = adminBookingOrders
-        .filter { !it.dispatchStatus.equals("REFUNDED", ignoreCase = true) && !it.status.contains("환불") }
+        .filterNot(isExcludedOrder)
         .sumOf { parseWonAmount(it.estimatedPrice) }
     val formattedTotalAmount = NumberFormat.getNumberInstance(Locale.KOREA).format(todayTotalAmount)
-    val activeOrdersCount = adminBookingOrders.count { !it.isCompleted }
+    val activeOrdersCount = adminBookingOrders.count { !it.isCompleted && !isExcludedOrder(it) }
     val activeSosAlerts = sosAlerts.filter { it.isActive }
     val pendingSettlementCount = settlementRequests.count { it.status == "입금 대기" }
 
@@ -539,7 +545,13 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                                 order.status,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = if (order.status.contains("환불") || order.status.contains("거절")) Color(0xFFDC2626) else Color(0xFF16A34A),
+                                                color = if (
+                                                    order.status.contains("환불") ||
+                                                    order.status.contains("거절") ||
+                                                    order.status.contains("취소") ||
+                                                    order.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+                                                    order.dispatchStatus.equals("REFUNDED", ignoreCase = true)
+                                                ) Color(0xFFDC2626) else Color(0xFF16A34A),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
