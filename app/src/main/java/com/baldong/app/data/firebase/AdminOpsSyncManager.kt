@@ -217,12 +217,14 @@ object AdminOpsSyncManager {
             registrations.add(regAccounts)
 
             val regLive = firestore.collection(GUARD_LIVE_COLLECTION)
-                .document(CAR_DOC_ID)
-                .addSnapshotListener { doc, error ->
-                    if (error != null || doc == null || !doc.exists()) return@addSnapshotListener
-                    val gName = doc.getString("guardName")?.trim().orEmpty()
-                    if (gName.isNotBlank()) {
+                .addSnapshotListener { snapshot, error ->
+                    if (error != null || snapshot == null) return@addSnapshotListener
+                    for (doc in snapshot.documents) {
+                        val gName = doc.getString("guardName")?.trim().orEmpty()
+                        if (gName.isBlank()) continue
+                        val docTs = doc.getLong("updatedAt") ?: 0L
                         val prev = byName[gName]
+                        if (prev != null && doc.id == CAR_DOC_ID && prev.updatedAt > docTs) continue
                         byName[gName] = GuardLiveStatus(
                             docId = prev?.docId ?: doc.id,
                             guardName = gName,
@@ -230,10 +232,10 @@ object AdminOpsSyncManager {
                             isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,
                             lat = doc.getDouble("lat") ?: prev?.lat ?: 0.0,
                             lng = doc.getDouble("lng") ?: prev?.lng ?: 0.0,
-                            updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                            updatedAt = maxOf(docTs, prev?.updatedAt ?: 0L)
                         )
-                        emit()
                     }
+                    emit()
                 }
             registrations.add(regLive)
         } catch (e: Exception) {

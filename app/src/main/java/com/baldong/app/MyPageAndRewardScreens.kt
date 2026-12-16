@@ -2182,7 +2182,6 @@ fun EventAndPointRewardsDialog(
                                     isEarned = true,
                                     userId = currentUserId
                                 )
-                                PersistentStorageManager.saveUserPoints(context, newPoints, currentUserId)
                                 onUpdatePoints(newPoints)
                                 onOpenPointHistory()
                             },
@@ -2265,7 +2264,8 @@ fun EventAndPointRewardsDialog(
                                         val doneStatus = "✅ 관리자 검토 완료 (3,000P 지급 완료)"
                                         PersistentStorageManager.savePhotoReviewSubmission(context, "관리자 검토 완료", doneStatus, currentUserId)
                                         photoReviewStatus = doneStatus
-                                        val updated = userPoints + 3000
+                                        val latestBase = PersistentStorageManager.loadUserPoints(context, userPoints, currentUserId)
+                                        val updated = latestBase + 3000
                                         PersistentStorageManager.recordPointTransaction(
                                             context = context,
                                             title = "📸 [관리자 검토 승인] 어플 내 생생후기(사진+글) 3,000P 지급",
@@ -2339,7 +2339,8 @@ fun EventAndPointRewardsDialog(
                                         } else if (!hasVisitedPlayStore) {
                                             Toast.makeText(context, "먼저 [⭐ 스토어 이동] 버튼을 눌러 플레이스토어에 후기를 남겨주세요!", Toast.LENGTH_LONG).show()
                                         } else {
-                                            val newPts = userPoints + 3000
+                                            val latestBase = PersistentStorageManager.loadUserPoints(context, userPoints, currentUserId)
+                                            val newPts = latestBase + 3000
                                             PersistentStorageManager.setPlayStoreReviewClaimed(context, true, currentUserId)
                                             isPlayStoreClaimed = true
                                             PersistentStorageManager.recordPointTransaction(
@@ -2439,7 +2440,8 @@ fun EventAndPointRewardsDialog(
                             if (isAdminUser && blogYoutubeStatus != "✅ 관리자 확인 완료 (10,000P 지급 완료)") {
                                 OutlinedButton(
                                     onClick = {
-                                        val newPts = userPoints + 10000
+                                        val latestBase = PersistentStorageManager.loadUserPoints(context, userPoints, currentUserId)
+                                        val newPts = latestBase + 10000
                                         val doneStatus = "✅ 관리자 확인 완료 (10,000P 지급 완료)"
                                         blogYoutubeStatus = doneStatus
                                         PersistentStorageManager.saveBlogYoutubeSubmission(context, blogYoutubeUrl, doneStatus, currentUserId)

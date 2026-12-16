@@ -36,7 +36,6 @@ import com.baldong.app.data.firebase.AdminOpsSyncManager
 import com.baldong.app.data.model.*
 import com.baldong.app.service.BaldongFirebaseMessagingService
 import com.baldong.app.ui.components.BookingQuickActionsBar
-import com.baldong.app.ui.components.NearbyHospitalsDistanceDialog
 import com.baldong.app.ui.components.PreDispatchBookingEditDialog
 import com.baldong.app.util.AuthSecurityHelper
 import com.baldong.app.util.ReportShareHelper
@@ -115,6 +114,7 @@ fun BaldongMainScreen(
     showPetSetupOnSignUp: Boolean = false,
     initialTab: Int = 0,
     widgetLaunchNonce: Int = 0,
+    careCalendarLaunchNonce: Int = 0,
     onToggleLargeFontMode: (Boolean) -> Unit = {},
     onLogout: () -> Unit
 ) {
@@ -128,6 +128,13 @@ fun BaldongMainScreen(
     LaunchedEffect(widgetLaunchNonce) {
         if (widgetLaunchNonce > 0) {
             selectedTab = 1
+        }
+    }
+
+    // 💊 투약·예방접종 케어 알리미 탭 시 즉시 [내 아이] 탭으로 이동
+    LaunchedEffect(careCalendarLaunchNonce) {
+        if (careCalendarLaunchNonce > 0) {
+            selectedTab = 2
         }
     }
 
@@ -186,9 +193,8 @@ fun BaldongMainScreen(
         PersistentStorageManager.getOrCreateUserReferralCode(context, currentUserId)
     }
 
-    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #6 주변병원, #8 안심톡)
+    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #8 안심톡)
     var editingBooking by remember { mutableStateOf<BookingItem?>(null) }
-    var showNearbyHospitalsDialog by remember { mutableStateOf(false) }
     var activeChatBooking by remember { mutableStateOf<BookingItem?>(null) }
     var unreadChatCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var driverMsgCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
@@ -902,7 +908,8 @@ fun BaldongMainScreen(
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
                         com.baldong.app.data.firebase.FirebaseSyncManager.cancelOrderWithReasonToCloud(
                             orderId = targetBooking.id,
-                            cancelReason = cancelReason
+                            cancelReason = cancelReason,
+                            booking = targetBooking
                         )
                         try {
                             BaldongAppWidgetProvider.updateAllWidgets(context)
@@ -1098,27 +1105,6 @@ fun BaldongMainScreen(
                     } catch (_: Exception) {}
                 }
                 editingBooking = null
-            }
-        )
-    }
-
-    // 📍 #6 내 주변 114개 제휴 동물병원 GPS 거리순 정렬 다이얼로그
-    if (showNearbyHospitalsDialog) {
-        NearbyHospitalsDistanceDialog(
-            onDismiss = { showNearbyHospitalsDialog = false },
-            onSelectForBooking = { hospital ->
-                quickBookingPrefill = QuickBookingPrefill(
-                    hospitalName = hospital.name,
-                    pickupAddress = userAddress,
-                    pickupDetailAddress = userDetailAddress,
-                    trimType = if (hospital.businessHours.contains("24시") || hospital.type.contains("응급")) {
-                        "🚨 긴급 진료 (당일 출동)"
-                    } else {
-                        "📅 예약 진료 (예약 O)"
-                    },
-                    bannerMessage = "📍 [${hospital.name}] 가까운 제휴 병원으로 자동 설정되었습니다!"
-                )
-                selectedTab = 0
             }
         )
     }

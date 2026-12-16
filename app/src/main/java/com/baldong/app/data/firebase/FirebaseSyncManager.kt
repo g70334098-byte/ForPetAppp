@@ -354,25 +354,51 @@ object FirebaseSyncManager {
     fun cancelOrderWithReasonToCloud(
         orderId: String,
         cancelReason: String,
+        booking: BookingItem? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val cleanReason = cancelReason.trim().ifBlank { "보호자 직접 취소" }.take(120)
         val statusText = "❌ 예약 취소 (${cleanReason.take(36)})"
         ensureFirebaseAuthSession {
             try {
+                val now = System.currentTimeMillis()
                 val payload = hashMapOf<String, Any>(
                     "status" to statusText,
                     "dispatchStatus" to "CANCELLED",
                     "cancelReason" to cleanReason,
-                    "cancelledAt" to System.currentTimeMillis(),
+                    "cancelledAt" to now,
                     "isCompleted" to true,
-                    "updatedAt" to System.currentTimeMillis()
+                    "updatedAt" to now
                 )
                 firestore.collection(ORDERS_COLLECTION)
                     .document(orderId)
                     .set(payload, SetOptions.merge())
                     .addOnSuccessListener {
                         Log.d(TAG, "Order cancelled with reason: $orderId -> $cleanReason")
+                        if (booking != null) {
+                            syncPublicTrackingSnapshot(
+                                booking.copy(
+                                    status = statusText,
+                                    dispatchStatus = "CANCELLED",
+                                    isCompleted = true
+                                )
+                            )
+                        } else {
+                            val token = "TRK_" + orderId.replace(Regex("[^a-zA-Z0-9]"), "")
+                            if (token.length >= 12) {
+                                firestore.collection("public_tracking")
+                                    .document(token)
+                                    .set(
+                                        hashMapOf<String, Any>(
+                                            "status" to statusText,
+                                            "dispatchStatus" to "CANCELLED",
+                                            "isCompleted" to true,
+                                            "updatedAt" to now
+                                        ),
+                                        SetOptions.merge()
+                                    )
+                            }
+                        }
                         onComplete?.invoke(true)
                     }
                     .addOnFailureListener { e ->
@@ -463,8 +489,13 @@ object FirebaseSyncManager {
         }
     }
 
+    fun buildGuardLiveDocId(guardName: String): String {
+        val sanitized = guardName.trim().replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+        return if (sanitized.isBlank()) CAR_DOC_ID else "guard_$sanitized"
+    }
+
     /**
-     * 3. 가드 실시간 GPS 좌표를 Firestore로 영구 전송 (관리자 포털 & 보호자 지도 실시간 수신)
+     * 3. 가드 실시간 GPS 좌표를 Firestore로 영구 전송 (다중 가드 개별 문서 + 레거시 호환 문서 병행 저장)
      */
     fun updateGuardLiveGps(
         lat: Double,
@@ -474,21 +505,31 @@ object FirebaseSyncManager {
         isOnline: Boolean = true
     ) {
         try {
+            val now = System.currentTimeMillis()
             val gpsData = hashMapOf(
                 "lat" to lat,
                 "lng" to lng,
                 "guardName" to guardName,
                 "carPlate" to carPlate,
                 "isOnline" to isOnline,
-                "updatedAt" to System.currentTimeMillis(),
+                "updatedAt" to now,
             )
 
+            // 1) 다중 가드 동시 운행 시 덮어쓰기 방지용 가드별 전용 GPS 문서
+            val guardLiveDocId = buildGuardLiveDocId(guardName)
             firestore.collection(GUARD_LIVE_COLLECTION)
-                .document(CAR_DOC_ID)
+                .document(guardLiveDocId)
                 .set(gpsData, SetOptions.merge())
                 .addOnSuccessListener {
-                    Log.d(TAG, "Guard GPS synced: $lat, $lng (online=$isOnline)")
+                    Log.d(TAG, "Guard GPS synced [$guardLiveDocId]: $lat, $lng (online=$isOnline)")
                 }
+
+            // 2) 기존 단일 차량 호환 문서(ray_care_car)도 출근 상태이거나 1호차일 때 동기화
+            if (isOnline || guardName.contains("박찬헌")) {
+                firestore.collection(GUARD_LIVE_COLLECTION)
+                    .document(CAR_DOC_ID)
+                    .set(gpsData, SetOptions.merge())
+            }
         } catch (e: Exception) {
             Log.e(TAG, "Guard GPS sync failed: ${e.message}")
         }
@@ -515,14 +556,21 @@ object FirebaseSyncManager {
                 "isOnline" to isOnline,
                 "updatedAt" to now
             )
+            val guardLiveDocId = buildGuardLiveDocId(guardName)
             firestore.collection(GUARD_LIVE_COLLECTION)
-                .document(CAR_DOC_ID)
+                .document(guardLiveDocId)
                 .set(liveData, SetOptions.merge())
                 .addOnSuccessListener { onComplete?.invoke(true) }
                 .addOnFailureListener { e ->
                     Log.e(TAG, "updateGuardDutyStatus live error: ${e.message}")
                     onComplete?.invoke(false)
                 }
+
+            if (isOnline || guardName.contains("박찬헌")) {
+                firestore.collection(GUARD_LIVE_COLLECTION)
+                    .document(CAR_DOC_ID)
+                    .set(liveData, SetOptions.merge())
+            }
 
             val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
             firestore.collection("guard_accounts")
@@ -1369,45 +1417,81 @@ object FirebaseSyncManager {
         onComplete: ((Boolean, String) -> Unit)? = null
     ) {
         try {
-            val newStatus = if (isRefund) "💳 관리자 환불/가결제 취소 완료" else "✅ 관리자 최종 정산 완료"
-            val updateMap = hashMapOf<String, Any>(
-                "status" to newStatus,
-                "isCompleted" to true,
-                "dispatchStatus" to if (isRefund) "REFUNDED" else "SETTLED",
-                "updatedAt" to System.currentTimeMillis()
-            )
-            firestore.collection(ORDERS_COLLECTION).document(order.id)
-                .set(updateMap, SetOptions.merge())
-                .addOnSuccessListener {
-                    val refundPts = if (isRefund) {
-                        com.baldong.app.domain.BookingPricingEngine.calculateRefundPoints(
-                            order.usedPoints,
-                            order.symptomNote
-                        )
-                    } else 0
+            val docRef = firestore.collection(ORDERS_COLLECTION).document(order.id)
+            docRef.get().addOnSuccessListener { existingSnap ->
+                val existingDispatch = existingSnap?.getString("dispatchStatus") ?: order.dispatchStatus
+                val existingStatus = existingSnap?.getString("status") ?: order.status
+                val alreadyRefundedOrCancelled =
+                    existingDispatch.equals("REFUNDED", ignoreCase = true) ||
+                        existingDispatch.equals("CANCELLED", ignoreCase = true) ||
+                        existingStatus.contains("환불") ||
+                        existingStatus.contains("취소") ||
+                        (existingSnap?.getBoolean("pointsRefunded") == true)
 
-                    val targetUserDoc = order.userId.ifBlank { order.userEmail }
-                    if (isRefund && refundPts > 0 && targetUserDoc.isNotBlank()) {
-                        adminAdjustUserPointsInCloud(
-                            targetDocId = targetUserDoc,
-                            deltaPoints = refundPts,
-                            reasonTitle = "🔄 [관리자 환불 취소] ${order.petName} 예약 사용 포인트 환원"
-                        ) { ptOk, newPts ->
-                            val msg = if (ptOk) {
-                                "💳 환불 완료 + 사용 포인트 ${refundPts}P 자동 환원 (회원 보유: ${newPts}P)"
-                            } else {
-                                "💳 주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
+                if (isRefund && alreadyRefundedOrCancelled) {
+                    onComplete?.invoke(false, "이미 환불 또는 취소 처리된 주문입니다. (중복 포인트 환원 차단)")
+                    return@addOnSuccessListener
+                }
+
+                val newStatus = if (isRefund) "💳 관리자 환불/가결제 취소 완료" else "✅ 관리자 최종 정산 완료"
+                val newDispatch = if (isRefund) "REFUNDED" else "SETTLED"
+                val now = System.currentTimeMillis()
+                val updateMap = hashMapOf<String, Any>(
+                    "status" to newStatus,
+                    "isCompleted" to true,
+                    "dispatchStatus" to newDispatch,
+                    "updatedAt" to now
+                )
+                if (isRefund) {
+                    updateMap["pointsRefunded"] = true
+                }
+
+                docRef.set(updateMap, SetOptions.merge())
+                    .addOnSuccessListener {
+                        syncPublicTrackingSnapshot(
+                            order.copy(
+                                status = newStatus,
+                                dispatchStatus = newDispatch,
+                                isCompleted = true
+                            )
+                        )
+                        val refundPts = if (isRefund) {
+                            com.baldong.app.domain.BookingPricingEngine.calculateRefundPoints(
+                                order.usedPoints,
+                                order.symptomNote
+                            )
+                        } else 0
+
+                        val targetUserDoc = order.userId.ifBlank { order.userEmail }
+                        if (isRefund && refundPts > 0 && targetUserDoc.isNotBlank()) {
+                            adminAdjustUserPointsInCloud(
+                                targetDocId = targetUserDoc,
+                                deltaPoints = refundPts,
+                                reasonTitle = "🔄 [관리자 환불 취소] ${order.petName} 예약 사용 포인트 환원"
+                            ) { ptOk, newPts ->
+                                val msg = if (ptOk) {
+                                    "💳 환불 완료 + 사용 포인트 ${refundPts}P 자동 환원 (회원 보유: ${newPts}P)"
+                                } else {
+                                    "💳 주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
+                                }
+                                onComplete?.invoke(true, msg)
                             }
-                            onComplete?.invoke(true, msg)
+                        } else {
+                            onComplete?.invoke(
+                                true,
+                                if (isRefund) "💳 가결제 환불 취소 처리가 서버에 반영되었습니다."
+                                else "✅ 최종 정산 완료 처리가 서버에 반영되었습니다."
+                            )
                         }
-                    } else {
-                        onComplete?.invoke(true, if (isRefund) "💳 가결제 환불 취소 처리가 서버에 반영되었습니다." else "✅ 최종 정산 완료 처리가 서버에 반영되었습니다.")
                     }
-                }
-                .addOnFailureListener { err ->
-                    logNonFatal("adminSettleOrRefundOrder", err)
-                    onComplete?.invoke(false, "서버 반영 실패: ${err.message}")
-                }
+                    .addOnFailureListener { err ->
+                        logNonFatal("adminSettleOrRefundOrder", err)
+                        onComplete?.invoke(false, "서버 반영 실패: ${err.message}")
+                    }
+            }.addOnFailureListener { err ->
+                logNonFatal("adminSettleOrRefundOrder.get", err)
+                onComplete?.invoke(false, "주문 상태 확인 실패: ${err.message}")
+            }
         } catch (e: Exception) {
             logNonFatal("adminSettleOrRefundOrder", e)
             onComplete?.invoke(false, "처리 중 오류: ${e.message}")

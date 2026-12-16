@@ -182,12 +182,35 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     let title = `🐾 ${petName} 동행 상태 업데이트`;
     let body = `[${after.status}] ${hospitalName} (${guardName})`;
 
-    if (dispatchChanged && after.dispatchStatus === "배차 수락") {
+    const dispatchStr = String(after.dispatchStatus || "").trim();
+    const dispatchUpper = dispatchStr.toUpperCase();
+    const isAccepted = dispatchUpper === "ACCEPTED" || dispatchStr.includes("수락");
+    const isRejected = dispatchUpper === "REJECTED" || dispatchStr.includes("거절");
+    const isCancelled = dispatchUpper === "CANCELLED" || String(after.status || "").includes("취소");
+    const isRefunded = dispatchUpper === "REFUNDED" || String(after.status || "").includes("환불");
+
+    if (dispatchChanged && isAccepted) {
       title = `✅ 담당 가드 배차 확정 (${guardName})`;
       body = `${petName} 아이의 ${hospitalName} 동행을 ${guardName}가 수락했습니다.`;
-    } else if (dispatchChanged && after.dispatchStatus === "배차 거절") {
+    } else if (dispatchChanged && isRejected) {
       title = "🔄 대체 가드 재배차 진행 중";
       body = `${petName} 아이의 안전한 이동을 위해 다른 전담 가드를 신속 배정 중입니다.`;
+    } else if (dispatchChanged && isCancelled) {
+      title = `❌ ${petName} 동행 예약 취소 완료`;
+      body = `${hospitalName} 동행 예약이 취소 처리되었습니다.`;
+      // 취소 시 가드 토픽에도 즉시 알림 전송
+      await admin.messaging().send({
+        topic: "guards",
+        notification: {
+          title: `❌ 예약 취소 안내 (${petName})`,
+          body: `${hospitalName} · ${after.cancelReason || "보호자 직접 취소"}`,
+        },
+        data: { type: "ORDER_CANCELLED", orderId },
+        android: { priority: "high" },
+      });
+    } else if (dispatchChanged && isRefunded) {
+      title = `💳 ${petName} 예약 환불 취소 완료`;
+      body = `${hospitalName} 예약의 가결제 환불 취소가 완료되었습니다.`;
     }
 
     // 1) 보호자 원격 FCM 푸시 발송
@@ -204,8 +227,8 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       toPhone: after.ownerPhone,
       templateCode: "BALDONG_STATUS_UPDATE",
       title,
-      message: `${body}\n실시간 이동 현황: ${trackingUrl}`,
-      trackingUrl,
+      message: isCancelled || isRefunded ? body : `${body}\n실시간 이동 현황: ${trackingUrl}`,
+      trackingUrl: isCancelled || isRefunded ? "" : trackingUrl,
     });
   }
 );

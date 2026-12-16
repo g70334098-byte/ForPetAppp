@@ -1145,6 +1145,11 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
 
     // 💳 정산 완료 / 100% 환불 취소 실반영 팝업
     orderToSettleOrRefund?.let { target ->
+        val isAlreadyRefundedOrCancelled =
+            target.dispatchStatus.equals("REFUNDED", ignoreCase = true) ||
+                target.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+                target.status.contains("환불") ||
+                target.status.contains("취소")
         AlertDialog(
             onDismissRequest = { orderToSettleOrRefund = null },
             title = { Text("💳 정산 완료 / 환불 취소 처리", fontWeight = FontWeight.Bold) },
@@ -1152,12 +1157,22 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${target.petName} · ${target.hospitalName}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text("결제 내역: ${target.estimatedPrice}", fontSize = 12.sp, color = Color(0xFF475569))
-                    Text("원하시는 처리 방식을 선택하면 Firestore 서버에 즉시 반영되며, 환불 취소 시 사용된 포인트도 자동 환원됩니다.", fontSize = 11.5.sp, color = Color.Gray)
+                    if (isAlreadyRefundedOrCancelled) {
+                        Text(
+                            "⚠️ 이미 취소 또는 환불 처리된 주문입니다. 중복 포인트 환원을 방지하기 위해 환불 취소 버튼이 비활성화되었습니다.",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFDC2626),
+                            fontWeight = FontWeight.Bold
+                        )
+                    } else {
+                        Text("원하시는 처리 방식을 선택하면 Firestore 서버에 즉시 반영되며, 환불 취소 시 사용된 포인트도 자동 환원됩니다.", fontSize = 11.5.sp, color = Color.Gray)
+                    }
                 }
             },
             confirmButton = {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(
+                        enabled = !isAlreadyRefundedOrCancelled,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                         onClick = {
                             FirebaseSyncManager.adminSettleOrRefundOrder(target, isRefund = false) { ok, msg ->
@@ -1168,6 +1183,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                     ) { Text("✅ 정산 완료", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
 
                     Button(
+                        enabled = !isAlreadyRefundedOrCancelled,
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
                         onClick = {
                             FirebaseSyncManager.adminSettleOrRefundOrder(target, isRefund = true) { ok, msg ->
@@ -1175,7 +1191,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                             }
                             orderToSettleOrRefund = null
                         }
-                    ) { Text("↩️ 환불 취소", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                    ) { Text(if (isAlreadyRefundedOrCancelled) "환불 완료됨" else "↩️ 환불 취소", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
                 }
             },
             dismissButton = {

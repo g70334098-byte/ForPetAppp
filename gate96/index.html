@@ -1112,7 +1112,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.270 (Code 270)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.271 (Code 271)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
@@ -1467,7 +1467,7 @@
             <div class="panel-header">
                 <div class="panel-title">📊 매출/정산 내역</div>
                 <div class="search-box">
-                    <button class="btn-action btn-green" onclick="alert('매출 엑셀 보고서(CSV)가 정상 다운로드되었습니다.')">📥 매출 엑셀 보고서 다운로드</button>
+                    <button class="btn-action btn-green" onclick="exportSalesCsvReport()">📥 매출 엑셀 보고서 다운로드</button>
                 </div>
             </div>
 
@@ -3114,10 +3114,17 @@
                             const d = doc.data();
                             const orderId = d.id || doc.id;
                             const priceStr = d.estimatedPrice || "30,000원";
-                            const numericPrice = parseInt(String(priceStr).replace(/[^0-9]/g, ''), 10) || 30000;
+                            const wonMatch = String(priceStr).match(/([\d,]+)\s*원/);
+                            const firstNumMatch = wonMatch || String(priceStr).match(/([\d,]+)/);
+                            const numericPrice = firstNumMatch ? (parseInt(firstNumMatch[1].replace(/,/g, ''), 10) || 0) : 0;
                             const rawStatus = d.status || "1. 배차 대기 중";
                             const cancelReason = (d.cancelReason || "").trim();
-                            const isCancelled = String(d.dispatchStatus || "").toUpperCase() === "CANCELLED" || rawStatus.includes("취소") || cancelReason.length > 0;
+                            const dispatchUpper = String(d.dispatchStatus || "").toUpperCase();
+                            const isCancelled = dispatchUpper === "CANCELLED" ||
+                                dispatchUpper === "REFUNDED" ||
+                                rawStatus.includes("취소") ||
+                                rawStatus.includes("환불") ||
+                                cancelReason.length > 0;
                             const statusStr = isCancelled
                                 ? (cancelReason && !rawStatus.includes(cancelReason) ? `❌ 예약 취소 (사유: ${cancelReason})` : rawStatus)
                                 : rawStatus;
@@ -3135,7 +3142,7 @@
                                 status: statusStr,
                                 dispatchStatus: d.dispatchStatus || "",
                                 cancelReason: cancelReason,
-                                guard: d.vehicleInfo || "발동 케어카",
+                                guard: d.assignedGuardName || d.vehicleInfo || "발동 케어카",
                                 price: isCancelled ? "0원 (취소 환불)" : priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
@@ -3146,13 +3153,14 @@
 
                             // 📊 실제 접수/완료 오더만 매출 관리 & 결제 정산 내역에 실시간 반영 (취소/환불 오더는 매출에서 제외)
                             if (!isCancelled) {
+                                const usedPts = Number(d.usedPoints) || 0;
                                 autoSales.push({
                                     date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
                                     id: orderId,
                                     type: d.serviceType || "🏥 병원 진료 동행",
                                     owner: `${d.ownerName || "보호자"} (${d.petName || "아이"})`,
                                     price: numericPrice.toLocaleString() + " 원",
-                                    discount: "0 원",
+                                    discount: usedPts > 0 ? ("-" + usedPts.toLocaleString() + " P") : "0 원",
                                     final: numericPrice,
                                     method: "💳 카드 자동 가결제",
                                     status: (d.isCompleted || statusStr.includes("완료")) ? "정산 완료" : "가결제 승인"
@@ -3170,13 +3178,13 @@
                 }, (err) => console.warn("Firestore orders sync:", err))
             );
 
-            // 최신 배포 버전(Code 270, v1.0.270) 자동 보장 및 동기화 (관리자 로그인 시 실행)
+            // 최신 배포 버전(Code 271, v1.0.271) 자동 보장 및 동기화 (관리자 로그인 시 실행)
             db.collection("app_config").doc("version_control").get().then((doc) => {
                 const existingCode = doc.exists && doc.data() ? (doc.data().minVersionCode || 0) : 0;
-                if (!doc.exists || existingCode < 270) {
+                if (!doc.exists || existingCode < 271) {
                     db.collection("app_config").doc("version_control").set({
-                        minVersionCode: 270,
-                        latestVersionName: "1.0.270",
+                        minVersionCode: 271,
+                        latestVersionName: "1.0.271",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3263,8 +3271,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 270;
-                            const verName = data.latestVersionName || "1.0.270";
+                            const minCode = data.minVersionCode || 271;
+                            const verName = data.latestVersionName || "1.0.271";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3623,8 +3631,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.270 (Code 270)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 270 이상으로 설정하면 269 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "270");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.271 (Code 271)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 271 이상으로 설정하면 270 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "271");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3633,7 +3641,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.270):", "1.0.270") || "1.0.270";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.271):", "1.0.271") || "1.0.271";
 
             try {
                 const db = firebase.firestore();
@@ -3752,6 +3760,44 @@
                 persistData();
                 alert("🗑️ 매출 정산 항목이 삭제되었습니다.");
             }
+        }
+
+        function exportSalesCsvReport() {
+            const list = Array.isArray(salesData) ? salesData : [];
+            if (list.length === 0) {
+                alert("내보낼 매출 정산 내역이 없습니다.");
+                return;
+            }
+            const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const headers = ["결제 일시", "오더 ID", "서비스 종류", "고객명/아이이름", "원래 가격", "포인트 차감", "최종 결제 금액(원)", "결제 수단", "정산 상태"];
+            const rows = list.map((sale) => {
+                const wonMatch = String(sale.final ?? sale.price ?? 0).match(/([\d,]+)/);
+                const finalVal = typeof sale.final === 'number'
+                    ? sale.final
+                    : (wonMatch ? (parseInt(wonMatch[1].replace(/,/g, ''), 10) || 0) : 0);
+                return [
+                    sale.date || '-',
+                    sale.id || '',
+                    sale.type || '병원 진료 동행',
+                    sale.owner || '',
+                    sale.price || '',
+                    sale.discount || '0 원',
+                    finalVal,
+                    sale.method || '카드 자동 가결제',
+                    sale.status || '정산 완료'
+                ].map(csvEscape).join(',');
+            });
+            const csvContent = "\uFEFF" + [headers.map(csvEscape).join(','), ...rows].join("\r\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `발자국동행_매출정산_${todayStr}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         // 회원 테이블 렌더링 (보유 DB 포인트 컬럼 및 원클릭 지급/차감 버튼 포함)

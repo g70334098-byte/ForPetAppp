@@ -73,6 +73,7 @@
       font-size: 13px;
     }
     .status-pill.done { background: #dcfce7; color: #15803d; }
+    .status-pill.cancelled { background: #fee2e2; color: #b91c1c; }
     .meta-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -182,7 +183,7 @@
             <div style="font-size:11px; color:#64748b; font-weight:700;">1:1 반려동물 안심 병원 동행</div>
             <div class="pet-title" id="pet-title">우리 아이 동행 중</div>
           </div>
-          <div style="font-size:28px;">🐶</div>
+          <div style="font-size:28px;" id="pet-emoji">🐶</div>
         </div>
         <div class="status-pill" id="status-pill">배차 확인 중</div>
 
@@ -301,13 +302,59 @@
       return 0;
     }
 
-    function renderSteps(activeIdx, isCompleted) {
+    function renderSteps(activeIdx, isCompleted, isCancelled) {
       const container = document.getElementById("steps-list");
+      if (isCancelled) {
+        container.innerHTML = `<div class="step-item" style="background:#fef2f2;border-color:#fecaca;color:#b91c1c;font-weight:800;"><span>❌</span><span>보호자 또는 관리자 요청으로 취소/환불된 예약입니다.</span></div>`;
+        return;
+      }
       container.innerHTML = CARE_STEPS.map((st, idx) => {
         const cls = (isCompleted || idx < activeIdx) ? "done" : (idx === activeIdx ? "active" : "");
         const icon = (isCompleted || idx < activeIdx) ? "✅" : (idx === activeIdx ? "⏳" : "⚪");
         return `<div class="step-item ${cls}"><span>${icon}</span><span>${st.label}</span></div>`;
       }).join("");
+    }
+
+    function buildGuardLiveDocId(guardName) {
+      const sanitized = String(guardName || "").trim().replace(/[^a-zA-Z0-9_가-힣]/g, "_");
+      return sanitized ? ("guard_" + sanitized) : "ray_care_car";
+    }
+
+    let currentGuardLiveUnsub = null;
+    let currentGuardDocId = null;
+    let isOrderFinishedOrCancelled = false;
+
+    function subscribeGuardLiveGps(guardName) {
+      const targetDocId = buildGuardLiveDocId(guardName);
+      if (currentGuardDocId === targetDocId && currentGuardLiveUnsub) return;
+      if (currentGuardLiveUnsub) {
+        try { currentGuardLiveUnsub(); } catch (e) {}
+        currentGuardLiveUnsub = null;
+      }
+      currentGuardDocId = targetDocId;
+
+      const handleLiveSnap = (snap) => {
+        if (!snap.exists || isOrderFinishedOrCancelled) return;
+        const g = snap.data();
+        if (typeof g.lat === "number" && typeof g.lng === "number" && g.lat > 1) {
+          latestLat = g.lat;
+          latestLng = g.lng;
+          if (document.getElementById("tracking-view").style.display !== "none") {
+            initMap(latestLat, latestLng, g.guardName || guardName || "발동 케어카");
+            document.getElementById("gps-text").textContent =
+              `실시간 GPS 수신 (${formatTime(g.updatedAt)})`;
+          }
+        }
+      };
+
+      currentGuardLiveUnsub = db.collection("guard_live").doc(targetDocId).onSnapshot((snap) => {
+        if (snap.exists) {
+          handleLiveSnap(snap);
+        } else if (targetDocId !== "ray_care_car") {
+          // 아직 가드 개별 문서가 생성되지 않은 경우 1회 호환 문서 fallback 조회
+          db.collection("guard_live").doc("ray_care_car").get().then(handleLiveSnap).catch(() => {});
+        }
+      });
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -328,21 +375,33 @@
             return;
           }
           const d = doc.data();
+          const statusStr = String(d.status || "");
+          const dispatchStr = String(d.dispatchStatus || "").toUpperCase();
+          const isCancelled = dispatchStr === "CANCELLED" || dispatchStr === "REFUNDED" || statusStr.includes("취소") || statusStr.includes("환불");
+          const isCompleted = !!d.isCompleted && !isCancelled;
+          isOrderFinishedOrCancelled = isCancelled || isCompleted;
+
           document.getElementById("error-view").style.display = "none";
           document.getElementById("tracking-view").style.display = "flex";
-          document.getElementById("live-label").textContent = d.isCompleted ? "동행 완료" : "실시간 추적 중";
+          document.getElementById("live-label").textContent = isCancelled ? "예약 취소됨" : (isCompleted ? "동행 완료" : "실시간 추적 중");
 
-          document.getElementById("pet-title").textContent = `${d.petName || "아이"} (${d.species || "반려동물"})`;
+          const speciesStr = String(d.species || "반려동물");
+          document.getElementById("pet-title").textContent = `${d.petName || "아이"} (${speciesStr})`;
+          const emojiEl = document.getElementById("pet-emoji");
+          if (emojiEl) {
+            emojiEl.textContent = (speciesStr.includes("고양이") || speciesStr.includes("묘")) ? "🐱" : "🐶";
+          }
+
           const pill = document.getElementById("status-pill");
-          pill.textContent = d.status || "배차 진행 중";
-          pill.className = "status-pill" + (d.isCompleted ? " done" : "");
+          pill.textContent = statusStr || "배차 진행 중";
+          pill.className = "status-pill" + (isCancelled ? " cancelled" : (isCompleted ? " done" : ""));
 
           document.getElementById("hospital-val").textContent = d.hospitalName || "-";
           document.getElementById("guard-val").textContent = d.guardName || "전담 안심 가드";
           document.getElementById("vehicle-val").textContent = d.vehicleInfo || "발동 케어카";
           document.getElementById("updated-val").textContent = formatTime(d.updatedAt);
 
-          renderSteps(computeStepIndex(d.status, d.isCompleted), !!d.isCompleted);
+          renderSteps(computeStepIndex(statusStr, isCompleted), isCompleted, isCancelled);
 
           if (typeof d.guardLat === "number" && typeof d.guardLng === "number" && d.guardLat > 1) {
             latestLat = d.guardLat;
@@ -352,6 +411,12 @@
           } else if (!map) {
             initMap(latestLat, latestLng, d.guardName || "발동 케어카");
           }
+
+          if (!isOrderFinishedOrCancelled) {
+            subscribeGuardLiveGps(d.guardName || "");
+          } else if (isCancelled) {
+            document.getElementById("gps-text").textContent = "취소된 예약으로 실시간 위치 추적이 종료되었습니다.";
+          }
         },
         (err) => {
           console.error(err);
@@ -359,21 +424,6 @@
           document.getElementById("error-view").style.display = "block";
         }
       );
-
-      // 실시간 가드 차량 GPS 연동 (ray_care_car)
-      db.collection("guard_live").doc("ray_care_car").onSnapshot((snap) => {
-        if (!snap.exists) return;
-        const g = snap.data();
-        if (typeof g.lat === "number" && typeof g.lng === "number" && g.lat > 1) {
-          latestLat = g.lat;
-          latestLng = g.lng;
-          if (document.getElementById("tracking-view").style.display !== "none") {
-            initMap(latestLat, latestLng, g.guardName || "발동 케어카");
-            document.getElementById("gps-text").textContent =
-              `실시간 GPS 수신 (${formatTime(g.updatedAt)})`;
-          }
-        }
-      });
     }
   </script>
 </body>

@@ -507,6 +507,7 @@ fun LoginScreen(
                                 context.getSharedPreferences("BaljagukAppDiskPrefs", android.content.Context.MODE_PRIVATE)
                                     .edit()
                                     .putBoolean("is_guard_authorized_device", true)
+                                    .putBoolean("guard_is_on_duty", true)
                                     .putString("logged_guard_name", verifiedGuard.name)
                                     .putString("last_logged_guard_name", verifiedGuard.name)
                                     .putString("logged_guard_plate", verifiedGuard.plateNumber)

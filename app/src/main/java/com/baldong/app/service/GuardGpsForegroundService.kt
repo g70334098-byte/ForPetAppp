@@ -37,6 +37,7 @@ class GuardGpsForegroundService : Service() {
             // 🛡️ 승인된 가드 계정 검증: SharedPreferences에 is_guard_authorized_device 플래그 확인
             val pref = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
             val isGuardAuthorized = pref.getBoolean("is_guard_authorized_device", false)
+            val isOnDuty = pref.getBoolean("guard_is_on_duty", true)
             val hasFineLocation = ContextCompat.checkSelfPermission(
                 this,
                 android.Manifest.permission.ACCESS_FINE_LOCATION,
@@ -46,9 +47,9 @@ class GuardGpsForegroundService : Service() {
                 android.Manifest.permission.ACCESS_COARSE_LOCATION,
             ) == PackageManager.PERMISSION_GRANTED
 
-            if (!isGuardAuthorized || (!hasFineLocation && !hasCoarseLocation)) {
-                android.util.Log.w("GuardGpsService", "Unauthorized or missing location permission. Stopping service safely.")
-                // Android O+ ForegroundServiceDidNotStartInTimeException 방어: 위치 권한이 없는 경우 일반 알림 없이 안전 종료
+            if (!isGuardAuthorized || !isOnDuty || (!hasFineLocation && !hasCoarseLocation)) {
+                android.util.Log.w("GuardGpsService", "Unauthorized, off-duty, or missing location permission. Stopping service safely.")
+                // Android O+ ForegroundServiceDidNotStartInTimeException 방어: 권한 없음/퇴근 상태에서는 안전 종료
                 stopSelf()
                 return
             }
@@ -133,6 +134,13 @@ class GuardGpsForegroundService : Service() {
                 val lng = location.longitude
                 // 비동기 apply()로 메인 스레드 디스크 블로킹(ANR/버벅임) 방지
                 val pref = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
+                val isAuthorized = pref.getBoolean("is_guard_authorized_device", false)
+                val isOnDuty = pref.getBoolean("guard_is_on_duty", true)
+                if (!isAuthorized || !isOnDuty) {
+                    // 퇴근/로그아웃 상태에서 출근(ON)으로 덮어쓰지 않도록 즉시 서비스 종료
+                    stopSelf()
+                    return@LocationListener
+                }
                 pref.edit {
                     putString("guard_last_lat", lat.toString())
                     putString("guard_last_lng", lng.toString())

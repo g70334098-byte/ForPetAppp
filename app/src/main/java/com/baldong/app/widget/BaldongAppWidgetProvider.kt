@@ -31,6 +31,12 @@ class BaldongAppWidgetProvider : AppWidgetProvider() {
             val uid = PersistentStorageManager.loadUserId(context)
             val bookingList = PersistentStorageManager.loadBookingList(context, uid)
                 .ifEmpty { PersistentStorageManager.loadBookingList(context) }
+                .filterNot { item ->
+                    item.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+                        item.dispatchStatus.equals("REFUNDED", ignoreCase = true) ||
+                        item.status.contains("취소") ||
+                        item.status.contains("환불")
+                }
             val latestBooking = bookingList.firstOrNull { !it.isCompleted } ?: bookingList.firstOrNull()
 
             if (latestBooking != null) {
@@ -39,7 +45,8 @@ class BaldongAppWidgetProvider : AppWidgetProvider() {
                 views.setTextViewText(R.id.widget_tv_vehicle, "🚗 ${latestBooking.vehicleInfo}")
                 val badgeText = when {
                     latestBooking.isCompleted -> "✅ 진료 완료"
-                    latestBooking.dispatchStatus.contains("수락") ||
+                    latestBooking.dispatchStatus.equals("ACCEPTED", ignoreCase = true) ||
+                        latestBooking.dispatchStatus.contains("수락") ||
                         latestBooking.status.contains("출동") ||
                         latestBooking.status.contains("이동") ||
                         latestBooking.status.contains("픽업") ||

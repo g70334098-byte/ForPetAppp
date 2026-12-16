@@ -107,6 +107,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private var widgetBookingLaunchNonce by mutableIntStateOf(0)
+    private var careCalendarLaunchNonce by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -114,6 +115,9 @@ class MainActivity : ComponentActivity() {
 
         if (intent?.getBooleanExtra(BaldongAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false) == true) {
             widgetBookingLaunchNonce += 1
+        }
+        if (intent?.getBooleanExtra("open_care_calendar", false) == true) {
+            careCalendarLaunchNonce += 1
         }
 
         try {
@@ -170,6 +174,7 @@ class MainActivity : ComponentActivity() {
             com.baldong.app.ui.theme.BaldongTheme {
                 BaldongApp(
                     widgetBookingLaunchNonce = widgetBookingLaunchNonce,
+                    careCalendarLaunchNonce = careCalendarLaunchNonce,
                     onResetWidgetBookingLaunch = { widgetBookingLaunchNonce = 0 }
                 )
             }
@@ -182,6 +187,9 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(BaldongAppWidgetProvider.EXTRA_OPEN_BOOKING_TAB, false)) {
             widgetBookingLaunchNonce += 1
         }
+        if (intent.getBooleanExtra("open_care_calendar", false)) {
+            careCalendarLaunchNonce += 1
+        }
     }
 }
 
@@ -190,6 +198,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun BaldongApp(
     widgetBookingLaunchNonce: Int = 0,
+    careCalendarLaunchNonce: Int = 0,
     onResetWidgetBookingLaunch: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -242,9 +251,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            270L
+            271L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.270"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.271"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -441,8 +450,13 @@ fun BaldongApp(
                     isAdminUser = isAdminUser,
                     isLargeFontMode = isLargeFontMode,
                     showPetSetupOnSignUp = showPetSetupOnSignUp,
-                    initialTab = if (widgetBookingLaunchNonce > 0) 1 else 0,
+                    initialTab = when {
+                        careCalendarLaunchNonce > 0 -> 2
+                        widgetBookingLaunchNonce > 0 -> 1
+                        else -> 0
+                    },
                     widgetLaunchNonce = widgetBookingLaunchNonce,
+                    careCalendarLaunchNonce = careCalendarLaunchNonce,
                     onToggleLargeFontMode = { enabled ->
                         isLargeFontMode = enabled
                         PersistentStorageManager.saveLargeFontMode(context, isLargeFontMode)

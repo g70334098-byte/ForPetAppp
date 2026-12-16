@@ -1,5 +1,5 @@
 /**
- * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 확장 모듈 (v1.0.270)
+ * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 확장 모듈 (v1.0.271)
  * - #1 🚨 가드 현장 응급 SOS 실시간 수신 배너 & 처리 완료
  * - #2 💸 가드 주간 정산 입금 신청 승인("입금 완료") / 반려("반려")
  * - #3 🟢 가드 출근/운행 가능 상태(ON/OFF) 실시간 표시
@@ -334,23 +334,47 @@
             })
         );
 
-        // 3. 가드 출근/운행 가능 상태 실시간 리스너 (guard_accounts)
+        // 3. 가드 출근/운행 가능 상태 실시간 리스너 (guard_accounts + 전체 guard_live)
         authOpsUnsubscribers.push(
             db.collection('guard_accounts').onSnapshot(function (snap) {
                 snap.forEach(function (doc) {
                     var d = doc.data() || {};
                     var name = (d.guardName || '').trim();
                     if (!name) return;
-                    guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
+                    var prev = guardOnlineMap[name] || {};
+                    var nextTs = Number(d.updatedAt) || 0;
+                    guardOnlineMap[name] = Object.assign({}, prev, {
                         guardName: name,
-                        carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
-                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
-                        updatedAt: Number(d.updatedAt) || (guardOnlineMap[name] && guardOnlineMap[name].updatedAt) || 0
+                        carPlate: d.carPlate || prev.carPlate || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(prev.isOnline),
+                        updatedAt: Math.max(nextTs, prev.updatedAt || 0)
                     });
                 });
                 renderGuardDutyBar();
             }, function (err) {
                 console.warn('[admin_ops_live] guard_accounts listener error:', err);
+            })
+        );
+
+        authOpsUnsubscribers.push(
+            db.collection('guard_live').onSnapshot(function (snap) {
+                snap.forEach(function (doc) {
+                    var d = doc.data() || {};
+                    var name = (d.guardName || '').trim();
+                    if (!name) return;
+                    var prev = guardOnlineMap[name] || {};
+                    var nextTs = Number(d.updatedAt) || 0;
+                    if (doc.id === 'ray_care_car' && (prev.updatedAt || 0) > nextTs) return;
+                    guardOnlineMap[name] = Object.assign({}, prev, {
+                        guardName: name,
+                        carPlate: d.carPlate || prev.carPlate || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(prev.isOnline),
+                        updatedAt: Math.max(nextTs, prev.updatedAt || 0)
+                    });
+                });
+                renderGuardDutyBar();
+            }, function (err) {
+                console.warn('[admin_ops_live] guard_live collection listener error:', err);
             })
         );
     }
