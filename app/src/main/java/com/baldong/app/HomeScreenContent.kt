@@ -526,11 +526,11 @@ fun HomeScreenContent(
                             }
                         }
 
-                        // 4번 박스: 대기시간 & 상세보기 (앞의 3개 박스와 100% 동일한 56dp 높이 & 12dp 라운드)
+                        // 4번 박스: 대기시간 & 상세보기 (최소 56dp 높이 & 12dp 라운드, 줄바꿈 시 잘림 방지)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(56.dp)
+                                .heightIn(min = 56.dp)
                                 .clickable { showPricingDetailDialog = true },
                             shape = RoundedCornerShape(12.dp),
                             color = Color(0xFFF1F5F9),
@@ -538,8 +538,8 @@ fun HomeScreenContent(
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 14.dp),
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -551,7 +551,7 @@ fun HomeScreenContent(
                                     Text("⏱️", fontSize = 16.sp)
                                     Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                         Text("대기시간 30분당 7,000원 (10분당 2,800원)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                        Text("📏 이동 거리 기본 10km 무료 (초과 1km당 400원)", fontSize = 10.sp, color = Color(0xFF0284C7))
+                                        Text("📏 왕복 총 10km 무료 · 편도 약 5km (초과 1km당 400원)", fontSize = 10.sp, color = Color(0xFF0284C7))
                                     }
                                 }
                                 Surface(
@@ -1347,6 +1347,7 @@ fun HomeScreenContent(
                                     Text("• 🚨 긴급출동 (운영시간 내): 55,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
                                     Text("• 🚗 미예약 당일 이동: 38,500원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                                     Text("• 📅 예약 진료 (예약 O): 33,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                    Text("• 📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)", fontSize = 10.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Medium)
                                 }
                                 HorizontalDivider()
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1749,7 +1750,8 @@ fun HomeScreenContent(
                             }
 
                             HorizontalDivider()
-                            Text("📏 이동 거리 요금: 기본 10km 무료 (초과 시 1km당 400원 추가)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                            Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                            Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 400원 추가", fontSize = 10.sp, color = Color(0xFF0369A1), lineHeight = 14.sp)
                             Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리", fontSize = 11.sp, color = Color(0xFF334155))
                             Text("⏱️ 대기시간 패키지: 2시간 28,000원 / 3시간 40,000원 (선결제)", fontSize = 11.sp, color = Color(0xFF334155))
                         }
@@ -3537,6 +3539,12 @@ fun HomeScreenContent(
                                         )
                                     }
                                 }
+                                Text(
+                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)",
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF92400E),
+                                    lineHeight = 14.sp
+                                )
                             }
                         }
                     }
@@ -4620,6 +4628,12 @@ fun HomeScreenContent(
                                         Text("원", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF9F1239), modifier = Modifier.padding(bottom = 2.dp), softWrap = false, maxLines = 1)
                                     }
                                 }
+                                Text(
+                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)",
+                                    fontSize = 10.sp,
+                                    color = Color(0xFF9F1239),
+                                    lineHeight = 14.sp
+                                )
                                 HorizontalDivider(color = Color(0xFFFECDD3))
                                 Text("• [$selectedEmergencyPaymentMethod] 운영시간 내 최우선 긴급 케어 가결제 금액이며, 응급실 수속 및 진료 완료 후 최종 케어 항목에 맞춰 자동 정산됩니다.", fontSize = 11.sp, color = Color(0xFFBE123C), lineHeight = 15.sp)
                                 Text("• ℹ️ 차량 출동 전 취소 시 100% 즉시 환불됩니다.", fontSize = 11.sp, color = Color(0xFFBE123C), fontWeight = FontWeight.Bold)
