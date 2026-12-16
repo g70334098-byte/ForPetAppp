@@ -460,6 +460,10 @@ fun LoginScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    LaunchedEffect(Unit) {
+                        FirebaseSyncManager.fetchGuardAccountsOnce {}
+                    }
+
                     Text("🔐 가드 계정 인증", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
 
                     OutlinedTextField(
@@ -520,14 +524,13 @@ fun LoginScreen(
                                 return@Button
                             }
 
-                            // 2) 🔐 전담 가드 Salted SHA-256 검증 + Firebase Auth Custom Claims(guard=true) 실인증
-                            val verifiedGuard = com.baldong.app.util.AuthSecurityHelper.verifyGuard(trimmedId, trimmedPw)
-                            if (verifiedGuard != null) {
+                            fun proceedGuardSignIn(verifiedGuard: com.baldong.app.util.AuthSecurityHelper.GuardProfile) {
                                 errorMessage = ""
                                 context.getSharedPreferences("BaljagukAppDiskPrefs", android.content.Context.MODE_PRIVATE)
                                     .edit()
                                     .putBoolean("is_guard_authorized_device", true)
                                     .putBoolean("guard_is_on_duty", true)
+                                    .putString("logged_guard_id", verifiedGuard.id)
                                     .putString("logged_guard_name", verifiedGuard.name)
                                     .putString("last_logged_guard_name", verifiedGuard.name)
                                     .putString("logged_guard_plate", verifiedGuard.plateNumber)
@@ -542,7 +545,7 @@ fun LoginScreen(
                                                       androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
                                     if (!hasCamera || !hasAudio || !hasLocation) {
-                                        Toast.makeText(context, "📹 [가드 안심 권한] 바디캠 라이브 및 GPS 관제를 위해 카메라/오디오/위치 권한을 허용해 주세요.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "📹 [가드 안심 권한] 현장 사진 촬영 및 GPS 관제를 위해 카메라/오디오/위치 권한을 허용해 주세요.", Toast.LENGTH_SHORT).show()
                                         guardPermissionLauncher.launch(
                                             arrayOf(
                                                 android.Manifest.permission.CAMERA,
@@ -580,9 +583,22 @@ fun LoginScreen(
                                             }
                                         }
                                     }
+                            }
+
+                            // 2) 🔐 전담 가드 검증 (로컬 우선 -> 미일치 시 Cloud guard_accounts 최신 동기화 후 재검증)
+                            val verifiedGuard = com.baldong.app.util.AuthSecurityHelper.verifyGuard(trimmedId, trimmedPw)
+                            if (verifiedGuard != null) {
+                                proceedGuardSignIn(verifiedGuard)
                             } else {
-                                errorMessage = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
-                                Toast.makeText(context, "아이디 및 비밀번호를 확인해 주세요.", Toast.LENGTH_SHORT).show()
+                                FirebaseSyncManager.fetchGuardAccountsOnce {
+                                    val refreshedGuard = com.baldong.app.util.AuthSecurityHelper.verifyGuard(trimmedId, trimmedPw)
+                                    if (refreshedGuard != null) {
+                                        proceedGuardSignIn(refreshedGuard)
+                                    } else {
+                                        errorMessage = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
+                                        Toast.makeText(context, "아이디 및 비밀번호를 확인해 주세요.", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             }
                         },
                         modifier = Modifier

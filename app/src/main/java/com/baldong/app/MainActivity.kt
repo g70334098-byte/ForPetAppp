@@ -282,9 +282,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            273L
+            275L
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.273"
+        val currentAppVersionName = packageInfo?.versionName ?: "1.0.275"
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -316,7 +316,7 @@ fun BaldongApp(
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            273L
+            275L
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {
@@ -504,6 +504,7 @@ fun BaldongApp(
                     onLogout = {
                         // 로그아웃 시 백그라운드 GPS 포그라운드 서비스 즉시 종료, 관제 지도 오프라인 전환 및 가드 세션 정리
                         val guardPrefs = context.getSharedPreferences("BaljagukAppDiskPrefs", Context.MODE_PRIVATE)
+                        val savedGuardId = guardPrefs.getString("logged_guard_id", null) ?: ""
                         val savedGuardName = guardPrefs.getString("last_logged_guard_name", null)
                             ?: guardPrefs.getString("logged_guard_name", null)
                             ?: ""
@@ -516,12 +517,14 @@ fun BaldongApp(
                                 carPlate = savedPlate,
                                 isOnline = false,
                                 lat = lastLat,
-                                lng = lastLng
+                                lng = lastLng,
+                                guardDocId = savedGuardId
                             )
                         }
                         guardPrefs.edit {
                             putBoolean("is_guard_authorized_device", false)
                             putBoolean("guard_is_on_duty", false)
+                            remove("logged_guard_id")
                             remove("last_logged_guard_name")
                             remove("logged_guard_name")
                             remove("logged_guard_plate")

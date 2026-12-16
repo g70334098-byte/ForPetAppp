@@ -664,6 +664,10 @@ object PersistentStorageManager {
                 put("prescriptionImageUri", item.prescriptionImageUri ?: "")
                 put("bodycamPhotoUri", item.bodycamPhotoUri ?: "")
                 put("bodycamLiveUrl", item.bodycamLiveUrl ?: "")
+                put("returnPhotoUri", item.returnPhotoUri ?: "")
+                put("pickupPhotoUri", item.pickupPhotoUri ?: "")
+                put("extraReceiptImageUris", org.json.JSONArray(item.extraReceiptImageUris))
+                put("extraPrescriptionImageUris", org.json.JSONArray(item.extraPrescriptionImageUris))
                 put("guardRating", item.guardRating)
                 put("guardReview", item.guardReview)
                 put("protectorGuardRating", item.protectorGuardRating)
@@ -674,6 +678,15 @@ object PersistentStorageManager {
                 put("doorlockPurged", item.doorlockPurged)
                 put("usedPoints", item.usedPoints)
                 put("couponId", item.couponId ?: "")
+                put("dispatchStatus", item.dispatchStatus)
+                put("assignedGuardName", item.assignedGuardName)
+                put("dispatchRejectReason", item.dispatchRejectReason)
+                put("trackingToken", item.trackingToken)
+                put("hospitalArrivedAt", item.hospitalArrivedAt)
+                put("extraWaitingMinutes", item.extraWaitingMinutes)
+                put("isSettled", item.isSettled)
+                put("settledRequestId", item.settledRequestId)
+                put("createdAt", item.createdAt)
             }
             jsonArray.put(obj)
         }
@@ -689,6 +702,18 @@ object PersistentStorageManager {
             val jsonArray = org.json.JSONArray(jsonStr)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
+                val extraReceipts = mutableListOf<String>()
+                obj.optJSONArray("extraReceiptImageUris")?.let { arr ->
+                    for (j in 0 until arr.length()) {
+                        arr.optString(j).takeIf { it.isNotBlank() }?.let { extraReceipts.add(it) }
+                    }
+                }
+                val extraPrescriptions = mutableListOf<String>()
+                obj.optJSONArray("extraPrescriptionImageUris")?.let { arr ->
+                    for (j in 0 until arr.length()) {
+                        arr.optString(j).takeIf { it.isNotBlank() }?.let { extraPrescriptions.add(it) }
+                    }
+                }
                 list.add(
                     BookingItem(
                         id = obj.optString("id"),
@@ -715,6 +740,10 @@ object PersistentStorageManager {
                         prescriptionImageUri = obj.optString("prescriptionImageUri").ifEmpty { null },
                         bodycamPhotoUri = obj.optString("bodycamPhotoUri").ifEmpty { null },
                         bodycamLiveUrl = obj.optString("bodycamLiveUrl").ifEmpty { null },
+                        returnPhotoUri = obj.optString("returnPhotoUri").ifEmpty { null },
+                        pickupPhotoUri = obj.optString("pickupPhotoUri").ifEmpty { null },
+                        extraReceiptImageUris = extraReceipts,
+                        extraPrescriptionImageUris = extraPrescriptions,
                         guardRating = obj.optInt("guardRating", 0),
                         guardReview = obj.optString("guardReview", ""),
                         protectorGuardRating = obj.optInt("protectorGuardRating", 5),
@@ -724,7 +753,16 @@ object PersistentStorageManager {
                         encryptedDoorlock = obj.optString("encryptedDoorlock").ifEmpty { null },
                         doorlockPurged = obj.optBoolean("doorlockPurged", false),
                         usedPoints = obj.optInt("usedPoints", 0),
-                        couponId = obj.optString("couponId").ifEmpty { null }
+                        couponId = obj.optString("couponId").ifEmpty { null },
+                        dispatchStatus = obj.optString("dispatchStatus", "배차 대기"),
+                        assignedGuardName = obj.optString("assignedGuardName", ""),
+                        dispatchRejectReason = obj.optString("dispatchRejectReason", ""),
+                        trackingToken = obj.optString("trackingToken", ""),
+                        hospitalArrivedAt = obj.optLong("hospitalArrivedAt", 0L),
+                        extraWaitingMinutes = obj.optInt("extraWaitingMinutes", 0),
+                        isSettled = obj.optBoolean("isSettled", false),
+                        settledRequestId = obj.optString("settledRequestId", ""),
+                        createdAt = obj.optLong("createdAt", 0L)
                     )
                 )
             }

@@ -101,6 +101,14 @@ data class BookingItem(
     val assignedGuardName: String = "",
     val dispatchRejectReason: String = "",
     val trackingToken: String = "",
+    val pickupPhotoUri: String? = null,
+    val extraReceiptImageUris: List<String> = emptyList(),
+    val extraPrescriptionImageUris: List<String> = emptyList(),
+    val hospitalArrivedAt: Long = 0L,
+    val extraWaitingMinutes: Int = 0,
+    val isSettled: Boolean = false,
+    val settledRequestId: String = "",
+    val createdAt: Long = 0L,
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스

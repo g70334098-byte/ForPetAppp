@@ -314,6 +314,9 @@ object FirebaseSyncManager {
                     "bodycamPhotoUri" to (encodedBodycam ?: ""),
                     "bodycamLiveUrl" to (booking.bodycamLiveUrl ?: ""),
                     "returnPhotoUri" to (encodedReturnPhoto ?: ""),
+                    "pickupPhotoUri" to ((if (appContext != null) encodeImageUriToDataUrl(appContext, booking.pickupPhotoUri) else booking.pickupPhotoUri) ?: ""),
+                    "extraReceiptImageUris" to booking.extraReceiptImageUris,
+                    "extraPrescriptionImageUris" to booking.extraPrescriptionImageUris,
                     "guardRating" to booking.guardRating,
                     "guardReview" to booking.guardReview,
                     "protectorGuardRating" to booking.protectorGuardRating,
@@ -334,6 +337,11 @@ object FirebaseSyncManager {
                     "assignedGuardName" to booking.assignedGuardName,
                     "dispatchRejectReason" to booking.dispatchRejectReason,
                     "trackingToken" to trackingToken,
+                    "hospitalArrivedAt" to booking.hospitalArrivedAt,
+                    "extraWaitingMinutes" to booking.extraWaitingMinutes,
+                    "isSettled" to booking.isSettled,
+                    "settledRequestId" to booking.settledRequestId,
+                    "createdAt" to (if (booking.createdAt > 0L) booking.createdAt else System.currentTimeMillis()),
                     "updatedAt" to System.currentTimeMillis(),
                 )
 
@@ -565,6 +573,94 @@ object FirebaseSyncManager {
         }
     }
 
+    private fun resolveGuardAccountDocId(guardDocId: String, guardName: String): String {
+        val cleanDocId = guardDocId.trim()
+        if (cleanDocId.isNotBlank()) return cleanDocId
+        val resolved = com.baldong.app.util.AuthSecurityHelper.resolveGuardForBooking(guardName, null)
+        if (resolved.id.isNotBlank() && resolved.name.replace("가드", "").trim() == guardName.replace("가드", "").trim()) {
+            return resolved.id
+        }
+        return guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_").ifBlank { "guard_unknown" }
+    }
+
+    private fun parseGuardAccountDoc(doc: com.google.firebase.firestore.DocumentSnapshot): com.baldong.app.util.AuthSecurityHelper.GuardProfile? {
+        val name = (doc.getString("guardName") ?: doc.getString("name") ?: "").trim()
+        val isDeleted = doc.getBoolean("deleted") == true
+        val accountId = (doc.getString("accountId") ?: "").trim()
+        val phone = (doc.getString("phone") ?: "").trim()
+        val carPlate = (doc.getString("carPlate") ?: doc.getString("plate") ?: "").trim()
+        val bankAccount = (doc.getString("bankAccount") ?: "").trim()
+        val title = (doc.getString("title") ?: "").trim()
+        val passwordHash = (doc.getString("passwordHash") ?: "").trim()
+        val customPin = (doc.getString("guardPin") ?: doc.getString("password") ?: "").trim()
+        val netEarnings = (doc.get("netEarnings") as? Number)?.toInt()
+
+        if (name.isBlank() && !isDeleted && accountId.isBlank()) return null
+        val loginIds = listOfNotNull(
+            accountId.takeIf { it.isNotBlank() },
+            doc.id.takeIf { it.isNotBlank() }
+        ).distinct()
+
+        return com.baldong.app.util.AuthSecurityHelper.GuardProfile(
+            id = doc.id,
+            loginIds = loginIds,
+            name = name,
+            title = title,
+            phone = phone,
+            plateNumber = carPlate,
+            vehicleLabel = com.baldong.app.util.AuthSecurityHelper.buildVehicleLabel(carPlate),
+            bankAccount = bankAccount,
+            netEarningsOverride = netEarnings,
+            passwordHash = passwordHash,
+            customPinPlain = customPin,
+            isDeleted = isDeleted
+        )
+    }
+
+    /**
+     * ☁️ Firestore `guard_accounts` 1회 조회 및 AuthSecurityHelper 동적 디렉토리 갱신
+     */
+    fun fetchGuardAccountsOnce(onComplete: (List<com.baldong.app.util.AuthSecurityHelper.GuardProfile>) -> Unit) {
+        try {
+            firestore.collection("guard_accounts")
+                .get()
+                .addOnSuccessListener { snap ->
+                    val parsed = snap.documents.mapNotNull { parseGuardAccountDoc(it) }
+                    if (parsed.isNotEmpty()) {
+                        com.baldong.app.util.AuthSecurityHelper.updateCloudGuardDirectory(parsed)
+                    }
+                    onComplete(com.baldong.app.util.AuthSecurityHelper.guardDirectory)
+                }
+                .addOnFailureListener {
+                    onComplete(com.baldong.app.util.AuthSecurityHelper.guardDirectory)
+                }
+        } catch (_: Exception) {
+            onComplete(com.baldong.app.util.AuthSecurityHelper.guardDirectory)
+        }
+    }
+
+    /**
+     * ☁️ Firestore `guard_accounts` 실시간 리스너 (웹 관리자 이름·차량·적립금·신규가드 수정 즉시 반영)
+     */
+    fun listenToGuardAccounts(
+        onUpdated: (List<com.baldong.app.util.AuthSecurityHelper.GuardProfile>) -> Unit
+    ): ListenerRegistration? {
+        return try {
+            firestore.collection("guard_accounts")
+                .addSnapshotListener { snap, error ->
+                    if (error != null || snap == null) return@addSnapshotListener
+                    val parsed = snap.documents.mapNotNull { parseGuardAccountDoc(it) }
+                    if (parsed.isNotEmpty()) {
+                        com.baldong.app.util.AuthSecurityHelper.updateCloudGuardDirectory(parsed)
+                    }
+                    onUpdated(com.baldong.app.util.AuthSecurityHelper.guardDirectory)
+                }
+        } catch (e: Exception) {
+            Log.e(TAG, "listenToGuardAccounts error: ${e.message}")
+            null
+        }
+    }
+
     /**
      * 🟢 가드 출근/운행 가능 상태(ON/OFF) 및 최근 위치 동기화
      */
@@ -574,6 +670,7 @@ object FirebaseSyncManager {
         isOnline: Boolean,
         lat: Double,
         lng: Double,
+        guardDocId: String = "",
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         try {
@@ -596,20 +693,22 @@ object FirebaseSyncManager {
                     onComplete?.invoke(false)
                 }
 
-            if (isOnline || guardName.contains("박찬헌")) {
+            if (isOnline || guardDocId == "guard1" || guardName.contains("박찬헌")) {
                 firestore.collection(GUARD_LIVE_COLLECTION)
                     .document(CAR_DOC_ID)
                     .set(liveData, SetOptions.merge())
             }
 
-            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
             firestore.collection("guard_accounts")
-                .document(sanitizedDocId)
+                .document(accountDocId)
                 .set(
                     hashMapOf(
                         "guardName" to guardName,
                         "carPlate" to carPlate,
                         "isOnline" to isOnline,
+                        "lat" to lat,
+                        "lng" to lng,
                         "updatedAt" to now
                     ),
                     SetOptions.merge()
@@ -662,6 +761,13 @@ object FirebaseSyncManager {
                                     bodycamPhotoUri = doc.getString("bodycamPhotoUri"),
                                     bodycamLiveUrl = doc.getString("bodycamLiveUrl"),
                                     returnPhotoUri = doc.getString("returnPhotoUri"),
+                                    pickupPhotoUri = doc.getString("pickupPhotoUri")?.ifBlank { null },
+                                    extraReceiptImageUris = (doc.get("extraReceiptImageUris") as? List<*>)
+                                        ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                                        ?: emptyList(),
+                                    extraPrescriptionImageUris = (doc.get("extraPrescriptionImageUris") as? List<*>)
+                                        ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                                        ?: emptyList(),
                                     guardRating = (doc.get("guardRating") as? Number)?.toInt() ?: doc.getString("guardRating")?.toIntOrNull() ?: 0,
                                     guardReview = doc.getString("guardReview") ?: "",
                                     protectorGuardRating = (doc.get("protectorGuardRating") as? Number)?.toInt() ?: doc.getString("protectorGuardRating")?.toIntOrNull() ?: 5,
@@ -681,7 +787,12 @@ object FirebaseSyncManager {
                                     dispatchStatus = doc.getString("dispatchStatus") ?: "배차 대기",
                                     assignedGuardName = doc.getString("assignedGuardName") ?: "",
                                     dispatchRejectReason = doc.getString("dispatchRejectReason") ?: "",
-                                    trackingToken = doc.getString("trackingToken") ?: ""
+                                    trackingToken = doc.getString("trackingToken") ?: "",
+                                    hospitalArrivedAt = (doc.get("hospitalArrivedAt") as? Number)?.toLong() ?: 0L,
+                                    extraWaitingMinutes = (doc.get("extraWaitingMinutes") as? Number)?.toInt() ?: 0,
+                                    isSettled = doc.getBoolean("isSettled") ?: false,
+                                    settledRequestId = doc.getString("settledRequestId") ?: "",
+                                    createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: (doc.get("updatedAt") as? Number)?.toLong() ?: 0L
                                 )
                             } catch (_: Exception) {
                                 null
@@ -794,9 +905,14 @@ object FirebaseSyncManager {
     /**
      * 🏦 가드 기사님 정산 계좌번호 클라우드 Firestore 실시간 저장
      */
-    fun saveGuardBankAccountToCloud(guardName: String, carPlate: String, bankAccount: String) {
+    fun saveGuardBankAccountToCloud(
+        guardName: String,
+        carPlate: String,
+        bankAccount: String,
+        guardDocId: String = ""
+    ) {
         try {
-            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
             val data = hashMapOf(
                 "guardName" to guardName,
                 "carPlate" to carPlate,
@@ -804,7 +920,7 @@ object FirebaseSyncManager {
                 "updatedAt" to System.currentTimeMillis()
             )
             firestore.collection("guard_accounts")
-                .document(sanitizedDocId)
+                .document(accountDocId)
                 .set(data, SetOptions.merge())
         } catch (e: Exception) {
             Log.e(TAG, "saveGuardBankAccountToCloud error: ${e.message}")
@@ -812,7 +928,7 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 💸 가드 주간 정산 입금 신청 (Firestore settlement_requests 컬렉션 영구 저장)
+     * 💸 가드 주간 정산 입금 신청 (Firestore settlement_requests 저장 + 포함 오더 isSettled 원자적 마킹으로 중복 신청 원천 차단)
      */
     data class GuardSettlementRequest(
         val id: String = "",
@@ -822,6 +938,7 @@ object FirebaseSyncManager {
         val grossAmount: Int = 0,
         val netAmount: Int = 0,
         val orderCount: Int = 0,
+        val orderIds: List<String> = emptyList(),
         val status: String = "입금 대기",
         val requestedAt: Long = 0L
     )
@@ -833,26 +950,52 @@ object FirebaseSyncManager {
         grossAmount: Int,
         netAmount: Int,
         orderCount: Int,
+        orderIds: List<String> = emptyList(),
         onComplete: (Boolean, String) -> Unit
     ) {
         try {
-            val reqId = "settle_${System.currentTimeMillis()}"
+            val trimmedAcc = bankAccount.trim()
+            if (trimmedAcc.isBlank() || trimmedAcc.contains("미등록")) {
+                onComplete(false, "먼저 입금받을 정산 계좌번호를 등록해 주세요.")
+                return
+            }
+            if (netAmount <= 0 || orderCount <= 0) {
+                onComplete(false, "정산 신청할 완료된 미정산 운행 건이 없습니다.")
+                return
+            }
+            val now = System.currentTimeMillis()
+            val reqId = "settle_$now"
             val payload = hashMapOf(
                 "id" to reqId,
                 "guardName" to guardName,
                 "carPlate" to carPlate,
-                "bankAccount" to bankAccount,
+                "bankAccount" to trimmedAcc,
                 "grossAmount" to grossAmount,
                 "netAmount" to netAmount,
                 "orderCount" to orderCount,
+                "orderIds" to orderIds,
                 "status" to "입금 대기",
-                "requestedAt" to System.currentTimeMillis()
+                "requestedAt" to now
             )
-            firestore.collection("settlement_requests")
-                .document(reqId)
-                .set(payload)
+            val batch = firestore.batch()
+            val reqRef = firestore.collection("settlement_requests").document(reqId)
+            batch.set(reqRef, payload)
+            // 포함된 오더들에 isSettled=true 마킹하여 중복 정산 신청 원천 차단
+            orderIds.distinct().filter { it.isNotBlank() }.forEach { orderId ->
+                val orderRef = firestore.collection(ORDERS_COLLECTION).document(orderId)
+                batch.set(
+                    orderRef,
+                    mapOf(
+                        "isSettled" to true,
+                        "settledRequestId" to reqId,
+                        "updatedAt" to now
+                    ),
+                    SetOptions.merge()
+                )
+            }
+            batch.commit()
                 .addOnSuccessListener {
-                    onComplete(true, "💸 주간 정산 입금 신청(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(netAmount)}원)이 클라우드에 정상 접수되었습니다!")
+                    onComplete(true, "💸 주간 정산 입금 신청(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(netAmount)}원 · ${orderCount}건)이 접수되었으며 중복 신청 방지가 적용되었습니다!")
                 }
                 .addOnFailureListener { e ->
                     Log.e(TAG, "submitGuardSettlementRequest error: ${e.message}")
@@ -2044,13 +2187,13 @@ object FirebaseSyncManager {
     /**
      * 🔔 담당 가드 FCM 디바이스 토큰 Firestore 저장 & 가드 토픽 구독
      */
-    fun saveGuardFcmToken(guardName: String, token: String) {
+    fun saveGuardFcmToken(guardName: String, token: String, guardDocId: String = "") {
         if (guardName.isBlank() || token.isBlank()) return
         try {
             com.google.firebase.messaging.FirebaseMessaging.getInstance().subscribeToTopic("guards")
-            val sanitizedDocId = guardName.replace("[^a-zA-Z0-9_가-힣]".toRegex(), "_")
+            val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
             firestore.collection("guard_accounts")
-                .document(sanitizedDocId)
+                .document(accountDocId)
                 .set(
                     mapOf(
                         "guardName" to guardName,
@@ -2151,24 +2294,40 @@ object FirebaseSyncManager {
         onComplete: ((BookingItem, Boolean) -> Unit)? = null
     ) {
         val ts = System.currentTimeMillis()
-        val tasks = listOf(
+        val tasks = mutableListOf(
             "receipt" to booking.receiptImageUri,
             "clinical" to booking.clinicalNoteImageUri,
             "prescription" to booking.prescriptionImageUri,
             "bodycam" to booking.bodycamPhotoUri,
-            "returnPhoto" to booking.returnPhotoUri
+            "returnPhoto" to booking.returnPhotoUri,
+            "pickupPhoto" to booking.pickupPhotoUri
         )
+        booking.extraReceiptImageUris.forEachIndexed { idx, uri ->
+            tasks.add("extra_receipt_$idx" to uri)
+        }
+        booking.extraPrescriptionImageUris.forEachIndexed { idx, uri ->
+            tasks.add("extra_prescription_$idx" to uri)
+        }
         val results = java.util.concurrent.ConcurrentHashMap<String, String>()
         val remaining = java.util.concurrent.atomic.AtomicInteger(tasks.size)
 
         fun checkDone() {
             if (remaining.decrementAndGet() == 0) {
+                val uploadedExtraReceipts = booking.extraReceiptImageUris.mapIndexed { idx, orig ->
+                    results["extra_receipt_$idx"] ?: orig
+                }
+                val uploadedExtraPrescriptions = booking.extraPrescriptionImageUris.mapIndexed { idx, orig ->
+                    results["extra_prescription_$idx"] ?: orig
+                }
                 val updated = booking.copy(
                     receiptImageUri = results["receipt"] ?: booking.receiptImageUri,
                     clinicalNoteImageUri = results["clinical"] ?: booking.clinicalNoteImageUri,
                     prescriptionImageUri = results["prescription"] ?: booking.prescriptionImageUri,
-                    bodycamPhotoUri = results["bodycam"] ?: booking.bodycamPhotoUri,
-                    returnPhotoUri = results["returnPhoto"] ?: booking.returnPhotoUri
+                    bodycamPhotoUri = results["bodycam"] ?: results["pickupPhoto"] ?: booking.bodycamPhotoUri,
+                    returnPhotoUri = results["returnPhoto"] ?: booking.returnPhotoUri,
+                    pickupPhotoUri = results["pickupPhoto"] ?: booking.pickupPhotoUri,
+                    extraReceiptImageUris = uploadedExtraReceipts,
+                    extraPrescriptionImageUris = uploadedExtraPrescriptions
                 )
                 syncOrderToCloud(updated, context) { ok ->
                     onComplete?.invoke(updated, ok)
@@ -2181,11 +2340,11 @@ object FirebaseSyncManager {
                 if (uri != null) results[key] = uri
                 checkDone()
             } else {
-                val folder = when (key) {
-                    "receipt" -> "receipts"
-                    "clinical" -> "clinical_notes"
-                    "prescription" -> "prescriptions"
-                    "bodycam" -> "bodycam"
+                val folder = when {
+                    key.startsWith("extra_receipt") || key == "receipt" -> "receipts"
+                    key == "clinical" -> "clinical_notes"
+                    key.startsWith("extra_prescription") || key == "prescription" -> "prescriptions"
+                    key == "pickupPhoto" || key == "bodycam" -> "pickup_photos"
                     else -> "return_photos"
                 }
                 uploadImageToCloudStorage(context, uri, "orders/${booking.id}/$folder/${key}_$ts.jpg") { cloudUrl ->
@@ -2252,7 +2411,7 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 🚘 가드 앱 실제 배차 수락 / 거절 처리 및 고객·관리자 실시간 동기화
+     * 🚘 가드 앱 실제 배차 수락 / 거절 처리 (Firestore Transaction으로 동시 선착순 중복 수락 원천 방지)
      */
     fun respondToGuardDispatch(
         context: Context,
@@ -2261,6 +2420,7 @@ object FirebaseSyncManager {
         guardName: String,
         carPlate: String,
         rejectReason: String = "",
+        onResultWithMessage: ((Boolean, String) -> Unit)? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         try {
@@ -2269,6 +2429,7 @@ object FirebaseSyncManager {
             val newStatus = if (accept) "배차 확정 ($guardName 수락)" else "재배차 대기 (가드 거절)"
             val newVehicleInfo = if (accept) "$carPlate ($guardName)" else booking.vehicleInfo
             val token = getOrCreateTrackingToken(booking)
+            val docRef = firestore.collection(ORDERS_COLLECTION).document(booking.id)
 
             val updates = hashMapOf<String, Any>(
                 "dispatchStatus" to newDispatchStatus,
@@ -2280,29 +2441,98 @@ object FirebaseSyncManager {
                 "updatedAt" to now
             )
 
-            firestore.collection(ORDERS_COLLECTION)
-                .document(booking.id)
-                .set(updates, SetOptions.merge())
-                .addOnSuccessListener {
+            if (accept) {
+                firestore.runTransaction { tx ->
+                    val snap = tx.get(docRef)
+                    if (snap.exists()) {
+                        val existingDispatch = snap.getString("dispatchStatus").orEmpty()
+                        val existingGuard = snap.getString("assignedGuardName").orEmpty().trim()
+                        val existingStatus = snap.getString("status").orEmpty()
+                        if (existingDispatch.equals("CANCELLED", ignoreCase = true) ||
+                            existingStatus.contains("취소") || existingStatus.contains("환불")
+                        ) {
+                            throw IllegalStateException("이미 보호자가 취소한 예약입니다.")
+                        }
+                        val alreadyAccepted = existingDispatch == "배차 수락" ||
+                            existingDispatch.equals("ACCEPTED", ignoreCase = true)
+                        val myClean = guardName.replace("가드", "").trim()
+                        val existingClean = existingGuard.replace("가드", "").trim()
+                        if (alreadyAccepted && existingClean.isNotBlank() && existingClean != myClean) {
+                            throw IllegalStateException("이미 ${existingGuard}님이 먼저 수락한 배차입니다.")
+                        }
+                    }
+                    tx.set(docRef, updates, SetOptions.merge())
+                    true
+                }.addOnSuccessListener {
                     syncPublicTrackingSnapshot(
                         booking.copy(
                             dispatchStatus = newDispatchStatus,
                             status = newStatus,
-                            assignedGuardName = if (accept) guardName else "",
+                            assignedGuardName = guardName,
                             vehicleInfo = newVehicleInfo,
                             trackingToken = token
                         )
                     )
-                    // 보호자 원격 푸시는 Cloud Functions(FCM)로 발송되므로 가드 기기 중복 로컬 알림 생략
+                    onResultWithMessage?.invoke(true, "✅ [${booking.petName}] 배차를 수락했습니다!")
                     onComplete?.invoke(true)
-                }
-                .addOnFailureListener { e ->
+                }.addOnFailureListener { e ->
+                    val errMsg = e.message ?: "배차 수락 처리 중 오류가 발생했습니다."
                     logNonFatal("respondToGuardDispatch", e)
+                    onResultWithMessage?.invoke(false, errMsg)
                     onComplete?.invoke(false)
                 }
+            } else {
+                docRef.set(updates, SetOptions.merge())
+                    .addOnSuccessListener {
+                        syncPublicTrackingSnapshot(
+                            booking.copy(
+                                dispatchStatus = newDispatchStatus,
+                                status = newStatus,
+                                assignedGuardName = "",
+                                vehicleInfo = newVehicleInfo,
+                                trackingToken = token
+                            )
+                        )
+                        onResultWithMessage?.invoke(true, "배차 거절 처리되었습니다.")
+                        onComplete?.invoke(true)
+                    }
+                    .addOnFailureListener { e ->
+                        logNonFatal("respondToGuardDispatch", e)
+                        onResultWithMessage?.invoke(false, "배차 거절 실패: ${e.localizedMessage ?: "네트워크 오류"}")
+                        onComplete?.invoke(false)
+                    }
+            }
         } catch (e: Exception) {
             logNonFatal("respondToGuardDispatch", e)
+            onResultWithMessage?.invoke(false, "배차 처리 오류: ${e.localizedMessage ?: "알 수 없는 오류"}")
             onComplete?.invoke(false)
+        }
+    }
+
+    /**
+     * 💬 보호자(isDriver == false)가 보낸 최근 채팅 메시지 timestamp 목록 실시간 감지 (안 읽은 뱃지 계산용)
+     */
+    fun listenToOrderGuardianChatTimestamps(
+        orderId: String,
+        onTimestampsUpdated: (List<Long>) -> Unit
+    ): ListenerRegistration? {
+        return try {
+            firestore.collection(ORDERS_COLLECTION)
+                .document(orderId)
+                .collection("chats")
+                .addSnapshotListener { snap, error ->
+                    if (error != null || snap == null) return@addSnapshotListener
+                    val guardianMsgTimes = snap.documents.mapNotNull { doc ->
+                        val isDriver = doc.getBoolean("isDriver") ?: false
+                        if (isDriver) null
+                        else (doc.get("createdAt") as? Number)?.toLong()
+                            ?: doc.id.toLongOrNull()
+                            ?: 1L
+                    }
+                    onTimestampsUpdated(guardianMsgTimes)
+                }
+        } catch (_: Exception) {
+            null
         }
     }
 }
