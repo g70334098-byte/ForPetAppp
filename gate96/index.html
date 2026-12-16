@@ -1798,6 +1798,28 @@
                 <input type="text" id="form-guard-bank" placeholder="예: 신한 110-384-539401 (예금주: 정민혁)">
             </div>
 
+            <div class="form-group" style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <label style="margin:0; color:#166534; font-weight:800;">💰 가드 매출 &amp; 현재 적립금 수동 수정</label>
+                    <button type="button" onclick="autoCalcGuardEarningsFromGross()" style="background:#16a34a; color:#ffffff; border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">🔄 매출 기준 15%/85% 자동계산</button>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+                    <div>
+                        <label style="font-size:11px; color:#475569; margin-bottom:4px;">총 매출 (원)</label>
+                        <input type="number" id="form-guard-gross" min="0" step="100" placeholder="0" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
+                    </div>
+                    <div>
+                        <label style="font-size:11px; color:#dc2626; margin-bottom:4px;">회사 수수료 15%</label>
+                        <input type="number" id="form-guard-fee" min="0" step="100" placeholder="0" style="width:100%; padding:8px; border:1px solid #fecaca; border-radius:6px; font-size:13px; color:#dc2626;">
+                    </div>
+                    <div>
+                        <label style="font-size:11px; color:#15803d; font-weight:800; margin-bottom:4px;">가드 현재 적립금 (원)</label>
+                        <input type="number" id="form-guard-net" min="0" step="100" placeholder="0" style="width:100%; padding:8px; border:2px solid #22c55e; border-radius:6px; font-size:13px; font-weight:800; color:#15803d;">
+                    </div>
+                </div>
+                <div style="font-size:11px; color:#166534; margin-top:6px;">💡 적립금만 단독으로 직접 입력하거나, 총 매출 입력 후 [자동계산]을 눌러 바로 반영할 수 있습니다.</div>
+            </div>
+
             <div class="form-group">
                 <label>트위치 바디캠 라이브 채널 ID</label>
                 <input type="text" id="form-guard-twitch" placeholder="예: baldong004">
@@ -2294,11 +2316,13 @@
         function persistGuards() {
             try {
                 localStorage.setItem('baljaguk_guards', JSON.stringify(guardsData));
+                localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
             } catch (e) {
                 console.warn("Storage save error:", e);
             }
             renderGuardFleetBar();
             renderGuardMarkersOnMap();
+            if (typeof window.refreshGuardDutyBar === 'function') window.refreshGuardDutyBar();
         }
 
         function createGuardCarIcon(guard, isSelected) {
@@ -3196,7 +3220,7 @@
                 }
             }).catch(e => console.warn("Auto version guarantee error:", e));
 
-            // 4. 👨‍✈️ 가드 정산 계좌 (guard_accounts) 실시간 동기화
+            // 4. 👨‍✈️ 가드 정산 계좌 & 프로필 (guard_accounts) 실시간 동기화
             adminFirestoreUnsubscribers.push(
                 db.collection("guard_accounts")
                     .onSnapshot((snapshot) => {
@@ -3204,16 +3228,39 @@
                             snapshot.forEach((doc) => {
                                 const d = doc.data() || {};
                                 const gName = (d.guardName || '').trim();
-                                if (!gName) return;
-                                const foundIdx = guardsData.findIndex(g => g && g.name && (g.name.includes(gName) || gName.includes(g.name)));
+                                const docId = String(doc.id || '').trim();
+                                const acctId = String(d.accountId || '').trim();
+                                let foundIdx = guardsData.findIndex(g => g && String(g.id) === docId);
+                                if (foundIdx === -1 && acctId) {
+                                    foundIdx = guardsData.findIndex(g => g && g.accountId && String(g.accountId) === acctId);
+                                }
+                                if (foundIdx === -1 && gName) {
+                                    foundIdx = guardsData.findIndex(g => g && g.name && (g.name.includes(gName) || gName.includes(g.name)));
+                                }
                                 if (foundIdx !== -1) {
+                                    if (gName) guardsData[foundIdx].name = gName;
+                                    if (acctId) guardsData[foundIdx].accountId = acctId;
+                                    if (d.phone) guardsData[foundIdx].phone = d.phone;
+                                    if (d.address) {
+                                        guardsData[foundIdx].address = d.address;
+                                        guardsData[foundIdx].locationName = d.address;
+                                    }
+                                    if (d.carPlate) {
+                                        guardsData[foundIdx].carPlate = d.carPlate;
+                                        guardsData[foundIdx].car = d.carPlate;
+                                    }
                                     if (d.bankAccount) guardsData[foundIdx].bankAccount = d.bankAccount;
+                                    if (d.twitchChannel) guardsData[foundIdx].twitchChannel = d.twitchChannel;
                                     if (typeof d.netEarnings === 'number') guardsData[foundIdx].net = d.netEarnings;
                                     if (typeof d.companyFee === 'number') guardsData[foundIdx].fee = d.companyFee;
                                     if (typeof d.grossRevenue === 'number') guardsData[foundIdx].gross = d.grossRevenue;
                                 }
                             });
+                            try { localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData)); } catch (e) {}
                             renderGuardsManagementTable();
+                            if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
+                            if (typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
+                            if (typeof window.refreshGuardDutyBar === 'function') window.refreshGuardDutyBar();
                         }
                     }, (err) => console.warn("Guard accounts sync:", err))
             );
@@ -3517,6 +3564,18 @@
             }
         }
 
+        function autoCalcGuardEarningsFromGross() {
+            const grossEl = document.getElementById('form-guard-gross');
+            const feeEl = document.getElementById('form-guard-fee');
+            const netEl = document.getElementById('form-guard-net');
+            if (!grossEl || !feeEl || !netEl) return;
+            const grossVal = Math.max(0, parseInt(grossEl.value, 10) || 0);
+            const feeVal = Math.round(grossVal * 0.15);
+            const netVal = Math.max(0, grossVal - feeVal);
+            feeEl.value = String(feeVal);
+            netEl.value = String(netVal);
+        }
+
         function openAddGuardModal() {
             const titleEl = document.getElementById('guard-modal-title');
             if (titleEl) titleEl.innerText = "👨‍✈️ 신규 케어가드 채용 & 차량 배차 등록";
@@ -3527,6 +3586,9 @@
             document.getElementById('form-guard-address').value = '';
             document.getElementById('form-guard-car').value = '';
             document.getElementById('form-guard-bank').value = '';
+            document.getElementById('form-guard-gross').value = '0';
+            document.getElementById('form-guard-fee').value = '0';
+            document.getElementById('form-guard-net').value = '0';
             document.getElementById('form-guard-twitch').value = 'baldong00' + (guardsData.length + 1);
             const statusEl = document.getElementById('form-guard-status');
             if (statusEl) statusEl.value = '🟢 LIVE 운행';
@@ -3537,7 +3599,7 @@
             const g = guardsData[idx];
             if (!g) return;
             const titleEl = document.getElementById('guard-modal-title');
-            if (titleEl) titleEl.innerText = "✏️ 가드 정보 및 배차 차량 수정";
+            if (titleEl) titleEl.innerText = "✏️ 가드 정보 · 배차 차량 · 적립금 수정";
             document.getElementById('edit-guard-id').value = String(idx);
             document.getElementById('form-guard-name').value = g.name || '';
             document.getElementById('form-guard-account-id').value = g.accountId || '';
@@ -3545,6 +3607,9 @@
             document.getElementById('form-guard-address').value = g.address || g.locationName || '';
             document.getElementById('form-guard-car').value = g.carPlate || g.car || '';
             document.getElementById('form-guard-bank').value = g.bankAccount || '';
+            document.getElementById('form-guard-gross').value = String(Number(g.gross || 0));
+            document.getElementById('form-guard-fee').value = String(Number(g.fee || 0));
+            document.getElementById('form-guard-net').value = String(Number(g.net || 0));
             document.getElementById('form-guard-twitch').value = g.twitchChannel || '';
             const statusEl = document.getElementById('form-guard-status');
             if (statusEl && g.status) statusEl.value = g.status;
@@ -3561,6 +3626,12 @@
             const address = document.getElementById('form-guard-address').value.trim();
             const carPlate = document.getElementById('form-guard-car').value.trim();
             const bankAccount = document.getElementById('form-guard-bank').value.trim();
+            const grossEl = document.getElementById('form-guard-gross');
+            const feeEl = document.getElementById('form-guard-fee');
+            const netEl = document.getElementById('form-guard-net');
+            const grossVal = grossEl ? Math.max(0, parseInt(grossEl.value, 10) || 0) : (existing ? (existing.gross || 0) : 0);
+            const feeVal = feeEl ? Math.max(0, parseInt(feeEl.value, 10) || 0) : (existing ? (existing.fee || 0) : 0);
+            const netVal = netEl ? Math.max(0, parseInt(netEl.value, 10) || 0) : (existing ? (existing.net || 0) : 0);
             const twitchChannel = document.getElementById('form-guard-twitch').value.trim() || 'baldong001';
             const statusEl = document.getElementById('form-guard-status');
             const guardStatus = statusEl ? statusEl.value : (existing && existing.status ? existing.status : '🟢 LIVE 운행');
@@ -3590,9 +3661,9 @@
                 statusBadge: guardStatus.includes('운행') ? 'badge-active' : (guardStatus.includes('대기') ? 'badge-pending' : 'badge-blue'),
                 lat: existing && existing.lat ? existing.lat : chosenLoc.lat,
                 lng: existing && existing.lng ? existing.lng : chosenLoc.lng,
-                gross: existing ? (existing.gross || 0) : 0,
-                fee: existing ? (existing.fee || 0) : 0,
-                net: existing ? (existing.net || 0) : 0
+                gross: grossVal,
+                fee: feeVal,
+                net: netVal
             });
 
             if (existing) {
@@ -3602,6 +3673,7 @@
             }
 
             localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
+            localStorage.setItem('baljaguk_guards', JSON.stringify(guardsData));
 
             if (typeof firebase !== 'undefined' && firebase.apps.length) {
                 firebase.firestore().collection("guard_accounts").doc(guardItem.id).set({
@@ -3622,9 +3694,10 @@
             renderGuardsManagementTable();
             if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
             if (typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
+            if (typeof window.refreshGuardDutyBar === 'function') window.refreshGuardDutyBar();
             if (typeof selectGuard === 'function' && guardItem.id) selectGuard(guardItem.id);
             closeModal('guard-form-modal');
-            alert(`✅ [${name}] 가드 정보가 성공적으로 저장 및 지도 관제에 연동되었습니다!`);
+            alert(`✅ [${name}] 가드 정보 및 적립금(${netVal.toLocaleString()}원)이 성공적으로 저장되었습니다!`);
         }
 
         function deleteGuard(idx) {
@@ -3637,9 +3710,11 @@
                 }
                 guardsData.splice(idx, 1);
                 localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
+                localStorage.setItem('baljaguk_guards', JSON.stringify(guardsData));
                 renderGuardsManagementTable();
                 renderGuardFleetBar();
                 renderGuardMarkersOnMap();
+                if (typeof window.refreshGuardDutyBar === 'function') window.refreshGuardDutyBar();
                 alert(`🗑️ [${g.name}] 가드 정보가 삭제되었습니다.`);
             }
         }
@@ -4694,6 +4769,6 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=273"></script>
+    <script src="admin_ops_live.js?v=274"></script>
 </body>
 </html>

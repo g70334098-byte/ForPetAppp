@@ -135,29 +135,113 @@
             '</div>';
     }
 
+    function findMatchingGuardMeta(item, guardList) {
+        if (!item || !Array.isArray(guardList)) return null;
+        var itemId = String(item.docId || item.id || '').trim();
+        var itemAcct = String(item.accountId || '').trim().toLowerCase();
+        var itemName = String(item.guardName || '').trim();
+        var itemShort = itemName ? itemName.split(' ')[0] : '';
+        var itemPlate = String(item.carPlate || '').replace(/\s+/g, '');
+
+        // 1. 문서 ID(guard1, guard2, ...) 우선 매칭 (이름 변경 시에도 정확히 동일 가드로 매칭)
+        if (itemId) {
+            var byId = guardList.find(function (g) { return g && String(g.id) === itemId; });
+            if (byId) return byId;
+        }
+        // 2. 로그인 계정 ID 매칭
+        if (itemAcct) {
+            var byAcct = guardList.find(function (g) {
+                return g && g.accountId && String(g.accountId).trim().toLowerCase() === itemAcct;
+            });
+            if (byAcct) return byAcct;
+        }
+        // 3. 차량번호 매칭
+        if (itemPlate && itemPlate.length >= 4) {
+            var byPlate = guardList.find(function (g) {
+                if (!g) return false;
+                var gp = String(g.carPlate || g.plate || g.car || '').replace(/\s+/g, '');
+                return gp && (gp.indexOf(itemPlate) !== -1 || itemPlate.indexOf(gp) !== -1);
+            });
+            if (byPlate) return byPlate;
+        }
+        // 4. 이름 매칭
+        if (itemName) {
+            var byName = guardList.find(function (g) {
+                if (!g || !g.name) return false;
+                var gn = String(g.name).trim();
+                var gShort = gn.split(' ')[0];
+                return gn === itemName || (itemShort && gShort === itemShort) || gn.indexOf(itemName) !== -1 || itemName.indexOf(gn) !== -1;
+            });
+            if (byName) return byName;
+        }
+        return null;
+    }
+
     function renderGuardDutyBar() {
         var bar = ensureGuardDutyBar();
         if (!bar) return;
 
-        var defaultGuards = [
-            { name: '박찬헌 가드', plate: '부산 38가 5394' },
-            { name: '김민수 가드', plate: '부산 42나 7721' },
-            { name: '이지은 가드', plate: '부산 60수 8888' }
+        var fallbackGuards = [
+            { id: 'guard1', name: '박찬헌 가드', accountId: 'driver', carPlate: '부산 38가 5394' },
+            { id: 'guard2', name: '김민수 가드', accountId: 'guard2', carPlate: '부산 38가 5395' },
+            { id: 'guard3', name: '이지은 가드', accountId: 'guard3', carPlate: '부산 38가 5396' }
         ];
 
+        var activeGuardsList = (typeof guardsData !== 'undefined' && Array.isArray(guardsData) && guardsData.length > 0)
+            ? guardsData
+            : fallbackGuards;
+
         var merged = {};
-        defaultGuards.forEach(function (g) {
-            merged[g.name] = { guardName: g.name, carPlate: g.plate, isOnline: false, updatedAt: 0 };
-        });
-        Object.keys(guardOnlineMap).forEach(function (k) {
-            var item = guardOnlineMap[k];
-            var matchedKey = Object.keys(merged).find(function (mk) {
-                return mk === item.guardName || item.guardName.indexOf(mk.split(' ')[0]) !== -1;
-            }) || item.guardName;
-            merged[matchedKey] = Object.assign({}, merged[matchedKey] || {}, item, { guardName: matchedKey });
+        var orderedKeys = [];
+        activeGuardsList.forEach(function (g, idx) {
+            if (!g) return;
+            var key = String(g.id || ('guard_' + (idx + 1)));
+            merged[key] = {
+                id: key,
+                accountId: g.accountId || '',
+                guardName: g.name || '전담 가드',
+                carPlate: g.carPlate || g.plate || g.car || '',
+                isOnline: false,
+                updatedAt: 0
+            };
+            orderedKeys.push(key);
         });
 
-        var list = Object.keys(merged).map(function (k) { return merged[k]; });
+        Object.keys(guardOnlineMap).forEach(function (k) {
+            var item = guardOnlineMap[k];
+            if (!item) return;
+            var matchedGuard = findMatchingGuardMeta(item, activeGuardsList);
+            if (matchedGuard) {
+                var key = String(matchedGuard.id);
+                var target = merged[key];
+                if (target) {
+                    var itemTs = Number(item.updatedAt) || 0;
+                    if (itemTs >= (target.updatedAt || 0)) {
+                        target.isOnline = Boolean(item.isOnline);
+                        target.updatedAt = itemTs;
+                    } else if (item.isOnline === true && target.updatedAt === 0) {
+                        target.isOnline = true;
+                    }
+                    // 이름은 항상 가드 관리(guardsData)의 최신 이름을 유지
+                    target.guardName = matchedGuard.name || target.guardName;
+                }
+            } else if (item.isOnline === true && item.guardName) {
+                // 가드 관리 목록에 없지만 실제로 실시간 운행 중인 신규 가드만 예외 노출
+                var extraKey = 'extra_' + (item.docId || item.guardName);
+                if (!merged[extraKey]) {
+                    merged[extraKey] = {
+                        id: extraKey,
+                        guardName: item.guardName,
+                        carPlate: item.carPlate || '',
+                        isOnline: true,
+                        updatedAt: Number(item.updatedAt) || 0
+                    };
+                    orderedKeys.push(extraKey);
+                }
+            }
+        });
+
+        var list = orderedKeys.map(function (k) { return merged[k]; });
         var onlineCount = list.filter(function (g) { return g.isOnline === true; }).length;
 
         var pillsHtml = list.map(function (g) {
@@ -188,6 +272,8 @@
             kpiSub.innerText = '🟢 실시간 출근/운행 중 ' + onlineCount + '명 / 전체 ' + list.length + '명';
         }
     }
+
+    window.refreshGuardDutyBar = renderGuardDutyBar;
 
     function renderSettlementAndSosPanel() {
         var container = ensureSettlementAndSosPanel();
@@ -337,18 +423,21 @@
         // 3. 가드 출근/운행 가능 상태 실시간 리스너 (guard_accounts + 전체 guard_live)
         authOpsUnsubscribers.push(
             db.collection('guard_accounts').onSnapshot(function (snap) {
+                Object.keys(guardOnlineMap).forEach(function (k) {
+                    if (k.indexOf('acct:') === 0) delete guardOnlineMap[k];
+                });
                 snap.forEach(function (doc) {
                     var d = doc.data() || {};
                     var name = (d.guardName || '').trim();
-                    if (!name) return;
-                    var prev = guardOnlineMap[name] || {};
-                    var nextTs = Number(d.updatedAt) || 0;
-                    guardOnlineMap[name] = Object.assign({}, prev, {
+                    var mapKey = 'acct:' + doc.id;
+                    guardOnlineMap[mapKey] = {
+                        docId: doc.id,
+                        accountId: d.accountId || '',
                         guardName: name,
-                        carPlate: d.carPlate || prev.carPlate || '',
-                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(prev.isOnline),
-                        updatedAt: Math.max(nextTs, prev.updatedAt || 0)
-                    });
+                        carPlate: d.carPlate || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
+                        updatedAt: Number(d.updatedAt) || 0
+                    };
                 });
                 renderGuardDutyBar();
             }, function (err) {
@@ -358,19 +447,22 @@
 
         authOpsUnsubscribers.push(
             db.collection('guard_live').onSnapshot(function (snap) {
+                Object.keys(guardOnlineMap).forEach(function (k) {
+                    if (k.indexOf('live:') === 0 && k !== 'live:ray_care_car') delete guardOnlineMap[k];
+                });
                 snap.forEach(function (doc) {
                     var d = doc.data() || {};
                     var name = (d.guardName || '').trim();
                     if (!name) return;
-                    var prev = guardOnlineMap[name] || {};
-                    var nextTs = Number(d.updatedAt) || 0;
-                    if (doc.id === 'ray_care_car' && (prev.updatedAt || 0) > nextTs) return;
-                    guardOnlineMap[name] = Object.assign({}, prev, {
+                    var mapKey = 'live:' + doc.id;
+                    guardOnlineMap[mapKey] = {
+                        docId: d.guardId || '',
+                        accountId: d.accountId || '',
                         guardName: name,
-                        carPlate: d.carPlate || prev.carPlate || '',
-                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(prev.isOnline),
-                        updatedAt: Math.max(nextTs, prev.updatedAt || 0)
-                    });
+                        carPlate: d.carPlate || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
+                        updatedAt: Number(d.updatedAt) || 0
+                    };
                 });
                 renderGuardDutyBar();
             }, function (err) {
@@ -432,12 +524,15 @@
                 var d = doc.data() || {};
                 var name = (d.guardName || '').trim();
                 if (!name) return;
-                guardOnlineMap[name] = Object.assign({}, guardOnlineMap[name] || {}, {
+                var mapKey = 'live:ray_care_car';
+                guardOnlineMap[mapKey] = {
+                    docId: d.guardId || '',
+                    accountId: d.accountId || '',
                     guardName: name,
-                    carPlate: d.carPlate || (guardOnlineMap[name] && guardOnlineMap[name].carPlate) || '',
-                    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : Boolean(guardOnlineMap[name] && guardOnlineMap[name].isOnline),
+                    carPlate: d.carPlate || '',
+                    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
                     updatedAt: Number(d.updatedAt) || Date.now()
-                });
+                };
                 renderGuardDutyBar();
             }, function (err) {
                 console.warn('[admin_ops_live] guard_live listener error:', err);
