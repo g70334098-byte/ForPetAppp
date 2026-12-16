@@ -17,8 +17,7 @@ service cloud.firestore {
         (request.auth.token.email_verified == true &&
          request.auth.token.email in [
            'g70334098@gmail.com',
-           'seonha2525@gmail.com',
-           'admin@baldong.com'
+           'seonha2525@gmail.com'
          ])
       );
     }
