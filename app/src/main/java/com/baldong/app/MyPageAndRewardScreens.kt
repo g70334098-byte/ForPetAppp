@@ -648,16 +648,7 @@ fun MyPageScreen(
 
                     TextButton(
                         onClick = {
-                            val pkg = context.packageName
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                })
-                            } catch (_: Exception) {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                })
-                            }
+                            showEventDialog = true
                         },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(0.dp)
@@ -1328,7 +1319,9 @@ fun GooglePlayReviewRewardDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var isAwarded by remember { mutableStateOf(false) }
+    var isAwarded by remember(currentUserId) {
+        mutableStateOf(PersistentStorageManager.isPlayStoreReviewClaimed(context, currentUserId))
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1366,7 +1359,7 @@ fun GooglePlayReviewRewardDialog(
                     ) {
                         Text("🎁", fontSize = 20.sp)
                         Column {
-                            Text("리뷰 작성 참여시 100% 전원 지급", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
+                            Text("리뷰 작성 참여시 계정당 1회 지급", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF92400E))
                             Text("현금처럼 즉시 차감 가능한 +3,000P 적립", fontSize = 11.sp, color = Color(0xFFB45309))
                         }
                     }
@@ -1387,8 +1380,9 @@ fun GooglePlayReviewRewardDialog(
                         })
                     }
 
-                    if (!isAwarded) {
+                    if (!isAwarded && !PersistentStorageManager.isPlayStoreReviewClaimed(context, currentUserId)) {
                         isAwarded = true
+                        PersistentStorageManager.setPlayStoreReviewClaimed(context, true, currentUserId)
                         com.baldong.app.data.firebase.FirebaseSyncManager.adminAdjustUserPointsInCloud(
                             targetDocId = currentUserId,
                             deltaPoints = 3000,
@@ -1397,11 +1391,14 @@ fun GooglePlayReviewRewardDialog(
                             Toast.makeText(context, "🎉 구글 플레이스토어 리뷰 참여 감사 선물! +3,000P가 적립되었습니다!", Toast.LENGTH_LONG).show()
                             onDismiss()
                         }
+                    } else {
+                        Toast.makeText(context, "이미 플레이스토어 리뷰 3,000P를 지급받으셨습니다.", Toast.LENGTH_SHORT).show()
+                        onDismiss()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
             ) {
-                Text("⭐ 5점 리뷰 남기기 (+3천P)", fontWeight = FontWeight.Bold)
+                Text(if (isAwarded) "✅ 이미 지급 완료 (스토어 열기)" else "⭐ 5점 리뷰 남기기 (+3천P)", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -2337,7 +2334,7 @@ fun EventAndPointRewardsDialog(
                                         if (isPlayStoreClaimed) {
                                             Toast.makeText(context, "이미 플레이스토어 후기 3,000P를 지급받으셨습니다.", Toast.LENGTH_SHORT).show()
                                         } else if (!hasVisitedPlayStore) {
-                                            Toast.makeText(context, "먼저 [⭐ 스토어 이동] 버튼을 눌러 플레이스토어에 후기를 남겨주세요!", Toast.LENGTH_LONG).show()
+                                            Toast.makeText(context, "먼저 [⭐ 리뷰 쓰러 가기] 버튼을 눌러 플레이스토어에 후기를 남겨주세요!", Toast.LENGTH_LONG).show()
                                         } else {
                                             val latestBase = PersistentStorageManager.loadUserPoints(context, userPoints, currentUserId)
                                             val newPts = latestBase + 3000

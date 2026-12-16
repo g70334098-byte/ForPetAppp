@@ -663,17 +663,38 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 5. 가드 차량 실시간 GPS 스냅샷 리스너 (보호자 및 관리자 뷰)
+     * 5. 가드 차량 실시간 GPS 스냅샷 리스너 (보호자 및 관리자 뷰 - 다중 가드 분리 문서 지원)
      */
-    fun listenToGuardGps(onGpsUpdated: (Double, Double) -> Unit): ListenerRegistration? {
+    fun listenToGuardGps(
+        guardName: String = "",
+        onGpsUpdated: (Double, Double) -> Unit
+    ): ListenerRegistration? {
         return try {
+            val targetDocId = if (guardName.isNotBlank()) buildGuardLiveDocId(guardName) else CAR_DOC_ID
             firestore.collection(GUARD_LIVE_COLLECTION)
-                .document(CAR_DOC_ID)
+                .document(targetDocId)
                 .addSnapshotListener { snapshot, error ->
-                    if ((error != null) || (snapshot == null) || !snapshot.exists()) return@addSnapshotListener
-                    val lat = snapshot.getDouble("lat") ?: 35.0830000
-                    val lng = snapshot.getDouble("lng") ?: 128.8950000
-                    onGpsUpdated(lat, lng)
+                    if (error != null) return@addSnapshotListener
+                    if (snapshot != null && snapshot.exists()) {
+                        val lat = snapshot.getDouble("lat") ?: 35.0830000
+                        val lng = snapshot.getDouble("lng") ?: 128.8950000
+                        onGpsUpdated(lat, lng)
+                    } else if (targetDocId != CAR_DOC_ID) {
+                        // 하위 버전 가드 앱 호환: 담당 가드 전용 문서가 아직 없을 때만 레거시 문서에서 가드명 일치 시 폴백
+                        firestore.collection(GUARD_LIVE_COLLECTION)
+                            .document(CAR_DOC_ID)
+                            .get()
+                            .addOnSuccessListener { legacySnap ->
+                                if (legacySnap != null && legacySnap.exists()) {
+                                    val legacyGuard = legacySnap.getString("guardName").orEmpty().trim()
+                                    if (legacyGuard.isBlank() || legacyGuard == guardName.trim()) {
+                                        val lat = legacySnap.getDouble("lat") ?: 35.0830000
+                                        val lng = legacySnap.getDouble("lng") ?: 128.8950000
+                                        onGpsUpdated(lat, lng)
+                                    }
+                                }
+                            }
+                    }
                 }
         } catch (e: Exception) {
             Log.e(TAG, "listenToGuardGps error: ${e.message}")
@@ -684,18 +705,22 @@ object FirebaseSyncManager {
     /**
      * 5-1. 가드 차량 상세 관제 정보 (가드명, 차량번호, Lat, Lng, 수신시각) 실시간 스냅샷 리스너
      */
-    fun listenToGuardGpsDetails(onGpsUpdated: (guardName: String, carPlate: String, lat: Double, lng: Double, updatedAt: Long) -> Unit): ListenerRegistration? {
+    fun listenToGuardGpsDetails(
+        guardName: String = "",
+        onGpsUpdated: (guardName: String, carPlate: String, lat: Double, lng: Double, updatedAt: Long) -> Unit
+    ): ListenerRegistration? {
         return try {
+            val targetDocId = if (guardName.isNotBlank()) buildGuardLiveDocId(guardName) else CAR_DOC_ID
             firestore.collection(GUARD_LIVE_COLLECTION)
-                .document(CAR_DOC_ID)
+                .document(targetDocId)
                 .addSnapshotListener { snapshot, error ->
                     if ((error != null) || (snapshot == null) || !snapshot.exists()) return@addSnapshotListener
                     val lat = snapshot.getDouble("lat") ?: 35.0830000
                     val lng = snapshot.getDouble("lng") ?: 128.8950000
-                    val guardName = snapshot.getString("guardName") ?: "박찬헌 가드"
+                    val resolvedGuardName = snapshot.getString("guardName") ?: guardName.ifBlank { "박찬헌 가드" }
                     val carPlate = snapshot.getString("carPlate") ?: "부산 38가 5394"
                     val updatedAt = snapshot.getLong("updatedAt") ?: System.currentTimeMillis()
-                    onGpsUpdated(guardName, carPlate, lat, lng, updatedAt)
+                    onGpsUpdated(resolvedGuardName, carPlate, lat, lng, updatedAt)
                 }
         } catch (e: Exception) {
             Log.e(TAG, "listenToGuardGpsDetails error: ${e.message}")
@@ -1701,6 +1726,12 @@ object FirebaseSyncManager {
                                 if (cloudTs > 0L) {
                                     editor.putLong("${targetLocalKey}_ts", cloudTs)
                                 }
+                                changed = true
+                            }
+                        }
+                        if (sanitized.isNotBlank() && doc.getString("playstore_review_claimed") == "true") {
+                            if (!prefs.getBoolean("event_playstore_claimed_$sanitized", false)) {
+                                editor.putBoolean("event_playstore_claimed_$sanitized", true)
                                 changed = true
                             }
                         }

@@ -1529,6 +1529,7 @@ fun DriverMainDashboardScreen(
                     .padding(paddingValues)
             ) {
                 GuardMapScreen(
+                    guardName = activeGuardName,
                     guardLat = liveLat,
                     guardLng = liveLng
                 )
@@ -2375,6 +2376,7 @@ fun GuardQuickNotificationDialog(
 // =========================================================================
 @Composable
 fun GuardMapScreen(
+    guardName: String = "",
     guardLat: Double = 35.0957,
     guardLng: Double = 128.9182
 ) {
@@ -2401,9 +2403,9 @@ fun GuardMapScreen(
         }
     }
 
-    // 🛡️ 컴포저블 이탈 시 WebView 메모리 안전 해제
-    DisposableEffect(Unit) {
-        val gpsListener = FirebaseSyncManager.listenToGuardGps { lat, lng ->
+    // 🛡️ 컴포저블 이탈 시 WebView 메모리 안전 해제 (현재 로그인 가드 전용 GPS 구독)
+    DisposableEffect(guardName) {
+        val gpsListener = FirebaseSyncManager.listenToGuardGps(guardName = guardName) { lat, lng ->
             if (lat > 1.0 && lng > 1.0) {
                 carLat = lat
                 carLng = lng

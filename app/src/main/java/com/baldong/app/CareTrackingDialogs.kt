@@ -308,9 +308,11 @@ fun LiveGpsMapDialog(
         } catch (_: Exception) {}
     }
 
-    // ☁️ Cloud Firestore 실시간 가드 GPS 스트림 수신
-    DisposableEffect(Unit) {
-        val listener = com.baldong.app.data.firebase.FirebaseSyncManager.listenToGuardGps { lat, lng ->
+    // ☁️ Cloud Firestore 실시간 가드 GPS 스트림 수신 (담당 가드별 전용 문서 구독)
+    DisposableEffect(booking.assignedGuardName) {
+        val listener = com.baldong.app.data.firebase.FirebaseSyncManager.listenToGuardGps(
+            guardName = booking.assignedGuardName
+        ) { lat, lng ->
             if (lat > 1.0 && lng > 1.0) {
                 guardLat = lat
                 guardLng = lng

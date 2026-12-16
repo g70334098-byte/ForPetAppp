@@ -74,12 +74,14 @@ fun SignUpScreen(
 
     fun processSignUpWithPhoneCheck(displayName: String) {
         val finalName = displayName.ifBlank { "발자국보호자" }
-        val savedPhone = PersistentStorageManager.loadUserPhone(context, "")
-        val userAddr = PersistentStorageManager.loadUserAddress(context, "")
-        val userDetail = PersistentStorageManager.loadUserDetailAddress(context, "")
-        val userCard = PersistentStorageManager.loadRegisteredCard(context)
-
-        val targetUserId = if (currentAccountEmail.isNotBlank()) currentAccountEmail else if (savedPhone.isNotBlank()) savedPhone else "user_${System.currentTimeMillis()}"
+        val prevLocalUid = PersistentStorageManager.loadUserId(context)
+        val targetUserId = if (currentAccountEmail.isNotBlank()) currentAccountEmail else "user_${System.currentTimeMillis()}"
+        val isSameLocalUser = prevLocalUid.isNotBlank() && prevLocalUid == targetUserId
+        // 타 계정 캐시 유출 방지: 동일 계정이 아닌 경우 이전 로컬 연락처/주소/카드 폴백을 절대 사용하지 않음
+        val savedPhone = if (isSameLocalUser) PersistentStorageManager.loadUserPhone(context, "") else ""
+        val userAddr = if (isSameLocalUser) PersistentStorageManager.loadUserAddress(context, "") else ""
+        val userDetail = if (isSameLocalUser) PersistentStorageManager.loadUserDetailAddress(context, "") else ""
+        val userCard = if (isSameLocalUser) PersistentStorageManager.loadRegisteredCard(context) else null
 
         isAuthProcessing = true
         FirebaseSyncManager.checkUserExistsInCloud(
@@ -96,6 +98,9 @@ fun SignUpScreen(
         ) { exists, userData ->
             if (exists) {
                 // 이미 가입된 회원이 회원가입 화면으로 진입한 경우: 기존 포인트/프로필 보존 (1,000P 중복 지급 및 초기화 방지)
+                if (!isSameLocalUser) {
+                    PersistentStorageManager.clearUserSession(context)
+                }
                 val existingName = (userData?.get("name") as? String)?.ifBlank { finalName } ?: finalName
                 val existingPhone = (userData?.get("phone") as? String)?.ifBlank { savedPhone } ?: savedPhone
                 val existingAddr = (userData?.get("address") as? String)?.ifBlank { userAddr } ?: userAddr
@@ -136,11 +141,11 @@ fun SignUpScreen(
                     userId = targetUserId,
                     name = finalName,
                     ownerRealName = finalName,
-                    phone = savedPhone,
+                    phone = "",
                     email = currentAccountEmail,
                     provider = currentProvider,
-                    address = userAddr,
-                    detailAddress = userDetail,
+                    address = "",
+                    detailAddress = "",
                     points = userPts,
                     referralCode = userRefCode
                 ) { synced ->
@@ -153,19 +158,19 @@ fun SignUpScreen(
                         ).show()
                         return@syncUserProfileToCloud
                     }
+                    PersistentStorageManager.clearUserSession(context)
                     PersistentStorageManager.saveUserId(context, targetUserId)
                     PersistentStorageManager.saveUserEmail(context, currentAccountEmail)
                     PersistentStorageManager.saveUserProvider(context, currentProvider)
-                    PersistentStorageManager.saveUserPoints(context, userPts, targetUserId)
                     PersistentStorageManager.initializeNewUserWelcomePoints(context, targetUserId)
                     PersistentStorageManager.saveOwnerRealName(context, finalName)
                     PersistentStorageManager.saveUserProfile(
                         context = context,
                         nickname = finalName,
-                        phone = savedPhone,
-                        address = userAddr,
-                        detailAddress = userDetail,
-                        card = userCard
+                        phone = "",
+                        address = "",
+                        detailAddress = "",
+                        card = null
                     )
                     Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
                     onSignUpSuccess(false, false, finalName)

@@ -95,21 +95,29 @@ fun LoginScreen(
                 unregAccountEmail = targetEmail
                 showNotRegisteredDialog = true
             } else {
-                // 가입되어 있는 회원 -> 정상 로그인
+                // 가입되어 있는 회원 -> 정상 로그인 (타 계정 로컬 캐시 유출 방지)
+                val prevLocalUid = PersistentStorageManager.loadUserId(context)
                 val finalName = (userData?.get("ownerRealName") as? String)?.ifBlank { null }
                     ?: (userData?.get("name") as? String)?.ifBlank { null }
                     ?: displayName.ifBlank { "발자국보호자" }
-                val savedPhone = (userData?.get("phone") as? String) ?: PersistentStorageManager.loadUserPhone(context, "")
-                val userAddr = (userData?.get("address") as? String) ?: PersistentStorageManager.loadUserAddress(context, "")
-                val userDetail = (userData?.get("detailAddress") as? String) ?: PersistentStorageManager.loadUserDetailAddress(context, "")
-                val targetUserId = if (targetEmail.isNotBlank()) targetEmail else if (savedPhone.isNotBlank()) savedPhone else "user_${System.currentTimeMillis()}"
+                val cloudPhone = (userData?.get("phone") as? String).orEmpty()
+                val targetUserId = if (targetEmail.isNotBlank()) targetEmail else if (cloudPhone.isNotBlank()) cloudPhone else "user_${System.currentTimeMillis()}"
+                val isSameLocalUser = prevLocalUid.isNotBlank() && prevLocalUid == targetUserId
+                if (!isSameLocalUser) {
+                    PersistentStorageManager.clearUserSession(context)
+                }
+                val savedPhone = cloudPhone.ifBlank { if (isSameLocalUser) PersistentStorageManager.loadUserPhone(context, "") else "" }
+                val userAddr = (userData?.get("address") as? String)?.ifBlank { null }
+                    ?: if (isSameLocalUser) PersistentStorageManager.loadUserAddress(context, "") else ""
+                val userDetail = (userData?.get("detailAddress") as? String)?.ifBlank { null }
+                    ?: if (isSameLocalUser) PersistentStorageManager.loadUserDetailAddress(context, "") else ""
                 val cloudPtsNum = (userData?.get("points") as? Number)?.toInt()
                 val userPts = if (cloudPtsNum != null && cloudPtsNum >= 0) {
                     cloudPtsNum
                 } else {
                     PersistentStorageManager.loadUserPoints(context, 0, targetUserId)
                 }
-                val userCard = PersistentStorageManager.loadRegisteredCard(context)
+                val userCard = if (isSameLocalUser) PersistentStorageManager.loadRegisteredCard(context) else null
 
                 PersistentStorageManager.saveUserId(context, targetUserId)
                 PersistentStorageManager.saveOwnerRealName(context, finalName)

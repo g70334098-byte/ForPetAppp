@@ -103,12 +103,44 @@ object CareReminderScheduler {
         } catch (_: Exception) {}
     }
 
+    private fun medicationRequestCode(medId: String): Int =
+        5100 + ((medId.hashCode() and 0x7FFFFFFF) % 1000)
+
+    private fun vaccineRequestCode(vacId: String): Int =
+        6200 + ((vacId.hashCode() and 0x7FFFFFFF) % 1000)
+
+    private fun cancelAlarmByRequestCode(context: Context, requestCode: Int) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(context, CareReminderReceiver::class.java)
+        val pendingIntent = PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pendingIntent != null) {
+            try {
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+            } catch (_: Exception) {}
+        }
+    }
+
+    fun cancelMedicationReminder(context: Context, medId: String) {
+        cancelAlarmByRequestCode(context, medicationRequestCode(medId))
+    }
+
+    fun cancelVaccineReminder(context: Context, vacId: String) {
+        cancelAlarmByRequestCode(context, vaccineRequestCode(vacId))
+    }
+
     fun scheduleMedicationReminders(context: Context, medications: List<MedicationItem>) {
-        medications.take(15).forEachIndexed { idx, med ->
+        medications.take(15).forEach { med ->
             val (hour, minute) = parseKoreanTime(med.time)
-            val reqCode = 5100 + (med.id.hashCode() and 0x3FF) + idx
+            val reqCode = medicationRequestCode(med.id)
             val title = "💊 [${med.name}] 투약 시간입니다!"
             val body = "${med.dosage}${if (med.note.isNotBlank()) " · ${med.note}" else ""} (발자국동행 복약 알리미)"
+            // 오늘 투약 완료 체크된 약은 내일 같은 시각으로 이월 예약
             scheduleDailyAlarm(
                 context = context,
                 requestCode = reqCode,
@@ -116,21 +148,20 @@ object CareReminderScheduler {
                 minute = minute,
                 title = title,
                 body = body,
-                forceNextDay = false
+                forceNextDay = med.isTaken
             )
         }
     }
 
     fun scheduleVaccineReminders(context: Context, vaccines: List<VaccineScheduleItem>) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        vaccines.filter { !it.isCompleted && it.dDay in 0..7 }.take(10).forEachIndexed { idx, vac ->
+        vaccines.filter { it.isCompleted }.forEach { vac ->
+            cancelVaccineReminder(context, vac.id)
+        }
+        vaccines.filter { !it.isCompleted && it.dDay in 0..7 }.take(10).forEach { vac ->
             val triggerCal = Calendar.getInstance().apply {
-                // D-Day가 3일 이상 남았으면 D-1 오전 9시, 아니면 내일/오늘 오전 9시 알림
-                val daysUntilAlert = when {
-                    vac.dDay >= 3 -> vac.dDay - 1
-                    vac.dDay >= 1 -> 0
-                    else -> 0
-                }
+                // D-2 이상 남은 일정은 D-1 오전 9시 알림, D-1/D-0은 당일(지났으면 익일) 오전 9시 알림
+                val daysUntilAlert = if (vac.dDay >= 2) vac.dDay - 1 else 0
                 add(Calendar.DAY_OF_YEAR, daysUntilAlert)
                 set(Calendar.HOUR_OF_DAY, 9)
                 set(Calendar.MINUTE, 0)
@@ -141,7 +172,7 @@ object CareReminderScheduler {
                 }
             }
 
-            val reqCode = 6200 + (vac.id.hashCode() and 0x3FF) + idx
+            val reqCode = vaccineRequestCode(vac.id)
             val dDayLabel = if (vac.dDay <= 0) "D-Day" else "D-${vac.dDay}"
             val intent = Intent(context, CareReminderReceiver::class.java).apply {
                 putExtra(CareReminderReceiver.EXTRA_TITLE, "💉 예방접종 알림 [$dDayLabel]: ${vac.vaccineName}")

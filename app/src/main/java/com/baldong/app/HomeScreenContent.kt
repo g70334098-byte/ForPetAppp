@@ -1909,6 +1909,17 @@ fun HomeScreenContent(
         }
         var selectedCoupon by remember { mutableStateOf<CouponItem?>(null) }
 
+        LaunchedEffect(showBookingDialog, currentUserId) {
+            if (showBookingDialog) {
+                val freshCoupons = PersistentStorageManager.loadCouponList(context).filter { !it.isUsed }
+                userCoupons.clear()
+                userCoupons.addAll(freshCoupons)
+                if (selectedCoupon != null && freshCoupons.none { it.id == selectedCoupon?.id }) {
+                    selectedCoupon = null
+                }
+            }
+        }
+
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
         var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
@@ -1996,12 +2007,23 @@ fun HomeScreenContent(
         var multiPetCount by remember { mutableIntStateOf(2) }
 
         val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
+        val preCouponGross = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
+            serviceTrim = selectedServiceTrim,
+            isMultiPet = isMultiPetSelected,
+            petCount = multiPetCount,
+            waitingPackageHours = selectedWaitingPackage,
+            couponDiscount = 0,
+            requestedPoints = 0,
+            availableUserPoints = 0,
+            petWeightKg = activePetWeightNum
+        ).grossTotal
+        val validSelectedCoupon = selectedCoupon?.takeIf { !it.isUsed && preCouponGross >= it.minOrderAmount }
         val bookingBreakdown = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
             serviceTrim = selectedServiceTrim,
             isMultiPet = isMultiPetSelected,
             petCount = multiPetCount,
             waitingPackageHours = selectedWaitingPackage,
-            couponDiscount = selectedCoupon?.discountAmount ?: 0,
+            couponDiscount = validSelectedCoupon?.discountAmount ?: 0,
             requestedPoints = usePointsAmount,
             availableUserPoints = userPoints,
             petWeightKg = activePetWeightNum
@@ -3378,9 +3400,79 @@ fun HomeScreenContent(
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                                     }
                                 }
+                                if (userCoupons.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "🎟️ 보유 쿠폰 선택 (${userCoupons.size}장 사용 가능)",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF065F46)
+                                        )
+                                        userCoupons.forEach { coupon ->
+                                            val isEligible = bookingBreakdown.grossTotal >= coupon.minOrderAmount
+                                            val isSelected = validSelectedCoupon?.id == coupon.id
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable(enabled = isEligible) {
+                                                        selectedCoupon = if (isSelected) null else coupon
+                                                        val maxPtsAfter = kotlin.math.min(
+                                                            userPoints,
+                                                            (bookingBreakdown.grossTotal - (if (isSelected) 0 else coupon.discountAmount)).coerceAtLeast(0)
+                                                        )
+                                                        if (usePointsAmount > maxPtsAfter) usePointsAmount = maxPtsAfter
+                                                    },
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = when {
+                                                    isSelected -> Color(0xFFD1FAE5)
+                                                    isEligible -> Color.White
+                                                    else -> Color(0xFFF1F5F9)
+                                                },
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    when {
+                                                        isSelected -> Color(0xFF059669)
+                                                        isEligible -> Color(0xFFA7F3D0)
+                                                        else -> Color(0xFFCBD5E1)
+                                                    }
+                                                )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = coupon.title,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (isEligible) Color(0xFF064E3B) else Color(0xFF94A3B8)
+                                                        )
+                                                        Text(
+                                                            text = if (isEligible) {
+                                                                "${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(coupon.discountAmount)}원 할인 · 유효기간 ~${coupon.validUntil}"
+                                                            } else {
+                                                                "최소 주문 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(coupon.minOrderAmount)}원 이상 사용 가능"
+                                                            },
+                                                            fontSize = 10.sp,
+                                                            color = if (isEligible) Color(0xFF047857) else Color(0xFF94A3B8)
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = if (isSelected) "✅ 적용됨" else if (isEligible) "적용" else "조건미달",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = if (isSelected) Color(0xFF059669) else if (isEligible) Color(0xFF0284C7) else Color(0xFF94A3B8)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 if (couponDiscount > 0) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("🎟️ 쿠폰 할인 (${selectedCoupon?.title ?: "쿠폰"})", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                                        Text("🎟️ 쿠폰 할인 (${validSelectedCoupon?.title ?: "쿠폰"})", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
                                         Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
                                     }
                                 }
@@ -3697,7 +3789,7 @@ fun HomeScreenContent(
                                     encryptedDoorlock = encryptedDoorlock,
                                     doorlockPurged = false,
                                     usedPoints = appliedPoints,
-                                    couponId = selectedCoupon?.id,
+                                    couponId = validSelectedCoupon?.id,
                                     multiPetDiscountAmount = bookingBreakdown.multiPetAddOn,
                                     vetQuestions = vetQuestionsInput.trim()
                                 )
@@ -3715,12 +3807,13 @@ fun HomeScreenContent(
                                     onUpdatePoints(remainingPoints)
                                     homePointLogRefreshKey++
                                 }
-                                selectedCoupon?.let { sel ->
+                                validSelectedCoupon?.let { sel ->
                                     val allCoupons = PersistentStorageManager.loadCouponList(context)
                                     val updatedCoupons = allCoupons.map { c ->
                                         if (c.id == sel.id) c.copy(isUsed = true) else c
                                     }
                                     PersistentStorageManager.saveCouponList(context, updatedCoupons)
+                                    userCoupons.removeAll { it.id == sel.id }
                                 }
                                 onAddBooking(newBooking)
 
@@ -4012,7 +4105,17 @@ fun HomeScreenContent(
         var customEmergencyNote by remember { mutableStateOf("") }
         var selectedEmergencyPaymentMethod by remember { mutableStateOf("토스페이") }
         var showEmergencyPaymentDialog by remember { mutableStateOf(false) }
-        var pendingEmergencySubmit by remember { mutableStateOf<((com.baldong.app.ui.payment.TossPaymentResult) -> Unit)?>(null) }
+        var pendingEmergencySubmit by remember { mutableStateOf<((com.baldong.app.ui.payment.TossPaymentResult?) -> Unit)?>(null) }
+        var useEmergencyPoints by remember { mutableIntStateOf(0) }
+        val emergencyPetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
+        val emergencyBreakdown = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
+            serviceTrim = "🚨 긴급출동",
+            petWeightKg = emergencyPetWeightNum,
+            requestedPoints = useEmergencyPoints,
+            availableUserPoints = userPoints
+        )
+        val emergencyMaxUsablePoints = kotlin.math.min(userPoints, emergencyBreakdown.grossTotal)
+        val formattedEmergencyPrice = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.finalPayableAmount)
 
         AlertDialog(
             onDismissRequest = { showEmergencyDialog = false },
@@ -4450,6 +4553,57 @@ fun HomeScreenContent(
                                 modifier = Modifier.padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                if (emergencyBreakdown.weightSurcharge > 0) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(
+                                            "⚖️ 체중 구간 추가금 (${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(emergencyPetWeightNum)})",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFF9F1239),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.weightSurcharge)}원",
+                                            fontSize = 11.5.sp,
+                                            color = Color(0xFFE11D48),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                if (emergencyMaxUsablePoints > 0) {
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                useEmergencyPoints = if (useEmergencyPoints > 0) 0 else emergencyMaxUsablePoints
+                                            },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (useEmergencyPoints > 0) Color(0xFFFEE2E2) else Color.White,
+                                        border = BorderStroke(1.dp, Color(0xFFFDA4AF))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                if (useEmergencyPoints > 0) {
+                                                    "💰 포인트 -${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.appliedPoints)}P 적용됨"
+                                                } else {
+                                                    "💰 보유 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyMaxUsablePoints)}P 차감 사용"
+                                                },
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF9F1239)
+                                            )
+                                            Text(
+                                                if (useEmergencyPoints > 0) "해제" else "적용 >",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFE11D48)
+                                            )
+                                        }
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -4461,7 +4615,7 @@ fun HomeScreenContent(
                                         verticalAlignment = Alignment.Bottom,
                                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
-                                        Text("55,000", fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = Color(0xFFE11D48), softWrap = false, maxLines = 1)
+                                        Text(formattedEmergencyPrice, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp, color = Color(0xFFE11D48), softWrap = false, maxLines = 1)
                                         Text("원", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF9F1239), modifier = Modifier.padding(bottom = 2.dp), softWrap = false, maxLines = 1)
                                     }
                                 }
@@ -4490,17 +4644,23 @@ fun HomeScreenContent(
                         val symptomsStr = if (selectedEmergencySymptoms.isNotEmpty()) selectedEmergencySymptoms.joinToString(", ") else "급성 응급 증상"
                         val emergencyAddressSummary = "📍 주소: $userAddress $userDetailAddress"
                         val insuranceEmergencyNote = if (hasEmergencyPetInsurance) " | 🐾 펫보험 가입 유무 체크됨" else ""
+                        val weightEmergencyNote = if (emergencyBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(emergencyPetWeightNum)}): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.weightSurcharge)}원" else ""
+                        val appliedEmergencyPts = emergencyBreakdown.appliedPoints
+                        val pointEmergencyNote = if (appliedEmergencyPts > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedEmergencyPts)}P 차감 결제 적용 (가결제 승인액: ${formattedEmergencyPrice}원)" else ""
                         val combinedEmergencyNote = "$emergencyAddressSummary | 증상: $symptomsStr | 비상연락: $emergencyPhone" +
-                                (if (customEmergencyNote.isNotEmpty()) " | 메모: $customEmergencyNote" else "") + insuranceEmergencyNote
+                                (if (customEmergencyNote.isNotEmpty()) " | 메모: $customEmergencyNote" else "") + insuranceEmergencyNote + weightEmergencyNote + pointEmergencyNote
 
                         val currentEmergencyPickup = ("$userAddress $userDetailAddress").trim().ifEmpty { "응급 픽업지 (부산 전역)" }
                         val currentUserId = PersistentStorageManager.loadUserId(context)
                         val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
 
-                        pendingEmergencySubmit = { pgRes ->
-                            val modeTag = if (pgRes.isSandbox) "미결제테스트(0원)" else "실결제승인"
-                            val detailSuffix = if (pgRes.detailLabel.isNotBlank()) " · ${pgRes.detailLabel}" else ""
-                            val pgAuditNote = " | 💳 ${pgRes.providerDisplayName}$detailSuffix $modeTag [${pgRes.orderId}]"
+                        val submitEmergencyBooking: (com.baldong.app.ui.payment.TossPaymentResult?) -> Unit = { pgRes ->
+                            val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentEmergencyPickup)
+                            val pgAuditNote = pgRes?.let { res ->
+                                val modeTag = if (res.isSandbox) "미결제테스트(0원)" else "실결제승인"
+                                val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
+                                " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
+                            }.orEmpty()
                             val newEmergencyBooking = BookingItem(
                                 userId = currentUserId,
                                 userEmail = currentUserEmail,
@@ -4513,25 +4673,49 @@ fun HomeScreenContent(
                                 pickupAddress = currentEmergencyPickup,
                                 hospitalName = finalEmergencyHospital,
                                 time = selectedDispatchTime,
-                                status = "🚨 긴급 배차 대기 (최단거리 속응차)",
-                                vehicleInfo = "발자국동행 케어카 (운영시간 내 최우선 속응 차량 배차)",
+                                status = "🚨 긴급 배차 대기 (AI 배차 완료: $aiGuardName)",
+                                vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
+                                assignedGuardName = aiGuardName,
                                 symptomNote = combinedEmergencyNote + pgAuditNote,
-                                estimatedPrice = if (pgRes.isSandbox) {
-                                    "[$selectedEmergencyPaymentMethod · 미결제] 55,000원"
+                                estimatedPrice = if (pgRes?.isSandbox == true) {
+                                    "[$selectedEmergencyPaymentMethod · 미결제] ${formattedEmergencyPrice}원"
                                 } else {
-                                    "[$selectedEmergencyPaymentMethod] 55,000원"
-                                }
+                                    "[$selectedEmergencyPaymentMethod] ${formattedEmergencyPrice}원"
+                                },
+                                usedPoints = appliedEmergencyPts
                             )
-                            val pgDoneLabel = if (pgRes.isSandbox) "긴급 미결제 예약 승인" else "긴급출동 결제 승인"
-                            Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}이 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                            if (appliedEmergencyPts > 0) {
+                                val remainingPoints = (userPoints - appliedEmergencyPts).coerceAtLeast(0)
+                                PersistentStorageManager.recordPointTransaction(
+                                    context = context,
+                                    title = "🚨 [긴급출동] 예약 결제 차감 ($emergencyPetName / $finalEmergencyHospital)",
+                                    amount = -appliedEmergencyPts,
+                                    isEarned = false,
+                                    customStatusText = "예약 결제 사용 차감 완료 (잔여: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(remainingPoints)}P)",
+                                    userId = currentUserId
+                                )
+                                onUpdatePoints(remainingPoints)
+                                homePointLogRefreshKey++
+                            }
+                            if (pgRes != null) {
+                                val pgDoneLabel = if (pgRes.isSandbox) "긴급 미결제 예약 승인" else "긴급출동 결제 승인"
+                                Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}이 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                            }
                             onAddBooking(newEmergencyBooking)
                             com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context)
-                            Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동 배차가 접수되었습니다! (출동 전 무료 취소 가능)", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동($aiGuardName 배차)이 접수되었습니다! (출동 전 무료 취소 가능)", Toast.LENGTH_LONG).show()
+                            useEmergencyPoints = 0
                             showEmergencyPaymentDialog = false
                             showEmergencyDialog = false
                             onNavigateToBookingTab()
                         }
-                        showEmergencyPaymentDialog = true
+
+                        if (emergencyBreakdown.finalPayableAmount <= 0) {
+                            submitEmergencyBooking(null)
+                        } else {
+                            pendingEmergencySubmit = submitEmergencyBooking
+                            showEmergencyPaymentDialog = true
+                        }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                 ) {
@@ -4541,7 +4725,7 @@ fun HomeScreenContent(
                         if (isEmergencySandbox)
                             "🚨 $selectedEmergencyPaymentMethod 긴급출동 예약 (미결제)"
                         else
-                            "🚨 $selectedEmergencyPaymentMethod 55,000원 긴급출동 예약",
+                            "🚨 $selectedEmergencyPaymentMethod ${formattedEmergencyPrice}원 긴급출동 예약",
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -4556,7 +4740,7 @@ fun HomeScreenContent(
         if (showEmergencyPaymentDialog) {
             com.baldong.app.ui.payment.TossSandboxPaymentDialog(
                 orderName = "발자국동행 긴급출동 ($emergencyPetName · ${selectedEmergencyHospital.ifBlank { "응급 동물병원" }})",
-                amount = 55000,
+                amount = emergencyBreakdown.finalPayableAmount,
                 customerName = emergencyOwnerName,
                 selectedMethod = selectedEmergencyPaymentMethod,
                 onPaymentSuccess = { pgResult ->

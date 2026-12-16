@@ -385,7 +385,17 @@ object PersistentStorageManager {
 
     fun setPlayStoreReviewClaimed(context: android.content.Context, claimed: Boolean, userId: String? = null) {
         val sanitized = getSanitizedUserKey(context, userId)
+        val now = System.currentTimeMillis()
         getPrefs(context).edit(commit = true) { putBoolean("event_playstore_claimed_$sanitized", claimed) }
+        val rawUid = if (!userId.isNullOrBlank()) userId else loadUserId(context)
+        if (rawUid.isNotBlank()) {
+            com.baldong.app.data.firebase.FirebaseSyncManager.syncUserExtendedDataToCloud(
+                rawUid,
+                "playstore_review_claimed",
+                if (claimed) "true" else "false",
+                now
+            )
+        }
     }
 
     fun loadBlogYoutubeSubmittedUrl(context: android.content.Context, userId: String? = null): String {
@@ -479,18 +489,12 @@ object PersistentStorageManager {
         val sanitized = getSanitizedUserKey(context, userId)
         getPrefs(context).edit(commit = true) {
             putBoolean("referral_redeemed_$sanitized", redeemed)
-            putBoolean("referral_redeemed", redeemed)
         }
     }
 
     fun loadReferralRedeemed(context: android.content.Context, userId: String? = null): Boolean {
         val sanitized = getSanitizedUserKey(context, userId)
-        val prefs = getPrefs(context)
-        return if (prefs.contains("referral_redeemed_$sanitized")) {
-            prefs.getBoolean("referral_redeemed_$sanitized", false)
-        } else {
-            prefs.getBoolean("referral_redeemed", false)
-        }
+        return getPrefs(context).getBoolean("referral_redeemed_$sanitized", false)
     }
 
     fun loadUserNickname(context: android.content.Context, defaultVal: String) =
@@ -532,6 +536,34 @@ object PersistentStorageManager {
             remove("registered_card")
             remove("user_provider")
             remove("user_points")
+            remove("user_profile_image")
+            remove("owner_real_name")
+            remove("is_user_verified_global")
+            remove("referral_redeemed")
+            remove("pet_image_uri")
+            remove("pet_species")
+            remove("pet_name")
+            remove("pet_type")
+            remove("pet_gender")
+            remove("pet_neutered")
+            remove("pet_weight")
+            remove("pet_hospital")
+            remove("pet_symptoms")
+            remove("pet_birth_millis")
+            remove("pet_list_json")
+            remove("pet_list_json_ts")
+            remove("multi_pet_list_json")
+            remove("multi_pet_list_json_ts")
+            remove("coupon_list_json")
+            remove("coupon_list_json_ts")
+            remove("medication_list_json")
+            remove("medication_list_json_ts")
+            remove("vaccine_list_json")
+            remove("vaccine_list_json_ts")
+            remove("pet_expense_list_json")
+            remove("pet_expense_list_json_ts")
+            remove("favorite_hospitals_json")
+            remove("favorite_addresses_json")
         }
     }
 
@@ -554,8 +586,9 @@ object PersistentStorageManager {
         getPrefs(context).getString("user_email", defaultVal) ?: defaultVal
     fun isUserIdentityVerified(context: android.content.Context, userId: String? = null): Boolean {
         val uid = if (!userId.isNullOrBlank()) userId else loadUserId(context)
+        if (uid.isBlank()) return false
         val sanitized = uid.replace("[^a-zA-Z0-9_]".toRegex(), "_")
-        return getPrefs(context).getBoolean("identity_verified_$sanitized", false) || getPrefs(context).getBoolean("is_user_verified_global", false)
+        return getPrefs(context).getBoolean("identity_verified_$sanitized", false)
     }
 
     fun setUserIdentityVerified(context: android.content.Context, userId: String? = null, realName: String, phone: String) {
@@ -563,7 +596,6 @@ object PersistentStorageManager {
         val sanitized = uid.replace("[^a-zA-Z0-9_]".toRegex(), "_")
         getPrefs(context).edit(commit = true) {
             putBoolean("identity_verified_$sanitized", true)
-            putBoolean("is_user_verified_global", true)
             putString("verified_real_name_$sanitized", realName)
             putString("verified_phone_$sanitized", phone)
         }

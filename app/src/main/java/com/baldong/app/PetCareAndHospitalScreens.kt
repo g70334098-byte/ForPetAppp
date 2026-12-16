@@ -314,6 +314,7 @@ fun MedicationVaccineCalendarDialog(
                                                 if (targetIdx >= 0) {
                                                     medications[targetIdx] = med.copy(isTaken = checked)
                                                     PersistentStorageManager.saveMedicationList(context, medications)
+                                                    com.baldong.app.service.CareReminderScheduler.scheduleMedicationReminders(context, medications)
                                                     Toast.makeText(
                                                         context,
                                                         if (checked) "✅ [${med.name}] 투약 완료 체크되었습니다!" else "투약 상태가 미완료로 변경되었습니다.",
@@ -352,7 +353,8 @@ fun MedicationVaccineCalendarDialog(
                                             onClick = {
                                                 medications.remove(med)
                                                 PersistentStorageManager.saveMedicationList(context, medications)
-                                                Toast.makeText(context, "🗑️ 복약 항목이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                                com.baldong.app.service.CareReminderScheduler.cancelMedicationReminder(context, med.id)
+                                                Toast.makeText(context, "🗑️ 복약 항목과 알림이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                             },
                                             modifier = Modifier.size(24.dp)
                                         ) {
@@ -471,7 +473,8 @@ fun MedicationVaccineCalendarDialog(
                                                     onClick = {
                                                         vaccines.remove(vac)
                                                         PersistentStorageManager.saveVaccineList(context, vaccines)
-                                                        Toast.makeText(context, "🗑️ 예방접종/D-Day 일정이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                                        com.baldong.app.service.CareReminderScheduler.cancelVaccineReminder(context, vac.id)
+                                                        Toast.makeText(context, "🗑️ 예방접종/D-Day 일정과 알림이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                                     },
                                                     modifier = Modifier.size(22.dp)
                                                 ) {

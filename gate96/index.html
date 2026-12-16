@@ -3341,14 +3341,23 @@
                 tbody.appendChild(tr);
             });
 
+            const extractSaleWon = (val) => {
+                if (typeof val === 'number' && !isNaN(val)) return val;
+                const str = String(val || '');
+                const wonMatch = str.match(/([\d,]+)\s*원/);
+                if (wonMatch) return parseInt(wonMatch[1].replace(/,/g, ''), 10) || 0;
+                const numMatch = str.match(/[\d,]+/);
+                return numMatch ? (parseInt(numMatch[0].replace(/,/g, ''), 10) || 0) : 0;
+            };
+
             let grossSales = 0;
             if (typeof salesData !== 'undefined' && Array.isArray(salesData)) {
                 salesData.forEach(s => {
-                    const priceNum = (s.price || '').replace(/[^0-9]/g, '');
-                    if (priceNum) grossSales += parseInt(priceNum, 10);
+                    const st = String(s.status || '');
+                    if (st.includes('취소') || st.includes('환불')) return;
+                    const amt = extractSaleWon(s.final || s.price);
+                    if (amt > 0) grossSales += amt;
                 });
-            } else {
-                grossSales = 243000;
             }
 
             const netProfit = grossSales - totalExpense;
@@ -3996,6 +4005,11 @@
         function approveEventSubmission(subIndex) {
             const sub = eventSubmissionsData[subIndex];
             if (!sub) return;
+            const currentStatus = String(sub.status || '');
+            if (currentStatus.includes('승인') || currentStatus.includes('지급 완료') || sub._approving) {
+                alert('⚠️ 이미 검토 승인 및 포인트 지급이 완료된 신청 건입니다.');
+                return;
+            }
             const reward = Number(sub.rewardPoints) || 3000;
             const reasonTitle = (sub.type === 'PHOTO_REVIEW' || reward === 3000)
                 ? `📸 [관리자 검토 승인] 어플 내 생생후기(사진+글) ${reward.toLocaleString()}P 지급`
@@ -4005,15 +4019,30 @@
                 return;
             }
 
+            sub._approving = true;
             const doneStatus = `✅ 관리자 검토 승인 (${reward.toLocaleString()}P 지급 완료)`;
             sub.status = doneStatus;
 
-            // 1. 해당 회원 찾기 및 포인트 + 내역 업데이트
-            const userIdx = usersData.findIndex(u =>
-                (u.docId && (u.docId === sub.userId || u.docId === sub.userPhone)) ||
-                (u.phone && (u.phone === sub.userPhone || u.phone === sub.userId)) ||
-                (u.name && sub.userName && u.name.includes(sub.userName.replace(' 보호자님', '')))
-            );
+            // 1. 해당 회원 찾기 (docId/userId/전화번호 우선 정확 매칭, 빈 이름 오지급 차단)
+            const subUid = String(sub.userId || '').trim();
+            const subPhone = String(sub.userPhone || '').replace(/[^0-9]/g, '');
+            const cleanSubName = String(sub.userName || '').replace(/보호자님/g, '').trim();
+
+            let userIdx = usersData.findIndex(u => {
+                const uDocId = String(u.docId || '').trim();
+                const uPhone = String(u.phone || '').replace(/[^0-9]/g, '');
+                if (subUid && uDocId && uDocId === subUid) return true;
+                if (subPhone && subPhone.length >= 8 && uPhone && uPhone === subPhone) return true;
+                if (subPhone && subPhone.length >= 8 && uDocId.replace(/[^0-9]/g, '') === subPhone) return true;
+                return false;
+            });
+
+            if (userIdx === -1 && cleanSubName.length >= 2 && !['보호자', '회원', '고객', '사용자'].includes(cleanSubName)) {
+                userIdx = usersData.findIndex(u => {
+                    const cleanUName = String(u.name || '').replace(/보호자님/g, '').trim();
+                    return cleanUName.length >= 2 && cleanUName === cleanSubName;
+                });
+            }
 
             if (userIdx !== -1) {
                 adjustUserDbPoints(userIdx, reward, reasonTitle, true);
