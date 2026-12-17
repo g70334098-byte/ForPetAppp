@@ -62,8 +62,18 @@ fun rememberCloudImageBitmap(uriOrUrl: String?): Bitmap? {
                         readTimeout = 10000
                         doInput = true
                     }
-                    conn.inputStream.use { stream ->
-                        BitmapFactory.decodeStream(stream)
+                    try {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                        var sample = 1
+                        while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) {
+                            sample *= 2
+                        }
+                        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    } finally {
+                        conn.disconnect()
                     }
                 } else {
                     FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriOrUrl)

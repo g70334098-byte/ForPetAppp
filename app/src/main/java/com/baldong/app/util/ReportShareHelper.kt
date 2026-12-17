@@ -35,9 +35,15 @@ object ReportShareHelper {
     /**
      * 0. 갤러리에 이미지 저장 (병원 영수증/처방전 등)
      */
-    fun saveBitmapToGallery(context: Context, bitmap: android.graphics.Bitmap) {
+    fun saveBitmapToGallery(context: Context, bitmap: android.graphics.Bitmap, labelSuffix: String = "") {
         try {
-            val fileName = "발자국동행_진료자료_${System.currentTimeMillis()}.jpg"
+            val safeSuffix = labelSuffix.replace(Regex("[^a-zA-Z0-9가-힣_]"), "").take(16)
+            val uniqueTag = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(4)}"
+            val fileName = if (safeSuffix.isNotBlank()) {
+                "발자국동행_${safeSuffix}_$uniqueTag.jpg"
+            } else {
+                "발자국동행_진료자료_$uniqueTag.jpg"
+            }
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
                 val contentValues = android.content.ContentValues().apply {
@@ -139,7 +145,7 @@ object ReportShareHelper {
                 val bmp = downloadBitmapFromUrl(imageUriStr)
                 android.os.Handler(android.os.Looper.getMainLooper()).post {
                     if (bmp != null) {
-                        saveBitmapToGallery(context, bmp)
+                        saveBitmapToGallery(context, bmp, title)
                     } else {
                         Toast.makeText(context, "클라우드 사진 다운로드 실패", Toast.LENGTH_SHORT).show()
                     }
@@ -149,7 +155,7 @@ object ReportShareHelper {
         }
         val bmp = com.baldong.app.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, imageUriStr)
         if (bmp != null) {
-            saveBitmapToGallery(context, bmp)
+            saveBitmapToGallery(context, bmp, title)
         } else {
             Toast.makeText(context, "사진 불러오기 실패", Toast.LENGTH_SHORT).show()
         }
@@ -254,32 +260,78 @@ object ReportShareHelper {
         }
     }
 
-    private fun buildInsuranceSummaryText(booking: BookingItem): String = """
-        🏥 [발자국동행] 펫보험 간편 보험금 청구 서류 묶음
-        ────────────────────
-        • 피보험자(보호자): ${booking.ownerName}
-        • 피보험 객체(반려동물): ${booking.petName} (${booking.species})
-        • 진료 일시: ${booking.time}
-        • 방문 동물병원: ${booking.hospitalName}
-        
-        🩺 수의사 진단 및 소견:
-        ${booking.doctorNote.ifEmpty { "슬개골/내과/피부 등 정밀 검진 및 처방 수속" }}
-        
-        💊 처방 및 투약 지침:
-        ${booking.prescription.ifEmpty { "병원 처방약 및 주사 처치 완료" }}
-        
-        🧾 첨부 파일 구성:
-        - 진료 리포트 공식 PDF: 포함 ✅
-        - 병원 진료비 영수증 사진: ${if (!booking.receiptImageUri.isNullOrBlank()) "첨부 완료 ✅" else "미등록"}
-        - 수의사 소견서/진료차트 사진: ${if (!booking.clinicalNoteImageUri.isNullOrBlank()) "첨부 완료 ✅" else "미등록"}
-        - 처방전 및 약 봉투 사진: ${if (!booking.prescriptionImageUri.isNullOrBlank()) "첨부 완료 ✅" else "미등록"}
-        
-        ────────────────────
-        ※ 메리츠화재, DB손해보험, KB손해보험, 현대해상 등 펫보험 앱/카카오톡 청구 서류로 즉시 제출 가능합니다.
-    """.trimIndent()
+    private fun buildInsuranceSummaryText(booking: BookingItem): String {
+        val receiptCount = (listOfNotNull(booking.receiptImageUri) + booking.extraReceiptImageUris)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .size
+        val prescriptionCount = (listOfNotNull(booking.prescriptionImageUri) + booking.extraPrescriptionImageUris)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .size
+        val receiptStatus = when {
+            receiptCount > 1 -> "첨부 완료 (${receiptCount}장) ✅"
+            receiptCount == 1 -> "첨부 완료 ✅"
+            else -> "미등록"
+        }
+        val prescriptionStatus = when {
+            prescriptionCount > 1 -> "첨부 완료 (${prescriptionCount}장) ✅"
+            prescriptionCount == 1 -> "첨부 완료 ✅"
+            else -> "미등록"
+        }
+        return """
+            🏥 [발자국동행] 펫보험 간편 보험금 청구 서류 묶음
+            ────────────────────
+            • 피보험자(보호자): ${booking.ownerName}
+            • 피보험 객체(반려동물): ${booking.petName} (${booking.species})
+            • 진료 일시: ${booking.time}
+            • 방문 동물병원: ${booking.hospitalName}
+            
+            🩺 수의사 진단 및 소견:
+            ${booking.doctorNote.ifEmpty { "슬개골/내과/피부 등 정밀 검진 및 처방 수속" }}
+            
+            💊 처방 및 투약 지침:
+            ${booking.prescription.ifEmpty { "병원 처방약 및 주사 처치 완료" }}
+            
+            🧾 첨부 파일 구성:
+            - 진료 리포트 공식 PDF: 포함 ✅
+            - 병원 진료비 영수증 사진: $receiptStatus
+            - 수의사 소견서/진료차트 사진: ${if (!booking.clinicalNoteImageUri.isNullOrBlank()) "첨부 완료 ✅" else "미등록"}
+            - 처방전 및 약 봉투 사진: $prescriptionStatus
+            
+            ────────────────────
+            ※ 메리츠화재, DB손해보험, KB손해보험, 현대해상 등 펫보험 앱/카카오톡 청구 서류로 즉시 제출 가능합니다.
+        """.trimIndent()
+    }
+
+    private fun collectInsuranceImageEntries(booking: BookingItem): List<Pair<String, String>> {
+        val receipts = (listOfNotNull(booking.receiptImageUri) + booking.extraReceiptImageUris)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val prescriptions = (listOfNotNull(booking.prescriptionImageUri) + booking.extraPrescriptionImageUris)
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+        val entries = mutableListOf<Pair<String, String>>()
+        receipts.forEachIndexed { idx, uri ->
+            val label = if (receipts.size > 1) "영수증_${idx + 1}" else "영수증"
+            entries.add(label to uri)
+        }
+        booking.clinicalNoteImageUri?.trim()?.takeIf { it.isNotBlank() }?.let { uri ->
+            entries.add("소견서" to uri)
+        }
+        prescriptions.forEachIndexed { idx, uri ->
+            val label = if (prescriptions.size > 1) "처방전_${idx + 1}" else "처방전"
+            entries.add(label to uri)
+        }
+        return entries
+    }
 
     /**
-     * 🧾 5번 기능: 펫보험 청구 서류 원클릭 묶음 공유 (PDF 리포트 + 영수증 + 소견서 + 처방전 일괄 첨부)
+     * 🧾 5번 기능: 펫보험 청구 서류 원클릭 묶음 공유 (PDF 리포트 + 영수증·추가영수증 + 소견서 + 처방전·추가처방전 일괄 첨부)
      */
     fun sharePetInsuranceBundle(context: Context, booking: BookingItem) {
         Toast.makeText(context, "🧾 펫보험 청구 서류 묶음(PDF + 영수증·처방전)을 준비 중입니다...", Toast.LENGTH_SHORT).show()
@@ -305,26 +357,20 @@ object ReportShareHelper {
                     uris.add(FileProvider.getUriForFile(context, authority, pdfFile))
                 }
 
-                // 2) 영수증 · 소견서 · 처방전 이미지 파일 변환 첨부
-                val imageEntries = listOf(
-                    "영수증" to booking.receiptImageUri,
-                    "소견서" to booking.clinicalNoteImageUri,
-                    "처방전" to booking.prescriptionImageUri
-                )
-                imageEntries.forEach { (label, uriStr) ->
-                    if (!uriStr.isNullOrBlank()) {
-                        val bmp = if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
-                            downloadBitmapFromUrl(uriStr)
-                        } else {
-                            com.baldong.app.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
+                // 2) 영수증(다중) · 소견서 · 처방전(다중) 이미지 파일 변환 첨부
+                val imageEntries = collectInsuranceImageEntries(booking)
+                imageEntries.forEachIndexed { idx, (label, uriStr) ->
+                    val bmp = if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
+                        downloadBitmapFromUrl(uriStr)
+                    } else {
+                        com.baldong.app.data.firebase.FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
+                    }
+                    if (bmp != null) {
+                        val imgFile = File(reportsDir, "발자국동행_${label}_${safePet}_${ts}_$idx.jpg")
+                        FileOutputStream(imgFile).use { fos ->
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, fos)
                         }
-                        if (bmp != null) {
-                            val imgFile = File(reportsDir, "발자국동행_${label}_${safePet}_$ts.jpg")
-                            FileOutputStream(imgFile).use { fos ->
-                                bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, fos)
-                            }
-                            uris.add(FileProvider.getUriForFile(context, authority, imgFile))
-                        }
+                        uris.add(FileProvider.getUriForFile(context, authority, imgFile))
                     }
                 }
 
@@ -369,15 +415,11 @@ object ReportShareHelper {
     }
 
     /**
-     * 💾 5번 기능 보조: 펫보험 서류 전체 일괄 기기 저장 (다운로드 폴더 PDF + 갤러리 영수증/소견서/처방전)
+     * 💾 5번 기능 보조: 펫보험 서류 전체 일괄 기기 저장 (다운로드 폴더 PDF + 갤러리 영수증·추가영수증/소견서/처방전·추가처방전)
      */
     fun saveAllInsuranceDocsToDevice(context: Context, booking: BookingItem) {
         generateAndSavePdfReport(context, booking)
-        val imgs = listOf(
-            "영수증" to booking.receiptImageUri,
-            "소견서" to booking.clinicalNoteImageUri,
-            "처방전" to booking.prescriptionImageUri
-        ).filter { !it.second.isNullOrBlank() }
+        val imgs = collectInsuranceImageEntries(booking)
         imgs.forEach { (label, uriStr) ->
             saveUriToGallery(context, uriStr, label)
         }
@@ -491,9 +533,9 @@ object ReportShareHelper {
         canvas.drawLine(40f, y, 555f, y, linePaint); y += 30f
 
         // 4. 첨부 파일 안내
-        val hasPhotos = !booking.receiptImageUri.isNullOrBlank() || !booking.clinicalNoteImageUri.isNullOrBlank() || !booking.prescriptionImageUri.isNullOrBlank()
-        if (hasPhotos && y < 740f) {
-            canvas.drawText("4. 영수증 및 진료 자료 첨부", 40f, y, boldPaint); y += 24f
+        val attachedPhotoCount = collectInsuranceImageEntries(booking).size
+        if (attachedPhotoCount > 0 && y < 740f) {
+            canvas.drawText("4. 영수증 및 진료 자료 첨부 (총 ${attachedPhotoCount}장)", 40f, y, boldPaint); y += 24f
             canvas.drawText("앱 내 진료 리포트 및 펫보험 서류 묶음에서 영수증·소견서·처방전 사진을 확인 가능합니다.", 50f, y, subPaint); y += 20f
             canvas.drawLine(40f, y, 555f, y, linePaint); y += 30f
         }

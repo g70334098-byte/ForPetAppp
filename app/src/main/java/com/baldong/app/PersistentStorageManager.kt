@@ -2989,7 +2989,7 @@ object PersistentStorageManager {
         val defaultList = mutableListOf(
             PetExpenseItem(id = "1", title = "슬개골 탈구 정밀 검진 & 방사선 X-ray", category = "🏥 병원 진료비", amount = 75000, dateText = "2026.10.18", hospitalOrStore = "명지24시온누리메디컬센터", note = "슬개골 2기 확인 및 소견서 수령"),
             PetExpenseItem(id = "2", title = "위장 보호제 & 생유산균 처방", category = "💊 약제/처방전", amount = 30000, dateText = "2026.10.18", hospitalOrStore = "명지24시온누리메디컬센터", note = "2주분 복약 처방"),
-            PetExpenseItem(id = "3", title = "발동 케어카 병원 진료 동행", category = "🚙 동행 케어비", amount = 30000, dateText = "2026.10.18", hospitalOrStore = "발자국동행 부산점", note = "1:1 안심 케어 및 바디캠 연동"),
+            PetExpenseItem(id = "3", title = "발동 케어카 병원 진료 동행", category = "🚙 동행 케어비", amount = 33000, dateText = "2026.10.18", hospitalOrStore = "발자국동행 부산점", note = "1:1 안심 케어 및 바디캠 연동"),
             PetExpenseItem(id = "4", title = "하트가드 심장사상충약 (6개월분)", category = "💊 약제/처방전", amount = 54000, dateText = "2026.09.20", hospitalOrStore = "부산 사하 동물약국", note = "정기 구충약 구매")
         )
         if (jsonStr == null) return defaultList

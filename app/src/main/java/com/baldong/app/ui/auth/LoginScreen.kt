@@ -573,11 +573,13 @@ fun LoginScreen(
                                         if (task.isSuccessful) {
                                             finishGuardSignIn()
                                         } else {
-                                            Toast.makeText(
-                                                context,
-                                                "⚠️ 가드 클라우드 인증 지연(${task.exception?.localizedMessage ?: "네트워크 확인"}) — 익명 세션으로 복구 시도합니다.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                                            if (!FirebaseSyncManager.isNetworkConnected(context)) {
+                                                Toast.makeText(
+                                                    context,
+                                                    "⚠️ 오프라인 상태입니다. 네트워크 연결 시 자동으로 클라우드와 동기화됩니다.",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
                                             FirebaseSyncManager.ensureFirebaseAuthSession {
                                                 finishGuardSignIn()
                                             }

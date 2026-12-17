@@ -1211,6 +1211,8 @@ fun DriverChatDialog(
         }
     }
 
+    var zoomedChatPhotoUri by remember { mutableStateOf<String?>(null) }
+
     AlertDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         modifier = Modifier.fillMaxWidth(0.95f),
@@ -1275,15 +1277,35 @@ fun DriverChatDialog(
                                     if (!msg.photoUri.isNullOrEmpty()) {
                                         val bitmap = com.baldong.app.util.rememberCloudImageBitmap(msg.photoUri)
                                         bitmap?.let { b ->
-                                            Image(
-                                                bitmap = b.asImageBitmap(),
-                                                contentDescription = "전송된 사진",
+                                            Box(
                                                 modifier = Modifier
                                                     .width(170.dp)
                                                     .height(128.dp)
-                                                    .clip(RoundedCornerShape(8.dp)),
-                                                contentScale = ContentScale.Crop
-                                            )
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable { zoomedChatPhotoUri = msg.photoUri }
+                                            ) {
+                                                Image(
+                                                    bitmap = b.asImageBitmap(),
+                                                    contentDescription = "전송된 사진 (탭하여 확대)",
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = Color(0x990F172A),
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(4.dp)
+                                                ) {
+                                                    Text(
+                                                        "🔍 확대",
+                                                        color = Color.White,
+                                                        fontSize = 9.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
                                             Spacer(modifier = Modifier.height(4.dp))
                                         }
                                     }
@@ -1417,6 +1439,68 @@ fun DriverChatDialog(
             }
         }
     )
+
+    zoomedChatPhotoUri?.let { targetPhotoUri ->
+        val fullBitmap = com.baldong.app.util.rememberCloudImageBitmap(targetPhotoUri)
+        AlertDialog(
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.95f),
+            onDismissRequest = { zoomedChatPhotoUri = null },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("🖼️ 채팅 첨부 사진 원본", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    IconButton(onClick = { zoomedChatPhotoUri = null }, modifier = Modifier.size(28.dp)) {
+                        Text("✕", fontSize = 14.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                    }
+                }
+            },
+            text = {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 220.dp, max = 460.dp)
+                        .background(Color(0xFF0F172A), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (fullBitmap != null) {
+                        Image(
+                            bitmap = fullBitmap.asImageBitmap(),
+                            contentDescription = "채팅 사진 원본 확대",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 460.dp)
+                                .clip(RoundedCornerShape(10.dp)),
+                            contentScale = ContentScale.Fit
+                        )
+                    } else {
+                        Text("사진을 불러오는 중입니다...", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                    }
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = {
+                        com.baldong.app.util.ReportShareHelper.saveUriToGallery(
+                            context = context,
+                            imageUriStr = targetPhotoUri,
+                            title = "채팅사진"
+                        )
+                    }
+                ) {
+                    Text("💾 갤러리 저장", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { zoomedChatPhotoUri = null }) {
+                    Text("닫기", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
 }
 
 // 📸 3번: 오늘의 안심 동행 앨범 & 카톡/인스타 SNS 공유 카드 다이얼로그

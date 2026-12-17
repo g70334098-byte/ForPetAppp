@@ -356,18 +356,11 @@ internal fun createGuardCameraImageUri(context: Context, prefix: String): Uri? {
 
 internal fun loadGuardPreviewBitmap(context: Context, uri: Uri?): Bitmap? {
     if (uri == null) return null
-    return try {
-        val optsBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, optsBounds) }
-        var sample = 1
-        while (optsBounds.outWidth / sample > 640 || optsBounds.outHeight / sample > 640) {
-            sample *= 2
-        }
-        val optsDecode = BitmapFactory.Options().apply { inSampleSize = sample }
-        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, optsDecode) }
-    } catch (_: Exception) {
-        null
-    }
+    return com.baldong.app.data.firebase.FirebaseSyncManager.decodeSafeOrientedBitmap(
+        context = context,
+        uri = uri,
+        maxDim = 640
+    )
 }
 
 @Suppress("MissingPermission")

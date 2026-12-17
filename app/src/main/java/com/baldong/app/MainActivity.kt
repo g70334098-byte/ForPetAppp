@@ -282,9 +282,9 @@ fun BaldongApp(
                 packageInfo.versionCode.toLong()
             }
         } else {
-            278L
+            BuildConfig.VERSION_CODE.toLong()
         }
-        val currentAppVersionName = packageInfo?.versionName ?: "1.0.278"
+        val currentAppVersionName = packageInfo?.versionName ?: BuildConfig.VERSION_NAME
 
         // Firestore 버전 설정 문서 초기화 (최초 1회 보장)
         FirebaseSyncManager.initDefaultVersionConfigIfMissing(currentAppVersionCode, currentAppVersionName)
@@ -316,7 +316,7 @@ fun BaldongApp(
         val appVerCode = if (pkgInfo != null) {
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) pkgInfo.longVersionCode else @Suppress("DEPRECATION") pkgInfo.versionCode.toLong()
         } else {
-            278L
+            BuildConfig.VERSION_CODE.toLong()
         }
         val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
             if (appVerCode < minVersionCode) {

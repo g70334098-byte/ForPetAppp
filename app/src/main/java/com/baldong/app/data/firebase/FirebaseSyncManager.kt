@@ -37,16 +37,15 @@ object FirebaseSyncManager {
     private var cloudStorageUnavailable: Boolean = false
 
     /**
-     * 📸 스마트폰 로컬 URI 이미지를 압축된 Base64 Data URI로 변환 (가드 ↔ 보호자 ↔ PC 홈페이지 간 100% 사진 공유)
+     * 📸 초고화소(12MP~50MP) OOM 방지 다운샘플링 + EXIF 세로/가로 정방향 회전 보정 공용 디코더
      */
-    fun encodeImageUriToDataUrl(context: Context, uriStr: String?): String? {
-        if (uriStr.isNullOrBlank()) return null
-        if (uriStr.startsWith("data:image") || uriStr.startsWith("http://") || uriStr.startsWith("https://")) return uriStr
+    fun decodeSafeOrientedBitmap(
+        context: Context,
+        uri: android.net.Uri,
+        maxDim: Int = 1280,
+        useRgb565: Boolean = false
+    ): android.graphics.Bitmap? {
         return try {
-            val uri = android.net.Uri.parse(uriStr)
-            val maxDim = 480
-
-            // 1. 원본 크기만 먼저 조회하여 초고화소(12MP~50MP) 카메라 사진 OOM 원천 방지
             val boundsOpts = android.graphics.BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
             }
@@ -55,14 +54,13 @@ object FirebaseSyncManager {
             }
             val srcW = boundsOpts.outWidth
             val srcH = boundsOpts.outHeight
-            if (srcW <= 0 || srcH <= 0) return uriStr
+            if (srcW <= 0 || srcH <= 0) return null
 
             var sampleSize = 1
             while ((srcW / sampleSize) > maxDim * 2 && (srcH / sampleSize) > maxDim * 2) {
                 sampleSize *= 2
             }
 
-            // 2. EXIF 회전 메타데이터 조회 (세로 촬영 사진 90도 눕힘 버그 방지)
             val rotationDegrees = try {
                 context.contentResolver.openInputStream(uri)?.use { exifStream ->
                     val exif = android.media.ExifInterface(exifStream)
@@ -80,14 +78,15 @@ object FirebaseSyncManager {
                 0f
             }
 
-            // 3. 다운샘플 디코딩 + 정방향 회전 + 비율 축소
             val decodeOpts = android.graphics.BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
-                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                if (useRgb565) {
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
             }
             val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
                 android.graphics.BitmapFactory.decodeStream(input, null, decodeOpts)
-            } ?: return uriStr
+            } ?: return null
 
             val oriented = if (rotationDegrees != 0f) {
                 val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees) }
@@ -103,15 +102,29 @@ object FirebaseSyncManager {
             val ratio = minOf(maxDim.toFloat() / oriented.width, maxDim.toFloat() / oriented.height, 1.0f)
             val targetW = (oriented.width * ratio).toInt().coerceAtLeast(1)
             val targetH = (oriented.height * ratio).toInt().coerceAtLeast(1)
-            val scaled = if (targetW != oriented.width || targetH != oriented.height) {
+            if (targetW != oriented.width || targetH != oriented.height) {
                 val resized = android.graphics.Bitmap.createScaledBitmap(oriented, targetW, targetH, true)
                 if (resized !== oriented) oriented.recycle()
                 resized
             } else {
                 oriented
             }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
-            // 4. 적응형 JPEG 압축 (장당 ~45KB 이하 유지 -> 다중 사진 오더 Firestore 1MB 한도 안전 보장)
+    /**
+     * 📸 스마트폰 로컬 URI 이미지를 압축된 Base64 Data URI로 변환 (가드 ↔ 보호자 ↔ PC 홈페이지 간 100% 사진 공유)
+     */
+    fun encodeImageUriToDataUrl(context: Context, uriStr: String?): String? {
+        if (uriStr.isNullOrBlank()) return null
+        if (uriStr.startsWith("data:image") || uriStr.startsWith("http://") || uriStr.startsWith("https://")) return uriStr
+        return try {
+            val uri = android.net.Uri.parse(uriStr)
+            val scaled = decodeSafeOrientedBitmap(context, uri, maxDim = 480, useRgb565 = true) ?: return uriStr
+
+            // 적응형 JPEG 압축 (장당 ~45KB 이하 유지 -> 다중 사진 오더 Firestore 1MB 한도 안전 보장)
             val baos = java.io.ByteArrayOutputStream()
             val maxRawBytes = 46_000
             var quality = 68
@@ -123,7 +136,7 @@ object FirebaseSyncManager {
                 if (jpegBytes.size <= maxRawBytes || quality <= 34) break
                 quality -= 12
             }
-            scaled.recycle()
+            if (!scaled.isRecycled) scaled.recycle()
 
             val base64 = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
             "data:image/jpeg;base64,$base64"
@@ -146,12 +159,7 @@ object FirebaseSyncManager {
                 } else null
             } else {
                 val uri = android.net.Uri.parse(uriOrData)
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    val options = android.graphics.BitmapFactory.Options().apply {
-                        inSampleSize = 2 // 메모리 다운샘플링으로 OOM 튕김 원천 방지
-                    }
-                    android.graphics.BitmapFactory.decodeStream(input, null, options)
-                }
+                decodeSafeOrientedBitmap(context, uri, maxDim = 1280)
             }
         } catch (_: Exception) {
             null
@@ -2335,17 +2343,11 @@ object FirebaseSyncManager {
         Thread {
             try {
                 val uri = android.net.Uri.parse(uriStr)
-                val jpegBytes: ByteArray? = appCtx.contentResolver.openInputStream(uri)?.use { input ->
-                    val original = android.graphics.BitmapFactory.decodeStream(input) ?: return@use null
-                    val maxDim = 1280
-                    val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1.0f)
-                    val w = (original.width * ratio).toInt().coerceAtLeast(1)
-                    val h = (original.height * ratio).toInt().coerceAtLeast(1)
-                    val scaled = android.graphics.Bitmap.createScaledBitmap(original, w, h, true)
+                val scaled = decodeSafeOrientedBitmap(appCtx, uri, maxDim = 1280)
+                val jpegBytes: ByteArray? = scaled?.let { bmp ->
                     val baos = java.io.ByteArrayOutputStream()
-                    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
-                    if (scaled != original && !scaled.isRecycled) scaled.recycle()
-                    if (!original.isRecycled) original.recycle()
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+                    if (!bmp.isRecycled) bmp.recycle()
                     baos.toByteArray()
                 }
 

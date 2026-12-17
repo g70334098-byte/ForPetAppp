@@ -1567,14 +1567,7 @@ fun PetMedicalExpenseDialog(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val receiptBitmap = remember(uriStr) {
-                        try {
-                            val uri = Uri.parse(uriStr)
-                            context.contentResolver.openInputStream(uri)?.use { inputStream ->
-                                BitmapFactory.decodeStream(inputStream)
-                            }
-                        } catch (_: Exception) { null }
-                    }
+                    val receiptBitmap = com.baldong.app.util.rememberCloudImageBitmap(uriStr)
                     if (receiptBitmap != null) {
                         Image(
                             bitmap = receiptBitmap.asImageBitmap(),

@@ -821,15 +821,7 @@ fun HomeScreenContent(
                     )
 
                     review.imageUri?.let { uri ->
-                        val bitmap = remember(uri) {
-                            try {
-                                context.contentResolver.openInputStream(uri).use { inputStream ->
-                                    BitmapFactory.decodeStream(inputStream)
-                                }
-                            } catch (_: Exception) {
-                                null
-                            }
-                        }
+                        val bitmap = com.baldong.app.util.rememberCloudImageBitmap(uri.toString())
                         bitmap?.let {
                             Image(
                                 bitmap = it.asImageBitmap(),
@@ -4934,15 +4926,7 @@ fun HomeScreenContent(
                                     )
 
                                     review.imageUri?.let { uri ->
-                                        val bitmap = remember(uri) {
-                                            try {
-                                                context.contentResolver.openInputStream(uri).use { inputStream ->
-                                                    BitmapFactory.decodeStream(inputStream)
-                                                }
-                                            } catch (_: Exception) {
-                                                null
-                                            }
-                                        }
+                                        val bitmap = com.baldong.app.util.rememberCloudImageBitmap(uri.toString())
                                         bitmap?.let {
                                             Image(
                                                 bitmap = it.asImageBitmap(),

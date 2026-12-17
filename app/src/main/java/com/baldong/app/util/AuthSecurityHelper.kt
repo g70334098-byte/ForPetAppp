@@ -126,7 +126,7 @@ object AuthSecurityHelper {
             }
 
             if (matchedKey != null) {
-                val base = merged[matchedKey]!!
+                val base = merged[matchedKey] ?: return@forEach
                 val mergedLoginIds = (base.loginIds + cloud.loginIds + listOfNotNull(cloud.id.takeIf { it.isNotBlank() }))
                     .map { it.trim() }
                     .filter { it.isNotBlank() }
