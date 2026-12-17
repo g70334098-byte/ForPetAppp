@@ -57,6 +57,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'fullAddress', 320)
         && validOptionalStr(request.resource.data, 'fcmToken', 300)
         && validOptionalStr(request.resource.data, 'referralCode', 30)
+        && (!('ownerAuthUid' in request.resource.data) || (request.resource.data.ownerAuthUid is string && request.resource.data.ownerAuthUid == request.auth.uid))
         && !('isAdmin' in request.resource.data)
         && (!('role' in request.resource.data) || request.resource.data.role == 'USER')
         && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 1000))
@@ -74,6 +75,8 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'fullAddress', 320)
         && validOptionalStr(request.resource.data, 'fcmToken', 300)
         && validOptionalStr(request.resource.data, 'referralCode', 30)
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerAuthUid']) ||
+            (request.resource.data.ownerAuthUid is string && request.resource.data.ownerAuthUid == request.auth.uid))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) || request.resource.data.role == 'USER')
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['points']) ||
@@ -83,8 +86,11 @@ service cloud.firestore {
              request.resource.data.points <= (resource.data.points is int ? resource.data.points : 1000) + 10000))
       );
 
-      // 회원 탈퇴
-      allow delete: if isAdmin() || isSignedIn();
+      // 회원 탈퇴: 관리자 또는 해당 세션 소유자(ownerAuthUid 일치, 기존 미기록 문서는 하위 호환)만 삭제 허용
+      allow delete: if isAdmin() || (
+        isSignedIn()
+        && (!('ownerAuthUid' in resource.data) || resource.data.ownerAuthUid == '' || resource.data.ownerAuthUid == request.auth.uid)
+      );
     }
 
     // ===== 2. 예약 / 동행 오더 (orders) =====
@@ -129,7 +135,7 @@ service cloud.firestore {
           && validStr(request.resource.data.senderName, 60)
           && request.resource.data.isDriver is bool
           && validStr(request.resource.data.messageText, 1000)
-          && validOptionalStr(request.resource.data, 'photoUri', 2000)
+          && validOptionalStr(request.resource.data, 'photoUri', 150000)
           && request.resource.data.createdAt is int;
         allow update, delete: if isAdmin();
       }

@@ -44,18 +44,89 @@ object FirebaseSyncManager {
         if (uriStr.startsWith("data:image") || uriStr.startsWith("http://") || uriStr.startsWith("https://")) return uriStr
         return try {
             val uri = android.net.Uri.parse(uriStr)
+            val maxDim = 480
+
+            // 1. 원본 크기만 먼저 조회하여 초고화소(12MP~50MP) 카메라 사진 OOM 원천 방지
+            val boundsOpts = android.graphics.BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
             context.contentResolver.openInputStream(uri)?.use { input ->
-                val original = android.graphics.BitmapFactory.decodeStream(input) ?: return uriStr
-                val maxDim = 480
-                val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1.0f)
-                val targetW = (original.width * ratio).toInt().coerceAtLeast(1)
-                val targetH = (original.height * ratio).toInt().coerceAtLeast(1)
-                val scaled = android.graphics.Bitmap.createScaledBitmap(original, targetW, targetH, true)
-                val baos = java.io.ByteArrayOutputStream()
-                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, baos)
-                val base64 = android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP)
-                "data:image/jpeg;base64,$base64"
-            } ?: uriStr
+                android.graphics.BitmapFactory.decodeStream(input, null, boundsOpts)
+            }
+            val srcW = boundsOpts.outWidth
+            val srcH = boundsOpts.outHeight
+            if (srcW <= 0 || srcH <= 0) return uriStr
+
+            var sampleSize = 1
+            while ((srcW / sampleSize) > maxDim * 2 && (srcH / sampleSize) > maxDim * 2) {
+                sampleSize *= 2
+            }
+
+            // 2. EXIF 회전 메타데이터 조회 (세로 촬영 사진 90도 눕힘 버그 방지)
+            val rotationDegrees = try {
+                context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                    val exif = android.media.ExifInterface(exifStream)
+                    when (exif.getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL
+                    )) {
+                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                        else -> 0f
+                    }
+                } ?: 0f
+            } catch (_: Exception) {
+                0f
+            }
+
+            // 3. 다운샘플 디코딩 + 정방향 회전 + 비율 축소
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+            }
+            val decoded = context.contentResolver.openInputStream(uri)?.use { input ->
+                android.graphics.BitmapFactory.decodeStream(input, null, decodeOpts)
+            } ?: return uriStr
+
+            val oriented = if (rotationDegrees != 0f) {
+                val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees) }
+                val rotated = android.graphics.Bitmap.createBitmap(
+                    decoded, 0, 0, decoded.width, decoded.height, matrix, true
+                )
+                if (rotated !== decoded) decoded.recycle()
+                rotated
+            } else {
+                decoded
+            }
+
+            val ratio = minOf(maxDim.toFloat() / oriented.width, maxDim.toFloat() / oriented.height, 1.0f)
+            val targetW = (oriented.width * ratio).toInt().coerceAtLeast(1)
+            val targetH = (oriented.height * ratio).toInt().coerceAtLeast(1)
+            val scaled = if (targetW != oriented.width || targetH != oriented.height) {
+                val resized = android.graphics.Bitmap.createScaledBitmap(oriented, targetW, targetH, true)
+                if (resized !== oriented) oriented.recycle()
+                resized
+            } else {
+                oriented
+            }
+
+            // 4. 적응형 JPEG 압축 (장당 ~45KB 이하 유지 -> 다중 사진 오더 Firestore 1MB 한도 안전 보장)
+            val baos = java.io.ByteArrayOutputStream()
+            val maxRawBytes = 46_000
+            var quality = 68
+            var jpegBytes: ByteArray
+            while (true) {
+                baos.reset()
+                scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, baos)
+                jpegBytes = baos.toByteArray()
+                if (jpegBytes.size <= maxRawBytes || quality <= 34) break
+                quality -= 12
+            }
+            scaled.recycle()
+
+            val base64 = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
+            "data:image/jpeg;base64,$base64"
         } catch (_: Exception) {
             uriStr
         }
@@ -1284,6 +1355,9 @@ object FirebaseSyncManager {
                     "lastLoginAt" to nowTs,
                     "updatedAt" to nowTs
                 )
+                if (authUid.isNotBlank()) {
+                    userMap["ownerAuthUid"] = authUid
+                }
                 if (resolvedName.isNotBlank()) {
                     userMap["name"] = resolvedName
                     userMap["ownerRealName"] = resolvedName

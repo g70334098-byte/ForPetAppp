@@ -1171,7 +1171,6 @@ fun DriverChatDialog(
             val storagePath = "orders/${booking.id}/chats/chat_${System.currentTimeMillis()}.jpg"
 
             FirebaseSyncManager.uploadImageToCloudStorage(context, pickedUri.toString(), storagePath) { cloudPhotoUrl ->
-                isUploadingPhoto = false
                 val newMsg = ChatMessage(
                     senderName = mySenderName,
                     isDriver = isGuardSide,
@@ -1180,8 +1179,15 @@ fun DriverChatDialog(
                     photoUri = cloudPhotoUrl ?: pickedUri.toString()
                 )
                 chatMessages.add(newMsg)
-                FirebaseSyncManager.sendChatMessage(booking.id, newMsg)
-                Toast.makeText(context, "☁️ 사진이 클라우드에 저장되어 실시간 전송되었습니다!", Toast.LENGTH_SHORT).show()
+                FirebaseSyncManager.sendChatMessage(booking.id, newMsg) { sentOk ->
+                    isUploadingPhoto = false
+                    if (sentOk) {
+                        Toast.makeText(context, "☁️ 사진이 클라우드에 저장되어 실시간 전송되었습니다!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        chatMessages.remove(newMsg)
+                        Toast.makeText(context, "⚠️ 사진 전송에 실패했습니다. 네트워크 연결을 확인 후 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
