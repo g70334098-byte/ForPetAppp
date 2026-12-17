@@ -4738,9 +4738,14 @@
 
         function saveOrderForm() {
             const editIdx = document.getElementById('edit-order-id').value;
+            const nowTs = Date.now();
+            const existingOrder = editIdx !== "" ? ordersData[editIdx] : null;
+            const preservedCreatedAt = (existingOrder && Number(existingOrder.createdAt) > 0)
+                ? Number(existingOrder.createdAt)
+                : nowTs;
             const newOrder = {
-                id: editIdx !== "" ? ordersData[editIdx].id : "ORD-" + Date.now().toString().slice(-6),
-                trim: editIdx !== "" ? (ordersData[editIdx].trim || "📅 예약 진료") : "📅 예약 진료",
+                id: existingOrder ? existingOrder.id : "ORD-" + nowTs.toString().slice(-6),
+                trim: existingOrder ? (existingOrder.trim || "📅 예약 진료") : "📅 예약 진료",
                 type: document.getElementById('form-order-species').value,
                 pet: document.getElementById('form-order-pet').value || "반려동물",
                 owner: document.getElementById('form-order-owner').value || "보호자님",
@@ -4751,8 +4756,10 @@
                 status: document.getElementById('form-order-status').value,
                 guard: document.getElementById('form-order-guard').value || "담당 가드",
                 price: document.getElementById('form-order-price').value || "33,000원",
-                doctorNote: editIdx !== "" ? ordersData[editIdx].doctorNote : "",
-                prescription: editIdx !== "" ? ordersData[editIdx].prescription : ""
+                doctorNote: existingOrder ? existingOrder.doctorNote : "",
+                prescription: existingOrder ? existingOrder.prescription : "",
+                createdAt: preservedCreatedAt,
+                updatedAt: nowTs
             };
 
             if (editIdx !== "") {
@@ -4779,7 +4786,8 @@
                     estimatedPrice: newOrder.price,
                     doctorNote: newOrder.doctorNote || "",
                     prescription: newOrder.prescription || "",
-                    updatedAt: Date.now()
+                    createdAt: preservedCreatedAt,
+                    updatedAt: nowTs
                 }, { merge: true }).catch(e => console.warn("Order form Firestore sync error:", e));
             }
 
