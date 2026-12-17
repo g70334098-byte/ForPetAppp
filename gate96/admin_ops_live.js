@@ -1,10 +1,10 @@
 /**
- * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.275)
- * - #1 🚨 가드 현장 응급 SOS 실시간 수신 배너 & 처리 완료
- * - #2 💸 가드 주간 정산 입금 신청 승인("입금 완료") / 반려("반려")
- * - #3 🟢 가드 출근/운행 가능 상태(ON/OFF) 실시간 표시
- * - #4 📱 PC↔모바일 Cloud DB(Firestore) 양방향 동기화 & 모바일 상단 1-tap DB 로그인
- * - #5 ✏️ 모바일 전 탭(오더·가드위치·가드관리·회원DB·회원포인트·매출정산·지출내역) 즉시 수정 지원 & 모달 터치 잠금 버그 수정
+ * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.278+)
+ * - #1 🚨 가드 현장 응급 SOS 실시간 수신 배너 & 처리 완료 + 실시간 알림음/토스트
+ * - #2 💸 가드 주간 정산 입금 신청 승인(가드 적립금 자동 차감) / 반려(연결 오더 정산 잠금 롤백)
+ * - #3 🟢 가드 출근/운행 가능 상태(ON/OFF) 실시간 표시 & 개별 PIN(SHA-256) 설정
+ * - #4 📸 오더 통합 검수 모달 (픽업·귀가·멀티 영수증·멀티 처방전·도어락 프라이버시 모자이크·실시간 1:1 안심톡)
+ * - #5 ⚡ 인라인 가드 즉시 재배정 & PC↔모바일 Cloud DB(Firestore) 양방향 동기화
  */
 (function () {
     'use strict';
@@ -144,6 +144,69 @@
         return fallback;
     }
 
+    /**
+     * 🔐 Android AuthSecurityHelper.sha256Salted("guard_common", pin)과 100% 동일한 Salted SHA-256 해시 생성
+     */
+    function sha256SaltedGuardPin(pin) {
+        var cleanPin = String(pin || '').trim();
+        if (!cleanPin) return Promise.resolve('');
+        if (typeof window === 'undefined' || !window.crypto || !window.crypto.subtle || typeof TextEncoder === 'undefined') {
+            return Promise.reject(new Error('보안 암호화(Web Crypto SHA-256)를 지원하지 않는 환경입니다. HTTPS(baldong.com/gate96)에서 접속해 주세요.'));
+        }
+        var raw = 'BaldongAuthSalt#2026!|guard_common|' + cleanPin;
+        var bytes = new TextEncoder().encode(raw);
+        return window.crypto.subtle.digest('SHA-256', bytes).then(function (buf) {
+            var arr = new Uint8Array(buf);
+            var hex = '';
+            for (var i = 0; i < arr.length; i++) {
+                hex += arr[i].toString(16).padStart(2, '0');
+            }
+            return hex;
+        });
+    }
+
+    /**
+     * 정산 신청서(req)에 해당하는 가드 프로필 조회 (ID -> 계정ID -> 이름 -> 차량번호 순)
+     */
+    function findGuardForSettlementRequest(req) {
+        if (!req || typeof guardsData === 'undefined' || !Array.isArray(guardsData)) return null;
+        var reqGuardId = String(req.guardId || '').trim().toLowerCase();
+        var reqAccountId = String(req.accountId || '').trim().toLowerCase();
+        var reqName = String(req.guardName || '').trim();
+        var reqShortName = reqName.replace(/가드/g, '').trim();
+        var reqPlate = String(req.carPlate || '').replace(/\s+/g, '');
+
+        if (reqGuardId) {
+            var byId = guardsData.find(function (g) { return g && String(g.id || '').trim().toLowerCase() === reqGuardId; });
+            if (byId) return byId;
+        }
+        if (reqAccountId) {
+            var byAcct = guardsData.find(function (g) { return g && String(g.accountId || '').trim().toLowerCase() === reqAccountId; });
+            if (byAcct) return byAcct;
+        }
+        if (reqName) {
+            var byExactName = guardsData.find(function (g) { return g && String(g.name || '').trim() === reqName; });
+            if (byExactName) return byExactName;
+            if (reqShortName) {
+                var byShort = guardsData.find(function (g) {
+                    if (!g || !g.name) return false;
+                    var gs = String(g.name).replace(/가드/g, '').trim();
+                    return gs && (gs === reqShortName || String(g.name).indexOf(reqShortName) !== -1 || reqName.indexOf(gs) !== -1);
+                });
+                if (byShort) return byShort;
+            }
+        }
+        if (reqPlate) {
+            var byPlate = guardsData.find(function (g) {
+                if (!g) return false;
+                var gp = String(g.carPlate || g.car || g.plate || '').replace(/\s+/g, '');
+                return gp && (gp.indexOf(reqPlate) !== -1 || reqPlate.indexOf(gp) !== -1);
+            });
+            if (byPlate) return byPlate;
+        }
+        return null;
+    }
+
     /* =========================================================================
      * 🎨 모바일 반응형 수정 UI & Cloud DB 배너 CSS 주입
      * ========================================================================= */
@@ -156,6 +219,37 @@
             '#mobile-cloud-sync-banner { display: none; }',
             '.mobile-topbar-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }',
             '#mobile-db-auth-btn { border: none; border-radius: 8px; padding: 6px 9px; font-size: 11px; font-weight: 800; color: #ffffff; background: #2563eb; cursor: pointer; white-space: nowrap; }',
+            '#order-inspect-modal .modal-box { max-width: 860px; width: 95%; max-height: 90vh; overflow-y: auto; }',
+            '.inspect-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 14px; font-size: 12px; }',
+            '.inspect-summary-item { display: flex; flex-direction: column; gap: 2px; min-width: 0; }',
+            '.inspect-summary-label { font-size: 11px; color: #64748b; font-weight: 700; }',
+            '.inspect-summary-val { font-size: 12.5px; color: #0f172a; font-weight: 800; word-break: break-word; }',
+            '.inspect-section-title { font-size: 13.5px; font-weight: 800; color: #0f172a; margin: 14px 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }',
+            '.inspect-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; }',
+            '.inspect-photo-card { position: relative; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; background: #ffffff; box-shadow: 0 2px 6px rgba(15,23,42,0.05); }',
+            '.inspect-photo-thumb-wrap { position: relative; width: 100%; height: 130px; background: #0f172a; overflow: hidden; cursor: pointer; display: flex; align-items: center; justify-content: center; }',
+            '.inspect-photo-thumb { width: 100%; height: 100%; object-fit: cover; transition: filter 0.2s ease, transform 0.2s ease; display: block; }',
+            '.inspect-photo-thumb.blurred { filter: blur(18px) brightness(0.7); transform: scale(1.08); }',
+            '.inspect-doorlock-cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px; text-align: center; background: rgba(15,23,42,0.45); color: #ffffff; font-size: 11px; font-weight: 800; cursor: pointer; }',
+            '.inspect-photo-caption { padding: 7px 8px; font-size: 11.5px; font-weight: 700; color: #334155; display: flex; align-items: center; justify-content: space-between; gap: 6px; background: #f8fafc; }',
+            '.inspect-chat-box { max-height: 300px; overflow-y: auto; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }',
+            '.inspect-chat-row { display: flex; flex-direction: column; max-width: 82%; }',
+            '.inspect-chat-row.driver { align-self: flex-end; align-items: flex-end; }',
+            '.inspect-chat-row.guardian { align-self: flex-start; align-items: flex-start; }',
+            '.inspect-chat-meta { font-size: 10.5px; color: #64748b; margin-bottom: 3px; font-weight: 700; }',
+            '.inspect-chat-bubble { padding: 8px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; word-break: break-word; white-space: pre-wrap; box-shadow: 0 1px 3px rgba(15,23,42,0.06); }',
+            '.inspect-chat-row.driver .inspect-chat-bubble { background: #0284c7; color: #ffffff; border-bottom-right-radius: 3px; }',
+            '.inspect-chat-row.guardian .inspect-chat-bubble { background: #ffffff; color: #0f172a; border: 1px solid #e2e8f0; border-bottom-left-radius: 3px; }',
+            '.inspect-chat-photo { max-width: 200px; max-height: 180px; border-radius: 8px; margin-top: 6px; cursor: pointer; display: block; object-fit: cover; border: 1px solid rgba(255,255,255,0.35); }',
+            '#admin-photo-lightbox { position: fixed; inset: 0; background: rgba(2,6,23,0.92); z-index: 99999; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; padding: 18px; }',
+            '#admin-photo-lightbox.open { display: flex; }',
+            '#admin-photo-lightbox img { max-width: 94vw; max-height: 78vh; border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); object-fit: contain; background: #0f172a; }',
+            '#admin-live-toast-stack { position: fixed; top: 18px; right: 18px; z-index: 99990; display: flex; flex-direction: column; gap: 8px; max-width: 360px; width: calc(100vw - 28px); pointer-events: none; }',
+            '.admin-live-toast { pointer-events: auto; background: #0f172a; color: #f8fafc; border-left: 5px solid #38bdf8; border-radius: 12px; padding: 12px 14px; box-shadow: 0 10px 28px rgba(15,23,42,0.32); display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; font-size: 12.5px; line-height: 1.4; }',
+            '.admin-live-toast.toast-sos { background: #7f1d1d; border-left-color: #f87171; }',
+            '.admin-live-toast.toast-settlement { background: #78350f; border-left-color: #fbbf24; }',
+            '.admin-live-toast.toast-order { background: #0c4a6e; border-left-color: #38bdf8; }',
+            '.admin-live-toast.toast-success { background: #064e3b; border-left-color: #34d399; }',
             '@media (max-width: 1024px) {',
             '  .mobile-topbar { gap: 6px !important; }',
             '  .mobile-brand-label { font-size: 13px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
@@ -169,10 +263,14 @@
             '  #panel-guards [style*="justify-content: space-between"], #panel-guard [style*="justify-content:space-between"] { flex-wrap: wrap !important; gap: 8px !important; }',
             '  .btn-group { flex-wrap: wrap !important; }',
             '  .btn-group .btn-action { flex: 1 1 auto; justify-content: center; }',
+            '  .inspect-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }',
+            '  #admin-live-toast-stack { top: 60px; right: 10px; left: 10px; width: auto; max-width: none; }',
             '}',
             '@media (max-width: 600px) {',
             '  #user-detail-content [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: 1fr !important; }',
             '  #user-detail-content [style*="grid-column:span 2"] { grid-column: span 1 !important; }',
+            '  .inspect-summary-grid { grid-template-columns: 1fr !important; }',
+            '  .inspect-photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }',
             '}'
         ].join('\n');
         document.head.appendChild(style);
@@ -526,7 +624,8 @@
      * ========================================================================= */
     function getButtonPriority(btn) {
         var txt = (btn.textContent || '').trim();
-        if (txt.indexOf('수정') !== -1) return 1;
+        if (txt.indexOf('사진·톡') !== -1) return 1;
+        if (txt.indexOf('수정') !== -1) return 2;
         if (txt.indexOf('승인') !== -1 || txt.indexOf('지급/차감') !== -1 || txt.indexOf('포인트') !== -1) return 2;
         if (txt.indexOf('입금') !== -1 || txt.indexOf('리포트') !== -1 || txt.indexOf('처리') !== -1) return 3;
         if (txt.indexOf('삭제') !== -1 || txt.indexOf('반려') !== -1 || txt.indexOf('🗑') !== -1) return 9;
@@ -681,9 +780,17 @@
             var presetEl = document.getElementById('form-guard-location-preset');
             var presets = (typeof GUARD_PRESET_LOCATIONS !== 'undefined') ? GUARD_PRESET_LOCATIONS : {};
             var chosenLoc = (presetEl && presets[presetEl.value]) || presets.jakji || { lat: 35.083, lng: 128.895, name: '부산광역시' };
+            var pinEl = document.getElementById('form-guard-pin');
+            var pinResetEl = document.getElementById('form-guard-pin-reset');
+            var rawPin = pinEl ? pinEl.value.trim() : '';
+            var resetPin = Boolean(pinResetEl && pinResetEl.checked);
 
             if (!name) {
                 alert('가드 성함을 입력해 주세요.');
+                return;
+            }
+            if (!resetPin && rawPin.length > 0 && rawPin.length < 4) {
+                alert('가드 로그인 비밀번호(PIN)는 최소 4자 이상 입력해 주세요.');
                 return;
             }
 
@@ -726,28 +833,50 @@
             refreshAllGuardViews(guardItem.id);
             window.closeModal('guard-form-modal');
 
-            writeToCloudWithFeedback(
-                function (db) {
-                    return db.collection('guard_accounts').doc(String(guardItem.id)).set({
-                        guardName: guardItem.name,
-                        accountId: guardItem.accountId,
-                        phone: guardItem.phone,
-                        address: guardItem.address,
-                        carPlate: guardItem.carPlate,
-                        bankAccount: guardItem.bankAccount,
-                        twitchChannel: guardItem.twitchChannel,
-                        status: guardItem.status,
-                        lat: guardItem.lat,
-                        lng: guardItem.lng,
-                        netEarnings: guardItem.net,
-                        companyFee: guardItem.fee,
-                        grossRevenue: guardItem.gross,
-                        deleted: false,
-                        updatedAt: Date.now()
-                    }, { merge: true });
-                },
-                '✅ [' + name + '] 가드 정보 및 적립금(' + netVal.toLocaleString() + '원)이 PC·모바일 Cloud DB에 실시간 반영되었습니다!'
-            );
+            var pinPromise = (!resetPin && rawPin.length > 0)
+                ? sha256SaltedGuardPin(rawPin)
+                : Promise.resolve(null);
+
+            pinPromise.then(function (hashedPin) {
+                var cloudPayload = {
+                    guardName: guardItem.name,
+                    accountId: guardItem.accountId,
+                    phone: guardItem.phone,
+                    address: guardItem.address,
+                    carPlate: guardItem.carPlate,
+                    bankAccount: guardItem.bankAccount,
+                    twitchChannel: guardItem.twitchChannel,
+                    status: guardItem.status,
+                    lat: guardItem.lat,
+                    lng: guardItem.lng,
+                    netEarnings: guardItem.net,
+                    companyFee: guardItem.fee,
+                    grossRevenue: guardItem.gross,
+                    deleted: false,
+                    updatedAt: Date.now()
+                };
+                var pinNote = '';
+                if (resetPin) {
+                    cloudPayload.passwordHash = '';
+                    cloudPayload.guardPin = '';
+                    cloudPayload.password = '';
+                    pinNote = '\n🔐 개별 비밀번호가 초기화되어 공통 비밀번호로 복원되었습니다.';
+                } else if (hashedPin) {
+                    cloudPayload.passwordHash = hashedPin;
+                    cloudPayload.guardPin = '';
+                    cloudPayload.password = '';
+                    pinNote = '\n🔐 개별 로그인 비밀번호(SHA-256 암호화)가 안전하게 설정되었습니다.';
+                }
+
+                writeToCloudWithFeedback(
+                    function (db) {
+                        return db.collection('guard_accounts').doc(String(guardItem.id)).set(cloudPayload, { merge: true });
+                    },
+                    '✅ [' + name + '] 가드 정보 및 적립금(' + netVal.toLocaleString() + '원)이 PC·모바일 Cloud DB에 실시간 반영되었습니다!' + pinNote
+                );
+            }).catch(function (err) {
+                alert('❌ 비밀번호 암호화 실패: ' + (err && err.message ? err.message : err));
+            });
         };
 
         // 2. 가드 삭제 (가드관리 테이블 & 가드위치 패널 양쪽 모두 Firestore deleted:true 동기화)
@@ -1579,6 +1708,10 @@
     var authOpsUnsubscribers = [];
     var publicOpsAttached = false;
     var authObserverAttached = false;
+    var sosAlertInitialized = false;
+    var settleAlertInitialized = false;
+    var seenActiveSosIds = {};
+    var seenPendingSettleIds = {};
 
     function detachAuthOpsListeners() {
         while (authOpsUnsubscribers.length > 0) {
@@ -1587,6 +1720,10 @@
                 if (typeof fn === 'function') fn();
             } catch (e) {}
         }
+        sosAlertInitialized = false;
+        settleAlertInitialized = false;
+        seenActiveSosIds = {};
+        seenPendingSettleIds = {};
     }
 
     function attachAuthOpsListeners(db) {
@@ -1617,6 +1754,29 @@
                 sosAlertsCache = list;
                 renderSosBanner();
                 renderSettlementAndSosPanel();
+
+                var activeList = list.filter(isSosActive);
+                if (!sosAlertInitialized) {
+                    activeList.forEach(function (a) { seenActiveSosIds[a.id] = true; });
+                    sosAlertInitialized = true;
+                } else {
+                    var newlyAddedSos = activeList.filter(function (a) { return !seenActiveSosIds[a.id]; });
+                    activeList.forEach(function (a) { seenActiveSosIds[a.id] = true; });
+                    if (newlyAddedSos.length > 0) {
+                        var firstSos = newlyAddedSos[0];
+                        playAdminAlertTone('sos');
+                        showAdminLiveToast(
+                            '🚨 가드 현장 긴급 SOS 호출!',
+                            firstSos.guardName + ' · ' + (firstSos.reason || '긴급 확인 필요') + (newlyAddedSos.length > 1 ? ' 외 ' + (newlyAddedSos.length - 1) + '건' : ''),
+                            'sos',
+                            function () {
+                                if (typeof window.switchPanel === 'function') window.switchPanel('guards');
+                                var banner = document.getElementById('admin-sos-banner');
+                                if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                        );
+                    }
+                }
             }, function (err) {
                 console.warn('[admin_ops_live] guard_sos_alerts listener error:', err);
             })
@@ -1628,14 +1788,20 @@
                 var list = [];
                 snap.forEach(function (doc) {
                     var d = doc.data() || {};
+                    var orderIds = Array.isArray(d.orderIds)
+                        ? d.orderIds.filter(function (x) { return typeof x === 'string' && x.trim().length > 0; })
+                        : [];
                     list.push({
                         id: doc.id,
+                        guardId: d.guardId || '',
+                        accountId: d.accountId || '',
                         guardName: d.guardName || '담당 가드',
                         carPlate: d.carPlate || '',
                         bankAccount: d.bankAccount || '',
                         grossAmount: Number(d.grossAmount) || 0,
                         netAmount: Number(d.netAmount) || 0,
-                        orderCount: Number(d.orderCount) || 0,
+                        orderCount: Number(d.orderCount) || orderIds.length || 0,
+                        orderIds: orderIds,
                         status: d.status || '입금 대기',
                         requestedAt: Number(d.requestedAt) || 0,
                         processedAt: Number(d.processedAt) || 0
@@ -1648,6 +1814,27 @@
                 settlementReqsCache = list;
                 renderGuardDutyBar();
                 renderSettlementAndSosPanel();
+
+                var pendingList = list.filter(function (r) { return r.status === '입금 대기'; });
+                if (!settleAlertInitialized) {
+                    pendingList.forEach(function (r) { seenPendingSettleIds[r.id] = true; });
+                    settleAlertInitialized = true;
+                } else {
+                    var newlyPending = pendingList.filter(function (r) { return !seenPendingSettleIds[r.id]; });
+                    pendingList.forEach(function (r) { seenPendingSettleIds[r.id] = true; });
+                    if (newlyPending.length > 0) {
+                        var firstReq = newlyPending[0];
+                        playAdminAlertTone('settlement');
+                        showAdminLiveToast(
+                            '💸 신규 가드 정산 신청 접수!',
+                            firstReq.guardName + ' · ' + (firstReq.orderCount || 0) + '건 · 실지급 ' + fmtMoney(firstReq.netAmount),
+                            'settlement',
+                            function () {
+                                if (typeof window.switchPanel === 'function') window.switchPanel('guards');
+                            }
+                        );
+                    }
+                }
             }, function (err) {
                 console.warn('[admin_ops_live] settlement_requests listener error:', err);
             })
@@ -1729,18 +1916,585 @@
             alert('🔐 먼저 상단 [☁️ DB 로그인] 버튼으로 관리자 계정에 로그인해 주세요.');
             return;
         }
+        var req = settlementReqsCache.find(function (r) { return r && r.id === reqId; }) || null;
+        if (req && req.status && req.status !== '입금 대기') {
+            alert('⚠️ 이미 [' + req.status + '] 처리가 완료된 정산 신청입니다.');
+            return;
+        }
+
+        var orderIds = (req && Array.isArray(req.orderIds)) ? req.orderIds : [];
+        var matchedGuard = req ? findGuardForSettlementRequest(req) : null;
+        var netAmt = req ? (Number(req.netAmount) || 0) : 0;
+
         var label = newStatus === '입금 완료' ? '입금 완료 승인' : '반려';
-        if (!confirm('해당 가드 정산 신청을 [' + label + '] 처리하시겠습니까?\n(처리 즉시 가드 앱 마이페이지에 실시간 반영됩니다.)')) return;
-        firebase.firestore().collection('settlement_requests').doc(reqId).set({
+        var detailHint = '';
+        if (newStatus === '반려') {
+            detailHint = orderIds.length > 0
+                ? '\n• 반려 시 연결된 오더 ' + orderIds.length + '건의 정산 잠금(isSettled)이 자동 해제되어 재신청이 가능합니다.'
+                : '\n• 반려 처리 후 가드 앱에 즉시 반영됩니다.';
+        } else if (newStatus === '입금 완료') {
+            if (matchedGuard && netAmt > 0) {
+                var afterNet = Math.max(0, (Number(matchedGuard.net) || 0) - netAmt);
+                detailHint = '\n• [' + matchedGuard.name + '] 미지급 적립금 자동 차감: ' +
+                    fmtMoney(matchedGuard.net) + ' ➔ ' + fmtMoney(afterNet) + ' (-' + fmtMoney(netAmt) + ')';
+            } else {
+                detailHint = '\n• 승인 즉시 가드 앱 마이페이지에 입금 완료로 반영됩니다.';
+            }
+        }
+
+        if (!confirm('해당 가드 정산 신청을 [' + label + '] 처리하시겠습니까?' + detailHint)) return;
+
+        var db = firebase.firestore();
+        var now = Date.now();
+        var batch = db.batch();
+        var reqRef = db.collection('settlement_requests').doc(reqId);
+        batch.set(reqRef, {
             status: newStatus,
-            processedAt: Date.now(),
+            processedAt: now,
             processedBy: getCurrentAdminDisplayName()
-        }, { merge: true }).then(function () {
-            alert('✅ 정산 신청 [' + newStatus + '] 처리가 완료되었습니다.');
+        }, { merge: true });
+
+        var nextGuardNet = null;
+        if (newStatus === '반려' && orderIds.length > 0) {
+            // 반려 시 해당 오더들의 isSettled=false 롤백하여 영구 잠금 방지
+            orderIds.forEach(function (oid) {
+                var cleanOid = String(oid || '').trim();
+                if (!cleanOid) return;
+                batch.set(db.collection('orders').doc(cleanOid), {
+                    isSettled: false,
+                    settledRequestId: '',
+                    updatedAt: now
+                }, { merge: true });
+            });
+        } else if (newStatus === '입금 완료' && matchedGuard && matchedGuard.id && netAmt > 0) {
+            // 입금 완료 시 가드 계정 netEarnings에서 정산액 자동 차감 (최소 0원)
+            nextGuardNet = Math.max(0, (Number(matchedGuard.net) || 0) - netAmt);
+            batch.set(db.collection('guard_accounts').doc(String(matchedGuard.id)), {
+                netEarnings: nextGuardNet,
+                lastSettledAt: now,
+                updatedAt: now
+            }, { merge: true });
+        }
+
+        batch.commit().then(function () {
+            if (newStatus === '입금 완료' && matchedGuard && nextGuardNet !== null) {
+                matchedGuard.net = nextGuardNet;
+                try {
+                    localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
+                    localStorage.setItem('baljaguk_guards', JSON.stringify(guardsData));
+                } catch (e) {}
+                refreshAllGuardViews(matchedGuard.id);
+                alert('✅ 정산 [' + newStatus + '] 처리 및 [' + matchedGuard.name + '] 적립금 차감(잔액 ' + fmtMoney(nextGuardNet) + ')이 완료되었습니다.');
+            } else if (newStatus === '반려' && orderIds.length > 0) {
+                alert('✅ 정산 [반려] 처리 및 연결 오더 ' + orderIds.length + '건의 정산 잠금 해제가 완료되었습니다.');
+            } else {
+                alert('✅ 정산 신청 [' + newStatus + '] 처리가 완료되었습니다.');
+            }
         }).catch(function (err) {
             alert('❌ 정산 상태 변경 실패: ' + (err && err.message ? err.message : err));
         });
     };
+
+    /* =========================================================================
+     * ⚡ 인라인 가드 즉시 재배정 (오더 목록 드롭다운)
+     * ========================================================================= */
+    window.quickReassignOrderGuard = function (orderId, guardId) {
+        if (!orderId || !guardId) return;
+        if (typeof ordersData === 'undefined' || !Array.isArray(ordersData)) return;
+        if (typeof guardsData === 'undefined' || !Array.isArray(guardsData)) return;
+
+        var order = ordersData.find(function (o) { return o && String(o.id) === String(orderId); });
+        var guard = guardsData.find(function (g) { return g && String(g.id) === String(guardId); });
+        if (!order || !guard) return;
+
+        if (order.guard === guard.name) return;
+
+        if (!confirm('오더 [' + order.id + '] (' + (order.pet || '아이') + ')의 담당 가드를\n[' + guard.name + ']으로 배정(변경)하시겠습니까?')) {
+            if (typeof renderOrdersTable === 'function') renderOrdersTable();
+            return;
+        }
+
+        var carInfo = guard.carPlate || guard.car || '발자국동행 케어카';
+        var curDispatch = String(order.dispatchStatus || '').trim();
+        var shouldSetWaiting = !order.isCompleted && !order.isCancelled && (
+            !curDispatch || curDispatch === '결제 완료' || curDispatch === '접수 대기' || curDispatch === '배차 대기'
+        );
+
+        order.guard = guard.name;
+        order.vehicleInfo = carInfo;
+        if (shouldSetWaiting) {
+            order.dispatchStatus = '배차 대기';
+        }
+        order.updatedAt = Date.now();
+
+        try {
+            localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
+        } catch (e) {}
+        if (typeof renderOrdersTable === 'function') renderOrdersTable();
+
+        var cloudPatch = {
+            assignedGuardName: guard.name,
+            assignedGuardId: String(guard.id || ''),
+            vehicleInfo: carInfo,
+            updatedAt: Date.now()
+        };
+        if (shouldSetWaiting) {
+            cloudPatch.dispatchStatus = '배차 대기';
+        }
+
+        writeToCloudWithFeedback(
+            function (db) {
+                return db.collection('orders').doc(String(order.id)).set(cloudPatch, { merge: true });
+            },
+            '✅ 오더 [' + order.id + '] 담당 가드가 [' + guard.name + ']으로 실시간 재배정되었습니다.'
+        );
+    };
+
+    /* =========================================================================
+     * 📸 라이트박스 & 오더 첨부 사진(픽업·귀가·멀티영수증·멀티처방전·도어락) 검수
+     * ========================================================================= */
+    function isWebRenderablePhoto(uri) {
+        var s = String(uri || '').trim();
+        return s.indexOf('https://') === 0 || s.indexOf('http://') === 0 || s.indexOf('data:image/') === 0;
+    }
+
+    function collectOrderPhotos(order) {
+        if (!order) return [];
+        var list = [];
+        var seen = {};
+        function pushOne(category, label, rawUri, isDoorlock) {
+            var u = String(rawUri || '').trim();
+            if (!u) return;
+            var dedupKey = category + '|' + u;
+            if (seen[dedupKey]) return;
+            seen[dedupKey] = true;
+            list.push({
+                category: category,
+                label: label,
+                src: u,
+                isDoorlock: Boolean(isDoorlock),
+                renderable: isWebRenderablePhoto(u)
+            });
+        }
+
+        if (order.pickupPhotoUri) pushOne('pickup', '🚪 픽업 인증', order.pickupPhotoUri, false);
+        if (order.returnPhotoUri) pushOne('return', '🏠 귀가 완료', order.returnPhotoUri, false);
+
+        var receipts = [];
+        if (order.receiptImageUri) receipts.push(order.receiptImageUri);
+        if (Array.isArray(order.extraReceiptImageUris)) {
+            order.extraReceiptImageUris.forEach(function (u) {
+                if (u && receipts.indexOf(u) === -1) receipts.push(u);
+            });
+        }
+        receipts.forEach(function (u, idx) {
+            pushOne('receipt', '🧾 영수증' + (receipts.length > 1 ? ' #' + (idx + 1) : ''), u, false);
+        });
+
+        var prescriptions = [];
+        if (order.prescriptionImageUri) prescriptions.push(order.prescriptionImageUri);
+        if (Array.isArray(order.extraPrescriptionImageUris)) {
+            order.extraPrescriptionImageUris.forEach(function (u) {
+                if (u && prescriptions.indexOf(u) === -1) prescriptions.push(u);
+            });
+        }
+        prescriptions.forEach(function (u, idx) {
+            pushOne('prescription', '💊 처방전/약봉투' + (prescriptions.length > 1 ? ' #' + (idx + 1) : ''), u, false);
+        });
+
+        if (order.doorlockPhotoUri) pushOne('doorlock', '🔐 도어락/출입 사진', order.doorlockPhotoUri, true);
+        return list;
+    }
+
+    function ensureAdminPhotoLightbox() {
+        var box = document.getElementById('admin-photo-lightbox');
+        if (box) return box;
+        box = document.createElement('div');
+        box.id = 'admin-photo-lightbox';
+        box.innerHTML =
+            '<div style="display:flex;align-items:center;justify-content:space-between;width:100%;max-width:960px;color:#f8fafc;gap:12px;">' +
+            '  <div id="admin-lightbox-caption" style="font-size:14px;font-weight:800;"></div>' +
+            '  <div style="display:flex;align-items:center;gap:8px;">' +
+            '    <a id="admin-lightbox-open-tab" href="#" target="_blank" rel="noopener" style="display:none;background:#1e293b;color:#38bdf8;border:1px solid #334155;border-radius:8px;padding:6px 11px;font-size:12px;font-weight:700;text-decoration:none;">↗ 원본 열기</a>' +
+            '    <button type="button" id="admin-lightbox-close" style="background:#ef4444;color:#ffffff;border:none;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:800;cursor:pointer;">✕ 닫기</button>' +
+            '  </div>' +
+            '</div>' +
+            '<img id="admin-lightbox-img" alt="첨부 사진 확대 보기">';
+        box.addEventListener('click', function (e) {
+            if (e.target === box) window.closeAdminPhotoLightbox();
+        });
+        document.body.appendChild(box);
+        var closeBtn = document.getElementById('admin-lightbox-close');
+        if (closeBtn) closeBtn.addEventListener('click', window.closeAdminPhotoLightbox);
+        return box;
+    }
+
+    window.openAdminPhotoLightbox = function (src, caption) {
+        if (!isWebRenderablePhoto(src)) return;
+        var box = ensureAdminPhotoLightbox();
+        var img = document.getElementById('admin-lightbox-img');
+        var cap = document.getElementById('admin-lightbox-caption');
+        var openTab = document.getElementById('admin-lightbox-open-tab');
+        if (img) img.src = src;
+        if (cap) cap.textContent = caption || '첨부 사진';
+        if (openTab) {
+            if (String(src).indexOf('http') === 0) {
+                openTab.href = src;
+                openTab.style.display = 'inline-block';
+            } else {
+                openTab.style.display = 'none';
+            }
+        }
+        box.classList.add('open');
+    };
+
+    window.closeAdminPhotoLightbox = function () {
+        var box = document.getElementById('admin-photo-lightbox');
+        if (box) box.classList.remove('open');
+    };
+
+    function createPhotoCardElement(photoItem) {
+        var card = document.createElement('div');
+        card.className = 'inspect-photo-card';
+
+        var wrap = document.createElement('div');
+        wrap.className = 'inspect-photo-thumb-wrap';
+
+        var cap = document.createElement('div');
+        cap.className = 'inspect-photo-caption';
+        var capLabel = document.createElement('span');
+        capLabel.textContent = photoItem.label;
+        cap.appendChild(capLabel);
+
+        if (!photoItem.renderable) {
+            wrap.style.background = '#f1f5f9';
+            wrap.style.cursor = 'default';
+            wrap.innerHTML = '<div style="padding:10px;text-align:center;font-size:11px;color:#64748b;font-weight:700;">📱 기기 로컬 경로<br><span style="font-size:10px;font-weight:500;">(클라우드 동기화 대기)</span></div>';
+            card.appendChild(wrap);
+            card.appendChild(cap);
+            return card;
+        }
+
+        var img = document.createElement('img');
+        img.className = 'inspect-photo-thumb' + (photoItem.isDoorlock ? ' blurred' : '');
+        img.src = photoItem.src;
+        img.alt = photoItem.label;
+        img.loading = 'lazy';
+        wrap.appendChild(img);
+
+        if (photoItem.isDoorlock) {
+            var revealed = false;
+            var cover = document.createElement('div');
+            cover.className = 'inspect-doorlock-cover';
+            cover.innerHTML = '<span>🔒 개인정보 보호</span><span style="background:#f59e0b;color:#0f172a;padding:3px 8px;border-radius:12px;font-size:10.5px;">클릭하여 열람</span>';
+            wrap.appendChild(cover);
+
+            var toggleBtn = document.createElement('button');
+            toggleBtn.type = 'button';
+            toggleBtn.style.cssText = 'border:none;background:#e2e8f0;color:#334155;border-radius:6px;padding:2px 6px;font-size:10px;font-weight:800;cursor:pointer;display:none;';
+            toggleBtn.textContent = '🙈 가리기';
+            cap.appendChild(toggleBtn);
+
+            cover.addEventListener('click', function (e) {
+                e.stopPropagation();
+                revealed = true;
+                img.classList.remove('blurred');
+                cover.style.display = 'none';
+                toggleBtn.style.display = 'inline-block';
+            });
+            toggleBtn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                revealed = false;
+                img.classList.add('blurred');
+                cover.style.display = 'flex';
+                toggleBtn.style.display = 'none';
+            });
+            wrap.addEventListener('click', function () {
+                if (revealed) {
+                    window.openAdminPhotoLightbox(photoItem.src, photoItem.label);
+                }
+            });
+        } else {
+            var zoomHint = document.createElement('span');
+            zoomHint.style.cssText = 'font-size:10px;color:#0284c7;font-weight:800;';
+            zoomHint.textContent = '확대 🔍';
+            cap.appendChild(zoomHint);
+            wrap.addEventListener('click', function () {
+                window.openAdminPhotoLightbox(photoItem.src, photoItem.label);
+            });
+        }
+
+        card.appendChild(wrap);
+        card.appendChild(cap);
+        return card;
+    }
+
+    /**
+     * 📄 리포트 모달 하단 첨부 사진(픽업·귀가·영수증·처방전) 미리보기
+     */
+    window.renderReportAttachedPhotos = function (order) {
+        var box = document.getElementById('report-attached-photos-preview');
+        if (!box) return;
+        box.innerHTML = '';
+
+        var photos = collectOrderPhotos(order).filter(function (p) { return !p.isDoorlock; });
+        var wrapper = document.createElement('div');
+        wrapper.style.cssText = 'background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;';
+
+        var title = document.createElement('div');
+        title.style.cssText = 'font-size:12px;font-weight:800;color:#0f172a;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;';
+        title.innerHTML = '<span>📸 가드 첨부 현장 사진 · 영수증 · 처방전 (' + photos.length + '장)</span>' +
+            '<span style="font-size:11px;color:#64748b;font-weight:600;">클릭 시 크게 보기</span>';
+        wrapper.appendChild(title);
+
+        if (photos.length === 0) {
+            var empty = document.createElement('div');
+            empty.style.cssText = 'font-size:12px;color:#64748b;padding:8px 0;';
+            empty.textContent = '아직 가드 앱에서 업로드된 픽업·영수증·처방전·귀가 사진이 없습니다.';
+            wrapper.appendChild(empty);
+        } else {
+            var grid = document.createElement('div');
+            grid.className = 'inspect-photo-grid';
+            photos.forEach(function (p) {
+                grid.appendChild(createPhotoCardElement(p));
+            });
+            wrapper.appendChild(grid);
+        }
+
+        box.appendChild(wrapper);
+    };
+
+    /* =========================================================================
+     * 🔎 오더 통합 검수 모달 (사진 갤러리 + 도어락 프라이버시 + 실시간 1:1 안심톡)
+     * ========================================================================= */
+    var orderInspectChatUnsub = null;
+    var activeInspectOrderId = null;
+
+    function detachInspectChatListener() {
+        if (typeof orderInspectChatUnsub === 'function') {
+            try { orderInspectChatUnsub(); } catch (e) {}
+        }
+        orderInspectChatUnsub = null;
+    }
+
+    function ensureOrderInspectModal() {
+        var modal = document.getElementById('order-inspect-modal');
+        if (modal) return modal;
+
+        modal = document.createElement('div');
+        modal.id = 'order-inspect-modal';
+        modal.className = 'modal-overlay';
+        modal.style.display = 'none';
+        modal.innerHTML =
+            '<div class="modal-box">' +
+            '  <div class="modal-header">' +
+            '    <h3 id="inspect-modal-title">📸 오더 현장 사진 & 1:1 안심톡 관제</h3>' +
+            '    <span class="modal-close" id="inspect-modal-close-x">✕</span>' +
+            '  </div>' +
+            '  <div id="inspect-modal-badges" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>' +
+            '  <div id="inspect-modal-summary" class="inspect-summary-grid"></div>' +
+            '  <div class="inspect-section-title">' +
+            '    <span>📸 현장 인증 사진 · 영수증 · 처방전 · 도어락</span>' +
+            '    <span id="inspect-photo-count" style="font-size:12px;color:#0284c7;">0장</span>' +
+            '  </div>' +
+            '  <div id="inspect-photo-container"></div>' +
+            '  <div class="inspect-section-title">' +
+            '    <span>💬 보호자 ↔ 가드 실시간 1:1 안심톡 관제 (읽기 전용)</span>' +
+            '    <span id="inspect-chat-status" style="font-size:11.5px;color:#64748b;font-weight:700;">연결 대기 중...</span>' +
+            '  </div>' +
+            '  <div id="inspect-chat-box" class="inspect-chat-box"></div>' +
+            '  <div class="btn-group" style="margin-top:14px;justify-content:flex-end;">' +
+            '    <button type="button" class="btn-action" style="background:#0284c7;" id="inspect-open-report-btn">📄 리포트 열기</button>' +
+            '    <button type="button" class="btn-action" style="background:#475569;" id="inspect-modal-close-btn">닫기</button>' +
+            '  </div>' +
+            '</div>';
+
+        modal.addEventListener('click', function (e) {
+            if (e.target === modal) window.closeOrderInspectModal();
+        });
+        document.body.appendChild(modal);
+
+        var closeX = document.getElementById('inspect-modal-close-x');
+        var closeBtn = document.getElementById('inspect-modal-close-btn');
+        var repBtn = document.getElementById('inspect-open-report-btn');
+        if (closeX) closeX.addEventListener('click', window.closeOrderInspectModal);
+        if (closeBtn) closeBtn.addEventListener('click', window.closeOrderInspectModal);
+        if (repBtn) {
+            repBtn.addEventListener('click', function () {
+                var oid = activeInspectOrderId;
+                window.closeOrderInspectModal();
+                if (oid && typeof window.openReportModal === 'function') {
+                    window.openReportModal(oid);
+                }
+            });
+        }
+        return modal;
+    }
+
+    window.closeOrderInspectModal = function () {
+        detachInspectChatListener();
+        activeInspectOrderId = null;
+        var modal = document.getElementById('order-inspect-modal');
+        if (modal) modal.style.display = 'none';
+    };
+
+    window.openOrderInspectModal = function (orderId) {
+        if (!orderId || typeof ordersData === 'undefined' || !Array.isArray(ordersData)) return;
+        var order = ordersData.find(function (o) { return o && String(o.id) === String(orderId); });
+        if (!order) {
+            alert('해당 오더 정보를 찾을 수 없습니다: ' + orderId);
+            return;
+        }
+
+        detachInspectChatListener();
+        activeInspectOrderId = String(order.id);
+        var modal = ensureOrderInspectModal();
+
+        var titleEl = document.getElementById('inspect-modal-title');
+        if (titleEl) {
+            titleEl.textContent = '📸 [' + order.id + '] ' + (order.pet || '아이') + ' (' + (order.owner || '보호자') + ') 검수·안심톡';
+        }
+
+        // 배지 영역
+        var badgesEl = document.getElementById('inspect-modal-badges');
+        if (badgesEl) {
+            var bHtml = [];
+            bHtml.push('<span class="badge ' + (order.isCancelled ? 'badge-red' : (order.isCompleted ? 'badge-active' : 'badge-pending')) + '">' + escHtml(order.status || '진행중') + '</span>');
+            if (order.isTestOrder) bHtml.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;">🧪 테스트(0원)</span>');
+            if (Number(order.extraWaitingMinutes) > 0) bHtml.push('<span class="badge" style="background:#fef3c7;color:#92400e;">⏱️ 초과대기 +' + Number(order.extraWaitingMinutes) + '분</span>');
+            if (order.isSettled) bHtml.push('<span class="badge" style="background:#dcfce7;color:#166534;">✓ 정산완료' + (order.settledRequestId ? ' (' + escHtml(order.settledRequestId) + ')' : '') + '</span>');
+            badgesEl.innerHTML = bHtml.join('');
+        }
+
+        // 요약 메타 정보
+        var sumEl = document.getElementById('inspect-modal-summary');
+        if (sumEl) {
+            var phoneDigits = String(order.phone || '').replace(/[^0-9+]/g, '');
+            var phoneHtml = phoneDigits.length >= 9
+                ? '<a href="tel:' + escHtml(phoneDigits) + '" style="color:#0284c7;text-decoration:none;">' + escHtml(order.phone) + ' 📞</a>'
+                : escHtml(order.phone || '-');
+            var arrivedText = Number(order.hospitalArrivedAt) > 0 ? fmtTime(order.hospitalArrivedAt) : '미도착/미기록';
+            var extraWaitText = Number(order.extraWaitingMinutes) > 0 ? ('+' + Number(order.extraWaitingMinutes) + '분') : '없음 (기본 40분 내)';
+            sumEl.innerHTML =
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">보호자 연락처</span><span class="inspect-summary-val">' + phoneHtml + '</span></div>' +
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">배차 가드 / 차량</span><span class="inspect-summary-val">' + escHtml(order.guard || '-') + (order.vehicleInfo ? ' · ' + escHtml(order.vehicleInfo) : '') + '</span></div>' +
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">예약 시각 / 금액</span><span class="inspect-summary-val">' + escHtml(order.time || '-') + ' · ' + escHtml(order.price || '-') + '</span></div>' +
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">목적지 (병원)</span><span class="inspect-summary-val">' + escHtml(order.hospital || '-') + '</span></div>' +
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">병원 도착 / 초과대기</span><span class="inspect-summary-val">' + escHtml(arrivedText) + ' / ' + escHtml(extraWaitText) + '</span></div>' +
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">픽업 출발지</span><span class="inspect-summary-val">' + escHtml(order.pickup || '-') + '</span></div>';
+        }
+
+        // 사진 갤러리
+        var photos = collectOrderPhotos(order);
+        var countEl = document.getElementById('inspect-photo-count');
+        if (countEl) countEl.textContent = photos.length + '장 첨부됨';
+
+        var photoContainer = document.getElementById('inspect-photo-container');
+        if (photoContainer) {
+            photoContainer.innerHTML = '';
+            if (photos.length === 0) {
+                photoContainer.innerHTML = '<div style="padding:18px;text-align:center;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;color:#64748b;font-size:12.5px;">아직 첨부된 현장 인증 사진·영수증·처방전·도어락 사진이 없습니다.</div>';
+            } else {
+                var grid = document.createElement('div');
+                grid.className = 'inspect-photo-grid';
+                photos.forEach(function (p) {
+                    grid.appendChild(createPhotoCardElement(p));
+                });
+                photoContainer.appendChild(grid);
+            }
+        }
+
+        // 실시간 1:1 안심톡 관제 구독
+        var chatBox = document.getElementById('inspect-chat-box');
+        var chatStatus = document.getElementById('inspect-chat-status');
+        if (chatBox) {
+            chatBox.innerHTML = '<div style="text-align:center;color:#64748b;font-size:12px;padding:18px;">💬 실시간 안심톡 대화 내역을 불러오는 중...</div>';
+        }
+        if (chatStatus) chatStatus.textContent = '실시간 구독 연결 중...';
+
+        if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) {
+            if (chatStatus) chatStatus.textContent = 'Firebase 미연결';
+            if (chatBox) chatBox.innerHTML = '<div style="text-align:center;color:#94a3b8;font-size:12px;padding:16px;">Cloud DB 연결 후 대화 내역을 볼 수 있습니다.</div>';
+        } else if (!isCloudAdminSignedIn()) {
+            if (chatStatus) chatStatus.textContent = '🔒 DB 로그인 필요';
+            if (chatBox) chatBox.innerHTML = '<div style="text-align:center;color:#b45309;font-size:12px;padding:16px;">상단 [☁️ DB 로그인] 후 1:1 안심톡 대화 내역을 실시간으로 열람할 수 있습니다.</div>';
+        } else {
+            try {
+                var db = firebase.firestore();
+                orderInspectChatUnsub = db.collection('orders')
+                    .doc(String(order.id))
+                    .collection('chats')
+                    .orderBy('createdAt')
+                    .onSnapshot(function (snap) {
+                        if (!chatBox) return;
+                        chatBox.innerHTML = '';
+                        if (snap.empty) {
+                            if (chatStatus) chatStatus.textContent = '🟢 실시간 감시 중 (대화 0건)';
+                            chatBox.innerHTML = '<div style="text-align:center;color:#64748b;font-size:12px;padding:22px;">아직 주고받은 1:1 안심톡 메시지가 없습니다.</div>';
+                            return;
+                        }
+                        if (chatStatus) chatStatus.textContent = '🟢 실시간 감시 중 (' + snap.size + '건)';
+                        snap.forEach(function (doc) {
+                            var m = doc.data() || {};
+                            var isDriver = Boolean(m.isDriver);
+                            var row = document.createElement('div');
+                            row.className = 'inspect-chat-row ' + (isDriver ? 'driver' : 'guardian');
+
+                            var meta = document.createElement('div');
+                            meta.className = 'inspect-chat-meta';
+                            var roleTag = isDriver ? '🚗 가드' : '👤 보호자';
+                            var timeLabel = m.timestamp || (m.createdAt ? fmtTime(m.createdAt) : '');
+                            meta.textContent = roleTag + ' · ' + (m.senderName || (isDriver ? '담당 가드' : '보호자')) + (timeLabel ? ' (' + timeLabel + ')' : '');
+                            row.appendChild(meta);
+
+                            var bubble = document.createElement('div');
+                            bubble.className = 'inspect-chat-bubble';
+                            if (m.messageText) {
+                                var textSpan = document.createElement('div');
+                                textSpan.textContent = String(m.messageText);
+                                bubble.appendChild(textSpan);
+                            }
+                            if (m.photoUri && isWebRenderablePhoto(m.photoUri)) {
+                                var cImg = document.createElement('img');
+                                cImg.className = 'inspect-chat-photo';
+                                cImg.src = m.photoUri;
+                                cImg.alt = '안심톡 첨부 사진';
+                                cImg.addEventListener('click', function () {
+                                    window.openAdminPhotoLightbox(m.photoUri, (m.senderName || '안심톡') + ' 첨부 사진');
+                                });
+                                bubble.appendChild(cImg);
+                            }
+                            row.appendChild(bubble);
+                            chatBox.appendChild(row);
+                        });
+                        chatBox.scrollTop = chatBox.scrollHeight;
+                    }, function (err) {
+                        if (chatStatus) chatStatus.textContent = '⚠️ 구독 오류';
+                        if (chatBox) {
+                            chatBox.innerHTML = '<div style="text-align:center;color:#dc2626;font-size:12px;padding:16px;">안심톡 불러오기 실패: ' + escHtml(err && err.message ? err.message : err) + '</div>';
+                        }
+                    });
+            } catch (e) {
+                if (chatStatus) chatStatus.textContent = '⚠️ 오류';
+            }
+        }
+
+        modal.style.display = 'flex';
+    };
+
+    // ESC 키로 라이트박스 또는 검수 모달 닫기
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            var lb = document.getElementById('admin-photo-lightbox');
+            if (lb && lb.classList.contains('open')) {
+                window.closeAdminPhotoLightbox();
+                return;
+            }
+            if (activeInspectOrderId) {
+                window.closeOrderInspectModal();
+            }
+        }
+    });
 
     function attachFirestoreOpsListeners() {
         if (listenersAttached) return;
@@ -1792,6 +2546,198 @@
         }
     }
 
+    /* =========================================================================
+     * 🔔 실시간 관제 알림음 (Web Audio API) & 플로팅 토스트 배너
+     * ========================================================================= */
+    var SOUND_PREF_KEY = 'baldong_admin_sound_enabled';
+    var adminAudioCtx = null;
+    var ordersAlertInitialized = false;
+    var seenOrderIds = {};
+    var ordersEventAttached = false;
+
+    function isAdminSoundEnabled() {
+        try {
+            var v = localStorage.getItem(SOUND_PREF_KEY);
+            return v === null ? true : (v !== 'false');
+        } catch (e) {
+            return true;
+        }
+    }
+
+    function ensureAudioContext() {
+        try {
+            var Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return null;
+            if (!adminAudioCtx) adminAudioCtx = new Ctx();
+            if (adminAudioCtx.state === 'suspended' && typeof adminAudioCtx.resume === 'function') {
+                adminAudioCtx.resume().catch(function () {});
+            }
+            return adminAudioCtx;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function playAdminAlertTone(kind) {
+        if (!isAdminSoundEnabled()) return;
+        var ctx = ensureAudioContext();
+        if (!ctx) return;
+        try {
+            var now = ctx.currentTime;
+            var pattern;
+            if (kind === 'sos') {
+                pattern = [
+                    { f: 880, t: 0.00, d: 0.14, g: 0.24, type: 'sawtooth' },
+                    { f: 660, t: 0.16, d: 0.14, g: 0.24, type: 'sawtooth' },
+                    { f: 880, t: 0.32, d: 0.18, g: 0.26, type: 'sawtooth' }
+                ];
+            } else if (kind === 'settlement') {
+                pattern = [
+                    { f: 784, t: 0.00, d: 0.12, g: 0.18, type: 'triangle' },
+                    { f: 1046.5, t: 0.14, d: 0.22, g: 0.20, type: 'triangle' }
+                ];
+            } else if (kind === 'ping') {
+                pattern = [
+                    { f: 660, t: 0.00, d: 0.11, g: 0.14, type: 'sine' }
+                ];
+            } else {
+                // 신규 오더 접수: 밝은 2음 차임벨
+                pattern = [
+                    { f: 587.33, t: 0.00, d: 0.13, g: 0.18, type: 'sine' },
+                    { f: 880.0, t: 0.14, d: 0.24, g: 0.20, type: 'sine' }
+                ];
+            }
+
+            pattern.forEach(function (note) {
+                var osc = ctx.createOscillator();
+                var gain = ctx.createGain();
+                osc.type = note.type || 'sine';
+                osc.frequency.setValueAtTime(note.f, now + note.t);
+                gain.gain.setValueAtTime(0.001, now + note.t);
+                gain.gain.exponentialRampToValueAtTime(note.g || 0.18, now + note.t + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + note.t + note.d);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + note.t);
+                osc.stop(now + note.t + note.d + 0.02);
+            });
+        } catch (e) {}
+    }
+
+    function ensureToastStack() {
+        var stack = document.getElementById('admin-live-toast-stack');
+        if (stack) return stack;
+        stack = document.createElement('div');
+        stack.id = 'admin-live-toast-stack';
+        document.body.appendChild(stack);
+        return stack;
+    }
+
+    function showAdminLiveToast(title, body, kind, onClickAction) {
+        var stack = ensureToastStack();
+        var toast = document.createElement('div');
+        var cls = 'admin-live-toast';
+        if (kind === 'sos') cls += ' toast-sos';
+        else if (kind === 'settlement') cls += ' toast-settlement';
+        else if (kind === 'success') cls += ' toast-success';
+        else cls += ' toast-order';
+        toast.className = cls;
+
+        var content = document.createElement('div');
+        content.style.cssText = 'flex:1;min-width:0;' + (typeof onClickAction === 'function' ? 'cursor:pointer;' : '');
+        content.innerHTML =
+            '<div style="font-weight:900;font-size:13px;margin-bottom:2px;">' + escHtml(title) + '</div>' +
+            '<div style="font-size:12px;opacity:0.92;word-break:break-word;">' + escHtml(body) + '</div>';
+        if (typeof onClickAction === 'function') {
+            content.addEventListener('click', function () {
+                try { onClickAction(); } catch (e) {}
+                if (toast.parentNode) toast.parentNode.removeChild(toast);
+            });
+        }
+
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.textContent = '✕';
+        closeBtn.style.cssText = 'background:transparent;border:none;color:#ffffff;opacity:0.8;font-size:14px;font-weight:800;cursor:pointer;padding:0 2px;line-height:1;';
+        closeBtn.addEventListener('click', function () {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        });
+
+        toast.appendChild(content);
+        toast.appendChild(closeBtn);
+        stack.appendChild(toast);
+
+        var ttl = (kind === 'sos') ? 16000 : 8500;
+        setTimeout(function () {
+            if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, ttl);
+    }
+
+    function syncSoundToggleButtonUi() {
+        var btn = document.getElementById('admin-sound-toggle-btn');
+        if (!btn) return;
+        var enabled = isAdminSoundEnabled();
+        btn.textContent = enabled ? '🔔 알림음 ON' : '🔕 알림음 OFF';
+        btn.style.background = enabled ? '#0f172a' : '#94a3b8';
+        btn.style.color = '#ffffff';
+    }
+
+    window.toggleAdminAlertSound = function () {
+        var next = !isAdminSoundEnabled();
+        try {
+            localStorage.setItem(SOUND_PREF_KEY, next ? 'true' : 'false');
+        } catch (e) {}
+        syncSoundToggleButtonUi();
+        if (next) {
+            playAdminAlertTone('ping');
+            showAdminLiveToast('🔔 실시간 관제 알림음 켜짐', '신규 오더 · 긴급 SOS · 정산 신청 시 즉시 알림음이 울립니다.', 'success');
+        } else {
+            showAdminLiveToast('🔕 실시간 관제 알림음 꺼짐', '소리 알림이 꺼졌습니다. (화면 배너는 계속 표시됩니다.)', 'order');
+        }
+    };
+
+    function initAdminLiveAlerts() {
+        syncSoundToggleButtonUi();
+
+        // 최초 사용자 클릭/터치 시 AudioContext 사전 활성화 (브라우저 자동재생 정책 대응)
+        var unlockOnce = function () {
+            if (isAdminSoundEnabled()) ensureAudioContext();
+            document.removeEventListener('pointerdown', unlockOnce);
+            document.removeEventListener('keydown', unlockOnce);
+        };
+        document.addEventListener('pointerdown', unlockOnce, { passive: true });
+        document.addEventListener('keydown', unlockOnce, { passive: true });
+
+        if (!ordersEventAttached) {
+            ordersEventAttached = true;
+            window.addEventListener('baldong:orders-synced', function (ev) {
+                var list = (ev && Array.isArray(ev.detail)) ? ev.detail : [];
+                if (!ordersAlertInitialized) {
+                    list.forEach(function (o) { if (o && o.id) seenOrderIds[String(o.id)] = true; });
+                    ordersAlertInitialized = true;
+                    return;
+                }
+                var newOrders = list.filter(function (o) {
+                    return o && o.id && !seenOrderIds[String(o.id)];
+                });
+                list.forEach(function (o) { if (o && o.id) seenOrderIds[String(o.id)] = true; });
+
+                if (newOrders.length > 0) {
+                    var newest = newOrders[0];
+                    playAdminAlertTone('order');
+                    var titlePrefix = newest.isTestOrder ? '🧪 신규 테스트 오더 접수' : '🆕 신규 오더 실시간 접수!';
+                    var bodyText = '[' + newest.id + '] ' + (newest.pet || '아이') + ' (' + (newest.owner || '보호자') + ') · ' +
+                        (newest.hospital || '동물병원') + ' · ' + (newest.price || '') +
+                        (newOrders.length > 1 ? (' 외 ' + (newOrders.length - 1) + '건') : '');
+                    showAdminLiveToast(titlePrefix, bodyText, 'order', function () {
+                        if (typeof window.switchPanel === 'function') window.switchPanel('orders');
+                        if (typeof window.openOrderInspectModal === 'function') window.openOrderInspectModal(newest.id);
+                    });
+                }
+            });
+        }
+    }
+
     function bootstrapMobileAndSyncEnhancements() {
         injectMobileAdminStyles();
         ensureMobileCloudControls();
@@ -1802,6 +2748,7 @@
         overrideCrudWithCloudSync();
         wrapAllTableRenderers();
         syncMobileDbStatusControls(detectCurrentDbUiState(), lastDbDetail);
+        initAdminLiveAlerts();
         attachFirestoreOpsListeners();
     }
 

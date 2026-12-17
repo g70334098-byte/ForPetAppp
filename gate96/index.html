@@ -1170,10 +1170,21 @@
         <div id="panel-orders" class="content-panel active-panel" style="display: block !important;">
             <div class="panel-header">
                 <div class="panel-title">📋 실시간 오더 관제 & 가드 배차 현황</div>
-                <div class="search-box">
+                <div class="search-box" style="flex-wrap:wrap; gap:8px;">
                     <input type="text" id="order-search" placeholder="고객명, 아이이름, 병원 검색..." onkeyup="renderOrdersTable()">
+                    <button type="button" id="admin-sound-toggle-btn" class="btn-action" style="background:#0f172a; color:#f8fafc;" onclick="if(window.toggleAdminAlertSound) window.toggleAdminAlertSound()">🔔 알림음 ON</button>
                     <button class="btn-action btn-green" onclick="openAddOrderModal()">➕ 신규 오더 수동 등록</button>
                 </div>
+            </div>
+
+            <!-- 상태별 원터치 필터 바 -->
+            <div id="order-status-filter-bar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; align-items:center;">
+                <button type="button" class="order-filter-chip active" data-filter="ALL" onclick="setOrderStatusFilter('ALL')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #0284c7; background:#0284c7; color:#ffffff; font-size:12px; font-weight:700; cursor:pointer;">전체 <span data-count="ALL">0</span></button>
+                <button type="button" class="order-filter-chip" data-filter="PENDING" onclick="setOrderStatusFilter('PENDING')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #f59e0b; background:#fffbeb; color:#b45309; font-size:12px; font-weight:700; cursor:pointer;">⏳ 배차대기 <span data-count="PENDING">0</span></button>
+                <button type="button" class="order-filter-chip" data-filter="ACTIVE" onclick="setOrderStatusFilter('ACTIVE')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #38bdf8; background:#f0f9ff; color:#0369a1; font-size:12px; font-weight:700; cursor:pointer;">🚗 진행중 <span data-count="ACTIVE">0</span></button>
+                <button type="button" class="order-filter-chip" data-filter="COMPLETED" onclick="setOrderStatusFilter('COMPLETED')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #22c55e; background:#f0fdf4; color:#15803d; font-size:12px; font-weight:700; cursor:pointer;">✅ 완료 <span data-count="COMPLETED">0</span></button>
+                <button type="button" class="order-filter-chip" data-filter="CANCELLED" onclick="setOrderStatusFilter('CANCELLED')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #f87171; background:#fef2f2; color:#b91c1c; font-size:12px; font-weight:700; cursor:pointer;">❌ 취소 <span data-count="CANCELLED">0</span></button>
+                <button type="button" class="order-filter-chip" data-filter="TEST" onclick="setOrderStatusFilter('TEST')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #a855f7; background:#faf5ff; color:#7e22ce; font-size:12px; font-weight:700; cursor:pointer;">🧪 테스트(0원) <span data-count="TEST">0</span></button>
             </div>
 
             <table>
@@ -1568,6 +1579,8 @@
                 <input type="text" id="report-final-price" value="35,000원">
             </div>
 
+            <div id="report-attached-photos-preview" style="margin-bottom:14px;"></div>
+
             <div class="btn-group">
                 <button class="btn-action btn-green" style="padding:10px 18px; font-size:13px;" onclick="saveReportFromModal()">📤 리포트 저장 & 고객 앱 전송</button>
                 <button class="btn-action btn-danger" style="padding:10px 18px; font-size:13px; background:#dc2626;" onclick="deleteReportOnlyFromModal()">🗑️ 리포트 삭제</button>
@@ -1776,6 +1789,16 @@
             <div class="form-group">
                 <label>가드 어플 로그인 계정 ID</label>
                 <input type="text" id="form-guard-account-id" placeholder="예: driver 또는 guard4">
+            </div>
+
+            <div class="form-group" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:10px 12px;">
+                <label style="color:#1e40af; font-weight:800;">🔐 가드 어플 개별 로그인 비밀번호(PIN) 설정</label>
+                <input type="password" id="form-guard-pin" placeholder="변경할 새 비밀번호 입력 (비워두면 기존 비밀번호 유지)" autocomplete="new-password" style="margin-top:4px;">
+                <label style="display:flex; align-items:center; gap:6px; margin-top:8px; font-size:11.5px; color:#1e3a8a; font-weight:600; cursor:pointer;">
+                    <input type="checkbox" id="form-guard-pin-reset" style="width:auto; margin:0;">
+                    <span>개별 비밀번호 해제 (공통 기본 비밀번호로 초기화)</span>
+                </label>
+                <div style="font-size:11px; color:#3b82f6; margin-top:4px;">💡 입력 시 Salted SHA-256 해시로 암호화되어 Firestore에 저장되며 가드 앱 로그인에 즉시 반영됩니다.</div>
             </div>
 
             <div class="form-group">
@@ -3142,7 +3165,7 @@
                         snapshot.forEach(doc => {
                             const d = doc.data();
                             const orderId = d.id || doc.id;
-                            const priceStr = d.estimatedPrice || "30,000원";
+                            const priceStr = d.estimatedPrice || "33,000원";
                             const wonMatch = String(priceStr).match(/([\d,]+)\s*원/);
                             const firstNumMatch = wonMatch || String(priceStr).match(/([\d,]+)/);
                             const numericPrice = firstNumMatch ? (parseInt(firstNumMatch[1].replace(/,/g, ''), 10) || 0) : 0;
@@ -3154,9 +3177,23 @@
                                 rawStatus.includes("취소") ||
                                 rawStatus.includes("환불") ||
                                 cancelReason.length > 0;
+                            const symptomStr = String(d.symptomNote || "");
+                            const isTestOrder = !isCancelled && (
+                                String(priceStr).includes("미결제") ||
+                                String(priceStr).includes("테스트") ||
+                                symptomStr.includes("미결제테스트") ||
+                                numericPrice === 0
+                            );
                             const statusStr = isCancelled
                                 ? (cancelReason && !rawStatus.includes(cancelReason) ? `❌ 예약 취소 (사유: ${cancelReason})` : rawStatus)
                                 : rawStatus;
+                            const extraReceipts = Array.isArray(d.extraReceiptImageUris)
+                                ? d.extraReceiptImageUris.filter(u => typeof u === 'string' && u.trim().length > 0)
+                                : [];
+                            const extraPrescriptions = Array.isArray(d.extraPrescriptionImageUris)
+                                ? d.extraPrescriptionImageUris.filter(u => typeof u === 'string' && u.trim().length > 0)
+                                : [];
+                            const createdAtMs = Number(d.createdAt) || Number(d.updatedAt) || 0;
 
                             cloudOrders.push({
                                 id: orderId,
@@ -3171,17 +3208,31 @@
                                 status: statusStr,
                                 dispatchStatus: d.dispatchStatus || "",
                                 cancelReason: cancelReason,
+                                isCompleted: Boolean(d.isCompleted) || statusStr.includes("귀가 완료") || statusStr.includes("정산 완료"),
+                                isCancelled: isCancelled,
+                                isTestOrder: isTestOrder,
                                 guard: d.assignedGuardName || d.vehicleInfo || "발동 케어카",
+                                vehicleInfo: d.vehicleInfo || "",
                                 price: isCancelled ? "0원 (취소 환불)" : priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
+                                pickupPhotoUri: d.pickupPhotoUri || "",
+                                returnPhotoUri: d.returnPhotoUri || "",
                                 receiptImageUri: d.receiptImageUri || "",
+                                extraReceiptImageUris: extraReceipts,
                                 prescriptionImageUri: d.prescriptionImageUri || "",
-                                doorlockPhotoUri: d.doorlockPhotoUri || ""
+                                extraPrescriptionImageUris: extraPrescriptions,
+                                doorlockPhotoUri: d.doorlockPhotoUri || "",
+                                extraWaitingMinutes: Number(d.extraWaitingMinutes) || 0,
+                                hospitalArrivedAt: Number(d.hospitalArrivedAt) || 0,
+                                isSettled: Boolean(d.isSettled),
+                                settledRequestId: d.settledRequestId || "",
+                                createdAt: createdAtMs,
+                                updatedAt: Number(d.updatedAt) || createdAtMs
                             });
 
-                            // 📊 실제 접수/완료 오더만 매출 관리 & 결제 정산 내역에 실시간 반영 (취소/환불 오더는 매출에서 제외)
-                            if (!isCancelled) {
+                            // 📊 실제 유료 접수/완료 오더만 매출 관리 & 정산 내역에 반영 (취소/환불 및 미결제 0원 테스트 주문 제외)
+                            if (!isCancelled && !isTestOrder) {
                                 const usedPts = Number(d.usedPoints) || 0;
                                 autoSales.push({
                                     date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
@@ -3192,17 +3243,26 @@
                                     discount: usedPts > 0 ? ("-" + usedPts.toLocaleString() + " P") : "0 원",
                                     final: numericPrice,
                                     method: "💳 카드 자동 가결제",
-                                    status: (d.isCompleted || statusStr.includes("완료")) ? "정산 완료" : "가결제 승인"
+                                    status: (d.isCompleted || statusStr.includes("귀가 완료") || statusStr.includes("정산 완료")) ? "정산 완료" : "가결제 승인",
+                                    createdAt: createdAtMs
                                 });
                             }
                         });
+
+                        // 최신 접수순 정렬 (createdAt 내림차순 -> updatedAt -> ID)
+                        cloudOrders.sort((a, b) => (b.createdAt - a.createdAt) || (b.updatedAt - a.updatedAt) || String(b.id).localeCompare(String(a.id)));
+                        autoSales.sort((a, b) => (b.createdAt - a.createdAt) || String(b.id).localeCompare(String(a.id)));
+
                         ordersData = cloudOrders;
                         salesData = autoSales;
                         localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
                         localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
                         renderOrdersTable();
                         renderSalesTable();
-                        console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", ordersData.length, "건");
+                        try {
+                            window.dispatchEvent(new CustomEvent('baldong:orders-synced', { detail: cloudOrders }));
+                        } catch (e) {}
+                        console.log("☁️ Firestore 실시간 오더 및 매출 정산 동기화 완료:", ordersData.length, "건 (유료매출:", autoSales.length, "건)");
                     }
                 }, (err) => console.warn("Firestore orders sync:", err))
             );
@@ -3589,6 +3649,10 @@
             document.getElementById('form-guard-fee').value = '0';
             document.getElementById('form-guard-net').value = '0';
             document.getElementById('form-guard-twitch').value = 'baldong00' + (guardsData.length + 1);
+            const pinEl = document.getElementById('form-guard-pin');
+            if (pinEl) pinEl.value = '';
+            const pinResetEl = document.getElementById('form-guard-pin-reset');
+            if (pinResetEl) pinResetEl.checked = false;
             const statusEl = document.getElementById('form-guard-status');
             if (statusEl) statusEl.value = '🟢 LIVE 운행';
             openModal('guard-form-modal');
@@ -3610,6 +3674,10 @@
             document.getElementById('form-guard-fee').value = String(Number(g.fee || 0));
             document.getElementById('form-guard-net').value = String(Number(g.net || 0));
             document.getElementById('form-guard-twitch').value = g.twitchChannel || '';
+            const pinEl = document.getElementById('form-guard-pin');
+            if (pinEl) pinEl.value = '';
+            const pinResetEl = document.getElementById('form-guard-pin-reset');
+            if (pinResetEl) pinResetEl.checked = false;
             const statusEl = document.getElementById('form-guard-status');
             if (statusEl && g.status) statusEl.value = g.status;
             openModal('guard-form-modal');
@@ -3778,22 +3846,97 @@
             if (logoElem) logoElem.src = savedCustomLogo;
         }
 
+        window.currentOrderStatusFilter = window.currentOrderStatusFilter || 'ALL';
+
+        function classifyOrderBucket(o) {
+            const st = String(o.status || '');
+            const dp = String(o.dispatchStatus || '').toUpperCase();
+            if (o.isCancelled || dp === 'CANCELLED' || dp === 'REFUNDED' || st.includes('취소') || st.includes('환불')) return 'CANCELLED';
+            if (o.isCompleted || st.includes('귀가 완료') || st.includes('정산 완료')) return 'COMPLETED';
+            if (dp === 'PENDING' || dp === '배차 대기' || dp === 'REJECTED' || dp === '배차 거절' || st.includes('배차 대기') || st.includes('접수')) return 'PENDING';
+            return 'ACTIVE';
+        }
+
+        function setOrderStatusFilter(filterKey) {
+            window.currentOrderStatusFilter = filterKey || 'ALL';
+            const bar = document.getElementById('order-status-filter-bar');
+            if (bar) {
+                const activeBg = {
+                    ALL: '#0284c7', PENDING: '#d97706', ACTIVE: '#0284c7',
+                    COMPLETED: '#16a34a', CANCELLED: '#dc2626', TEST: '#9333ea'
+                };
+                const inactiveStyle = {
+                    ALL: { bg: '#f0f9ff', color: '#0369a1' },
+                    PENDING: { bg: '#fffbeb', color: '#b45309' },
+                    ACTIVE: { bg: '#f0f9ff', color: '#0369a1' },
+                    COMPLETED: { bg: '#f0fdf4', color: '#15803d' },
+                    CANCELLED: { bg: '#fef2f2', color: '#b91c1c' },
+                    TEST: { bg: '#faf5ff', color: '#7e22ce' }
+                };
+                bar.querySelectorAll('.order-filter-chip').forEach(btn => {
+                    const k = btn.getAttribute('data-filter');
+                    if (k === window.currentOrderStatusFilter) {
+                        btn.classList.add('active');
+                        btn.style.background = activeBg[k] || '#0284c7';
+                        btn.style.color = '#ffffff';
+                    } else {
+                        btn.classList.remove('active');
+                        const st = inactiveStyle[k] || { bg: '#f8fafc', color: '#334155' };
+                        btn.style.background = st.bg;
+                        btn.style.color = st.color;
+                    }
+                });
+            }
+            renderOrdersTable();
+        }
+
         // 오더 테이블 렌더링
         function renderOrdersTable() {
             const tbody = document.getElementById('order-table-body');
             if (!tbody) return;
             const searchInput = document.getElementById('order-search');
             const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            const allOrders = ordersData || [];
+
+            // 상태별 카운트 갱신
+            const counts = { ALL: allOrders.length, PENDING: 0, ACTIVE: 0, COMPLETED: 0, CANCELLED: 0, TEST: 0 };
+            allOrders.forEach(o => {
+                const b = classifyOrderBucket(o);
+                if (counts[b] !== undefined) counts[b]++;
+                if (o.isTestOrder) counts.TEST++;
+            });
+            const bar = document.getElementById('order-status-filter-bar');
+            if (bar) {
+                Object.keys(counts).forEach(k => {
+                    const el = bar.querySelector(`[data-count="${k}"]`);
+                    if (el) el.innerText = String(counts[k]);
+                });
+            }
+
             tbody.innerHTML = '';
 
-            let filtered = (ordersData || []).filter(o =>
-                (o.pet || "").toLowerCase().includes(query) ||
-                (o.owner || "").toLowerCase().includes(query) ||
-                (o.hospital || "").toLowerCase().includes(query)
-            );
+            let filtered = allOrders.filter(o => {
+                const matchesQuery = !query ||
+                    (o.id || "").toLowerCase().includes(query) ||
+                    (o.pet || "").toLowerCase().includes(query) ||
+                    (o.owner || "").toLowerCase().includes(query) ||
+                    (o.hospital || "").toLowerCase().includes(query) ||
+                    (o.guard || "").toLowerCase().includes(query);
+                if (!matchesQuery) return false;
+                const f = window.currentOrderStatusFilter || 'ALL';
+                if (f === 'ALL') return true;
+                if (f === 'TEST') return Boolean(o.isTestOrder);
+                return classifyOrderBucket(o) === f;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:26px; color:#64748b; font-size:13px;">해당 조건에 맞는 예약 오더가 없습니다.</td></tr>`;
+            }
+
+            const activeGuardsList = (typeof guardsData !== 'undefined' && Array.isArray(guardsData)) ? guardsData : [];
 
             filtered.forEach((item) => {
-                const realIdx = (ordersData || []).indexOf(item);
+                const realIdx = allOrders.indexOf(item);
                 const trimText = item.trim || (item.serviceTrim ? item.serviceTrim : (item.id === "ORD-01" ? "🚨 긴급 출동" : (item.id === "ORD-03" ? "🚗 미예약 이동 (당일)" : "📅 예약 진료 (예약 O)")));
                 let trimBadgeClass = "badge-blue";
                 if (trimText.includes("긴급")) trimBadgeClass = "badge-red";
@@ -3802,24 +3945,60 @@
                 const phoneDisplay = item.phone || "010-3786-5394";
                 const pickupDisplay = item.pickup || (item.address ? item.address : "보호자 자택");
                 const statusStr = item.status || "1. 배차 대기 중";
+                const bucket = classifyOrderBucket(item);
+                const statusBadgeClass = bucket === 'COMPLETED' ? 'badge-active' : (bucket === 'CANCELLED' ? 'badge-red' : 'badge-pending');
                 const safeId = escapeHtml(item.id || 'ORD');
                 const safePhone = escapeHtml(phoneDisplay);
 
+                const photoCount =
+                    (item.pickupPhotoUri ? 1 : 0) +
+                    (item.returnPhotoUri ? 1 : 0) +
+                    (item.receiptImageUri ? 1 : 0) +
+                    (Array.isArray(item.extraReceiptImageUris) ? item.extraReceiptImageUris.length : 0) +
+                    (item.prescriptionImageUri ? 1 : 0) +
+                    (Array.isArray(item.extraPrescriptionImageUris) ? item.extraPrescriptionImageUris.length : 0);
+
+                const extraBadges = [];
+                if (item.isTestOrder) extraBadges.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;font-size:10px;">🧪 테스트</span>');
+                if (item.extraWaitingMinutes > 0) extraBadges.push(`<span class="badge" style="background:#fef3c7;color:#b45309;font-size:10px;">⏱️ +${item.extraWaitingMinutes}분</span>`);
+                if (item.isSettled) extraBadges.push('<span class="badge" style="background:#dcfce7;color:#15803d;font-size:10px;">✓ 정산됨</span>');
+                if (photoCount > 0) extraBadges.push(`<span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;">📸 ${photoCount}장</span>`);
+
+                // 담당 가드 빠른 재배정 셀렉트 박스
+                const currentGuardLabel = item.guard || '발동 케어카';
+                let guardSelectHtml = `<span class="badge badge-blue">${escapeHtml(currentGuardLabel)}</span>`;
+                if (activeGuardsList.length > 0 && bucket !== 'CANCELLED') {
+                    const opts = [`<option value="">배차 가드 선택/변경</option>`].concat(
+                        activeGuardsList.map(g => {
+                            const gShort = String(g.name || '').replace('가드', '').trim();
+                            const isSel = currentGuardLabel && (currentGuardLabel === g.name || (gShort && currentGuardLabel.includes(gShort)));
+                            return `<option value="${escapeHtml(g.id)}" ${isSel ? 'selected' : ''}>${escapeHtml(g.name)}</option>`;
+                        })
+                    ).join('');
+                    guardSelectHtml = `
+                        <select data-order-id="${safeId}" onchange="if(this.value && window.quickReassignOrderGuard) window.quickReassignOrderGuard(this.dataset.orderId, this.value)" style="font-size:11.5px; padding:4px 6px; border-radius:6px; border:1px solid #cbd5e1; background:#f8fafc; color:#0f172a; font-weight:700; max-width:135px; cursor:pointer;">
+                            ${opts}
+                        </select>
+                    `;
+                }
+
                 const tr = document.createElement('tr');
+                if (item.isTestOrder) tr.style.background = '#faf5ff';
                 tr.innerHTML = `
-                    <td><b>${safeId}</b></td>
+                    <td><b>${safeId}</b>${extraBadges.length ? '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;">' + extraBadges.join('') + '</div>' : ''}</td>
                     <td><span class="badge ${trimBadgeClass}">${escapeHtml(trimText)}</span><br><span style="font-size:11px;">${escapeHtml(item.type || '강아지')}</span></td>
                     <td><b>${escapeHtml(item.pet || '아이')}</b><br><span style="font-size:11px; color:#64748b;">${escapeHtml(item.owner || '보호자')}</span></td>
                     <td><b style="color:#0284c7; cursor:pointer;" data-phone="${safePhone}" onclick="alert('📞 보호자 직통 전화 걸기: ' + this.dataset.phone)">${safePhone} 📞</b></td>
                     <td style="font-size:12px; max-width:180px;"><span style="color:#0f172a; font-weight:600;">📍 ${escapeHtml(pickupDisplay)}</span></td>
                     <td><b>${escapeHtml(item.hospital || '동물병원')}</b></td>
                     <td>${escapeHtml(item.time || '시간미정')}</td>
-                    <td><span class="badge ${statusStr.includes('완료') ? 'badge-active' : 'badge-pending'}">${escapeHtml(statusStr)}</span></td>
-                    <td><span class="badge badge-blue">${escapeHtml(item.guard || '발동 케어카')}</span></td>
-                    <td><b style="color:#d97706;">${escapeHtml(item.price || '30,000원')}</b></td>
+                    <td><span class="badge ${statusBadgeClass}">${escapeHtml(statusStr)}</span></td>
+                    <td>${guardSelectHtml}</td>
+                    <td><b style="color:${item.isTestOrder ? '#7e22ce' : '#d97706'};">${escapeHtml(item.price || '33,000원')}</b></td>
                     <td>
-                        <div style="display:flex; gap:4px;">
-                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0284c7;" data-order-id="${safeId}" onclick="openBodycamModal(this.dataset.orderId)">📹 바디캠 시청</button>
+                        <div style="display:flex; flex-wrap:wrap; gap:4px;">
+                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0f766e;" data-order-id="${safeId}" onclick="if(window.openOrderInspectModal) window.openOrderInspectModal(this.dataset.orderId)">📸 사진·톡${photoCount > 0 ? '(' + photoCount + ')' : ''}</button>
+                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0284c7;" data-order-id="${safeId}" onclick="openBodycamModal(this.dataset.orderId)">📹 바디캠</button>
                             <button class="btn-action" style="padding:4px 8px; font-size:11px;" data-order-id="${safeId}" onclick="openReportModal(this.dataset.orderId)">📄 리포트</button>
                             <button class="btn-action btn-gold" style="padding:4px 8px; font-size:11px;" onclick="openEditOrderModal(${realIdx})">✏️ 수정</button>
                             <button class="btn-action btn-danger" style="padding:4px 8px; font-size:11px;" onclick="deleteOrder(${realIdx})">🗑️ 삭제</button>
@@ -3830,7 +4009,10 @@
             });
 
             const kpiOrders = document.getElementById('kpi-today-orders');
-            if (kpiOrders) kpiOrders.innerText = (ordersData || []).length + " 건";
+            if (kpiOrders) {
+                const realActiveCount = allOrders.filter(o => !o.isTestOrder && !o.isCancelled).length;
+                kpiOrders.innerText = realActiveCount + " 건";
+            }
         }
 
         // 매출 정산 테이블 렌더링 (삭제 기능 및 동적 매출 합계 반영)
@@ -4487,7 +4669,10 @@
                 document.getElementById('report-order-info').value = `[${order.id}] ${order.pet} (${order.owner})`;
                 document.getElementById('report-doctor-note').value = order.doctorNote || "슬개골 2기 관절 검진 진행하였으며 관절 영양제 복용 권장.";
                 document.getElementById('report-prescription').value = order.prescription || "하루 2회 식후 영양제 복용.";
-                document.getElementById('report-final-price').value = order.price || "35,000원";
+                document.getElementById('report-final-price').value = order.price || "33,000원";
+                if (typeof window.renderReportAttachedPhotos === 'function') {
+                    window.renderReportAttachedPhotos(order);
+                }
                 document.getElementById('report-modal').style.display = 'flex';
             }
         }
@@ -4498,7 +4683,11 @@
             order.doctorNote = document.getElementById('report-doctor-note').value.trim();
             order.prescription = document.getElementById('report-prescription').value.trim();
             order.price = document.getElementById('report-final-price').value.trim();
-            order.status = "4. 진료 완료 & 리포트 전송 🎉";
+            // 4단계 리포트 저장 시 아직 귀가 전이면 완료(isCompleted)로 강제 덮어쓰지 않음 (6단계 귀가 완료 시에만 완료 유지)
+            const keepCompleted = Boolean(order.isCompleted);
+            if (!keepCompleted) {
+                order.status = "4. 진료 완료 & 수의사 리포트 전송 완료 🧾";
+            }
 
             if (order.id && typeof firebase !== 'undefined' && firebase.apps.length) {
                 firebase.firestore().collection("orders").doc(order.id).set({
@@ -4506,7 +4695,7 @@
                     prescription: order.prescription,
                     estimatedPrice: order.price,
                     status: order.status,
-                    isCompleted: true,
+                    isCompleted: keepCompleted,
                     updatedAt: Date.now()
                 }, { merge: true }).catch(e => console.warn("Report Firestore sync error:", e));
             }
@@ -4768,6 +4957,6 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=275"></script>
+    <script src="admin_ops_live.js?v=279"></script>
 </body>
 </html>
