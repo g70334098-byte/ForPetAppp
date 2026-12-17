@@ -32,6 +32,10 @@ object FirebaseSyncManager {
         FirebaseFirestore.getInstance()
     }
 
+    // 무료 Spark 요금제(Firebase Storage 미활성화) 환경에서 반복 대기 없이 즉시 경량 Base64 폴백 처리
+    @Volatile
+    private var cloudStorageUnavailable: Boolean = false
+
     /**
      * 📸 스마트폰 로컬 URI 이미지를 압축된 Base64 Data URI로 변환 (가드 ↔ 보호자 ↔ PC 홈페이지 간 100% 사진 공유)
      */
@@ -281,6 +285,21 @@ object FirebaseSyncManager {
                 val encodedReturnPhoto = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.returnPhotoUri) else booking.returnPhotoUri
                 val encodedDoorlock = if (appContext != null) encodeImageUriToDataUrl(appContext, booking.doorlockPhotoUri) else booking.doorlockPhotoUri
 
+                val encodedExtraReceipts = booking.extraReceiptImageUris
+                    .filter { it.isNotBlank() }
+                    .take(4)
+                    .mapNotNull { uri ->
+                        if (appContext != null) encodeImageUriToDataUrl(appContext, uri) else uri
+                    }
+                    .filter { it.isNotBlank() }
+                val encodedExtraPrescriptions = booking.extraPrescriptionImageUris
+                    .filter { it.isNotBlank() }
+                    .take(4)
+                    .mapNotNull { uri ->
+                        if (appContext != null) encodeImageUriToDataUrl(appContext, uri) else uri
+                    }
+                    .filter { it.isNotBlank() }
+
                 val trackingToken = getOrCreateTrackingToken(booking)
                 val authUid = try {
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
@@ -315,8 +334,8 @@ object FirebaseSyncManager {
                     "bodycamLiveUrl" to (booking.bodycamLiveUrl ?: ""),
                     "returnPhotoUri" to (encodedReturnPhoto ?: ""),
                     "pickupPhotoUri" to ((if (appContext != null) encodeImageUriToDataUrl(appContext, booking.pickupPhotoUri) else booking.pickupPhotoUri) ?: ""),
-                    "extraReceiptImageUris" to booking.extraReceiptImageUris,
-                    "extraPrescriptionImageUris" to booking.extraPrescriptionImageUris,
+                    "extraReceiptImageUris" to encodedExtraReceipts,
+                    "extraPrescriptionImageUris" to encodedExtraPrescriptions,
                     "guardRating" to booking.guardRating,
                     "guardReview" to booking.guardReview,
                     "protectorGuardRating" to booking.protectorGuardRating,
@@ -2222,40 +2241,51 @@ object FirebaseSyncManager {
             onComplete(null)
             return
         }
-        if (uriStr.startsWith("http://") || uriStr.startsWith("https://")) {
+        if (uriStr.startsWith("http://") || uriStr.startsWith("https://") || uriStr.startsWith("data:image")) {
             onComplete(uriStr)
+            return
+        }
+
+        val appCtx = context.applicationContext
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+        // Firebase Storage 미활성화(Spark 무료 요금제) 감지 시 즉시 경량 Base64 DataURL로 변환 반환
+        if (cloudStorageUnavailable) {
+            backgroundSyncExecutor.execute {
+                val fallback = encodeImageUriToDataUrl(appCtx, uriStr)
+                mainHandler.post { onComplete(fallback) }
+            }
             return
         }
 
         Thread {
             try {
                 val uri = android.net.Uri.parse(uriStr)
-                val jpegBytes: ByteArray? = if (uriStr.startsWith("data:image")) {
-                    val b64 = uriStr.substringAfter("base64,", "")
-                    if (b64.isNotEmpty()) android.util.Base64.decode(b64, android.util.Base64.DEFAULT) else null
-                } else {
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        val original = android.graphics.BitmapFactory.decodeStream(input) ?: return@use null
-                        val maxDim = 1280
-                        val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1.0f)
-                        val w = (original.width * ratio).toInt().coerceAtLeast(1)
-                        val h = (original.height * ratio).toInt().coerceAtLeast(1)
-                        val scaled = android.graphics.Bitmap.createScaledBitmap(original, w, h, true)
-                        val baos = java.io.ByteArrayOutputStream()
-                        scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
-                        if (scaled != original && !scaled.isRecycled) scaled.recycle()
-                        if (!original.isRecycled) original.recycle()
-                        baos.toByteArray()
-                    }
+                val jpegBytes: ByteArray? = appCtx.contentResolver.openInputStream(uri)?.use { input ->
+                    val original = android.graphics.BitmapFactory.decodeStream(input) ?: return@use null
+                    val maxDim = 1280
+                    val ratio = minOf(maxDim.toFloat() / original.width, maxDim.toFloat() / original.height, 1.0f)
+                    val w = (original.width * ratio).toInt().coerceAtLeast(1)
+                    val h = (original.height * ratio).toInt().coerceAtLeast(1)
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(original, w, h, true)
+                    val baos = java.io.ByteArrayOutputStream()
+                    scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, baos)
+                    if (scaled != original && !scaled.isRecycled) scaled.recycle()
+                    if (!original.isRecycled) original.recycle()
+                    baos.toByteArray()
                 }
 
                 if (jpegBytes == null || jpegBytes.isEmpty()) {
-                    val fallback = encodeImageUriToDataUrl(context, uriStr)
-                    android.os.Handler(android.os.Looper.getMainLooper()).post { onComplete(fallback) }
+                    val fallback = encodeImageUriToDataUrl(appCtx, uriStr)
+                    mainHandler.post { onComplete(fallback) }
                     return@Thread
                 }
 
-                val storageRef = com.google.firebase.storage.FirebaseStorage.getInstance().reference.child(storagePath)
+                val storage = com.google.firebase.storage.FirebaseStorage.getInstance().apply {
+                    maxUploadRetryTimeMillis = 4_000L
+                    maxOperationRetryTimeMillis = 4_000L
+                }
+                val storageRef = storage.reference.child(storagePath)
                 val metadata = com.google.firebase.storage.StorageMetadata.Builder()
                     .setContentType("image/jpeg")
                     .build()
@@ -2272,15 +2302,22 @@ object FirebaseSyncManager {
                         onComplete(downloadUri.toString())
                     }
                     .addOnFailureListener { e ->
-                        Log.w(TAG, "Storage upload fallback to DataURL: ${e.message}")
-                        logNonFatal("uploadImageToCloudStorage", e)
-                        val fallback = encodeImageUriToDataUrl(context, uriStr)
-                        onComplete(fallback)
+                        val msg = e.message.orEmpty()
+                        if (msg.contains("404") || msg.contains("not exist", ignoreCase = true) ||
+                            msg.contains("not found", ignoreCase = true) || msg.contains("403")
+                        ) {
+                            cloudStorageUnavailable = true
+                        }
+                        Log.w(TAG, "Storage upload fallback to DataURL: $msg")
+                        backgroundSyncExecutor.execute {
+                            val fallback = encodeImageUriToDataUrl(appCtx, uriStr)
+                            mainHandler.post { onComplete(fallback) }
+                        }
                     }
             } catch (e: Exception) {
                 logNonFatal("uploadImageToCloudStorage", e)
-                val fallback = encodeImageUriToDataUrl(context, uriStr)
-                android.os.Handler(android.os.Looper.getMainLooper()).post { onComplete(fallback) }
+                val fallback = encodeImageUriToDataUrl(appCtx, uriStr)
+                mainHandler.post { onComplete(fallback) }
             }
         }.start()
     }
@@ -2336,7 +2373,7 @@ object FirebaseSyncManager {
         }
 
         tasks.forEach { (key, uri) ->
-            if (uri.isNullOrBlank() || uri.startsWith("http://") || uri.startsWith("https://")) {
+            if (uri.isNullOrBlank() || uri.startsWith("http://") || uri.startsWith("https://") || uri.startsWith("data:image")) {
                 if (uri != null) results[key] = uri
                 checkDone()
             } else {
