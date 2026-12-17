@@ -1,9 +1,9 @@
 /**
- * 🗺️ 발자국동행 관리자 포털 — 매출/정산 구·군별 건수 & 매출 분석 모듈
- * - 부산 16개 구·군 + 인근 경남/울산 지역 자동 분류 (픽업 주소 우선, 미등록 시 병원명 폴백)
- * - 구별 건수 / 매출 합계 / 매출 비중(%) / 건당 평균 단가 실시간 카드 현황판
- * - 카드 또는 드롭다운 클릭 시 해당 구 매출 내역 즉시 필터링 + 월별 기간 필터 지원
- * - 구별 집계 엑셀(CSV) 다운로드 + 기존 매출 엑셀 보고서에 지역(구/군) 열 자동 추가
+ * 🗺️ 발자국동행 관리자 포털 — 매출/정산 부산·양산 권역별 / 구별 건수 & 매출 분석 모듈
+ * - 보기 모드 3종: 🗺️ 전체(부산+양산 같이보기) / 🌊 부산만 보기 / ⛰️ 양산만 보기
+ * - 부산 16개 구·군 + 양산 2개 권역 [양산(물금·증산) / 양산(덕계·서창)] 자동 분류
+ * - 구/권역별 건수 · 매출 합계 · 비중(%) · 건당 평균 단가 실시간 카드 현황판
+ * - 카드/드롭다운 클릭 시 즉시 필터링 + 월별 기간 필터 + 구별 집계/상세 엑셀(CSV) 다운로드
  */
 (function () {
     'use strict';
@@ -13,7 +13,32 @@
 
     var BUSAN_DISTRICTS = [
         '강서구', '사하구', '사상구', '북구', '부산진구', '해운대구', '수영구', '남구',
-        '동래구', '연제구', '금정구', '기장군', '동구', '서구', '중구', '영도구', '양산시'
+        '동래구', '연제구', '금정구', '기장군', '동구', '서구', '중구', '영도구'
+    ];
+
+    var YANGSAN_ZONES = [
+        '양산(물금·증산)',
+        '양산(덕계·서창)'
+    ];
+
+    var ALL_SERVICE_DISTRICTS = BUSAN_DISTRICTS.concat(YANGSAN_ZONES);
+
+    var BUSAN_SET = {};
+    BUSAN_DISTRICTS.forEach(function (d) { BUSAN_SET[d] = true; });
+    var YANGSAN_SET = {};
+    YANGSAN_ZONES.forEach(function (d) { YANGSAN_SET[d] = true; });
+
+    // 양산 동부(웅상: 덕계·서창) 고유 키워드 — 부산 남구 용당동 등과 겹치지 않게 엄격 분리
+    var YANGSAN_EAST_UNIQUE = [
+        '덕계', '서창', '평산동', '평산리', '평산', '웅상', '소주동', '주남동', '삼호동', '주진흥등'
+    ];
+    var YANGSAN_EAST_WITH_YANGSAN = ['용당', '명동', '백동', '매곡'];
+
+    var YANGSAN_WEST_KEYWORDS = [
+        '물금', '증산', '범어', '석산', '가촌', '사송', '동면',
+        '양주동', '남부동', '북부동', '중부동', '북정동', '신기동',
+        '교동', '유산동', '어곡동', '호계동', '다방동', '명곡동',
+        '상북', '하북', '원동', '양산부산대', '양산역'
     ];
 
     var DISTRICT_RULES = [
@@ -33,15 +58,15 @@
         { name: '동구', exact: ['동구'], keywords: ['초량', '수정동', '좌천', '범일', '부산역'] },
         { name: '서구', exact: ['서구'], keywords: ['대신동', '토성', '충무동', '암남', '송도', '아미', '초장', '부민'] },
         { name: '중구', exact: ['중구'], keywords: ['남포', '광복동', '중앙동', '보수동', '부평동', '대청동', '영주동'] },
-        { name: '양산시', exact: ['양산시', '경남 양산', '경상남도 양산'], keywords: ['양산', '물금', '증산', '석산', '범어', '사송', '동면', '양주동', '남부동', '북부동', '중부동', '북정동', '신기동', '덕계', '평산', '서창', '웅상', '소주동', '주남동', '상북', '하북', '원동'] },
         { name: '김해시', exact: ['김해시'], keywords: ['김해', '장유', '율하', '내외동', '삼계동', '구산동'] },
         { name: '창원시', exact: ['창원시'], keywords: ['창원', '진해', '마산'] },
         { name: '울산시', exact: ['울산광역시', '울산시'], keywords: ['울산'] }
     ];
 
+    var selectedRegionScope = 'ALL'; // 'ALL' (부산+양산 같이보기) | 'BUSAN' (부산만) | 'YANGSAN' (양산만)
     var selectedDistrict = 'ALL';
     var selectedMonth = 'ALL';
-    var showAllBusanDistricts = false;
+    var showAllDistricts = false;
 
     function esc(v) {
         if (typeof window.escapeHtml === 'function') return window.escapeHtml(v);
@@ -53,10 +78,66 @@
             .replace(/'/g, '&#39;');
     }
 
+    function getRegionGroupOfDistrict(distName) {
+        if (YANGSAN_SET[distName] || String(distName || '').indexOf('양산') !== -1) return 'YANGSAN';
+        if (BUSAN_SET[distName]) return 'BUSAN';
+        return 'ETC';
+    }
+
+    function getRegionGroupLabel(groupCode) {
+        if (groupCode === 'BUSAN') return '부산';
+        if (groupCode === 'YANGSAN') return '양산';
+        return '기타';
+    }
+
+    function matchesScope(distName, scope) {
+        if (!scope || scope === 'ALL') return true;
+        return getRegionGroupOfDistrict(distName) === scope;
+    }
+
+    function parseYangsanZone(text) {
+        var i;
+        var hasYangsanWord = text.indexOf('양산') !== -1;
+
+        // 1) 덕계·서창(웅상) 고유 키워드 우선 검사
+        for (i = 0; i < YANGSAN_EAST_UNIQUE.length; i++) {
+            if (text.indexOf(YANGSAN_EAST_UNIQUE[i]) !== -1) {
+                return '양산(덕계·서창)';
+            }
+        }
+        // 2) '양산'이 함께 언급된 경우 동부 보조 동명 검사 (부산 남구 용당동 등과 충돌 방지)
+        if (hasYangsanWord) {
+            for (i = 0; i < YANGSAN_EAST_WITH_YANGSAN.length; i++) {
+                if (text.indexOf(YANGSAN_EAST_WITH_YANGSAN[i]) !== -1) {
+                    return '양산(덕계·서창)';
+                }
+            }
+        }
+        // 3) 물금·증산(서부·본도심) 키워드 검사
+        for (i = 0; i < YANGSAN_WEST_KEYWORDS.length; i++) {
+            if (text.indexOf(YANGSAN_WEST_KEYWORDS[i]) !== -1) {
+                return '양산(물금·증산)';
+            }
+        }
+        // 4) '양산시' 또는 '양산'만 적힌 경우 기본 권역(물금·증산)으로 분류
+        if (hasYangsanWord) {
+            return '양산(물금·증산)';
+        }
+        return '';
+    }
+
     function parseDistrictSingleText(rawText) {
         var text = String(rawText || '').trim();
         if (!text || text.indexOf('주소 미등록') !== -1) return '';
 
+        // 0) 양산시(덕계·서창 / 물금·증산) 우선 분기 (단, '부산' 명시 시 부산 구/군 우선)
+        var hasBusanExplicit = text.indexOf('부산광역시') !== -1 || text.indexOf('부산시') !== -1;
+        if (!hasBusanExplicit) {
+            var yangsanHit = parseYangsanZone(text);
+            if (yangsanHit) return yangsanHit;
+        }
+
+        // 1) 명시적 행정구역명(예: 강서구, 부산진구, 기장군, 김해시 등) 매칭
         var i, j, rule;
         for (i = 0; i < DISTRICT_RULES.length; i++) {
             rule = DISTRICT_RULES[i];
@@ -65,17 +146,24 @@
             }
         }
 
+        // 2) 일반 정규식(OO구 / OO군)
         var guMatch = text.match(/(?:부산광역시|부산시|부산|경상남도|경남|울산광역시|울산)?\s*([가-힣]{1,4}(?:구|군))(?:\s|$|,|\()/);
         if (guMatch && guMatch[1] && guMatch[1] !== '시구' && guMatch[1] !== '자치구') {
             return guMatch[1];
         }
 
+        // 3) 부산 구·동 생활권 키워드 매칭
         for (i = 0; i < DISTRICT_RULES.length; i++) {
             rule = DISTRICT_RULES[i];
             for (j = 0; j < rule.keywords.length; j++) {
                 if (text.indexOf(rule.keywords[j]) !== -1) return rule.name;
             }
         }
+
+        // 4) '부산'이 함께 적혔지만 양산 세부 지역(예: 양산부산대병원)인 경우 폴백
+        var yangsanFallback = parseYangsanZone(text);
+        if (yangsanFallback) return yangsanFallback;
+
         return '';
     }
 
@@ -91,7 +179,6 @@
 
     function resolveSaleDistrict(sale) {
         if (!sale) return '기타/미분류';
-        if (sale.district && sale.district !== '기타/미분류') return sale.district;
 
         var pickup = sale.pickup || '';
         var hospital = sale.hospital || '';
@@ -101,10 +188,16 @@
             if (!hospital) hospital = matched.hospital || hospital;
         }
 
+        // 항상 최신 규칙(양산 2권역 분리 포함)으로 주소·병원 재분류
         var fromPickup = parseDistrictSingleText(pickup);
         if (fromPickup) return fromPickup;
         var fromHospital = parseDistrictSingleText(hospital);
         if (fromHospital) return fromHospital;
+
+        if (sale.district && sale.district !== '기타/미분류') {
+            if (sale.district === '양산시') return '양산(물금·증산)';
+            return sale.district;
+        }
         return '기타/미분류';
     }
 
@@ -147,31 +240,58 @@
             '.sales-filter-select { padding:8px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; color:#0f172a; font-size:12.5px; font-weight:700; cursor:pointer; outline:none; }',
             '.sales-filter-select:focus { border-color:#0284c7; }',
             '.sales-district-section { background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; margin-bottom:16px; }',
+            '.sales-scope-tabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px; }',
+            '.sales-scope-tab { background:#ffffff; border:1.5px solid #cbd5e1; border-radius:12px; padding:10px 14px; cursor:pointer; text-align:left; transition:all 0.16s ease; display:flex; flex-direction:column; gap:3px; }',
+            '.sales-scope-tab:hover { border-color:#38bdf8; transform:translateY(-1px); }',
+            '.sales-scope-tab .scope-label { font-size:12.5px; font-weight:800; color:#334155; display:flex; justify-content:space-between; align-items:center; }',
+            '.sales-scope-tab .scope-val { font-size:15.5px; font-weight:800; color:#0f172a; font-variant-numeric:tabular-nums; }',
+            '.sales-scope-tab .scope-sub { font-size:11px; font-weight:600; color:#64748b; }',
+            '.sales-scope-tab.active-all { border-color:#0f172a; background:#0f172a; box-shadow:0 4px 12px rgba(15,23,42,0.18); }',
+            '.sales-scope-tab.active-all .scope-label { color:#e2e8f0; }',
+            '.sales-scope-tab.active-all .scope-val { color:#fbbf24; }',
+            '.sales-scope-tab.active-all .scope-sub { color:#94a3b8; }',
+            '.sales-scope-tab.active-busan { border-color:#0284c7; background:#0284c7; box-shadow:0 4px 12px rgba(2,132,199,0.22); }',
+            '.sales-scope-tab.active-busan .scope-label { color:#e0f2fe; }',
+            '.sales-scope-tab.active-busan .scope-val { color:#ffffff; }',
+            '.sales-scope-tab.active-busan .scope-sub { color:#bae6fd; }',
+            '.sales-scope-tab.active-yangsan { border-color:#059669; background:#059669; box-shadow:0 4px 12px rgba(5,150,105,0.22); }',
+            '.sales-scope-tab.active-yangsan .scope-label { color:#d1fae5; }',
+            '.sales-scope-tab.active-yangsan .scope-val { color:#ffffff; }',
+            '.sales-scope-tab.active-yangsan .scope-sub { color:#a7f3d0; }',
             '.sales-district-header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }',
             '.sales-district-title-wrap { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }',
             '.sales-district-title { font-size:14px; font-weight:800; color:#0f172a; }',
             '.sales-district-pill { display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:700; background:#e0f2fe; color:#0369a1; }',
+            '.sales-district-pill.is-yangsan { background:#d1fae5; color:#047857; }',
             '.sales-district-pill.active-filter { background:#0284c7; color:#ffffff; }',
+            '.sales-district-pill.active-filter.is-yangsan { background:#059669; color:#ffffff; }',
             '.sales-district-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }',
             '.sales-district-toggle-btn { padding:6px 11px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer; transition:all 0.15s ease; }',
             '.sales-district-toggle-btn:hover { border-color:#0284c7; color:#0284c7; }',
-            '.sales-district-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:10px; }',
+            '.sales-district-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(175px, 1fr)); gap:10px; }',
             '.district-stat-card { background:#ffffff; border:1.5px solid #e2e8f0; border-radius:12px; padding:11px 12px; cursor:pointer; transition:all 0.16s ease; text-align:left; display:flex; flex-direction:column; gap:5px; width:100%; }',
             '.district-stat-card:hover { border-color:#38bdf8; transform:translateY(-1px); box-shadow:0 4px 10px rgba(2,132,199,0.10); }',
             '.district-stat-card.active { border-color:#0284c7; background:#f0f9ff; box-shadow:0 4px 12px rgba(2,132,199,0.18); }',
+            '.district-stat-card.is-yangsan { border-color:#a7f3d0; }',
+            '.district-stat-card.is-yangsan:hover { border-color:#10b981; box-shadow:0 4px 10px rgba(5,150,105,0.12); }',
+            '.district-stat-card.is-yangsan.active { border-color:#059669; background:#ecfdf5; box-shadow:0 4px 12px rgba(5,150,105,0.20); }',
             '.district-stat-card.is-empty { opacity:0.56; background:#f8fafc; }',
             '.district-stat-top { display:flex; justify-content:space-between; align-items:center; gap:6px; }',
-            '.district-stat-name { font-size:13px; font-weight:800; color:#0f172a; }',
+            '.district-stat-name { font-size:12.8px; font-weight:800; color:#0f172a; }',
             '.district-stat-share { font-size:10.5px; font-weight:800; padding:2px 6px; border-radius:999px; background:#eff6ff; color:#1d4ed8; white-space:nowrap; }',
+            '.district-stat-card.is-yangsan .district-stat-share { background:#ecfdf5; color:#047857; }',
             '.district-stat-card.active .district-stat-share { background:#0284c7; color:#ffffff; }',
+            '.district-stat-card.is-yangsan.active .district-stat-share { background:#059669; color:#ffffff; }',
             '.district-stat-amount { font-size:15px; font-weight:800; color:#d97706; font-variant-numeric:tabular-nums; }',
             '.district-stat-meta { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:#475569; font-weight:600; }',
             '.district-stat-count { color:#0f172a; font-weight:800; }',
             '.district-bar-track { width:100%; height:5px; background:#e2e8f0; border-radius:999px; overflow:hidden; margin-top:2px; }',
             '.district-bar-fill { height:100%; background:linear-gradient(90deg, #0284c7, #38bdf8); border-radius:999px; }',
+            '.district-stat-card.is-yangsan .district-bar-fill { background:linear-gradient(90deg, #059669, #34d399); }',
             '.district-badge-cell { display:inline-block; padding:3px 8px; border-radius:999px; font-size:11px; font-weight:800; background:#e0f2fe; color:#0369a1; white-space:nowrap; }',
+            '.district-badge-cell.is-yangsan { background:#d1fae5; color:#047857; }',
             '.district-badge-cell.is-etc { background:#f1f5f9; color:#64748b; }',
-            '@media (max-width:768px) { .sales-district-grid { grid-template-columns:repeat(2, 1fr); gap:8px; } .district-stat-card { padding:9px 10px; } .district-stat-amount { font-size:13.5px; } }'
+            '@media (max-width:768px) { .sales-scope-tabs { grid-template-columns:1fr; gap:7px; } .sales-district-grid { grid-template-columns:repeat(2, 1fr); gap:8px; } .district-stat-card { padding:9px 10px; } .district-stat-amount { font-size:13.5px; } }'
         ].join('\n');
         document.head.appendChild(style);
     }
@@ -196,8 +316,8 @@
             var distSelect = document.createElement('select');
             distSelect.id = 'sales-district-filter';
             distSelect.className = 'sales-filter-select';
-            distSelect.title = '구/군별 매출 필터';
-            distSelect.innerHTML = '<option value="ALL">🗺️ 전체 구/군</option>';
+            distSelect.title = '구/권역별 매출 필터';
+            distSelect.innerHTML = '<option value="ALL">🗺️ 전체 지역</option>';
             distSelect.onchange = window.onSalesFilterChange;
 
             var distCsvBtn = document.createElement('button');
@@ -212,7 +332,7 @@
             searchBox.insertBefore(distCsvBtn, firstBtn);
         }
 
-        // 2) 구/군별 매출 요약 현황판 컨테이너 삽입
+        // 2) 지역별 매출 요약 현황판 컨테이너 삽입
         var table = panel.querySelector('table');
         if (table && !document.getElementById('sales-district-summary')) {
             var summaryDiv = document.createElement('div');
@@ -221,24 +341,31 @@
             table.parentNode.insertBefore(summaryDiv, table);
         }
 
-        // 3) 테이블 헤더에 '지역 (구/군)' 열 추가 (오더 ID 바로 다음)
+        // 3) 테이블 헤더에 '지역 (구/권역)' 열 추가
         if (table) {
             var headRow = table.querySelector('thead tr');
             if (headRow && !headRow.querySelector('th[data-district-col="1"]')) {
                 var th = document.createElement('th');
                 th.setAttribute('data-district-col', '1');
-                th.textContent = '지역 (구/군)';
+                th.textContent = '지역 (구/권역)';
                 var refTh = headRow.children[2] || null;
                 headRow.insertBefore(th, refTh);
             }
         }
     }
 
-    function computeBreakdown(monthFilter) {
+    function computeBreakdown(monthFilter, regionScope) {
         var list = (typeof salesData !== 'undefined' && Array.isArray(salesData)) ? salesData : [];
         var statsMap = {};
-        var periodTotalAmount = 0;
-        var periodTotalCount = 0;
+        var scopeTotalAmount = 0;
+        var scopeTotalCount = 0;
+
+        // 3개 탭(전체 / 부산만 / 양산만) 실시간 비교용 요약
+        var totals = {
+            ALL: { count: 0, amount: 0 },
+            BUSAN: { count: 0, amount: 0 },
+            YANGSAN: { count: 0, amount: 0 }
+        };
 
         for (var i = 0; i < list.length; i++) {
             var sale = list[i];
@@ -248,20 +375,51 @@
             }
             var dist = resolveSaleDistrict(sale);
             var amt = parseSaleAmount(sale);
-            periodTotalAmount += amt;
-            periodTotalCount += 1;
+            var grp = getRegionGroupOfDistrict(dist);
+
+            totals.ALL.count += 1;
+            totals.ALL.amount += amt;
+            if (grp === 'BUSAN') {
+                totals.BUSAN.count += 1;
+                totals.BUSAN.amount += amt;
+            } else if (grp === 'YANGSAN') {
+                totals.YANGSAN.count += 1;
+                totals.YANGSAN.amount += amt;
+            }
+
+            if (!matchesScope(dist, regionScope)) continue;
+
+            scopeTotalAmount += amt;
+            scopeTotalCount += 1;
             if (!statsMap[dist]) {
-                statsMap[dist] = { name: dist, count: 0, amount: 0 };
+                statsMap[dist] = { name: dist, group: grp, count: 0, amount: 0 };
             }
             statsMap[dist].count += 1;
             statsMap[dist].amount += amt;
         }
+
         return {
             statsMap: statsMap,
-            periodTotalAmount: periodTotalAmount,
-            periodTotalCount: periodTotalCount
+            scopeTotalAmount: scopeTotalAmount,
+            scopeTotalCount: scopeTotalCount,
+            totals: totals
         };
     }
+
+    function getDefaultDistrictListForScope(scope) {
+        if (scope === 'BUSAN') return BUSAN_DISTRICTS;
+        if (scope === 'YANGSAN') return YANGSAN_ZONES;
+        return ALL_SERVICE_DISTRICTS;
+    }
+
+    window.selectSalesRegionScope = function (scope) {
+        var nextScope = (scope === 'BUSAN' || scope === 'YANGSAN') ? scope : 'ALL';
+        selectedRegionScope = nextScope;
+        if (selectedDistrict !== 'ALL' && !matchesScope(selectedDistrict, selectedRegionScope)) {
+            selectedDistrict = 'ALL';
+        }
+        window.renderSalesTable();
+    };
 
     window.onSalesFilterChange = function () {
         var monthEl = document.getElementById('sales-month-filter');
@@ -279,7 +437,7 @@
     };
 
     window.toggleShowAllBusanDistricts = function () {
-        showAllBusanDistricts = !showAllBusanDistricts;
+        showAllDistricts = !showAllDistricts;
         window.renderSalesTable();
     };
 
@@ -291,7 +449,7 @@
 
         var list = (typeof salesData !== 'undefined' && Array.isArray(salesData)) ? salesData : [];
 
-        // 1) 전체 누적 매출 KPI 업데이트 (필터와 무관하게 전체 매출 유지)
+        // 1) 상단 전체 누적 매출 KPI 유지 (필터와 무관)
         var grandTotal = 0;
         var monthMap = {};
         for (var i = 0; i < list.length; i++) {
@@ -316,27 +474,35 @@
             monthEl.value = selectedMonth;
         }
 
-        // 3) 선택 기간 기준 구/군별 매출 집계
-        var bd = computeBreakdown(selectedMonth);
+        // 3) 선택 기간 + 선택 권역(전체 / 부산만 / 양산만) 집계
+        var bd = computeBreakdown(selectedMonth, selectedRegionScope);
         var statsMap = bd.statsMap;
-        var periodTotalAmount = bd.periodTotalAmount;
-        var periodTotalCount = bd.periodTotalCount;
+        var scopeTotalAmount = bd.scopeTotalAmount;
+        var scopeTotalCount = bd.scopeTotalCount;
+        var totals = bd.totals;
 
         var activeDistricts = Object.keys(statsMap).map(function (k) { return statsMap[k]; }).sort(function (a, b) {
             return (b.amount - a.amount) || (b.count - a.count) || a.name.localeCompare(b.name, 'ko');
         });
 
+        var baseList = getDefaultDistrictListForScope(selectedRegionScope);
         var displayCards = activeDistricts.slice();
-        if (showAllBusanDistricts || activeDistricts.length === 0) {
-            for (var b = 0; b < BUSAN_DISTRICTS.length; b++) {
-                var guName = BUSAN_DISTRICTS[b];
+        // 양산만 보기는 2개 권역(물금·증산 / 덕계·서창)을 항상 나란히 표시
+        if (selectedRegionScope === 'YANGSAN' || showAllDistricts || activeDistricts.length === 0) {
+            for (var b = 0; b < baseList.length; b++) {
+                var guName = baseList[b];
                 if (!statsMap[guName]) {
-                    displayCards.push({ name: guName, count: 0, amount: 0 });
+                    displayCards.push({
+                        name: guName,
+                        group: getRegionGroupOfDistrict(guName),
+                        count: 0,
+                        amount: 0
+                    });
                 }
             }
         }
 
-        // 4) 구/군 드롭다운 옵션 갱신
+        // 4) 구/권역 드롭다운 옵션 갱신
         var distEl = document.getElementById('sales-district-filter');
         if (distEl) {
             var optionNames = [];
@@ -345,15 +511,18 @@
                 optionNames.push(activeDistricts[a].name);
                 seen[activeDistricts[a].name] = true;
             }
-            for (var g = 0; g < BUSAN_DISTRICTS.length; g++) {
-                if (!seen[BUSAN_DISTRICTS[g]]) {
-                    optionNames.push(BUSAN_DISTRICTS[g]);
-                    seen[BUSAN_DISTRICTS[g]] = true;
+            for (var g = 0; g < baseList.length; g++) {
+                if (!seen[baseList[g]]) {
+                    optionNames.push(baseList[g]);
+                    seen[baseList[g]] = true;
                 }
             }
             if (selectedDistrict !== 'ALL' && !seen[selectedDistrict]) selectedDistrict = 'ALL';
 
-            var distOpts = ['<option value="ALL">🗺️ 전체 구/군 (' + periodTotalCount + '건 · ' + periodTotalAmount.toLocaleString() + '원)</option>'];
+            var scopeAllLabel = selectedRegionScope === 'BUSAN'
+                ? '🌊 부산 전체'
+                : (selectedRegionScope === 'YANGSAN' ? '⛰️ 양산 전체' : '🗺️ 전체 (부산+양산)');
+            var distOpts = ['<option value="ALL">' + scopeAllLabel + ' (' + scopeTotalCount + '건 · ' + scopeTotalAmount.toLocaleString() + '원)</option>'];
             for (var o = 0; o < optionNames.length; o++) {
                 var nm = optionNames[o];
                 var st = statsMap[nm] || { count: 0, amount: 0 };
@@ -363,28 +532,66 @@
             distEl.value = selectedDistrict;
         }
 
-        // 5) 구/군별 요약 현황판 카드 렌더링
+        // 5) 3종 권역 탭(같이보기 / 부산만 / 양산만) + 구별 카드 현황판 렌더링
         var summaryEl = document.getElementById('sales-district-summary');
         if (summaryEl) {
+            var allAmt = totals.ALL.amount;
+            var busanShare = allAmt > 0 ? ((totals.BUSAN.amount / allAmt) * 100).toFixed(1) : '0.0';
+            var yangsanShare = allAmt > 0 ? ((totals.YANGSAN.amount / allAmt) * 100).toFixed(1) : '0.0';
+
+            var scopeTabsHtml = [
+                '<div class="sales-scope-tabs">',
+                '  <button type="button" class="sales-scope-tab ' + (selectedRegionScope === 'ALL' ? 'active-all' : '') + '" onclick="selectSalesRegionScope(\'ALL\')">',
+                '    <span class="scope-label"><span>🗺️ 부산 + 양산 같이보기</span><span>100%</span></span>',
+                '    <span class="scope-val">' + totals.ALL.amount.toLocaleString() + ' 원</span>',
+                '    <span class="scope-sub">총 ' + totals.ALL.count.toLocaleString() + '건 · 전체 권역 합산</span>',
+                '  </button>',
+                '  <button type="button" class="sales-scope-tab ' + (selectedRegionScope === 'BUSAN' ? 'active-busan' : '') + '" onclick="selectSalesRegionScope(\'BUSAN\')">',
+                '    <span class="scope-label"><span>🌊 부산만 따로보기</span><span>' + busanShare + '%</span></span>',
+                '    <span class="scope-val">' + totals.BUSAN.amount.toLocaleString() + ' 원</span>',
+                '    <span class="scope-sub">부산 ' + totals.BUSAN.count.toLocaleString() + '건 · 16개 구·군</span>',
+                '  </button>',
+                '  <button type="button" class="sales-scope-tab ' + (selectedRegionScope === 'YANGSAN' ? 'active-yangsan' : '') + '" onclick="selectSalesRegionScope(\'YANGSAN\')">',
+                '    <span class="scope-label"><span>⛰️ 양산만 따로보기</span><span>' + yangsanShare + '%</span></span>',
+                '    <span class="scope-val">' + totals.YANGSAN.amount.toLocaleString() + ' 원</span>',
+                '    <span class="scope-sub">양산 ' + totals.YANGSAN.count.toLocaleString() + '건 · 물금·증산 / 덕계·서창</span>',
+                '  </button>',
+                '</div>'
+            ].join('');
+
             var periodLabel = selectedMonth === 'ALL' ? '전체 기간' : (selectedMonth + '월');
+            var scopeTitle = selectedRegionScope === 'BUSAN'
+                ? '🌊 부산 16개 구·군별 매출 현황'
+                : (selectedRegionScope === 'YANGSAN'
+                    ? '⛰️ 양산 권역별 매출 현황 (물금·증산 / 덕계·서창)'
+                    : '🗺️ 부산·양산 지역별 매출 · 건수 현황');
+
+            var isYangsanPill = selectedRegionScope === 'YANGSAN' || (selectedDistrict !== 'ALL' && getRegionGroupOfDistrict(selectedDistrict) === 'YANGSAN');
             var activePillHtml;
             if (selectedDistrict === 'ALL') {
-                activePillHtml = '<span class="sales-district-pill">📌 ' + esc(periodLabel) + ' 합계: ' + periodTotalCount.toLocaleString() + '건 · ' + periodTotalAmount.toLocaleString() + '원</span>';
+                activePillHtml = '<span class="sales-district-pill ' + (isYangsanPill ? 'is-yangsan' : '') + '">📌 ' + esc(periodLabel) + ' 합계: ' + scopeTotalCount.toLocaleString() + '건 · ' + scopeTotalAmount.toLocaleString() + '원</span>';
             } else {
                 var curSt = statsMap[selectedDistrict] || { count: 0, amount: 0 };
-                activePillHtml = '<span class="sales-district-pill active-filter">🔍 ' + esc(selectedDistrict) + ' 필터 중: ' + curSt.count.toLocaleString() + '건 · ' + curSt.amount.toLocaleString() + '원</span>';
+                activePillHtml = '<span class="sales-district-pill active-filter ' + (isYangsanPill ? 'is-yangsan' : '') + '">🔍 ' + esc(selectedDistrict) + ' 필터 중: ' + curSt.count.toLocaleString() + '건 · ' + curSt.amount.toLocaleString() + '원</span>';
             }
 
+            var allCardName = selectedRegionScope === 'BUSAN'
+                ? '🌊 부산 전체'
+                : (selectedRegionScope === 'YANGSAN' ? '⛰️ 양산 전체' : '🗺️ 전체 (부산+양산)');
+            var allCardSub = selectedRegionScope === 'YANGSAN'
+                ? '2개 권역 합계'
+                : (activeDistricts.length + '개 지역 발생');
+
             var cardsHtml = [
-                '<button type="button" class="district-stat-card ' + (selectedDistrict === 'ALL' ? 'active' : '') + '" onclick="selectSalesDistrict(\'ALL\')">',
+                '<button type="button" class="district-stat-card ' + (selectedRegionScope === 'YANGSAN' ? 'is-yangsan ' : '') + (selectedDistrict === 'ALL' ? 'active' : '') + '" onclick="selectSalesDistrict(\'ALL\')">',
                 '  <div class="district-stat-top">',
-                '    <span class="district-stat-name">🗺️ 전체 구/군</span>',
+                '    <span class="district-stat-name">' + allCardName + '</span>',
                 '    <span class="district-stat-share">100%</span>',
                 '  </div>',
-                '  <div class="district-stat-amount">' + periodTotalAmount.toLocaleString() + ' 원</div>',
+                '  <div class="district-stat-amount">' + scopeTotalAmount.toLocaleString() + ' 원</div>',
                 '  <div class="district-stat-meta">',
-                '    <span class="district-stat-count">총 ' + periodTotalCount.toLocaleString() + '건</span>',
-                '    <span>' + activeDistricts.length + '개 지역</span>',
+                '    <span class="district-stat-count">총 ' + scopeTotalCount.toLocaleString() + '건</span>',
+                '    <span>' + allCardSub + '</span>',
                 '  </div>',
                 '  <div class="district-bar-track"><div class="district-bar-fill" style="width:100%;"></div></div>',
                 '</button>'
@@ -393,14 +600,15 @@
             var rankEmojis = ['🥇 ', '🥈 ', '🥉 '];
             for (var c = 0; c < displayCards.length; c++) {
                 var cardSt = displayCards[c];
-                var sharePct = periodTotalAmount > 0 ? ((cardSt.amount / periodTotalAmount) * 100) : 0;
+                var sharePct = scopeTotalAmount > 0 ? ((cardSt.amount / scopeTotalAmount) * 100) : 0;
                 var shareText = sharePct > 0 ? (sharePct.toFixed(1) + '%') : '0%';
                 var avgAmt = cardSt.count > 0 ? Math.round(cardSt.amount / cardSt.count) : 0;
                 var rankTag = (cardSt.amount > 0 && c < 3) ? rankEmojis[c] : '';
                 var isSelected = selectedDistrict === cardSt.name;
+                var isYsCard = getRegionGroupOfDistrict(cardSt.name) === 'YANGSAN';
                 var safeArg = cardSt.name.replace(/'/g, "\\'");
                 cardsHtml += [
-                    '<button type="button" class="district-stat-card ' + (isSelected ? 'active ' : '') + (cardSt.count === 0 ? 'is-empty' : '') + '" onclick="selectSalesDistrict(\'' + safeArg + '\')">',
+                    '<button type="button" class="district-stat-card ' + (isYsCard ? 'is-yangsan ' : '') + (isSelected ? 'active ' : '') + (cardSt.count === 0 ? 'is-empty' : '') + '" onclick="selectSalesDistrict(\'' + safeArg + '\')">',
                     '  <div class="district-stat-top">',
                     '    <span class="district-stat-name">' + rankTag + esc(cardSt.name) + '</span>',
                     '    <span class="district-stat-share">' + shareText + '</span>',
@@ -415,22 +623,31 @@
                 ].join('');
             }
 
+            var toggleBtnHtml = '';
+            if (selectedRegionScope !== 'YANGSAN') {
+                var toggleLabel = showAllDistricts
+                    ? '📊 매출 발생 지역만 보기'
+                    : (selectedRegionScope === 'BUSAN' ? '🌊 부산 16개 구 전체 보기' : '🗺️ 부산·양산 18개 권역 전체 보기');
+                toggleBtnHtml = '<button type="button" class="sales-district-toggle-btn" onclick="toggleShowAllBusanDistricts()">' + toggleLabel + '</button>';
+            }
+
             summaryEl.innerHTML = [
+                scopeTabsHtml,
                 '<div class="sales-district-header">',
                 '  <div class="sales-district-title-wrap">',
-                '    <span class="sales-district-title">🗺️ 지역별(부산·양산) 매출 · 건수 현황</span>',
+                '    <span class="sales-district-title">' + scopeTitle + '</span>',
                 '    ' + activePillHtml,
                 '  </div>',
                 '  <div class="sales-district-actions">',
-                (selectedDistrict !== 'ALL' ? '<button type="button" class="sales-district-toggle-btn" onclick="selectSalesDistrict(\'ALL\')">✕ 지역 필터 해제</button>' : ''),
-                '    <button type="button" class="sales-district-toggle-btn" onclick="toggleShowAllBusanDistricts()">' + (showAllBusanDistricts ? '📊 매출 발생 지역만 보기' : '🗺️ 부산·양산 17개 지역 전체 보기') + '</button>',
+                (selectedDistrict !== 'ALL' ? '<button type="button" class="sales-district-toggle-btn" onclick="selectSalesDistrict(\'ALL\')">✕ 세부 지역 필터 해제</button>' : ''),
+                '    ' + toggleBtnHtml,
                 '  </div>',
                 '</div>',
                 '<div class="sales-district-grid">' + cardsHtml + '</div>'
             ].join('');
         }
 
-        // 6) 필터 적용 테이블 렌더링 (원본 salesData 인덱스 origIdx 유지)
+        // 6) 선택된 기간 + 권역 + 세부 구/권역 필터 적용 테이블 렌더링 (원본 인덱스 origIdx 유지)
         var visibleCount = 0;
         var hasEditFn = typeof window.openEditSaleModal === 'function';
         for (var idx = 0; idx < list.length; idx++) {
@@ -438,11 +655,15 @@
             if (!sale) continue;
             if (selectedMonth !== 'ALL' && extractSaleYearMonth(sale) !== selectedMonth) continue;
             var rowDist = resolveSaleDistrict(sale);
+            if (!matchesScope(rowDist, selectedRegionScope)) continue;
             if (selectedDistrict !== 'ALL' && rowDist !== selectedDistrict) continue;
 
             visibleCount += 1;
             var finalVal = parseSaleAmount(sale);
             var tip = resolveSalePickupTooltip(sale);
+            var badgeCls = getRegionGroupOfDistrict(rowDist) === 'YANGSAN'
+                ? 'is-yangsan'
+                : (rowDist === '기타/미분류' ? 'is-etc' : '');
             var editBtnHtml = hasEditFn
                 ? '<button type="button" class="btn-action btn-gold" style="padding:4px 8px; font-size:11px;" onclick="openEditSaleModal(' + idx + ')">✏️ 수정</button>'
                 : '';
@@ -451,7 +672,7 @@
             tr.innerHTML = [
                 '<td>' + esc(sale.date || '-') + '</td>',
                 '<td><b>' + esc(sale.id || 'ORD') + '</b></td>',
-                '<td><span class="district-badge-cell ' + (rowDist === '기타/미분류' ? 'is-etc' : '') + '" title="' + esc(tip) + '">' + esc(rowDist) + '</span></td>',
+                '<td><span class="district-badge-cell ' + badgeCls + '" title="' + esc(tip) + '">' + esc(rowDist) + '</span></td>',
                 '<td>' + esc(sale.type || '🏥 병원 진료 동행') + '</td>',
                 '<td><b>' + esc(sale.owner || '보호자') + '</b></td>',
                 '<td>' + esc(sale.price || '33,000원') + '</td>',
@@ -470,8 +691,10 @@
         }
 
         if (visibleCount === 0) {
+            var scopeTxt = selectedRegionScope === 'BUSAN' ? '부산' : (selectedRegionScope === 'YANGSAN' ? '양산' : '전체');
+            var emptyLabel = selectedDistrict === 'ALL' ? scopeTxt : selectedDistrict;
             var emptyTr = document.createElement('tr');
-            emptyTr.innerHTML = '<td colspan="10" style="text-align:center; padding:26px; color:#64748b; font-weight:600;">선택한 지역(' + esc(selectedDistrict === 'ALL' ? '전체' : selectedDistrict) + ') · 기간에 해당하는 매출 내역이 없습니다.</td>';
+            emptyTr.innerHTML = '<td colspan="10" style="text-align:center; padding:26px; color:#64748b; font-weight:600;">선택한 지역(' + esc(emptyLabel) + ') · 기간에 해당하는 매출 내역이 없습니다.</td>';
             tbody.appendChild(emptyTr);
         }
     }
@@ -503,19 +726,23 @@
             var s = list[i];
             if (!s) continue;
             if (selectedMonth !== 'ALL' && extractSaleYearMonth(s) !== selectedMonth) continue;
-            if (selectedDistrict !== 'ALL' && resolveSaleDistrict(s) !== selectedDistrict) continue;
-            filtered.push(s);
+            var d = resolveSaleDistrict(s);
+            if (!matchesScope(d, selectedRegionScope)) continue;
+            if (selectedDistrict !== 'ALL' && d !== selectedDistrict) continue;
+            filtered.push({ sale: s, dist: d });
         }
         if (filtered.length === 0) {
             alert('내보낼 매출 정산 내역이 없습니다.');
             return;
         }
-        var headers = ['결제 일시', '오더 ID', '지역(구/군)', '서비스 종류', '고객명/아이이름', '원래 가격', '포인트 차감', '최종 결제 금액(원)', '결제 수단', '정산 상태'];
-        var rows = filtered.map(function (sale) {
+        var headers = ['결제 일시', '오더 ID', '권역', '세부 지역(구/권역)', '서비스 종류', '고객명/아이이름', '원래 가격', '포인트 차감', '최종 결제 금액(원)', '결제 수단', '정산 상태'];
+        var rows = filtered.map(function (entry) {
+            var sale = entry.sale;
             return [
                 sale.date || '-',
                 sale.id || '',
-                resolveSaleDistrict(sale),
+                getRegionGroupLabel(getRegionGroupOfDistrict(entry.dist)),
+                entry.dist,
                 sale.type || '병원 진료 동행',
                 sale.owner || '',
                 sale.price || '',
@@ -527,39 +754,51 @@
         });
         var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         var monthTag = selectedMonth !== 'ALL' ? ('_' + selectedMonth) : '';
-        var distTag = selectedDistrict !== 'ALL' ? ('_' + selectedDistrict) : '';
+        var scopeTag = selectedRegionScope === 'BUSAN' ? '_부산' : (selectedRegionScope === 'YANGSAN' ? '_양산' : '');
+        var distTag = selectedDistrict !== 'ALL' ? ('_' + selectedDistrict) : scopeTag;
         downloadCsv('발자국동행_매출정산' + monthTag + distTag + '_' + todayStr + '.csv', headers, rows);
     };
 
     window.exportDistrictSalesCsvReport = function () {
-        var bd = computeBreakdown(selectedMonth);
-        if (bd.periodTotalCount === 0) {
+        var bd = computeBreakdown(selectedMonth, selectedRegionScope);
+        if (bd.scopeTotalCount === 0) {
             alert('집계할 매출 내역이 없습니다.');
             return;
         }
         var statsMap = bd.statsMap;
+        var baseList = getDefaultDistrictListForScope(selectedRegionScope);
         var rowsData = [];
         var seen = {};
         Object.keys(statsMap)
             .map(function (k) { return statsMap[k]; })
             .sort(function (a, b) { return (b.amount - a.amount) || (b.count - a.count) || a.name.localeCompare(b.name, 'ko'); })
             .forEach(function (st) { rowsData.push(st); seen[st.name] = true; });
-        BUSAN_DISTRICTS.forEach(function (gu) {
-            if (!seen[gu]) rowsData.push({ name: gu, count: 0, amount: 0 });
+        baseList.forEach(function (gu) {
+            if (!seen[gu]) rowsData.push({ name: gu, group: getRegionGroupOfDistrict(gu), count: 0, amount: 0 });
         });
 
-        var headers = ['순위', '지역(구/군)', '건수', '매출 합계(원)', '건당 평균(원)', '매출 비중(%)'];
+        var headers = ['순위', '권역', '세부 지역(구/권역)', '건수', '매출 합계(원)', '건당 평균(원)', '매출 비중(%)'];
         var rows = rowsData.map(function (st, idx) {
             var avg = st.count > 0 ? Math.round(st.amount / st.count) : 0;
-            var pct = bd.periodTotalAmount > 0 ? ((st.amount / bd.periodTotalAmount) * 100).toFixed(1) : '0.0';
-            return [st.count > 0 ? (idx + 1) : '-', st.name, st.count, st.amount, avg, pct + '%'];
+            var pct = bd.scopeTotalAmount > 0 ? ((st.amount / bd.scopeTotalAmount) * 100).toFixed(1) : '0.0';
+            return [
+                st.count > 0 ? (idx + 1) : '-',
+                getRegionGroupLabel(getRegionGroupOfDistrict(st.name)),
+                st.name,
+                st.count,
+                st.amount,
+                avg,
+                pct + '%'
+            ];
         });
-        var avgTotal = bd.periodTotalCount > 0 ? Math.round(bd.periodTotalAmount / bd.periodTotalCount) : 0;
-        rows.push(['합계', '전체 구/군', bd.periodTotalCount, bd.periodTotalAmount, avgTotal, '100.0%']);
+        var avgTotal = bd.scopeTotalCount > 0 ? Math.round(bd.scopeTotalAmount / bd.scopeTotalCount) : 0;
+        var totalScopeLabel = selectedRegionScope === 'BUSAN' ? '부산 전체' : (selectedRegionScope === 'YANGSAN' ? '양산 전체' : '부산+양산 전체');
+        rows.push(['합계', totalScopeLabel, '-', bd.scopeTotalCount, bd.scopeTotalAmount, avgTotal, '100.0%']);
 
         var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         var monthTag = selectedMonth !== 'ALL' ? ('_' + selectedMonth) : '_전체기간';
-        downloadCsv('발자국동행_구별매출집계' + monthTag + '_' + todayStr + '.csv', headers, rows);
+        var scopeTag = selectedRegionScope === 'BUSAN' ? '_부산' : (selectedRegionScope === 'YANGSAN' ? '_양산' : '_부산양산전체');
+        downloadCsv('발자국동행_지역별매출집계' + scopeTag + monthTag + '_' + todayStr + '.csv', headers, rows);
     };
 
     function bootstrapSalesDistrictAnalytics() {
