@@ -999,9 +999,16 @@ private fun TossPayWebViewCheckoutContent(
                                 if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
                                     try {
                                         val intent = if (urlStr.startsWith("intent://")) {
-                                            Intent.parseUri(urlStr, Intent.URI_INTENT_SCHEME)
+                                            Intent.parseUri(urlStr, Intent.URI_INTENT_SCHEME).apply {
+                                                // Google Play Intent Redirection 보안 기준 준수
+                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                component = null
+                                                selector = null
+                                            }
                                         } else {
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(urlStr))
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(urlStr)).apply {
+                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                            }
                                         }
                                         ctx.startActivity(intent)
                                     } catch (_: URISyntaxException) {

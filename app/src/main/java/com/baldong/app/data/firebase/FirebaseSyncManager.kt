@@ -495,6 +495,7 @@ object FirebaseSyncManager {
         orderId: String,
         cancelReason: String,
         booking: BookingItem? = null,
+        onResultWithMessage: ((Boolean, String) -> Unit)? = null,
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val cleanReason = cancelReason.trim().ifBlank { "보호자 직접 취소" }.take(120)
@@ -502,17 +503,40 @@ object FirebaseSyncManager {
         ensureFirebaseAuthSession {
             try {
                 val now = System.currentTimeMillis()
+                val docRef = firestore.collection(ORDERS_COLLECTION).document(orderId)
                 val payload = hashMapOf<String, Any>(
                     "status" to statusText,
                     "dispatchStatus" to "CANCELLED",
                     "cancelReason" to cleanReason,
                     "cancelledAt" to now,
                     "isCompleted" to true,
+                    "pointsRefunded" to true,
                     "updatedAt" to now
                 )
-                firestore.collection(ORDERS_COLLECTION)
-                    .document(orderId)
-                    .set(payload, SetOptions.merge())
+                firestore.runTransaction { tx ->
+                    val snap = tx.get(docRef)
+                    if (snap.exists()) {
+                        val existingStatus = snap.getString("status").orEmpty()
+                        val existingDispatch = snap.getString("dispatchStatus").orEmpty()
+                        val existingCompleted = snap.getBoolean("isCompleted") ?: false
+                        val alreadyCancelled = existingDispatch.equals("CANCELLED", ignoreCase = true) ||
+                            existingDispatch.equals("REFUNDED", ignoreCase = true) ||
+                            existingStatus.contains("취소") || existingStatus.contains("환불")
+                        if (alreadyCancelled) {
+                            throw IllegalStateException("이미 취소 또는 환불 처리된 예약입니다.")
+                        }
+                        val canCancel = com.baldong.app.domain.BookingPricingEngine.isFreeCancellationAllowed(
+                            status = existingStatus,
+                            isCompleted = existingCompleted,
+                            dispatchStatus = existingDispatch
+                        )
+                        if (!canCancel) {
+                            throw IllegalStateException("이미 담당 가드가 배차를 수락하여 무료 취소가 불가합니다. 고객센터(010-3786-5394)로 문의해 주세요.")
+                        }
+                    }
+                    tx.set(docRef, payload, SetOptions.merge())
+                    true
+                }
                     .addOnSuccessListener {
                         Log.d(TAG, "Order cancelled with reason: $orderId -> $cleanReason")
                         if (booking != null) {
@@ -539,14 +563,20 @@ object FirebaseSyncManager {
                                     )
                             }
                         }
+                        onResultWithMessage?.invoke(true, "예약이 정상 취소되었습니다.")
                         onComplete?.invoke(true)
                     }
                     .addOnFailureListener { e ->
+                        val reason = e.message?.takeIf {
+                            it.contains("이미") || it.contains("가드") || it.contains("취소")
+                        } ?: "네트워크 오류로 취소에 실패했습니다. 잠시 후 다시 시도해 주세요."
                         Log.e(TAG, "cancelOrderWithReasonToCloud failed: ${e.message}")
-                        deleteOrderFromCloud(orderId, onComplete)
+                        onResultWithMessage?.invoke(false, reason)
+                        onComplete?.invoke(false)
                     }
             } catch (e: Exception) {
                 Log.e(TAG, "cancelOrderWithReasonToCloud exception: ${e.message}")
+                onResultWithMessage?.invoke(false, "예약 취소 처리 중 오류가 발생했습니다.")
                 onComplete?.invoke(false)
             }
         }
@@ -1562,42 +1592,83 @@ object FirebaseSyncManager {
         ensureFirebaseAuthSession {
             try {
                 val tasks = mutableListOf<Task<*>>()
-                val docIds = listOf(userId, email, phone).map { it.trim() }.filter { it.isNotBlank() }.distinct()
-                docIds.forEach { id ->
-                    tasks.add(firestore.collection(USERS_COLLECTION).document(id).delete())
+                val currentAuthUid = try {
+                    com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                } catch (_: Exception) { "" }
+
+                // 앱 재설치·카카오 익명 UID 변경 직후에도 본인 users 문서 삭제가 보안 규칙(ownerAuthUid)을 통과하도록 소유권 동기화 후 삭제
+                fun claimAndDeleteUserDoc(ref: com.google.firebase.firestore.DocumentReference): Task<*> {
+                    return if (currentAuthUid.isNotBlank()) {
+                        ref.set(mapOf("ownerAuthUid" to currentAuthUid), SetOptions.merge())
+                            .continueWithTask { ref.delete() }
+                    } else {
+                        ref.delete()
+                    }
                 }
 
-                fun deleteQueryResults(queryTask: Task<com.google.firebase.firestore.QuerySnapshot>): Task<*> {
+                val docIds = listOf(userId, email, phone).map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                docIds.forEach { id ->
+                    tasks.add(claimAndDeleteUserDoc(firestore.collection(USERS_COLLECTION).document(id)))
+                }
+
+                fun deleteUserQueryResults(queryTask: Task<com.google.firebase.firestore.QuerySnapshot>): Task<*> {
                     return queryTask.continueWithTask { t ->
                         if (!t.isSuccessful || t.result == null) {
                             Tasks.forResult(null)
                         } else {
-                            val delTasks = t.result.documents.map { it.reference.delete() }
+                            val delTasks = t.result.documents.map { claimAndDeleteUserDoc(it.reference) }
                             if (delTasks.isEmpty()) Tasks.forResult(null) else Tasks.whenAllComplete(delTasks)
+                        }
+                    }
+                }
+
+                // orders 컬렉션은 보안 규칙상 일반 회원 delete 금지(전자상거래법 거래기록 보관) -> 모든 개인정보 필드 익명화·영구 파기
+                val now = System.currentTimeMillis()
+                val orderPiiPurgePayload = hashMapOf<String, Any>(
+                    "ownerName" to "탈퇴회원",
+                    "ownerPhone" to "",
+                    "userEmail" to "",
+                    "pickupAddress" to "(회원탈퇴 파기)",
+                    "encryptedDoorlock" to FieldValue.delete(),
+                    "doorlockPassword" to FieldValue.delete(),
+                    "doorlockPhotoUri" to FieldValue.delete(),
+                    "doorlockPurged" to true,
+                    "userWithdrawn" to true,
+                    "updatedAt" to now
+                )
+                fun anonymizeOrderQueryResults(queryTask: Task<com.google.firebase.firestore.QuerySnapshot>): Task<*> {
+                    return queryTask.continueWithTask { t ->
+                        if (!t.isSuccessful || t.result == null) {
+                            Tasks.forResult(null)
+                        } else {
+                            val updateTasks = t.result.documents.map {
+                                it.reference.set(orderPiiPurgePayload, SetOptions.merge())
+                            }
+                            if (updateTasks.isEmpty()) Tasks.forResult(null) else Tasks.whenAllComplete(updateTasks)
                         }
                     }
                 }
 
                 // 1. users 컬렉션에서 userId, email, phone 일치 문서 전수 삭제 (보안 규칙 limit<=10 준수)
                 if (userId.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).limit(10).get()))
+                    tasks.add(deleteUserQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("userId", userId.trim()).limit(10).get()))
                 }
                 if (phone.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).limit(10).get()))
+                    tasks.add(deleteUserQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("phone", phone.trim()).limit(10).get()))
                 }
                 if (email.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).limit(10).get()))
+                    tasks.add(deleteUserQueryResults(firestore.collection(USERS_COLLECTION).whereEqualTo("email", email.trim()).limit(10).get()))
                 }
 
-                // 2. orders 컬렉션에서도 탈퇴 회원의 예약/오더 내역 전수 삭제 (DB 및 홈페이지 완전 파기)
+                // 2. orders 컬렉션에서도 탈퇴 회원의 모든 개인정보(성함·전화·주소·이메일·도어락) 즉시 익명화·파기
                 if (userId.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()))
+                    tasks.add(anonymizeOrderQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userId", userId.trim()).get()))
                 }
                 if (email.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()))
+                    tasks.add(anonymizeOrderQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("userEmail", email.trim()).get()))
                 }
                 if (phone.isNotBlank()) {
-                    tasks.add(deleteQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()))
+                    tasks.add(anonymizeOrderQueryResults(firestore.collection(ORDERS_COLLECTION).whereEqualTo("ownerPhone", phone.trim()).get()))
                 }
 
                 if (tasks.isEmpty()) {

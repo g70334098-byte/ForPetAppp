@@ -154,6 +154,8 @@ object AdminOpsSyncManager {
 
     /**
      * 💸 2-1. 관리자 주간 정산 승인("입금 완료") / 반려("반려") 처리
+     * - 반려 시 연결된 orderIds의 isSettled=false 잠금 자동 롤백 (가드 재신청 보장)
+     * - 승인 시 해당 가드 계정의 netEarnings 적립금 자동 차감 (웹 관리자 포털과 100% 동일 로직)
      */
     fun updateSettlementRequestStatus(
         requestId: String,
@@ -162,17 +164,77 @@ object AdminOpsSyncManager {
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         try {
-            val updates = hashMapOf<String, Any>(
-                "status" to newStatus,
-                "processedBy" to adminName,
-                "processedAt" to System.currentTimeMillis()
-            )
-            firestore.collection(SETTLEMENT_COLLECTION)
-                .document(requestId)
-                .set(updates, SetOptions.merge())
-                .addOnSuccessListener { onComplete?.invoke(true) }
+            val now = System.currentTimeMillis()
+            val reqRef = firestore.collection(SETTLEMENT_COLLECTION).document(requestId)
+            reqRef.get()
+                .addOnSuccessListener { snap ->
+                    val currentStatus = snap?.getString("status").orEmpty()
+                    if (snap != null && snap.exists() && currentStatus.isNotBlank() && currentStatus != "입금 대기") {
+                        onComplete?.invoke(false)
+                        return@addOnSuccessListener
+                    }
+
+                    val orderIds = (snap?.get("orderIds") as? List<*>)
+                        ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotBlank() } }
+                        ?.distinct()
+                        ?: emptyList()
+                    val guardName = snap?.getString("guardName").orEmpty().trim()
+                    val netAmount = (snap?.get("netAmount") as? Number)?.toInt() ?: 0
+
+                    val batch = firestore.batch()
+                    val updates = hashMapOf<String, Any>(
+                        "status" to newStatus,
+                        "processedBy" to adminName,
+                        "processedAt" to now
+                    )
+                    batch.set(reqRef, updates, SetOptions.merge())
+
+                    if (newStatus == "반려" && orderIds.isNotEmpty()) {
+                        orderIds.forEach { oid ->
+                            val orderRef = firestore.collection(ORDERS_COLLECTION).document(oid)
+                            batch.set(
+                                orderRef,
+                                mapOf(
+                                    "isSettled" to false,
+                                    "settledRequestId" to com.google.firebase.firestore.FieldValue.delete(),
+                                    "updatedAt" to now
+                                ),
+                                SetOptions.merge()
+                            )
+                        }
+                    }
+
+                    batch.commit()
+                        .addOnSuccessListener {
+                            if (newStatus == "입금 완료" && guardName.isNotBlank() && netAmount > 0) {
+                                // 가드 계정의 netEarnings 적립금 차감 (웹 관리자 포털과 동기화)
+                                firestore.collection(GUARD_ACCOUNTS_COLLECTION)
+                                    .whereEqualTo("guardName", guardName)
+                                    .limit(3)
+                                    .get()
+                                    .addOnSuccessListener { guardSnaps ->
+                                        val gDoc = guardSnaps.documents.firstOrNull()
+                                        if (gDoc != null) {
+                                            val curNet = (gDoc.get("netEarnings") as? Number)?.toInt() ?: 0
+                                            if (curNet > 0) {
+                                                val nextNet = (curNet - netAmount).coerceAtLeast(0)
+                                                gDoc.reference.set(
+                                                    mapOf("netEarnings" to nextNet, "updatedAt" to now),
+                                                    SetOptions.merge()
+                                                )
+                                            }
+                                        }
+                                    }
+                            }
+                            onComplete?.invoke(true)
+                        }
+                        .addOnFailureListener { e ->
+                            Log.e(TAG, "updateSettlementRequestStatus batch error: ${e.message}")
+                            onComplete?.invoke(false)
+                        }
+                }
                 .addOnFailureListener { e ->
-                    Log.e(TAG, "updateSettlementRequestStatus error: ${e.message}")
+                    Log.e(TAG, "updateSettlementRequestStatus get error: ${e.message}")
                     onComplete?.invoke(false)
                 }
         } catch (e: Exception) {

@@ -75,27 +75,35 @@ object SmsGatewayManager {
                 append("&title=").append(URLEncoder.encode("발자국동행 본인인증", "UTF-8"))
             }
 
-            OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
-                writer.write(postParams)
-                writer.flush()
+            try {
+                OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+                    writer.write(postParams)
+                    writer.flush()
+                }
+
+                val responseCode = conn.responseCode
+                val responseStream = if (responseCode == HttpURLConnection.HTTP_OK) {
+                    conn.inputStream
+                } else {
+                    conn.errorStream
+                }
+                val responseText = responseStream?.let { stream ->
+                    BufferedReader(InputStreamReader(stream, "UTF-8")).use { it.readText() }
+                }.orEmpty()
+
+                Log.d(TAG, "Aligo SMS Response (code: $responseCode): $responseText")
+                // 알리고 응답 형식: {"result_code": 1, "message": "success", ...}
+                val isSuccess = responseCode == HttpURLConnection.HTTP_OK &&
+                    (responseText.contains("\"result_code\":1") || responseText.contains("\"result_code\":\"1\""))
+
+                SmsResult(
+                    isSuccess = isSuccess,
+                    message = if (isSuccess) "SMS가 실제 휴대폰으로 성공적으로 발송되었습니다." else "SMS 발송 실패(HTTP $responseCode): ${responseText.ifBlank { "응답 없음" }}",
+                    verificationCode = code
+                )
+            } finally {
+                conn.disconnect()
             }
-
-            val responseCode = conn.responseCode
-            val responseText = if (responseCode == HttpURLConnection.HTTP_OK) {
-                BufferedReader(InputStreamReader(conn.inputStream, "UTF-8")).use { it.readText() }
-            } else {
-                BufferedReader(InputStreamReader(conn.errorStream, "UTF-8")).use { it.readText() }
-            }
-
-            Log.d(TAG, "Aligo SMS Response (code: $responseCode): $responseText")
-            // 알리고 응답 형식: {"result_code": 1, "message": "success", ...}
-            val isSuccess = responseText.contains("\"result_code\":1") || responseText.contains("\"result_code\":\"1\"")
-
-            SmsResult(
-                isSuccess = isSuccess,
-                message = if (isSuccess) "SMS가 실제 휴대폰으로 성공적으로 발송되었습니다." else "SMS 발송 실패: $responseText",
-                verificationCode = code
-            )
         } catch (e: Exception) {
             Log.e(TAG, "SMS Gateway Exception: ${e.message}", e)
             // 통신 에러 발생 시 보호자 가입이 막히지 않도록 인앱 비상 코드로 폴백 보장

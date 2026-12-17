@@ -83,7 +83,7 @@ service cloud.firestore {
             (request.resource.data.points is int &&
              request.resource.data.points >= 0 &&
              request.resource.data.points <= 500000 &&
-             request.resource.data.points <= (resource.data.points is int ? resource.data.points : 1000) + 10000))
+             request.resource.data.points <= (('points' in resource.data && resource.data.points is int) ? resource.data.points : 1000) + 60000))
       );
 
       // 회원 탈퇴: 관리자 또는 해당 세션 소유자(ownerAuthUid 일치, 기존 미기록 문서는 하위 호환)만 삭제 허용

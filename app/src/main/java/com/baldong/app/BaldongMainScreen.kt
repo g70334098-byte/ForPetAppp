@@ -912,59 +912,65 @@ fun BaldongMainScreen(
                         selectedTab = 0
                     },
                     onDeleteBooking = { targetBooking, cancelReason ->
-                        val removed = bookingList.removeAll { it.id == targetBooking.id }
-                        if (removed) {
-                            PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
-                            com.baldong.app.data.firebase.FirebaseSyncManager.cancelOrderWithReasonToCloud(
-                                orderId = targetBooking.id,
-                                cancelReason = cancelReason,
-                                booking = targetBooking
-                            )
-                            try {
-                                BaldongAppWidgetProvider.updateAllWidgets(context)
-                            } catch (_: Exception) {}
+                        com.baldong.app.data.firebase.FirebaseSyncManager.cancelOrderWithReasonToCloud(
+                            orderId = targetBooking.id,
+                            cancelReason = cancelReason,
+                            booking = targetBooking,
+                            onResultWithMessage = { ok, resultMsg ->
+                                if (!ok) {
+                                    Toast.makeText(context, "⚠️ $resultMsg", Toast.LENGTH_LONG).show()
+                                    return@cancelOrderWithReasonToCloud
+                                }
+                                val removed = bookingList.removeAll { it.id == targetBooking.id }
+                                if (removed) {
+                                    PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
+                                    try {
+                                        BaldongAppWidgetProvider.updateAllWidgets(context)
+                                    } catch (_: Exception) {}
 
-                            // 💰 포인트 자동 환불 처리 (예약 시 차감된 포인트 전액 즉시 복원)
-                            val refundPoints = com.baldong.app.domain.BookingPricingEngine.calculateRefundPoints(
-                                usedPoints = targetBooking.usedPoints,
-                                symptomNote = targetBooking.symptomNote
-                            )
+                                    // 💰 포인트 자동 환불 처리 (서버 취소 확정 후에만 1회 안전 복원)
+                                    val refundPoints = com.baldong.app.domain.BookingPricingEngine.calculateRefundPoints(
+                                        usedPoints = targetBooking.usedPoints,
+                                        symptomNote = targetBooking.symptomNote
+                                    )
 
-                            if (refundPoints > 0) {
-                                val nowTs = System.currentTimeMillis()
-                                val restoredPoints = userPoints + refundPoints
-                                userPoints = restoredPoints
-                                PersistentStorageManager.recordPointTransaction(
-                                    context = context,
-                                    title = "🔄 [예약 취소 환불] ${targetBooking.petName} 예약 사용 포인트 전액 환원",
-                                    amount = refundPoints,
-                                    isEarned = true,
-                                    customStatusText = "예약 취소 환불 완료 (복원 후: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(restoredPoints)}P)",
-                                    userId = currentUserId
-                                )
-                                PersistentStorageManager.saveUserPoints(context, restoredPoints, currentUserId, nowTs)
-                                com.baldong.app.data.firebase.FirebaseSyncManager.syncUserPointsAtomicallyToCloud(
-                                    context = context,
-                                    userId = currentUserId,
-                                    newPoints = restoredPoints,
-                                    timestamp = nowTs
-                                )
-                            }
-
-                            // 🎟️ 사용된 쿠폰 복원 (다시 사용할 수 있도록 isUsed = false)
-                            if (!targetBooking.couponId.isNullOrBlank()) {
-                                try {
-                                    val allCoupons = PersistentStorageManager.loadCouponList(context)
-                                    val restoredCoupons = allCoupons.map { c ->
-                                        if (c.id == targetBooking.couponId) c.copy(isUsed = false) else c
+                                    if (refundPoints > 0) {
+                                        val nowTs = System.currentTimeMillis()
+                                        val restoredPoints = userPoints + refundPoints
+                                        userPoints = restoredPoints
+                                        PersistentStorageManager.recordPointTransaction(
+                                            context = context,
+                                            title = "🔄 [예약 취소 환불] ${targetBooking.petName} 예약 사용 포인트 전액 환원",
+                                            amount = refundPoints,
+                                            isEarned = true,
+                                            customStatusText = "예약 취소 환불 완료 (복원 후: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(restoredPoints)}P)",
+                                            userId = currentUserId
+                                        )
+                                        PersistentStorageManager.saveUserPoints(context, restoredPoints, currentUserId, nowTs)
+                                        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserPointsAtomicallyToCloud(
+                                            context = context,
+                                            userId = currentUserId,
+                                            newPoints = restoredPoints,
+                                            timestamp = nowTs
+                                        )
                                     }
-                                    PersistentStorageManager.saveCouponList(context, restoredCoupons)
-                                } catch (_: Exception) {}
-                            }
 
-                            val pointMsg = if (refundPoints > 0) " (사용 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(refundPoints)}P 즉시 전액 환원)" else ""
-                            Toast.makeText(context, "🗑️ [${targetBooking.petName}] 예약이 취소되었습니다. (가결제 자동 승인 취소)$pointMsg", Toast.LENGTH_LONG).show()
-                        }
+                                    // 🎟️ 사용된 쿠폰 복원 (다시 사용할 수 있도록 isUsed = false)
+                                    if (!targetBooking.couponId.isNullOrBlank()) {
+                                        try {
+                                            val allCoupons = PersistentStorageManager.loadCouponList(context)
+                                            val restoredCoupons = allCoupons.map { c ->
+                                                if (c.id == targetBooking.couponId) c.copy(isUsed = false) else c
+                                            }
+                                            PersistentStorageManager.saveCouponList(context, restoredCoupons)
+                                        } catch (_: Exception) {}
+                                    }
+
+                                    val pointMsg = if (refundPoints > 0) " (사용 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(refundPoints)}P 즉시 전액 환원)" else ""
+                                    Toast.makeText(context, "🗑️ [${targetBooking.petName}] 예약이 취소되었습니다. (가결제 자동 승인 취소)$pointMsg", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        )
                     }
                 )
                 2 -> MyPetDetailScreen(
