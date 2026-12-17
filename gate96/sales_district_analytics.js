@@ -13,7 +13,7 @@
 
     var BUSAN_DISTRICTS = [
         '강서구', '사하구', '사상구', '북구', '부산진구', '해운대구', '수영구', '남구',
-        '동래구', '연제구', '금정구', '기장군', '동구', '서구', '중구', '영도구'
+        '동래구', '연제구', '금정구', '기장군', '동구', '서구', '중구', '영도구', '양산시'
     ];
 
     var DISTRICT_RULES = [
@@ -33,8 +33,8 @@
         { name: '동구', exact: ['동구'], keywords: ['초량', '수정동', '좌천', '범일', '부산역'] },
         { name: '서구', exact: ['서구'], keywords: ['대신동', '토성', '충무동', '암남', '송도', '아미', '초장', '부민'] },
         { name: '중구', exact: ['중구'], keywords: ['남포', '광복동', '중앙동', '보수동', '부평동', '대청동', '영주동'] },
+        { name: '양산시', exact: ['양산시', '경남 양산', '경상남도 양산'], keywords: ['양산', '물금', '증산', '석산', '범어', '사송', '동면', '양주동', '남부동', '북부동', '중부동', '북정동', '신기동', '덕계', '평산', '서창', '웅상', '소주동', '주남동', '상북', '하북', '원동'] },
         { name: '김해시', exact: ['김해시'], keywords: ['김해', '장유', '율하', '내외동', '삼계동', '구산동'] },
-        { name: '양산시', exact: ['양산시'], keywords: ['양산', '물금', '증산', '덕계', '웅상', '범어리'] },
         { name: '창원시', exact: ['창원시'], keywords: ['창원', '진해', '마산'] },
         { name: '울산시', exact: ['울산광역시', '울산시'], keywords: ['울산'] }
     ];
@@ -418,12 +418,12 @@
             summaryEl.innerHTML = [
                 '<div class="sales-district-header">',
                 '  <div class="sales-district-title-wrap">',
-                '    <span class="sales-district-title">🗺️ 구/군별 매출 · 건수 현황</span>',
+                '    <span class="sales-district-title">🗺️ 지역별(부산·양산) 매출 · 건수 현황</span>',
                 '    ' + activePillHtml,
                 '  </div>',
                 '  <div class="sales-district-actions">',
                 (selectedDistrict !== 'ALL' ? '<button type="button" class="sales-district-toggle-btn" onclick="selectSalesDistrict(\'ALL\')">✕ 지역 필터 해제</button>' : ''),
-                '    <button type="button" class="sales-district-toggle-btn" onclick="toggleShowAllBusanDistricts()">' + (showAllBusanDistricts ? '📊 매출 발생 구만 보기' : '🗺️ 부산 16개 구 전체 보기') + '</button>',
+                '    <button type="button" class="sales-district-toggle-btn" onclick="toggleShowAllBusanDistricts()">' + (showAllBusanDistricts ? '📊 매출 발생 지역만 보기' : '🗺️ 부산·양산 17개 지역 전체 보기') + '</button>',
                 '  </div>',
                 '</div>',
                 '<div class="sales-district-grid">' + cardsHtml + '</div>'
