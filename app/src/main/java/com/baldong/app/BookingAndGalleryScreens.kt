@@ -107,6 +107,7 @@ fun BookingHistoryScreen(
     onNavigateToHome: () -> Unit,
     onRebookTwoWeeksLater: (BookingItem) -> Unit = {},
     onOneSecondRebook: (BookingItem) -> Unit = {},
+    onEditBooking: (BookingItem) -> Unit = {},
     onDeleteBooking: (BookingItem, String) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
@@ -473,25 +474,46 @@ fun BookingHistoryScreen(
                                         color = Color(0xFFFEF2F2),
                                         border = BorderStroke(1.dp, Color(0xFFFECACA))
                                     ) {
-                                        Row(
+                                        Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Column(modifier = Modifier.weight(1f)) {
+                                            Column {
                                                 Text("⏳ 가드 배차 승낙 대기 중", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                                                Text("가드가 승낙하기 전까지 100% 무료 취소/삭제 가능", fontSize = 10.sp, color = Color(0xFF991B1B))
+                                                Text("배차 확정 전까지 시간·병원 변경 및 100% 무료 취소 가능", fontSize = 10.sp, color = Color(0xFF991B1B))
                                             }
-                                            OutlinedButton(
-                                                onClick = { bookingToCancel = booking },
-                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                                                border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                                                shape = RoundedCornerShape(6.dp),
-                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text("🗑️ 예약 취소/삭제", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                                OutlinedButton(
+                                                    onClick = { onEditBooking(booking) },
+                                                    modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = Color.White,
+                                                        contentColor = Color(0xFF0284C7)
+                                                    ),
+                                                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("✏️ 시간·병원 변경", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { bookingToCancel = booking },
+                                                    modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.outlinedButtonColors(
+                                                        containerColor = Color.White,
+                                                        contentColor = Color(0xFFDC2626)
+                                                    ),
+                                                    border = BorderStroke(1.dp, Color(0xFFEF4444)),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text("🗑️ 예약 취소/삭제", fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
+                                                }
                                             }
                                         }
                                     }
@@ -958,8 +980,20 @@ fun BookingHistoryScreen(
                     dispatchStatus = booking.dispatchStatus
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (isCancellable) {
+                        OutlinedButton(
+                            onClick = {
+                                selectedBookingForDetail = null
+                                onEditBooking(booking)
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0284C7)),
+                            border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Text("✏️ 변경", fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), fontSize = 11.5.sp)
+                        }
                         OutlinedButton(
                             onClick = {
                                 bookingToCancel = booking
@@ -967,9 +1001,10 @@ fun BookingHistoryScreen(
                             },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
                             border = BorderStroke(1.dp, Color(0xFFEF4444)),
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                         ) {
-                            Text("🗑️ 예약 취소/삭제", fontWeight = FontWeight.Bold, color = Color(0xFFDC2626), fontSize = 12.sp)
+                            Text("🗑️ 취소", fontWeight = FontWeight.Bold, color = Color(0xFFDC2626), fontSize = 11.5.sp)
                         }
                     }
                     Button(

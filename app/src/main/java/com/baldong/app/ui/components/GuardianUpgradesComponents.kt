@@ -48,10 +48,13 @@ import androidx.core.content.ContextCompat
 import com.baldong.app.PersistentStorageManager
 import com.baldong.app.data.PetHealthExtrasStore
 import com.baldong.app.data.firebase.AdminOpsSyncManager
+import com.baldong.app.data.firebase.FirebaseSyncManager
 import com.baldong.app.data.model.BookingItem
 import com.baldong.app.data.model.HospitalInfo
 import com.baldong.app.data.model.WeightRecord
 import com.baldong.app.domain.BookingPricingEngine
+import com.baldong.app.domain.BookingScheduleValidator
+import com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity
 import com.baldong.app.domain.HospitalDistanceEngine
 import com.baldong.app.util.ReportShareHelper
 import java.util.Locale
@@ -220,38 +223,109 @@ private fun QuickActionChipButton(
 }
 
 /**
- * ✏️ #4 배차 수락 전 예약 정보 실시간 수정 다이얼로그
+ * ✏️ #4 / A-3 배차 수락 전 예약 정보(날짜·시간·병원·픽업주소·메모) 실시간 수정 다이얼로그
+ * - 날짜/시간 슬롯 원터치 선택 + 병원 휴무·점심·접수마감 & 동시간대 배차 정원 자동 체크
+ * - 병원/주소 변경 시 예상 왕복거리 & 추가 거리요금 실시간 재계산
  */
 @Composable
 fun PreDispatchBookingEditDialog(
     booking: BookingItem,
+    existingBookings: List<BookingItem> = emptyList(),
     onDismiss: () -> Unit,
     onUpdated: (BookingItem) -> Unit,
 ) {
     val context = LocalContext.current
-    var editedTime by remember(booking.id) { mutableStateOf(booking.time) }
+    val dateOptions = remember { BookingScheduleValidator.buildUpcomingDateOptions(14) }
+    val initialDateOpt = remember(booking.id, booking.time) {
+        val parsedYmd = BookingScheduleValidator.parseDateYmdFromBookingTime(booking.time, booking.createdAt)
+        dateOptions.firstOrNull { it.ymd == parsedYmd } ?: dateOptions.first()
+    }
+    var selectedDateOpt by remember(booking.id) { mutableStateOf(initialDateOpt) }
+    var selectedTimeSlot by remember(booking.id) {
+        mutableStateOf(BookingScheduleValidator.extractTimeSlotText(booking.time))
+    }
     var editedHospital by remember(booking.id) { mutableStateOf(booking.hospitalName) }
     var editedPickupAddress by remember(booking.id) { mutableStateOf(booking.pickupAddress) }
     var editedSymptomNote by remember(booking.id) { mutableStateOf(booking.symptomNote) }
     var isSaving by remember { mutableStateOf(false) }
 
+    // ☁️ 실시간 전체 활성 주문(배차 정원 체크용)
+    var cloudOrders by remember { mutableStateOf<List<BookingItem>>(emptyList()) }
+    DisposableEffect(booking.id) {
+        val reg = FirebaseSyncManager.listenToCloudOrders { orders ->
+            cloudOrders = orders
+        }
+        onDispose { reg?.remove() }
+    }
+    val mergedOrdersForCapacity = remember(existingBookings, cloudOrders) {
+        val map = LinkedHashMap<String, BookingItem>()
+        existingBookings.forEach { map[it.id] = it }
+        cloudOrders.forEach { map[it.id] = it }
+        map.values.toList()
+    }
+
     val allHospitals = remember { PersistentStorageManager.loadHospitalList(context) }
-    val matchingHospitals = remember(editedHospital) {
+    val selectedHospitalObj = remember(editedHospital, allHospitals) {
         val q = editedHospital.trim()
-        if (q.length < 2) emptyList()
+        if (q.isBlank()) null
+        else allHospitals.firstOrNull { it.name.equals(q, ignoreCase = true) }
+            ?: allHospitals.firstOrNull { q.contains(it.name, ignoreCase = true) || it.name.contains(q, ignoreCase = true) }
+    }
+    val matchingHospitals = remember(editedHospital, allHospitals) {
+        val q = editedHospital.trim()
+        if (q.isEmpty()) allHospitals.take(4)
         else allHospitals
             .asSequence()
             .filter { it.name.contains(q, ignoreCase = true) || it.region.contains(q, ignoreCase = true) }
-            .take(4)
+            .take(5)
             .toList()
     }
+
+    val formattedNewTime = remember(selectedDateOpt, selectedTimeSlot) {
+        BookingScheduleValidator.formatBookingTimeLabel(selectedDateOpt, selectedTimeSlot)
+    }
+
+    val hoursResult = remember(selectedHospitalObj, editedHospital, selectedDateOpt, selectedTimeSlot) {
+        BookingScheduleValidator.validateHospitalHours(
+            hospitalName = selectedHospitalObj?.name ?: editedHospital.trim().ifBlank { "선택 병원" },
+            businessHours = selectedHospitalObj?.businessHours.orEmpty(),
+            additionalServices = selectedHospitalObj?.additionalServices.orEmpty(),
+            dateOption = selectedDateOpt,
+            selectedTimeSlot = selectedTimeSlot
+        )
+    }
+    val slotResult = remember(mergedOrdersForCapacity, selectedDateOpt, selectedTimeSlot, booking.id) {
+        BookingScheduleValidator.checkSlotCapacity(
+            existingBookings = mergedOrdersForCapacity,
+            targetDateYmd = selectedDateOpt.ymd,
+            targetTimeSlot = selectedTimeSlot,
+            maxCapacity = BookingScheduleValidator.DEFAULT_SLOT_CAPACITY,
+            excludeOrderId = booking.id
+        )
+    }
+
+    // 📏 병원 또는 픽업 주소 변경 시 예상 왕복거리 & 거리요금 실시간 재계산
+    var updatedDistanceEstimate by remember {
+        mutableStateOf<HospitalDistanceEngine.RoundTripEstimate?>(null)
+    }
+    LaunchedEffect(editedPickupAddress, editedHospital) {
+        updatedDistanceEstimate = resolvePickupToHospitalEstimate(
+            context = context,
+            pickupAddress = editedPickupAddress,
+            hospitalName = editedHospital,
+            hospitalAddress = selectedHospitalObj?.address.orEmpty()
+        )
+    }
+
+    val hasBlockingScheduleIssue =
+        hoursResult.severity == ScheduleSeverity.BLOCKED || slotResult.severity == ScheduleSeverity.BLOCKED
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    "✏️ 배차 전 예약 정보 수정",
+                    "✏️ 예약 시간 · 병원 변경",
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 17.sp,
                     color = Color(0xFF0F172A)
@@ -267,6 +341,7 @@ fun PreDispatchBookingEditDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(max = 500.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -276,7 +351,7 @@ fun PreDispatchBookingEditDialog(
                     border = BorderStroke(1.dp, Color(0xFFBFDBFE))
                 ) {
                     Text(
-                        "💡 가드가 배차를 수락하기 전에는 시간·방문 병원·픽업 주소·전달 메모를 수수료 없이 즉시 수정할 수 있습니다.",
+                        "💡 가드가 배차를 수락하기 전에는 날짜·시간·방문 병원·픽업 주소·메모를 수수료 없이 즉시 변경할 수 있습니다.",
                         fontSize = 11.5.sp,
                         color = Color(0xFF1E40AF),
                         lineHeight = 16.sp,
@@ -284,19 +359,51 @@ fun PreDispatchBookingEditDialog(
                     )
                 }
 
-                OutlinedTextField(
-                    value = editedTime,
-                    onValueChange = { editedTime = it },
-                    label = { Text("예약 희망 일시", fontSize = 12.sp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
+                // 📅 1. 날짜 원터치 선택 (휴무일 뱃지 자동 표시)
+                BookingDateChipRow(
+                    dateOptions = dateOptions,
+                    selectedYmd = selectedDateOpt.ymd,
+                    hospitalName = selectedHospitalObj?.name ?: editedHospital,
+                    hospitalBusinessHours = selectedHospitalObj?.businessHours.orEmpty(),
+                    hospitalTags = selectedHospitalObj?.additionalServices.orEmpty(),
+                    onSelectDate = { selectedDateOpt = it }
                 )
 
+                // ⏰ 2. 시간 슬롯 원터치 선택
+                BookingTimeSlotChipRow(
+                    selectedTimeSlot = selectedTimeSlot,
+                    onSelectTimeSlot = { selectedTimeSlot = it }
+                )
+
+                // 선택된 최종 예약 일시 요약
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("변경 후 예약 일시", fontSize = 11.sp, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
+                        Text(formattedNewTime, fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+
+                // 🚨 3. 병원 휴무/점심/접수마감 + 동시간대 배차 정원 실시간 검증
+                ScheduleValidationBanner(
+                    hoursResult = hoursResult,
+                    slotResult = slotResult,
+                    onPickSuggestedSlot = { suggested -> selectedTimeSlot = suggested }
+                )
+
+                // 🏥 4. 방문 동물병원 검색 및 제휴병원 원터치 변경
                 OutlinedTextField(
                     value = editedHospital,
                     onValueChange = { editedHospital = it },
-                    label = { Text("방문 동물병원", fontSize = 12.sp) },
+                    label = { Text("방문 동물병원 (병원명·지역 검색)", fontSize = 12.sp) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -327,6 +434,13 @@ fun PreDispatchBookingEditDialog(
                     }
                 }
 
+                // 📏 5. 병원/주소 변경에 따른 예상 왕복거리 & 추가 거리요금 실시간 재계산
+                DistanceFarePreviewCard(
+                    estimate = updatedDistanceEstimate,
+                    pickupAddress = editedPickupAddress,
+                    hospitalName = editedHospital
+                )
+
                 OutlinedTextField(
                     value = editedPickupAddress,
                     onValueChange = { editedPickupAddress = it },
@@ -349,35 +463,58 @@ fun PreDispatchBookingEditDialog(
         },
         confirmButton = {
             Button(
-                enabled = !isSaving && editedTime.isNotBlank() && editedHospital.isNotBlank(),
+                enabled = !isSaving && editedHospital.isNotBlank() && !hasBlockingScheduleIssue,
                 onClick = {
+                    if (hoursResult.severity == ScheduleSeverity.BLOCKED) {
+                        Toast.makeText(context, hoursResult.title, Toast.LENGTH_LONG).show()
+                        return@Button
+                    }
+                    if (slotResult.severity == ScheduleSeverity.BLOCKED) {
+                        Toast.makeText(context, slotResult.title, Toast.LENGTH_LONG).show()
+                        return@Button
+                    }
                     isSaving = true
+                    val newKm = updatedDistanceEstimate?.roundTripRoadKm ?: booking.estimatedRoundTripKm
+                    val newSurcharge = updatedDistanceEstimate?.distanceSurcharge ?: booking.distanceSurcharge
                     AdminOpsSyncManager.updateOrderBeforeDispatch(
                         context = context,
                         booking = booking,
-                        newTime = editedTime,
+                        newTime = formattedNewTime,
                         newHospitalName = editedHospital,
                         newPickupAddress = editedPickupAddress,
-                        newSymptomNote = editedSymptomNote
+                        newSymptomNote = editedSymptomNote,
+                        newEstimatedRoundTripKm = newKm,
+                        newDistanceSurcharge = newSurcharge
                     ) { ok, msg ->
                         isSaving = false
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         if (ok) {
                             onUpdated(
                                 booking.copy(
-                                    time = editedTime.trim(),
+                                    time = formattedNewTime.trim(),
                                     hospitalName = editedHospital.trim(),
                                     pickupAddress = editedPickupAddress.trim(),
-                                    symptomNote = editedSymptomNote.trim()
+                                    symptomNote = editedSymptomNote.trim(),
+                                    estimatedRoundTripKm = newKm,
+                                    distanceSurcharge = newSurcharge
                                 )
                             )
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (hasBlockingScheduleIssue) Color(0xFF94A3B8) else Color(0xFF0284C7)
+                ),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text(if (isSaving) "저장 중..." else "수정 완료", fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        isSaving -> "저장 중..."
+                        hasBlockingScheduleIssue -> "일정 변경 필요"
+                        else -> "변경 저장"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
             }
         },
         dismissButton = {

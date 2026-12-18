@@ -125,6 +125,7 @@ fun HomeScreenContent(
     currentGpsLocation: String = "부산 전 지역",
     quickBookingPrefill: com.baldong.app.data.model.QuickBookingPrefill? = null,
     onConsumeQuickBookingPrefill: () -> Unit = {},
+    existingBookings: List<BookingItem> = emptyList(),
     onAddBooking: (BookingItem) -> Unit = {},
     onNavigateToBookingTab: () -> Unit = {}
 ) {
@@ -2019,6 +2020,54 @@ fun HomeScreenContent(
             )
         }
 
+        // 📅 A-1 예약 날짜(오늘~+13일) + 병원 휴무·점심·접수마감 & 동시간대 배차 정원 실시간 검증
+        val bookingDateOptions = remember {
+            com.baldong.app.domain.BookingScheduleValidator.buildUpcomingDateOptions(14)
+        }
+        var selectedBookingDateOpt by remember { mutableStateOf(bookingDateOptions.first()) }
+        var cloudOrdersForCapacity by remember { mutableStateOf<List<BookingItem>>(emptyList()) }
+        DisposableEffect(showBookingDialog) {
+            val reg = com.baldong.app.data.firebase.FirebaseSyncManager.listenToCloudOrders { orders ->
+                cloudOrdersForCapacity = orders
+            }
+            onDispose { reg?.remove() }
+        }
+        val mergedOrdersForCapacity = remember(existingBookings, cloudOrdersForCapacity) {
+            val map = LinkedHashMap<String, BookingItem>()
+            existingBookings.forEach { map[it.id] = it }
+            cloudOrdersForCapacity.forEach { map[it.id] = it }
+            map.values.toList()
+        }
+        val matchedBookingHospitalObj = remember(customHospitalName, hospitals.size) {
+            val q = customHospitalName.trim()
+            if (q.isBlank()) null
+            else hospitals.firstOrNull { it.name.equals(q, ignoreCase = true) }
+                ?: hospitals.firstOrNull { q.contains(it.name, ignoreCase = true) || it.name.contains(q, ignoreCase = true) }
+        }
+        val formattedBookingDateTime = remember(selectedBookingDateOpt, selectedBookingTime) {
+            com.baldong.app.domain.BookingScheduleValidator.formatBookingTimeLabel(
+                selectedBookingDateOpt,
+                selectedBookingTime
+            )
+        }
+        val bookingHoursResult = remember(matchedBookingHospitalObj, customHospitalName, selectedBookingDateOpt, selectedBookingTime) {
+            com.baldong.app.domain.BookingScheduleValidator.validateHospitalHours(
+                hospitalName = matchedBookingHospitalObj?.name ?: customHospitalName.trim().ifBlank { "선택 병원" },
+                businessHours = matchedBookingHospitalObj?.businessHours.orEmpty(),
+                additionalServices = matchedBookingHospitalObj?.additionalServices.orEmpty(),
+                dateOption = selectedBookingDateOpt,
+                selectedTimeSlot = selectedBookingTime
+            )
+        }
+        val bookingSlotResult = remember(mergedOrdersForCapacity, selectedBookingDateOpt, selectedBookingTime) {
+            com.baldong.app.domain.BookingScheduleValidator.checkSlotCapacity(
+                existingBookings = mergedOrdersForCapacity,
+                targetDateYmd = selectedBookingDateOpt.ymd,
+                targetTimeSlot = selectedBookingTime,
+                maxCapacity = com.baldong.app.domain.BookingScheduleValidator.DEFAULT_SLOT_CAPACITY
+            )
+        }
+
         val bookingDistanceSurcharge = bookingDistanceEstimate?.distanceSurcharge ?: 0
         val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
         val preCouponGross = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
@@ -2906,6 +2955,16 @@ fun HomeScreenContent(
                                 }
                             }
 
+                            // 📅 동행 예약 날짜 선택 (선택 병원의 휴무일은 '휴무' 뱃지 자동 표시)
+                            com.baldong.app.ui.components.BookingDateChipRow(
+                                dateOptions = bookingDateOptions,
+                                selectedYmd = selectedBookingDateOpt.ymd,
+                                hospitalName = matchedBookingHospitalObj?.name ?: customHospitalName,
+                                hospitalBusinessHours = matchedBookingHospitalObj?.businessHours.orEmpty(),
+                                hospitalTags = matchedBookingHospitalObj?.additionalServices.orEmpty(),
+                                onSelectDate = { selectedBookingDateOpt = it }
+                            )
+
                             if (isHospitalReserved) {
                                 // 🏥 병원 사전 예약 시각 선택 버튼
                                 OutlinedButton(
@@ -2945,6 +3004,15 @@ fun HomeScreenContent(
                                     Text("시간 변경 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                 }
                             }
+
+                            // 🚨 병원 휴무·점심·접수마감 + 동시간대 배차 정원 자동 검증 배너
+                            com.baldong.app.ui.components.ScheduleValidationBanner(
+                                hoursResult = bookingHoursResult,
+                                slotResult = bookingSlotResult,
+                                onPickSuggestedSlot = { suggestedSlot ->
+                                    selectedBookingTime = suggestedSlot
+                                }
+                            )
                         }
                     }
 
@@ -3374,7 +3442,7 @@ fun HomeScreenContent(
                                 Text("• 대상 아이: $bookingPetName ($selectedSpecies)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 Text("• 보호자 정보: $bookingOwnerName ($userPhone)", fontSize = 12.sp, color = Color(0xFF475569))
                                 Text("• 방문 병원: $finalHospital $reservationTag", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                Text("• 픽업 일시: 오늘 $selectedBookingTime", fontSize = 12.sp, color = Color(0xFF475569))
+                                Text("• 픽업 일시: $formattedBookingDateTime", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                 Text("• 픽업 위치: $currentPickupAddr", fontSize = 12.sp, color = Color(0xFF475569))
                                 Text("• 자택 출입: $entrySummary", fontSize = 12.sp, color = Color(0xFF0284C7))
                                 Text("• 목적/과목: $purposeStr | $selectedDepartment ($symptomStr)", fontSize = 12.sp, color = Color(0xFF334155))
@@ -3775,6 +3843,10 @@ fun HomeScreenContent(
                             } else if (customHospitalName.isBlank()) {
                                 Toast.makeText(context, "방문하실 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
                                 showBookingHospitalPicker = true
+                            } else if (bookingHoursResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
+                                Toast.makeText(context, "${bookingHoursResult.title} — 다른 날짜 또는 시간을 선택해 주세요.", Toast.LENGTH_LONG).show()
+                            } else if (bookingSlotResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
+                                Toast.makeText(context, "${bookingSlotResult.title} — 추천 빈 시간대를 선택해 주세요.", Toast.LENGTH_LONG).show()
                             } else {
                                 bookingStep = 2
                             }
@@ -3861,7 +3933,7 @@ fun HomeScreenContent(
                                     ownerPhone = finalPhone,
                                     pickupAddress = currentPickupAddr,
                                     hospitalName = finalHospital,
-                                    time = "오늘 $selectedBookingTime",
+                                    time = formattedBookingDateTime,
                                     status = "접수 대기 (AI 배차 추천: $aiGuardName)",
                                     vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
                                     dispatchStatus = "배차 대기",

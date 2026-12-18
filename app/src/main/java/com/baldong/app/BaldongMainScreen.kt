@@ -874,6 +874,7 @@ fun BaldongMainScreen(
                     currentGpsLocation = locationStatusText,
                     quickBookingPrefill = quickBookingPrefill,
                     onConsumeQuickBookingPrefill = { quickBookingPrefill = null },
+                    existingBookings = bookingList,
                     onAddBooking = { newBooking ->
                         bookingList.add(0, newBooking)
                         PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
@@ -886,6 +887,7 @@ fun BaldongMainScreen(
                 1 -> BookingHistoryScreen(
                     bookingList = bookingList,
                     onNavigateToHome = { selectedTab = 0 },
+                    onEditBooking = { editingBooking = it },
                     onOneSecondRebook = { booking ->
                         quickBookingPrefill = com.baldong.app.data.model.QuickBookingPrefill(
                             hospitalName = booking.hospitalName,
@@ -1106,10 +1108,11 @@ fun BaldongMainScreen(
         }
     }
 
-    // ✏️ #4 배차 수락 전 예약 정보 수정 다이얼로그
+    // ✏️ #4 / A-3 배차 수락 전 예약 정보(날짜·시간·병원) 수정 다이얼로그
     editingBooking?.let { target ->
         PreDispatchBookingEditDialog(
             booking = target,
+            existingBookings = bookingList,
             onDismiss = { editingBooking = null },
             onUpdated = { updated ->
                 val idx = bookingList.indexOfFirst { it.id == updated.id }

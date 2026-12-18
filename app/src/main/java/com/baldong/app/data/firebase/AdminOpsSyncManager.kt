@@ -307,7 +307,7 @@ object AdminOpsSyncManager {
     }
 
     /**
-     * 📅 4. 배차 수락 전 보호자 예약 정보(시간/병원/픽업주소/요청메모) 실시간 수정
+     * 📅 4. 배차 수락 전 보호자 예약 정보(시간/병원/픽업주소/요청메모/예상거리) 실시간 수정
      */
     fun updateOrderBeforeDispatch(
         context: Context,
@@ -316,37 +316,47 @@ object AdminOpsSyncManager {
         newHospitalName: String,
         newPickupAddress: String,
         newSymptomNote: String,
+        newEstimatedRoundTripKm: Double? = null,
+        newDistanceSurcharge: Int? = null,
         onComplete: ((Boolean, String) -> Unit)? = null
     ) {
         try {
             val now = System.currentTimeMillis()
+            val resolvedKm = newEstimatedRoundTripKm ?: booking.estimatedRoundTripKm
+            val resolvedSurcharge = newDistanceSurcharge ?: booking.distanceSurcharge
             val updatedBooking = booking.copy(
                 time = newTime.trim(),
                 hospitalName = newHospitalName.trim(),
                 pickupAddress = newPickupAddress.trim(),
-                symptomNote = newSymptomNote.trim()
+                symptomNote = newSymptomNote.trim(),
+                estimatedRoundTripKm = resolvedKm,
+                distanceSurcharge = resolvedSurcharge
             )
             val updates = hashMapOf<String, Any>(
                 "time" to updatedBooking.time,
                 "hospitalName" to updatedBooking.hospitalName,
                 "pickupAddress" to updatedBooking.pickupAddress,
                 "symptomNote" to updatedBooking.symptomNote,
+                "estimatedRoundTripKm" to updatedBooking.estimatedRoundTripKm,
+                "distanceSurcharge" to updatedBooking.distanceSurcharge,
                 "updatedAt" to now
             )
-            firestore.collection(ORDERS_COLLECTION)
-                .document(booking.id)
-                .set(updates, SetOptions.merge())
-                .addOnSuccessListener {
-                    FirebaseSyncManager.syncPublicTrackingSnapshot(updatedBooking)
-                    try {
-                        com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
-                    } catch (_: Exception) {}
-                    onComplete?.invoke(true, "✏️ 예약 정보가 실시간으로 수정되었습니다.")
-                }
-                .addOnFailureListener { e ->
-                    Log.e(TAG, "updateOrderBeforeDispatch error: ${e.message}")
-                    onComplete?.invoke(false, "서버 수정 실패: ${e.localizedMessage ?: "네트워크를 확인해 주세요."}")
-                }
+            FirebaseSyncManager.ensureFirebaseAuthSession {
+                firestore.collection(ORDERS_COLLECTION)
+                    .document(booking.id)
+                    .set(updates, SetOptions.merge())
+                    .addOnSuccessListener {
+                        FirebaseSyncManager.syncPublicTrackingSnapshot(updatedBooking)
+                        try {
+                            com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
+                        } catch (_: Exception) {}
+                        onComplete?.invoke(true, "✏️ 예약 정보가 실시간으로 수정되었습니다.")
+                    }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "updateOrderBeforeDispatch error: ${e.message}")
+                        onComplete?.invoke(false, "서버 수정 실패: ${e.localizedMessage ?: "네트워크를 확인해 주세요."}")
+                    }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "updateOrderBeforeDispatch exception: ${e.message}")
             onComplete?.invoke(false, "예약 수정 중 오류가 발생했습니다.")
