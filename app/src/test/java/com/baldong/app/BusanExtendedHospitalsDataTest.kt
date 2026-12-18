@@ -94,5 +94,32 @@ class BusanExtendedHospitalsDataTest {
             ScheduleSeverity.OK,
             BookingScheduleValidator.validateHospitalHours(manbak.name, manbak.businessHours, manbak.additionalServices, sunday, "오전 11:00").severity
         )
+
+        // 전화번호 미기재 0건 검증 및 광안동물병원 보완 검증
+        val missingPhoneHospitals = BusanExtendedHospitalsData.hospitals.filter {
+            it.phone.isBlank() || it.phone.contains("유선 확인 필요")
+        }
+        assertTrue("전화번호 미기재 병원 0건이어야 함: ${missingPhoneHospitals.map { it.name }}", missingPhoneHospitals.isEmpty())
+
+        val gwangan = BusanExtendedHospitalsData.hospitals.first { it.name == "광안동물병원" }
+        assertEquals("051-751-7829", gwangan.phone)
+        assertEquals(
+            ScheduleSeverity.BLOCKED,
+            BookingScheduleValidator.validateHospitalHours(gwangan.name, gwangan.businessHours, gwangan.additionalServices, sunday, "오전 11:00").severity
+        )
+        assertEquals(
+            ScheduleSeverity.OK,
+            BookingScheduleValidator.validateHospitalHours(gwangan.name, gwangan.businessHours, gwangan.additionalServices, wednesday, "오전 11:00").severity
+        )
+    }
+
+    @Test
+    fun `다중 가드(1·2·3호차) 실시간 GPS에서 1호차만 레거시 문서를 미러링하는지 검증`() {
+        assertTrue(com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("guard1", "박찬헌 가드"))
+        assertTrue(com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("guard_1", "케어가드 1호"))
+        assertTrue(com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("driver", "박찬헌 가드"))
+        assertTrue(!com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("guard2", "김민수 가드"))
+        assertTrue(!com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("guard3", "이지은 가드"))
+        assertTrue(!com.baldong.app.data.firebase.FirebaseSyncManager.isPrimaryGuard1("guard4", "신규 가드"))
     }
 }

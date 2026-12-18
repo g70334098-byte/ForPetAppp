@@ -20,7 +20,6 @@ object AdminOpsSyncManager {
     private const val SETTLEMENT_COLLECTION = "settlement_requests"
     private const val GUARD_ACCOUNTS_COLLECTION = "guard_accounts"
     private const val GUARD_LIVE_COLLECTION = "guard_live"
-    private const val CAR_DOC_ID = "ray_care_car"
 
     private val firestore: FirebaseFirestore by lazy {
         FirebaseFirestore.getInstance()
@@ -264,14 +263,16 @@ object AdminOpsSyncManager {
                         val gName = doc.getString("guardName")?.trim().orEmpty()
                         if (gName.isBlank()) continue
                         val prev = byName[gName]
+                        val acctLat = doc.getDouble("lat") ?: 0.0
+                        val acctLng = doc.getDouble("lng") ?: 0.0
                         byName[gName] = GuardLiveStatus(
                             docId = doc.id,
                             guardName = gName,
                             carPlate = doc.getString("carPlate") ?: prev?.carPlate.orEmpty(),
                             isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,
-                            lat = prev?.lat ?: 0.0,
-                            lng = prev?.lng ?: 0.0,
-                            updatedAt = doc.getLong("updatedAt") ?: prev?.updatedAt ?: 0L
+                            lat = prev?.lat?.takeIf { it > 1.0 } ?: acctLat,
+                            lng = prev?.lng?.takeIf { it > 1.0 } ?: acctLng,
+                            updatedAt = maxOf(doc.getLong("updatedAt") ?: 0L, prev?.updatedAt ?: 0L)
                         )
                     }
                     emit()
@@ -286,9 +287,9 @@ object AdminOpsSyncManager {
                         if (gName.isBlank()) continue
                         val docTs = doc.getLong("updatedAt") ?: 0L
                         val prev = byName[gName]
-                        if (prev != null && doc.id == CAR_DOC_ID && prev.updatedAt > docTs) continue
+                        if (prev != null && prev.updatedAt > docTs && prev.lat > 1.0 && prev.lng > 1.0) continue
                         byName[gName] = GuardLiveStatus(
-                            docId = prev?.docId ?: doc.id,
+                            docId = doc.getString("guardId")?.takeIf { it.isNotBlank() } ?: prev?.docId ?: doc.id,
                             guardName = gName,
                             carPlate = doc.getString("carPlate") ?: prev?.carPlate.orEmpty(),
                             isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,

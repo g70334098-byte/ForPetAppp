@@ -704,19 +704,35 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 3. 가드 실시간 GPS 좌표를 Firestore로 영구 전송 (다중 가드 개별 문서 + 레거시 호환 문서 병행 저장)
+     * 1호차(박찬헌 가드 / guard1 / driver) 여부를 판별.
+     * 다중 가드(2·3호차+) 동시 운행 시 2·3호차가 레거시 1호차 문서(ray_care_car)를 덮어쓰지 않도록 격리한다.
+     */
+    internal fun isPrimaryGuard1(accountDocId: String, guardName: String): Boolean {
+        val normId = accountDocId.trim().replace("_", "").lowercase()
+        val cleanName = guardName.trim()
+        return normId == "guard1" ||
+            normId == "driver" ||
+            cleanName.contains("박찬헌") ||
+            cleanName.contains("1호")
+    }
+
+    /**
+     * 3. 가드 실시간 GPS 좌표를 Firestore로 영구 전송 (1·2·3호차+ 가드 ID별 전용 문서 + track.html 이름 문서 병행 저장)
      */
     fun updateGuardLiveGps(
         lat: Double,
         lng: Double,
         guardName: String = "박찬헌 가드",
         carPlate: String = "부산 38가 5394",
-        isOnline: Boolean = true
+        isOnline: Boolean = true,
+        guardDocId: String = ""
     ) {
         ensureFirebaseAuthSession {
             try {
                 val now = System.currentTimeMillis()
+                val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
                 val gpsData = hashMapOf(
+                    "guardId" to accountDocId,
                     "lat" to lat,
                     "lng" to lng,
                     "guardName" to guardName,
@@ -725,17 +741,24 @@ object FirebaseSyncManager {
                     "updatedAt" to now,
                 )
 
-                // 1) 다중 가드 동시 운행 시 덮어쓰기 방지용 가드별 전용 GPS 문서
-                val guardLiveDocId = buildGuardLiveDocId(guardName)
+                // 1) 다중 가드(guard1/guard2/guard3...) 정식 ID 전용 GPS 문서
                 firestore.collection(GUARD_LIVE_COLLECTION)
-                    .document(guardLiveDocId)
+                    .document(accountDocId)
                     .set(gpsData, SetOptions.merge())
                     .addOnSuccessListener {
-                        Log.d(TAG, "Guard GPS synced [$guardLiveDocId]: $lat, $lng (online=$isOnline)")
+                        Log.d(TAG, "Guard GPS synced [$accountDocId]: $lat, $lng (online=$isOnline)")
                     }
 
-                // 2) 기존 단일 차량 호환 문서(ray_care_car)도 출근 상태이거나 1호차일 때 동기화
-                if (isOnline || guardName.contains("박찬헌")) {
+                // 2) 보호자 실시간 추적 웹(track.html) 호환용 가드명 기반 GPS 문서
+                val guardLiveDocId = buildGuardLiveDocId(guardName)
+                if (guardLiveDocId != accountDocId) {
+                    firestore.collection(GUARD_LIVE_COLLECTION)
+                        .document(guardLiveDocId)
+                        .set(gpsData, SetOptions.merge())
+                }
+
+                // 3) 레거시 단일 차량 문서(ray_care_car)는 1호차일 때만 미러링 (2·3호차 덮어쓰기 원천 차단)
+                if (isPrimaryGuard1(accountDocId, guardName)) {
                     firestore.collection(GUARD_LIVE_COLLECTION)
                         .document(CAR_DOC_ID)
                         .set(gpsData, SetOptions.merge())
@@ -835,7 +858,7 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 🟢 가드 출근/운행 가능 상태(ON/OFF) 및 최근 위치 동기화
+     * 🟢 가드 출근/운행 가능 상태(ON/OFF) 및 최근 위치 동기화 (1·2·3호차+ 개별 격리)
      */
     fun updateGuardDutyStatus(
         guardName: String,
@@ -849,7 +872,9 @@ object FirebaseSyncManager {
         ensureFirebaseAuthSession {
             try {
                 val now = System.currentTimeMillis()
+                val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
                 val liveData = hashMapOf(
+                    "guardId" to accountDocId,
                     "lat" to lat,
                     "lng" to lng,
                     "guardName" to guardName,
@@ -857,23 +882,32 @@ object FirebaseSyncManager {
                     "isOnline" to isOnline,
                     "updatedAt" to now
                 )
-                val guardLiveDocId = buildGuardLiveDocId(guardName)
+
+                // 1) 다중 가드 정식 ID 문서 (guard1 / guard2 / guard3 ...)
                 firestore.collection(GUARD_LIVE_COLLECTION)
-                    .document(guardLiveDocId)
+                    .document(accountDocId)
                     .set(liveData, SetOptions.merge())
                     .addOnSuccessListener { onComplete?.invoke(true) }
                     .addOnFailureListener { e ->
-                        Log.e(TAG, "updateGuardDutyStatus live error: ${e.message}")
+                        Log.e(TAG, "updateGuardDutyStatus live error [$accountDocId]: ${e.message}")
                         onComplete?.invoke(false)
                     }
 
-                if (isOnline || guardDocId == "guard1" || guardName.contains("박찬헌")) {
+                // 2) 보호자 실시간 추적 웹(track.html) 호환용 가드명 기반 문서
+                val guardLiveDocId = buildGuardLiveDocId(guardName)
+                if (guardLiveDocId != accountDocId) {
+                    firestore.collection(GUARD_LIVE_COLLECTION)
+                        .document(guardLiveDocId)
+                        .set(liveData, SetOptions.merge())
+                }
+
+                // 3) 레거시 단일 차량 문서(ray_care_car)는 1호차만 미러링 (2·3호차 덮어쓰기 차단)
+                if (isPrimaryGuard1(accountDocId, guardName)) {
                     firestore.collection(GUARD_LIVE_COLLECTION)
                         .document(CAR_DOC_ID)
                         .set(liveData, SetOptions.merge())
                 }
 
-                val accountDocId = resolveGuardAccountDocId(guardDocId, guardName)
                 firestore.collection("guard_accounts")
                     .document(accountDocId)
                     .set(

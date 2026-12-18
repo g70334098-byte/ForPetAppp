@@ -1619,12 +1619,15 @@
             }
 
             if (d.deleted === true) {
+                window._deletedGuardIds = window._deletedGuardIds || {};
+                if (normDocId) window._deletedGuardIds[normDocId] = true;
                 if (foundIdx !== -1 && guardsData.length > 1) {
                     guardsData.splice(foundIdx, 1);
                     changed = true;
                 }
                 return;
             }
+            if (window._deletedGuardIds && normDocId) delete window._deletedGuardIds[normDocId];
 
             if (foundIdx !== -1) {
                 var target = guardsData[foundIdx];
@@ -1656,6 +1659,9 @@
                 }
                 if (typeof d.lat === 'number' && d.lat > 1) target.lat = d.lat;
                 if (typeof d.lng === 'number' && d.lng > 1) target.lng = d.lng;
+                if (typeof guardMarkers !== 'undefined' && guardMarkers && guardMarkers[target.id] && target.lat > 1 && target.lng > 1) {
+                    try { guardMarkers[target.id].setLatLng([target.lat, target.lng]); } catch (e) {}
+                }
                 if (typeof d.netEarnings === 'number') target.net = d.netEarnings;
                 if (typeof d.companyFee === 'number') target.fee = d.companyFee;
                 if (typeof d.grossRevenue === 'number') target.gross = d.grossRevenue;
@@ -1874,11 +1880,14 @@
                 });
                 snap.forEach(function (doc) {
                     var d = doc.data() || {};
+                    if (typeof window.applyMultiGuardLiveGps === 'function') {
+                        window.applyMultiGuardLiveGps(doc.id, d);
+                    }
                     var name = (d.guardName || '').trim();
                     if (!name) return;
                     var mapKey = 'live:' + doc.id;
                     guardOnlineMap[mapKey] = {
-                        docId: d.guardId || '',
+                        docId: d.guardId || doc.id || '',
                         accountId: d.accountId || '',
                         guardName: name,
                         carPlate: d.carPlate || '',
@@ -2581,23 +2590,28 @@
 
         if (!publicOpsAttached) {
             publicOpsAttached = true;
-            db.collection('guard_live').doc('ray_care_car').onSnapshot(function (doc) {
-                if (!doc.exists) return;
-                var d = doc.data() || {};
-                var name = (d.guardName || '').trim();
-                if (!name) return;
-                var mapKey = 'live:ray_care_car';
-                guardOnlineMap[mapKey] = {
-                    docId: d.guardId || '',
-                    accountId: d.accountId || '',
-                    guardName: name,
-                    carPlate: d.carPlate || '',
-                    isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
-                    updatedAt: Number(d.updatedAt) || Date.now()
-                };
-                renderGuardDutyBar();
-            }, function (err) {
-                console.warn('[admin_ops_live] guard_live listener error:', err);
+            ['guard1', 'guard2', 'guard3', 'ray_care_car'].forEach(function (liveDocId) {
+                db.collection('guard_live').doc(liveDocId).onSnapshot(function (doc) {
+                    if (!doc.exists) return;
+                    var d = doc.data() || {};
+                    if (typeof window.applyMultiGuardLiveGps === 'function') {
+                        window.applyMultiGuardLiveGps(doc.id, d);
+                    }
+                    var name = (d.guardName || '').trim();
+                    if (!name) return;
+                    var mapKey = 'live:' + doc.id;
+                    guardOnlineMap[mapKey] = {
+                        docId: d.guardId || (doc.id === 'ray_care_car' ? '' : doc.id),
+                        accountId: d.accountId || '',
+                        guardName: name,
+                        carPlate: d.carPlate || '',
+                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
+                        updatedAt: Number(d.updatedAt) || Date.now()
+                    };
+                    renderGuardDutyBar();
+                }, function (err) {
+                    console.warn('[admin_ops_live] guard_live [' + liveDocId + '] listener error:', err);
+                });
             });
             renderGuardDutyBar();
             renderSettlementAndSosPanel();

@@ -1154,7 +1154,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.285 (Code 285)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.286 (Code 286)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
@@ -1294,7 +1294,7 @@
                     <button class="btn-action" style="background:#0284c7; color:white;" onclick="exportPinCoordsToClipboard()">📋 맞춘 핀 좌표 복사</button>
                 </div>
             </div>
-            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동합니다. (현재 가드 위치 핀은 고정되어 있으며, 추후 가드 업무폰 실시간 GPS와 자동 연동될 예정입니다.)</p>
+            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동합니다. (가드 위치 핀은 수동 드래그가 잠겨 있으며, 1·2·3호차+ 가드 업무폰 출근(ON) 시 실시간 GPS로 자동 이동됩니다.)</p>
 
             <!-- 🚘 복수 가드 채용 & 차량 플릿 선택 바 -->
             <div style="margin-bottom: 16px; background: #f8f6f0; border: 1px solid var(--border-color); border-radius: 14px; padding: 14px;">
@@ -2500,7 +2500,7 @@
             const phoneEl = document.getElementById('guard-detail-phone');
             if (phoneEl) phoneEl.innerText = guard.phone || '010-2654-5394';
             const gpsEl = document.getElementById('guard-gps-display');
-            if (gpsEl) gpsEl.innerText = guard.locationName || guard.address || `위도: ${Number(guard.lat || 35.15).toFixed(4)}, 경도: ${Number(guard.lng || 129.05).toFixed(4)}`;
+            if (gpsEl) gpsEl.innerText = guard.liveGpsText || guard.locationName || guard.address || `위도: ${Number(guard.lat || 35.15).toFixed(4)}, 경도: ${Number(guard.lng || 129.05).toFixed(4)}`;
             const tempEl = document.getElementById('guard-detail-temp');
             if (tempEl) tempEl.innerText = (guard.temp || "22.5 ℃") + " (쾌적 자동 유지 중)";
         }
@@ -2526,7 +2526,9 @@
                 if (!guard) return;
                 const isSelected = (guard.id === selectedGuardId);
                 const locStr = guard.locationName || guard.address || '부산광역시';
-                const shortLoc = locStr.split(' ')[1] || locStr;
+                const shortLoc = guard.lastGpsAt
+                    ? (guard.isOnline ? '🟢 실시간 GPS' : '⚪ 최근 GPS')
+                    : (locStr.split(' ')[1] || locStr);
                 const card = document.createElement('div');
                 card.className = 'guard-fleet-card' + (isSelected ? ' active' : '');
                 card.onclick = () => selectGuard(guard.id);
@@ -2556,11 +2558,182 @@
             if (kpiSub) kpiSub.innerText = `🚙 전담 가드 ${guardsData.length}명 배차 가동 중`;
         }
 
+        // 🛰️ 다중 가드(1·2·3호차+) 실시간 업무폰 GPS 반영 엔진 (수동 드래그 잠금 유지, 마커 부드러운 이동)
+        window._deletedGuardIds = window._deletedGuardIds || {};
+        window.applyMultiGuardLiveGps = function(docId, data) {
+            if (!data || typeof guardsData === 'undefined' || !Array.isArray(guardsData)) return;
+            const lat = Number(data.lat);
+            const lng = Number(data.lng);
+            if (!isFinite(lat) || !isFinite(lng) || lat <= 1.0 || lng <= 1.0) return;
+
+            const normId = (s) => String(s || '').trim().replace(/_/g, '').toLowerCase();
+            const normName = (s) => String(s || '').replace(/가드/g, '').replace(/\s+/g, '').toLowerCase();
+            const extractPlate4 = (s) => {
+                const m = String(s || '').match(/(\d{4})(?!.*\d)/);
+                return m ? m[1] : '';
+            };
+
+            const rawDocId = String(docId || '').trim();
+            const rawGuardId = String(data.guardId || '').trim();
+            const normDoc = normId(rawDocId);
+            const normGid = normId(rawGuardId);
+            const incomingName = String(data.guardName || '').trim();
+            const incomingNameNorm = normName(incomingName);
+            const incomingPlate4 = extractPlate4(data.carPlate || '');
+
+            if ((normGid && window._deletedGuardIds[normGid]) || (normDoc && window._deletedGuardIds[normDoc])) {
+                return;
+            }
+
+            let guard = null;
+
+            // 1) 정식 guardId / docId 매칭 (guard1 == guard_1, guard2 == guard_2, guard3 == guard_3)
+            const idCandidates = [normGid, (rawDocId !== 'ray_care_car' ? normDoc : '')].filter(Boolean);
+            for (let i = 0; i < idCandidates.length && !guard; i++) {
+                const cid = idCandidates[i];
+                guard = guardsData.find(g => g && (normId(g.id) === cid || normId(g.accountId) === cid));
+            }
+
+            // 2) 가드 이름 정규화 매칭
+            if (!guard && incomingNameNorm) {
+                guard = guardsData.find(g => g && normName(g.name) === incomingNameNorm);
+            }
+
+            // 3) 차량번호 뒤 4자리 매칭
+            if (!guard && incomingPlate4) {
+                guard = guardsData.find(g => g && extractPlate4(g.carPlate || g.car || g.plate) === incomingPlate4);
+            }
+
+            // 4) 레거시 ray_care_car 문서는 1호차에만 한정 매칭
+            if (!guard && rawDocId === 'ray_care_car') {
+                guard = guardsData.find(g => g && (
+                    normId(g.id) === 'guard1' ||
+                    normId(g.accountId) === 'driver' ||
+                    String(g.name || '').includes('박찬헌') ||
+                    String(g.title || '').includes('1호')
+                ));
+            }
+
+            // 5) 아직 로컬 목록에 없는 2·3호차+ 가드가 실제 업무폰으로 온라인 송출 중인 경우 자동 등록
+            let addedNew = false;
+            if (!guard && rawDocId !== 'ray_care_car' && data.isOnline === true && incomingName) {
+                const canonicalId = rawGuardId || rawDocId;
+                const fleetColors = { guard1: '#0284c7', guard2: '#10b981', guard3: '#d97706' };
+                const normCanon = normId(canonicalId);
+                const carLabel = data.carPlate || '발동 케어카';
+                const nextIdx = guardsData.length;
+                guard = {
+                    id: canonicalId,
+                    name: incomingName,
+                    title: (normCanon === 'guard2' ? '2호차 전담 케어가드' : (normCanon === 'guard3' ? '3호차 전담 케어가드' : ((nextIdx + 1) + '호차 전담 케어가드'))),
+                    accountId: canonicalId,
+                    phone: '010-2654-5394',
+                    address: '부산광역시',
+                    locationName: '부산광역시',
+                    car: carLabel,
+                    carPlate: carLabel,
+                    plate: carLabel,
+                    status: '🟢 LIVE 운행',
+                    statusBadge: 'badge-active',
+                    temp: '22.5 ℃',
+                    color: fleetColors[normCanon] || '#7c3aed',
+                    bodycamCam: `CAM-${String(nextIdx + 1).padStart(2, '0')} [${incomingName} 전용 바디캠]`,
+                    assignedPet: '실시간 배차 대기 중',
+                    lat: lat,
+                    lng: lng,
+                    gross: 0,
+                    fee: 0,
+                    net: 0
+                };
+                guardsData.push(guard);
+                addedNew = true;
+            }
+
+            if (!guard) return;
+
+            // 더 오래된 중복 문서 스냅샷(예: ray_care_car vs guard1)은 무시하고 최신 시각 우선
+            const incomingTs = Number(data.updatedAt) || 0;
+            if (guard.lastGpsAt && incomingTs && incomingTs < guard.lastGpsAt) {
+                return;
+            }
+
+            const isOnline = (typeof data.isOnline === 'boolean') ? data.isOnline : true;
+            guard.lat = lat;
+            guard.lng = lng;
+            guard.isOnline = isOnline;
+            guard.lastGpsAt = incomingTs || Date.now();
+            if (incomingName && (!guard.name || guard.name.indexOf('케어가드') === 0)) {
+                guard.name = incomingName;
+            }
+            if (data.carPlate && (!guard.carPlate || guard.carPlate === '발동 케어카 1호')) {
+                guard.carPlate = data.carPlate;
+                guard.car = data.carPlate;
+            }
+
+            const timeStr = new Date(guard.lastGpsAt).toLocaleTimeString('ko-KR', { hour12: false });
+            guard.liveGpsText = `위도: ${lat.toFixed(6)}, 경도: ${lng.toFixed(6)} (${isOnline ? '🟢 실시간 업무폰 GPS' : '⚪ 최근 GPS'} · ${timeStr})`;
+            guard.status = isOnline ? '🟢 LIVE 운행' : '⚪ 오프라인 대기';
+            guard.statusBadge = isOnline ? 'badge-active' : 'badge-pending';
+
+            // 핀 수동 드래그 잠금(draggable: false)을 유지한 채 실시간 GPS 좌표로 부드럽게 이동
+            if (googleMap) {
+                if (!addedNew && guardMarkers && guardMarkers[guard.id]) {
+                    guardMarkers[guard.id].setLatLng([lat, lng]);
+                } else if (typeof renderGuardMarkersOnMap === 'function') {
+                    renderGuardMarkersOnMap();
+                }
+            }
+
+            if (guard.id === selectedGuardId) {
+                const gpsEl = document.getElementById('guard-gps-display');
+                if (gpsEl) gpsEl.innerText = guard.liveGpsText;
+                const badgeEl = document.getElementById('guard-detail-badge');
+                if (badgeEl) {
+                    badgeEl.innerText = guard.status;
+                    badgeEl.className = 'badge ' + guard.statusBadge;
+                }
+            }
+
+            if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
+        };
+
         function syncSelectedGuardGps() {
             const guard = guardsData.find(g => g.id === selectedGuardId);
-            if (guard) {
-                alert(`📡 [${guard.name}]의 스마트폰 GPS 위치 신호가 최신 상태로 100% 동기화되었습니다!`);
+            if (!guard) return;
+            if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) {
+                alert(`📡 [${guard.name}] 현재 저장 좌표(${Number(guard.lat).toFixed(5)}, ${Number(guard.lng).toFixed(5)}) 기준으로 표시 중입니다.`);
+                return;
             }
+            const db = firebase.firestore();
+            const canonId = String(guard.id || '').replace(/_/g, '');
+            const sanitizedName = String(guard.name || '').trim().replace(/[^a-zA-Z0-9_가-힣]/g, '_');
+            const candidates = [guard.id, canonId, sanitizedName ? ('guard_' + sanitizedName) : ''];
+            if (canonId === 'guard1' || String(guard.name || '').includes('박찬헌')) candidates.push('ray_care_car');
+            const uniqueDocs = candidates.filter((v, i, a) => v && a.indexOf(v) === i);
+
+            Promise.all(uniqueDocs.map(d => db.collection('guard_live').doc(d).get().catch(() => null)))
+                .then(snaps => {
+                    let bestDoc = null;
+                    let bestTs = -1;
+                    snaps.forEach(s => {
+                        if (s && s.exists) {
+                            const d = s.data() || {};
+                            const ts = Number(d.updatedAt) || 0;
+                            if (Number(d.lat) > 1.0 && Number(d.lng) > 1.0 && ts >= bestTs) {
+                                bestTs = ts;
+                                bestDoc = s;
+                            }
+                        }
+                    });
+                    if (bestDoc) {
+                        const d = bestDoc.data();
+                        window.applyMultiGuardLiveGps(bestDoc.id, d);
+                        if (googleMap) googleMap.setView([Number(d.lat), Number(d.lng)], 15, { animate: true });
+                        alert(`📡 [${guard.name}] 실시간 업무폰 GPS 동기화 완료!\n- 위도/경도: ${Number(d.lat).toFixed(6)}, ${Number(d.lng).toFixed(6)}\n- 상태: ${d.isOnline === false ? '오프라인(최근 위치)' : '🟢 출근 중 실시간 수신'}`);
+                    } else {
+                        alert(`ℹ️ [${guard.name}]의 업무폰 실시간 GPS 수신 이력이 아직 없습니다.\n가드 앱에서 [출근(ON)]을 켜면 자동으로 지도에 실시간 이동됩니다.`);
+                    }
+                });
         }
 
         function callSelectedGuard() {
@@ -2783,7 +2956,7 @@
             { key: "hosp167", name: "남천동물병원", is24h: false, lat: 35.1376169, lng: 129.1089031, badge: "일반/종합 진료", addr: "부산 수영구 남천동 556-11", phone: "051-626-8182" },
             { key: "hosp168", name: "차이 동물병원", is24h: false, lat: 35.1527589, lng: 129.1114467, badge: "고양이 친화 골드 인증", addr: "부산 수영구 광안동 776-18", phone: "051-627-7542" },
             { key: "hosp169", name: "바다동물병원", is24h: false, lat: 35.1527945, lng: 129.1162227, badge: "목요일 20:30 야간진료", addr: "부산 수영구 광안동 174-5", phone: "051-756-0075" },
-            { key: "hosp170", name: "광안동물병원", is24h: false, lat: 35.1565119, lng: 129.1126497, badge: "일반/종합 진료", addr: "부산 수영구 광안동 744-28", phone: "유선 확인 필요" },
+            { key: "hosp170", name: "광안동물병원", is24h: false, lat: 35.1565119, lng: 129.1126497, badge: "일반/종합 진료", addr: "부산 수영구 광안동 744-28", phone: "051-751-7829" },
             { key: "hosp171", name: "알로하 동물병원", is24h: false, lat: 35.1593083, lng: 129.1137272, badge: "일반/종합 진료", addr: "부산 수영구 광안동 141-10", phone: "051-757-7845" },
             { key: "hosp172", name: "베스트프렌드 동물병원", is24h: false, lat: 35.1726625, lng: 129.1031167, badge: "일반/종합 진료", addr: "부산 수영구 망미동 803-10", phone: "051-753-2966" },
             { key: "hosp173", name: "금빛동물수술센터", is24h: false, lat: 35.2250398, lng: 129.0843257, badge: "정형외과·고양이 수술 특화", addr: "부산 금정구 장전동 615-6", phone: "051-515-5179" },
@@ -3416,7 +3589,7 @@
                 if (!doc.exists) {
                     db.collection("app_config").doc("version_control").set({
                         minVersionCode: 273,
-                        latestVersionName: "1.0.285",
+                        latestVersionName: "1.0.286",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3507,28 +3680,35 @@
                 }
                 const db = firebase.firestore();
 
-                // 🚗 0. 가드 차량 실시간 GPS 수신 (공개 읽기 허용 문서, 유효 좌표 lat > 1.0 검증)
-                db.collection("guard_live").doc("ray_care_car")
-                    .onSnapshot(function(doc) {
-                        if (doc && doc.exists) {
-                            var data = doc.data();
-                            if (data.lat && data.lng && data.lat > 1.0 && data.lng > 1.0) {
-                                if (typeof carMarker !== 'undefined' && carMarker) {
-                                    carMarker.setLatLng([data.lat, data.lng]);
-                                }
-                                var display = document.getElementById('guard-gps-display');
-                                if (display) display.innerText = '위도: ' + data.lat.toFixed(6) + ', 경도: ' + data.lng.toFixed(6) + ' (실시간 스마트폰 GPS)';
-                            }
+                // 🚗 0. 다중 가드(1·2·3호차+) 실시간 업무폰 GPS 수신 (공개 get 허용 문서, 유효 좌표 lat > 1.0 검증)
+                window._multiGuardLiveUnsubs = window._multiGuardLiveUnsubs || {};
+                const publicGuardLiveDocIds = ["guard1", "guard2", "guard3", "ray_care_car"];
+                if (Array.isArray(guardsData)) {
+                    guardsData.forEach(function(g) {
+                        if (!g) return;
+                        const cleanId = String(g.id || '').trim().replace(/_/g, '');
+                        if (cleanId && publicGuardLiveDocIds.indexOf(cleanId) === -1) {
+                            publicGuardLiveDocIds.push(cleanId);
                         }
-                    }, function(err) { console.log("GPS listen error", err); });
+                    });
+                }
+                publicGuardLiveDocIds.forEach(function(docId) {
+                    if (window._multiGuardLiveUnsubs[docId]) return;
+                    window._multiGuardLiveUnsubs[docId] = db.collection("guard_live").doc(docId)
+                        .onSnapshot(function(doc) {
+                            if (doc && doc.exists && typeof window.applyMultiGuardLiveGps === 'function') {
+                                window.applyMultiGuardLiveGps(doc.id, doc.data());
+                            }
+                        }, function(err) { console.log("GPS listen error [" + docId + "]", err); });
+                });
 
                 // 3. 앱 필수 버전 (app_config / version_control) 실시간 조회 (공개 읽기 허용)
                 db.collection("app_config").doc("version_control")
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 285;
-                            const verName = data.latestVersionName || "1.0.285";
+                            const minCode = data.minVersionCode || 286;
+                            const verName = data.latestVersionName || "1.0.286";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -3954,8 +4134,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.285 (Code 285)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 285 이상으로 설정하면 284 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "285");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.286 (Code 286)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 286 이상으로 설정하면 285 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "286");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -3964,7 +4144,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.285):", "1.0.285") || "1.0.285";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.286):", "1.0.286") || "1.0.286";
 
             try {
                 const db = firebase.firestore();

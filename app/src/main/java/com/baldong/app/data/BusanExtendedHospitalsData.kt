@@ -879,14 +879,14 @@ object BusanExtendedHospitalsData {
             region = "부산 수영구",
             type = "일반/종합 진료",
             address = "부산 수영구 광안동 744-28 2층",
-            phone = "유선 확인 필요",
+            phone = "051-751-7829",
             targetSpecies = listOf("개", "고양이"),
             departments = listOf("내과", "외과", "예방의학과"),
             additionalServices = listOf(
                 "🏥 광안동 지역 주간 종합 진료 병원",
                 "💳 결제: 카드 / 동백전·간편페이(가맹 여부 현장 확인 권장)"
             ),
-            businessHours = "⏰ 월~금: 10:00 - 19:00 (휴게 13:00 - 14:00)\n⏰ 토: 10:00 - 17:00 (휴게 13:00 - 14:00)\n🚫 일요일 정기휴무 (매주 일요일)",
+            businessHours = "⏰ 월,화,목,금: 10:00 - 19:00 (휴게 13:00 - 14:00)\n⏰ 수,토: 10:00 - 16:00\n🚫 일요일 정기휴무 (매주 일요일)",
             parkingInfo = "🚗 주차 가능"
         ),
         HospitalInfo(
