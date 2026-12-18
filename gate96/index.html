@@ -508,7 +508,11 @@
 
         /* 📍 컴팩트 라운드 미니 핀 마커 스타일 */
         .guard-pin-container {
-            position: relative;
+            position: absolute;
+            left: 0;
+            bottom: 0;
+            transform: translateX(-50%);
+            transform-origin: bottom center;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -517,7 +521,7 @@
             transition: transform 0.15s ease-in-out;
         }
         .guard-pin-container:hover {
-            transform: scale(1.1);
+            transform: translateX(-50%) scale(1.08);
         }
         .guard-pin-card {
             background: linear-gradient(135deg, #0284c7, #0f172a);
@@ -1290,7 +1294,7 @@
                     <button class="btn-action" style="background:#0284c7; color:white;" onclick="exportPinCoordsToClipboard()">📋 맞춘 핀 좌표 복사</button>
                 </div>
             </div>
-            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동하며, 지도 위의 마커 핀을 직접 마우스로 드래그하여 위치를 옮겨도 영구 저장됩니다.</p>
+            <p style="font-size:12px; color:#0284c7; margin-top:-10px; margin-bottom:12px; font-weight:bold;">💡 아래 가드 카드를 클릭하면 지도가 해당 가드의 발동 케어카 위치로 즉시 밀착 이동합니다. (현재 가드 위치 핀은 고정되어 있으며, 추후 가드 업무폰 실시간 GPS와 자동 연동될 예정입니다.)</p>
 
             <!-- 🚘 복수 가드 채용 & 차량 플릿 선택 바 -->
             <div style="margin-bottom: 16px; background: #f8f6f0; border: 1px solid var(--border-color); border-radius: 14px; padding: 14px;">
@@ -2418,18 +2422,20 @@
                 ? 'border: 1.5px solid #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.4);'
                 : 'border: 1.5px solid #ffffff; box-shadow: 0 3px 8px rgba(0,0,0,0.3);';
             return L.divIcon({
-                className: 'custom-guard-pin-wrapper-' + guard.id,
-                html: `<div class="guard-pin-container" onclick="selectGuard('${guard.id}')">
-                           <div class="guard-pin-card" style="background: linear-gradient(135deg, ${guard.color || '#0284c7'}, #0f172a); ${borderGlow}">
-                               <div class="guard-pin-icon">👨‍✈️</div>
-                               <span class="guard-pin-title">${guard.name || '박찬헌'}</span>
-                               <span class="guard-pin-live">LIVE</span>
+                className: 'hosp-pin-zero-anchor custom-guard-pin-wrapper-' + guard.id,
+                html: `<div class="hosp-pin-wrap">
+                           <div class="guard-pin-container" onclick="selectGuard('${guard.id}')">
+                               <div class="guard-pin-card" style="background: linear-gradient(135deg, ${guard.color || '#0284c7'}, #0f172a); ${borderGlow}">
+                                   <div class="guard-pin-icon">👨‍✈️</div>
+                                   <span class="guard-pin-title">${guard.name || '박찬헌'}</span>
+                                   <span class="guard-pin-live">LIVE</span>
+                               </div>
+                               <div class="guard-pin-pointer" style="border-top-color: ${guard.color || '#0284c7'};"></div>
+                               <div class="guard-pin-radar"></div>
                            </div>
-                           <div class="guard-pin-pointer" style="border-top-color: ${guard.color || '#0284c7'};"></div>
-                           <div class="guard-pin-radar"></div>
                        </div>`,
-                iconSize: [110, 36],
-                iconAnchor: [55, 36]
+                iconSize: [0, 0],
+                iconAnchor: [0, 0]
             });
         }
 
@@ -2443,23 +2449,15 @@
 
             guardsData.forEach(guard => {
                 const isSelected = (guard.id === selectedGuardId);
+                // 🔒 현재 가드 위치 핀 이동/드래그 고정 (추후 가드 업무폰 실시간 GPS 연동 예정)
                 const marker = L.marker([guard.lat, guard.lng], {
                     icon: createGuardCarIcon(guard, isSelected),
-                    draggable: true,
+                    draggable: false,
                     zIndexOffset: isSelected ? 1000 : 100
                 }).addTo(googleMap);
 
                 marker.on('click', function() {
                     selectGuard(guard.id);
-                });
-
-                marker.on('dragend', function(e) {
-                    var pos = e.target.getLatLng();
-                    guard.lat = pos.lat;
-                    guard.lng = pos.lng;
-                    persistGuards();
-                    updateGuardDetailPanel(guard);
-                    alert(`💾 [${guard.name}] 마커 핀 위치가 이동 저장되었습니다!\n(위도: ${pos.lat.toFixed(6)}, 경도: ${pos.lng.toFixed(6)})`);
                 });
 
                 guardMarkers[guard.id] = marker;
