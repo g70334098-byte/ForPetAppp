@@ -2234,7 +2234,7 @@ fun BusanHospitalPickerDialog(
         mutableStateOf(hospitals.firstOrNull { it.name == selectedHospitalName })
     }
 
-    val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구")
+    val busanDistricts = listOf("전체", "해운대구", "기장군", "금정구", "동래구", "수영구", "남구", "북구", "부산진구", "사상구", "사하구", "연제구", "강서구", "동구", "서구", "영도구")
     val yangsanDistricts = listOf("전체", "덕계/서창/평산", "물금읍", "증산/범어", "사송/동면", "석계/상북", "중부/남양산")
 
     val filteredHospitals = hospitals.filter { item ->
@@ -2253,15 +2253,18 @@ fun BusanHospitalPickerDialog(
                 "해운대구" -> addr.contains("해운대") || addr.contains("우동") || addr.contains("중동") || addr.contains("좌동") || addr.contains("송정") || addr.contains("재송") || addr.contains("반여") || addr.contains("반송")
                 "기장군" -> addr.contains("기장") || addr.contains("정관") || addr.contains("일광") || addr.contains("장안") || addr.contains("좌천") || addr.contains("대라") || addr.contains("동부")
                 "금정구" -> addr.contains("금정") || addr.contains("장전") || addr.contains("부곡") || addr.contains("구서") || addr.contains("남산") || addr.contains("서동")
-                "동래구" -> addr.contains("동래") || addr.contains("명륜") || addr.contains("온천") || addr.contains("안락") || addr.contains("사직")
+                "동래구" -> addr.contains("동래") || addr.contains("명륜") || addr.contains("온천") || addr.contains("안락") || addr.contains("사직") || addr.contains("수안")
                 "수영구" -> addr.contains("수영") || addr.contains("민락") || addr.contains("광안") || addr.contains("남천") || addr.contains("망미")
                 "남구" -> addr.contains("남구") || addr.contains("대연") || addr.contains("용호") || addr.contains("문현") || addr.contains("용당")
                 "북구" -> addr.contains("북구") || addr.contains("덕천") || addr.contains("화명") || addr.contains("만덕") || addr.contains("구포")
-                "부산진구" -> addr.contains("부산진") || addr.contains("서면") || addr.contains("양정") || addr.contains("전포") || addr.contains("가야") || addr.contains("당감") || addr.contains("부전")
+                "부산진구" -> addr.contains("부산진") || addr.contains("서면") || addr.contains("양정") || addr.contains("전포") || addr.contains("가야") || addr.contains("당감") || addr.contains("부전") || addr.contains("연지") || addr.contains("초읍")
                 "사상구" -> addr.contains("사상") || addr.contains("괘법") || addr.contains("감전") || addr.contains("엄궁") || addr.contains("주례")
                 "사하구" -> addr.contains("사하") || addr.contains("하단") || addr.contains("괴정") || addr.contains("다대") || addr.contains("신평") || addr.contains("장림")
                 "연제구" -> addr.contains("연제") || addr.contains("연산") || addr.contains("거제")
                 "강서구" -> addr.contains("강서") || addr.contains("명지") || addr.contains("지사") || addr.contains("녹산") || addr.contains("대저")
+                "동구" -> addr.contains("부산 동구") || addr.contains("초량") || addr.contains("범일") || addr.contains("수정동")
+                "서구" -> addr.contains("부산 서구") || addr.contains("토성동") || addr.contains("암남동") || addr.contains("송도") || addr.contains("대신동")
+                "영도구" -> addr.contains("영도") || addr.contains("영선동") || addr.contains("청학동")
                 else -> addr.contains(selectedSubDistrict)
             }
         } else if (selectedMainCity == "양산시" && selectedSubDistrict != "전체") {

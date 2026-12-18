@@ -857,6 +857,7 @@ object PersistentStorageManager {
         for ((k, v) in customPinCoordsMap) {
             if (k.length > 2 && (name.contains(k) || k.contains(name))) return v
         }
+        com.baldong.app.data.BusanExtendedHospitalsData.findLatLng(name)?.let { return it }
         return when {
             name.contains("부산 24시다솜동물메디컬센터 금정점") -> 35.2631917 to 129.0885318
             name.contains("부산 24시 동행동물의료센터") -> 35.2201078 to 129.0081348
@@ -984,6 +985,11 @@ object PersistentStorageManager {
             address.contains("동래") -> 35.2050000 to 129.0830000
             address.contains("수영") -> 35.1650000 to 129.1150000
             address.contains("남구") -> 35.1360000 to 129.0980000
+            address.contains("연제") || address.contains("연산") || address.contains("거제") -> 35.1846 to 129.0815
+            address.contains("동구") || address.contains("초량") || address.contains("범일") -> 35.1293 to 129.0454
+            address.contains("서구") || address.contains("토성") || address.contains("암남") || address.contains("송도") -> 35.0979 to 129.0242
+            address.contains("영도") || address.contains("영선") || address.contains("청학") -> 35.0912 to 129.0679
+            address.contains("중구") || address.contains("남포") -> 35.1060 to 129.0323
             address.contains("기장") -> 35.2420000 to 129.2140000
             address.contains("양산") -> 35.3350000 to 129.0370000
             else -> 35.1795000 to 129.0756000
@@ -2613,6 +2619,7 @@ object PersistentStorageManager {
                 parkingInfo = "🚗 건물 내 주차장 이용"
             )
         )
+        defaultList.addAll(com.baldong.app.data.BusanExtendedHospitalsData.hospitals)
         if (jsonStr == null) return defaultList
 
         val list = mutableListOf<HospitalInfo>()

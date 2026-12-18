@@ -3547,7 +3547,7 @@ fun GuardMapScreen(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // 관제 헤더 카드 (114개 전체 병원 현행화)
+        // 관제 헤더 카드 (186개 전체 병원 현행화)
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
@@ -3562,12 +3562,12 @@ fun GuardMapScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("🗺️ 가드 전용 114개 병원 실시간 관제 지도", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.5.sp)
+                    Text("🗺️ 가드 전용 186개 병원 실시간 관제 지도", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 14.5.sp)
                     Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF10B981)) {
                         Text("🟢 관리자 지도 연동", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp))
                     }
                 }
-                Text("부산·양산 114개 제휴 병원 정밀 좌표 및 T-Map 길안내가 실시간 GPS와 연동됩니다.", fontSize = 11.sp, color = Color(0xFF94A3B8))
+                Text("부산·양산 186개 제휴 병원 정밀 좌표 및 T-Map 길안내가 실시간 GPS와 연동됩니다.", fontSize = 11.sp, color = Color(0xFF94A3B8))
             }
         }
 
