@@ -1156,6 +1156,7 @@
                     <span>📱 앱 필수 버전:</span>
                     <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.287 (Code 287)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
+                    <button type="button" onclick="if(window.openFcmBroadcastModal) window.openFcmBroadcastModal()" style="background:#7c3aed; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">📣 전체 푸시 공지</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
                 </div>
 
@@ -1206,6 +1207,7 @@
                 <div class="search-box" style="flex-wrap:wrap; gap:8px;">
                     <input type="text" id="order-search" placeholder="고객명, 아이이름, 병원 검색..." onkeyup="renderOrdersTable()">
                     <button type="button" id="admin-sound-toggle-btn" class="btn-action" style="background:#0f172a; color:#f8fafc;" onclick="if(window.toggleAdminAlertSound) window.toggleAdminAlertSound()">🔔 알림음 ON</button>
+                    <button type="button" class="btn-action" style="background:#7c3aed; color:#ffffff;" onclick="if(window.openFcmBroadcastModal) window.openFcmBroadcastModal()">📣 전체 푸시 공지</button>
                     <button type="button" class="btn-action" style="background:#0284c7; color:#ffffff;" onclick="exportOrdersCsvReport()">📥 오더 엑셀(CSV)</button>
                     <button class="btn-action btn-green" onclick="openAddOrderModal()">➕ 신규 오더 수동 등록</button>
                 </div>
@@ -1693,7 +1695,12 @@
                     <option value="1. 배차 대기 중">1. 배차 대기 중</option>
                     <option value="2. 픽업 출발 및 완료 🐶">2. 픽업 출발 및 완료 🐶</option>
                     <option value="3. 병원 진료 진행 중 🩺">3. 병원 진료 진행 중 🩺</option>
+                    <option value="귀가 이동 중 🚗">귀가 이동 중 🚗</option>
                     <option value="4. 진료 완료 & 리포트 전송 🎉">4. 진료 완료 & 리포트 전송 🎉</option>
+                    <option value="귀가 완료 🏠">귀가 완료 🏠</option>
+                    <option value="정산 완료 ✅">정산 완료 ✅</option>
+                    <option value="예약 취소 ❌">예약 취소 ❌</option>
+                    <option value="환불 취소 완료 💳">환불 취소 완료 💳</option>
                 </select>
             </div>
 
@@ -3465,7 +3472,9 @@
                                 isCancelled: isCancelled,
                                 isTestOrder: isTestOrder,
                                 guard: d.assignedGuardName || d.vehicleInfo || "발동 케어카",
+                                assignedGuardId: d.assignedGuardId || "",
                                 vehicleInfo: d.vehicleInfo || "",
+                                trackingToken: d.trackingToken || "",
                                 price: isCancelled ? "0원 (취소 환불)" : priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
@@ -3541,50 +3550,8 @@
                 }
             }).catch(e => console.warn("Auto version guarantee error:", e));
 
-            // 4. 👨‍✈️ 가드 정산 계좌 & 프로필 (guard_accounts) 실시간 동기화
-            adminFirestoreUnsubscribers.push(
-                db.collection("guard_accounts")
-                    .onSnapshot((snapshot) => {
-                        if (snapshot && !snapshot.empty) {
-                            snapshot.forEach((doc) => {
-                                const d = doc.data() || {};
-                                const gName = (d.guardName || '').trim();
-                                const docId = String(doc.id || '').trim();
-                                const acctId = String(d.accountId || '').trim();
-                                let foundIdx = guardsData.findIndex(g => g && String(g.id) === docId);
-                                if (foundIdx === -1 && acctId) {
-                                    foundIdx = guardsData.findIndex(g => g && g.accountId && String(g.accountId) === acctId);
-                                }
-                                if (foundIdx === -1 && gName) {
-                                    foundIdx = guardsData.findIndex(g => g && g.name && (g.name.includes(gName) || gName.includes(g.name)));
-                                }
-                                if (foundIdx !== -1) {
-                                    if (gName) guardsData[foundIdx].name = gName;
-                                    if (acctId) guardsData[foundIdx].accountId = acctId;
-                                    if (d.phone) guardsData[foundIdx].phone = d.phone;
-                                    if (d.address) {
-                                        guardsData[foundIdx].address = d.address;
-                                        guardsData[foundIdx].locationName = d.address;
-                                    }
-                                    if (d.carPlate) {
-                                        guardsData[foundIdx].carPlate = d.carPlate;
-                                        guardsData[foundIdx].car = d.carPlate;
-                                    }
-                                    if (d.bankAccount) guardsData[foundIdx].bankAccount = d.bankAccount;
-                                    if (d.twitchChannel) guardsData[foundIdx].twitchChannel = d.twitchChannel;
-                                    if (typeof d.netEarnings === 'number') guardsData[foundIdx].net = d.netEarnings;
-                                    if (typeof d.companyFee === 'number') guardsData[foundIdx].fee = d.companyFee;
-                                    if (typeof d.grossRevenue === 'number') guardsData[foundIdx].gross = d.grossRevenue;
-                                }
-                            });
-                            try { localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData)); } catch (e) {}
-                            renderGuardsManagementTable();
-                            if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
-                            if (typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
-                            if (typeof window.refreshGuardDutyBar === 'function') window.refreshGuardDutyBar();
-                        }
-                    }, (err) => console.warn("Guard accounts sync:", err))
-            );
+            // 4. 👨‍✈️ 가드 정산 계좌 & 프로필 (guard_accounts) 실시간 동기화는 admin_ops_live.js 단일 리스너(reconcileGuardsFromCloudSnapshot)로 통합 처리
+            //    (deleted===true 가드 차단, ID/accountId 우선 매칭, GPS 마커 초기화 방지)
 
             // 5. 💸 회계 지출 내역 (expenses) 실시간 동기화
             adminFirestoreUnsubscribers.push(
@@ -5188,7 +5155,17 @@
             document.getElementById('form-order-pickup').value = order.pickup || "";
             document.getElementById('form-order-hospital').value = order.hospital;
             document.getElementById('form-order-time').value = order.time;
-            document.getElementById('form-order-status').value = order.status;
+            const statusSel = document.getElementById('form-order-status');
+            if (statusSel && order.status) {
+                const hasOpt = Array.from(statusSel.options).some(opt => opt.value === order.status);
+                if (!hasOpt) {
+                    const customOpt = document.createElement('option');
+                    customOpt.value = order.status;
+                    customOpt.textContent = order.status;
+                    statusSel.appendChild(customOpt);
+                }
+                statusSel.value = order.status;
+            }
             document.getElementById('form-order-guard').value = order.guard;
             document.getElementById('form-order-price').value = order.price;
             document.getElementById('order-form-modal').style.display = 'flex';
@@ -5402,7 +5379,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=279"></script>
+    <script src="admin_ops_live.js?v=288"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>

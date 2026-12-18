@@ -739,10 +739,10 @@
     /* =========================================================================
      * ☁️ PC ↔ 모바일 실시간 동기화 CRUD 오버라이드 (가드·오더·회원·포인트·매출·지출)
      * ========================================================================= */
-    function refreshAllGuardViews(targetGuardId) {
+    function refreshAllGuardViews(targetGuardId, skipMarkerRebuild) {
         if (typeof renderGuardsManagementTable === 'function') renderGuardsManagementTable();
         if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
-        if (typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
+        if (!skipMarkerRebuild && typeof renderGuardMarkersOnMap === 'function') renderGuardMarkersOnMap();
         renderGuardDutyBar();
 
         if (typeof guardsData !== 'undefined' && Array.isArray(guardsData) && guardsData.length > 0) {
@@ -1031,12 +1031,85 @@
             }
         };
 
-        // 6. 오더 저장 / 삭제 / 리포트 저장
+        function buildPublicTrackingToken(orderLike) {
+            if (!orderLike) return '';
+            var existingToken = String(orderLike.trackingToken || '').trim();
+            if (existingToken.length >= 12) return existingToken;
+            var cleanId = String(orderLike.id || '').replace(/[^a-zA-Z0-9]/g, '');
+            if (!cleanId) return '';
+            var generated = 'TRK_' + cleanId + '_BALDONG';
+            return generated.length >= 12 ? generated : '';
+        }
+
+        function deriveOrderSyncFlags(statusStr, existingDispatch) {
+            var st = String(statusStr || '').trim();
+            var prev = String(existingDispatch || '').trim();
+            if (st.indexOf('환불') !== -1) {
+                return { isCompleted: true, isCancelled: true, dispatchStatus: 'REFUNDED' };
+            }
+            if (st.indexOf('취소') !== -1) {
+                return { isCompleted: true, isCancelled: true, dispatchStatus: 'CANCELLED' };
+            }
+            if (st.indexOf('귀가 완료') !== -1 || st.indexOf('정산 완료') !== -1 || st.indexOf('진료 완료') !== -1) {
+                var doneDispatch = (prev && prev !== 'CANCELLED' && prev !== 'REFUNDED' && prev !== '배차 대기') ? prev : '배차 수락';
+                return { isCompleted: true, isCancelled: false, dispatchStatus: doneDispatch };
+            }
+            if (st.indexOf('픽업') !== -1 || st.indexOf('진료') !== -1 || st.indexOf('귀가 이동') !== -1) {
+                var activeDispatch = (prev && prev !== 'CANCELLED' && prev !== 'REFUNDED' && prev !== '배차 대기') ? prev : '배차 수락';
+                return { isCompleted: false, isCancelled: false, dispatchStatus: activeDispatch };
+            }
+            return { isCompleted: false, isCancelled: false, dispatchStatus: '배차 대기' };
+        }
+
+        function buildPublicTrackingPayload(orderLike, nowTs) {
+            return {
+                orderId: String(orderLike.id || '').slice(0, 80),
+                petName: String(orderLike.pet || '반려동물').slice(0, 60),
+                species: String(orderLike.type || '🐶 강아지').slice(0, 30),
+                hospitalName: String(orderLike.hospital || '동물병원').slice(0, 120),
+                status: String(orderLike.status || '1. 배차 대기 중').slice(0, 80),
+                dispatchStatus: String(orderLike.dispatchStatus || '배차 대기').slice(0, 40),
+                vehicleInfo: String(orderLike.vehicleInfo || '발자국동행 케어카').slice(0, 80),
+                guardName: String(orderLike.guard || '담당 가드').slice(0, 60),
+                isCompleted: Boolean(orderLike.isCompleted),
+                updatedAt: nowTs
+            };
+        }
+
+        // 6. 오더 저장 / 삭제 / 리포트 저장 (createdAt · dispatchStatus · isCompleted · public_tracking 완전 동기화)
         window.saveOrderForm = function () {
             var editIdx = document.getElementById('edit-order-id').value;
-            var newOrder = {
-                id: editIdx !== '' ? ordersData[editIdx].id : ('ORD-' + Date.now().toString().slice(-6)),
-                trim: editIdx !== '' ? (ordersData[editIdx].trim || '📅 예약 진료') : '📅 예약 진료',
+            var existingOrder = (editIdx !== '' && typeof ordersData !== 'undefined') ? ordersData[editIdx] : null;
+            var nowTs = Date.now();
+            var preservedCreatedAt = (existingOrder && Number(existingOrder.createdAt) > 0)
+                ? Number(existingOrder.createdAt)
+                : nowTs;
+            var statusVal = document.getElementById('form-order-status').value || '1. 배차 대기 중';
+            var guardInput = (document.getElementById('form-order-guard').value || '').trim() || '담당 가드';
+            var flags = deriveOrderSyncFlags(statusVal, existingOrder ? existingOrder.dispatchStatus : '');
+
+            var matchedGuard = null;
+            if (typeof guardsData !== 'undefined' && Array.isArray(guardsData)) {
+                matchedGuard = guardsData.find(function (g) {
+                    return g && g.name && (g.name === guardInput || guardInput.indexOf(g.name) !== -1);
+                }) || null;
+            }
+            var resolvedGuardId = matchedGuard
+                ? String(matchedGuard.id || '')
+                : (existingOrder && existingOrder.assignedGuardId ? String(existingOrder.assignedGuardId) : '');
+            var resolvedVehicleInfo = matchedGuard
+                ? (matchedGuard.carPlate || matchedGuard.car || '발자국동행 케어카')
+                : (existingOrder && existingOrder.vehicleInfo ? existingOrder.vehicleInfo : '발자국동행 케어카');
+
+            var orderId = existingOrder ? existingOrder.id : ('ORD-' + nowTs.toString().slice(-6));
+            var trackingToken = buildPublicTrackingToken({
+                id: orderId,
+                trackingToken: existingOrder ? existingOrder.trackingToken : ''
+            });
+
+            var newOrder = Object.assign({}, existingOrder || {}, {
+                id: orderId,
+                trim: existingOrder ? (existingOrder.trim || '📅 예약 진료') : '📅 예약 진료',
                 type: document.getElementById('form-order-species').value,
                 pet: document.getElementById('form-order-pet').value || '반려동물',
                 owner: document.getElementById('form-order-owner').value || '보호자님',
@@ -1044,12 +1117,20 @@
                 pickup: document.getElementById('form-order-pickup').value || '주소 미등록 (마이페이지 설정 필요)',
                 hospital: document.getElementById('form-order-hospital').value || '동물병원',
                 time: document.getElementById('form-order-time').value || '오늘 10:00',
-                status: document.getElementById('form-order-status').value,
-                guard: document.getElementById('form-order-guard').value || '담당 가드',
+                status: statusVal,
+                dispatchStatus: flags.dispatchStatus,
+                isCompleted: flags.isCompleted,
+                isCancelled: flags.isCancelled,
+                guard: guardInput,
+                assignedGuardId: resolvedGuardId,
+                vehicleInfo: resolvedVehicleInfo,
+                trackingToken: trackingToken,
                 price: document.getElementById('form-order-price').value || '35,000원',
-                doctorNote: editIdx !== '' ? ordersData[editIdx].doctorNote : '',
-                prescription: editIdx !== '' ? ordersData[editIdx].prescription : ''
-            };
+                doctorNote: existingOrder ? existingOrder.doctorNote : '',
+                prescription: existingOrder ? existingOrder.prescription : '',
+                createdAt: preservedCreatedAt,
+                updatedAt: nowTs
+            });
 
             if (editIdx !== '') {
                 ordersData[editIdx] = newOrder;
@@ -1062,7 +1143,8 @@
 
             writeToCloudWithFeedback(
                 function (db) {
-                    return db.collection('orders').doc(String(newOrder.id)).set({
+                    var batch = db.batch();
+                    var orderPayload = {
                         id: newOrder.id,
                         serviceTrim: newOrder.trim,
                         species: newOrder.type,
@@ -1073,16 +1155,33 @@
                         hospitalName: newOrder.hospital,
                         time: newOrder.time,
                         status: newOrder.status,
+                        dispatchStatus: newOrder.dispatchStatus,
+                        isCompleted: newOrder.isCompleted,
                         assignedGuardName: newOrder.guard,
+                        assignedGuardId: newOrder.assignedGuardId,
+                        vehicleInfo: newOrder.vehicleInfo,
                         estimatedPrice: newOrder.price,
                         doctorNote: newOrder.doctorNote || '',
                         prescription: newOrder.prescription || '',
-                        updatedAt: Date.now()
-                    }, { merge: true });
+                        createdAt: preservedCreatedAt,
+                        updatedAt: nowTs
+                    };
+                    if (trackingToken) {
+                        orderPayload.trackingToken = trackingToken;
+                    }
+                    batch.set(db.collection('orders').doc(String(newOrder.id)), orderPayload, { merge: true });
+                    if (trackingToken.length >= 12) {
+                        batch.set(
+                            db.collection('public_tracking').doc(trackingToken),
+                            buildPublicTrackingPayload(newOrder, nowTs),
+                            { merge: true }
+                        );
+                    }
+                    return batch.commit();
                 },
                 editIdx !== ''
-                    ? '💾 오더 [' + newOrder.id + '] 정보가 수정되어 PC·모바일 Cloud DB에 실시간 반영되었습니다!'
-                    : '➕ 신규 오더 [' + newOrder.id + '] 가 PC·모바일 Cloud DB에 실시간 등록되었습니다!'
+                    ? '💾 오더 [' + newOrder.id + '] 정보가 수정되어 앱·보호자 실시간 추적(Cloud DB)에 동기화되었습니다!'
+                    : '➕ 신규 오더 [' + newOrder.id + '] 가 앱·Cloud DB에 실시간 등록되었습니다!'
             );
         };
 
@@ -1588,6 +1687,7 @@
     function reconcileGuardsFromCloudSnapshot(snap) {
         if (!snap || typeof guardsData === 'undefined' || !Array.isArray(guardsData)) return;
         var changed = false;
+        var structureChanged = false;
 
         if (typeof snap.docChanges === 'function') {
             snap.docChanges().forEach(function (change) {
@@ -1597,6 +1697,7 @@
                     if (idx !== -1 && guardsData.length > 1) {
                         guardsData.splice(idx, 1);
                         changed = true;
+                        structureChanged = true;
                     }
                 }
             });
@@ -1624,6 +1725,7 @@
                 if (foundIdx !== -1 && guardsData.length > 1) {
                     guardsData.splice(foundIdx, 1);
                     changed = true;
+                    structureChanged = true;
                 }
                 return;
             }
@@ -1699,6 +1801,7 @@
                 };
                 guardsData.push(newGuard);
                 changed = true;
+                structureChanged = true;
             }
         });
 
@@ -1707,7 +1810,8 @@
                 localStorage.setItem('baljaguk_guards_data', JSON.stringify(guardsData));
                 localStorage.setItem('baljaguk_guards', JSON.stringify(guardsData));
             } catch (e) {}
-            refreshAllGuardViews();
+            var markersMissing = (typeof guardMarkers === 'undefined' || !guardMarkers || Object.keys(guardMarkers).length !== guardsData.length);
+            refreshAllGuardViews(undefined, !(structureChanged || markersMissing));
         }
     }
 
@@ -2029,12 +2133,14 @@
             !curDispatch || curDispatch === '결제 완료' || curDispatch === '접수 대기' || curDispatch === '배차 대기'
         );
 
+        var nowTs = Date.now();
         order.guard = guard.name;
+        order.assignedGuardId = String(guard.id || '');
         order.vehicleInfo = carInfo;
         if (shouldSetWaiting) {
             order.dispatchStatus = '배차 대기';
         }
-        order.updatedAt = Date.now();
+        order.updatedAt = nowTs;
 
         try {
             localStorage.setItem('baljaguk_orders', JSON.stringify(ordersData));
@@ -2045,17 +2151,40 @@
             assignedGuardName: guard.name,
             assignedGuardId: String(guard.id || ''),
             vehicleInfo: carInfo,
-            updatedAt: Date.now()
+            updatedAt: nowTs
         };
         if (shouldSetWaiting) {
             cloudPatch.dispatchStatus = '배차 대기';
         }
 
+        var existingToken = String(order.trackingToken || '').trim();
+        var cleanOrderId = String(order.id || '').replace(/[^a-zA-Z0-9]/g, '');
+        var trackingToken = existingToken.length >= 12
+            ? existingToken
+            : (cleanOrderId ? ('TRK_' + cleanOrderId + '_BALDONG') : '');
+
         writeToCloudWithFeedback(
             function (db) {
-                return db.collection('orders').doc(String(order.id)).set(cloudPatch, { merge: true });
+                var batch = db.batch();
+                batch.set(db.collection('orders').doc(String(order.id)), cloudPatch, { merge: true });
+                if (trackingToken.length >= 12) {
+                    var trackPatch = {
+                        orderId: String(order.id || '').slice(0, 80),
+                        petName: String(order.pet || '반려동물').slice(0, 60),
+                        species: String(order.type || '🐶 강아지').slice(0, 30),
+                        hospitalName: String(order.hospital || '동물병원').slice(0, 120),
+                        status: String(order.status || '1. 배차 대기 중').slice(0, 80),
+                        dispatchStatus: String(order.dispatchStatus || '배차 대기').slice(0, 40),
+                        guardName: String(guard.name || '담당 가드').slice(0, 60),
+                        vehicleInfo: String(carInfo || '발자국동행 케어카').slice(0, 80),
+                        isCompleted: Boolean(order.isCompleted),
+                        updatedAt: nowTs
+                    };
+                    batch.set(db.collection('public_tracking').doc(trackingToken), trackPatch, { merge: true });
+                }
+                return batch.commit();
             },
-            '✅ 오더 [' + order.id + '] 담당 가드가 [' + guard.name + ']으로 실시간 재배정되었습니다.'
+            '✅ 오더 [' + order.id + '] 담당 가드가 [' + guard.name + ']으로 실시간 재배정되었습니다.\n(보호자 실시간 추적 링크에도 즉시 반영됨)'
         );
     };
 
@@ -2826,6 +2955,208 @@
         }
     }
 
+    /* =========================================================================
+     * 📣 웹 관리자 전체 공지 원격 FCM 푸시 발송 모달 (fcm_broadcasts)
+     * ========================================================================= */
+    var fcmBroadcastHistoryUnsub = null;
+
+    function ensureFcmBroadcastModal() {
+        var modal = document.getElementById('fcm-broadcast-modal');
+        if (modal) return modal;
+
+        modal = document.createElement('div');
+        modal.id = 'fcm-broadcast-modal';
+        modal.className = 'modal-overlay';
+        modal.innerHTML = [
+            '<div class="modal-box" style="max-width:580px; width:94%; max-height:90vh; overflow-y:auto;">',
+            '  <div class="modal-header">',
+            '    <h3>📣 전체 푸시 공지 발송 (FCM 원격 알림)</h3>',
+            '    <span class="modal-close" onclick="window.closeFcmBroadcastModal()">✕</span>',
+            '  </div>',
+            '  <div style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:12px; color:#5b21b6; line-height:1.5;">',
+            '    💡 발송 즉시 Cloud Functions(<code>onFcmBroadcastCreated</code>)가 대상 앱 사용자에게 실시간 푸시 알림을 전송합니다.',
+            '  </div>',
+            '  <div class="form-group">',
+            '    <label>발송 대상</label>',
+            '    <select id="fcm-broadcast-audience">',
+            '      <option value="전체 가입 회원">👥 전체 가입 회원 (all_users)</option>',
+            '      <option value="전담 가드 전체">🚘 전담 가드 전체 (guards)</option>',
+            '    </select>',
+            '  </div>',
+            '  <div class="form-group">',
+            '    <label>푸시 알림 제목</label>',
+            '    <input type="text" id="fcm-broadcast-title" maxlength="80" placeholder="예: 🐾 [발자국동행] 이번 주말 운영 안내">',
+            '  </div>',
+            '  <div class="form-group">',
+            '    <label>푸시 알림 내용</label>',
+            '    <textarea id="fcm-broadcast-body" rows="4" maxlength="400" placeholder="회원 또는 가드에게 전달할 공지 내용을 입력해 주세요." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; resize:vertical; box-sizing:border-box;"></textarea>',
+            '  </div>',
+            '  <div class="btn-group" style="margin-bottom:16px;">',
+            '    <button type="button" id="fcm-broadcast-submit-btn" class="btn-action" style="background:#7c3aed; color:#ffffff; padding:10px 18px;" onclick="window.submitWebFcmBroadcast()">📣 즉시 푸시 발송</button>',
+            '    <button type="button" class="btn-action btn-danger" style="padding:10px 18px;" onclick="window.closeFcmBroadcastModal()">닫기</button>',
+            '  </div>',
+            '  <div style="border-top:1px solid #e2e8f0; padding-top:12px;">',
+            '    <div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:8px;">📜 최근 발송 이력 (실시간 동기화)</div>',
+            '    <div id="fcm-broadcast-history-list" style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto;">',
+            '      <div style="font-size:12px; color:#64748b; text-align:center; padding:14px;">이력을 불러오는 중...</div>',
+            '    </div>',
+            '  </div>',
+            '</div>'
+        ].join('');
+        document.body.appendChild(modal);
+        return modal;
+    }
+
+    function detachFcmBroadcastHistoryListener() {
+        if (fcmBroadcastHistoryUnsub) {
+            try { fcmBroadcastHistoryUnsub(); } catch (e) {}
+            fcmBroadcastHistoryUnsub = null;
+        }
+    }
+
+    function renderFcmBroadcastHistory(docs) {
+        var box = document.getElementById('fcm-broadcast-history-list');
+        if (!box) return;
+        if (!docs || docs.length === 0) {
+            box.innerHTML = '<div style="font-size:12px; color:#64748b; text-align:center; padding:14px;">아직 발송된 전체 공지 푸시가 없습니다.</div>';
+            return;
+        }
+        box.innerHTML = docs.map(function (item) {
+            var isGuardTarget = String(item.targetAudience || '').indexOf('가드') !== -1;
+            var badgeBg = isGuardTarget ? '#fef3c7' : '#e0f2fe';
+            var badgeColor = isGuardTarget ? '#b45309' : '#0369a1';
+            var statusStr = String(item.status || '처리 중');
+            var statusColor = statusStr.indexOf('완료') !== -1 ? '#15803d' : '#b45309';
+            return (
+                '<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 12px;">' +
+                    '<div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">' +
+                        '<span style="font-size:11px; font-weight:800; padding:2px 7px; border-radius:999px; background:' + badgeBg + '; color:' + badgeColor + ';">' + escHtml(item.targetAudience || '전체 가입 회원') + '</span>' +
+                        '<span style="font-size:11px; color:#64748b;">' + escHtml(fmtTime(item.sentAt || item.deliveredAt)) + (item.sentBy ? (' · ' + escHtml(item.sentBy)) : '') + '</span>' +
+                    '</div>' +
+                    '<div style="font-size:13px; font-weight:800; color:#0f172a; margin-bottom:2px;">' + escHtml(item.title || '(제목 없음)') + '</div>' +
+                    '<div style="font-size:12px; color:#334155; white-space:pre-wrap; word-break:break-word; margin-bottom:4px;">' + escHtml(item.body || '') + '</div>' +
+                    '<div style="font-size:11px; font-weight:700; color:' + statusColor + ';">' + escHtml(statusStr) + '</div>' +
+                '</div>'
+            );
+        }).join('');
+    }
+
+    function subscribeFcmBroadcastHistory() {
+        detachFcmBroadcastHistoryListener();
+        var box = document.getElementById('fcm-broadcast-history-list');
+        if (!isCloudAdminSignedIn()) {
+            if (box) {
+                box.innerHTML = '<div style="font-size:12px; color:#b45309; background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px; text-align:center;">🔐 상단 [Google 관리자 로그인] 후 전체 공지 발송 및 이력 조회가 가능합니다.</div>';
+            }
+            return;
+        }
+        try {
+            var db = firebase.firestore();
+            fcmBroadcastHistoryUnsub = db.collection('fcm_broadcasts')
+                .orderBy('sentAt', 'desc')
+                .limit(15)
+                .onSnapshot(function (snap) {
+                    var items = [];
+                    snap.forEach(function (doc) {
+                        var d = doc.data() || {};
+                        items.push(Object.assign({ id: doc.id }, d));
+                    });
+                    renderFcmBroadcastHistory(items);
+                }, function (err) {
+                    console.warn('[admin_ops_live] fcm_broadcasts history error:', err);
+                    if (box) {
+                        box.innerHTML = '<div style="font-size:12px; color:#b91c1c; padding:10px;">이력 조회 오류: ' + escHtml(err && err.message ? err.message : String(err)) + '</div>';
+                    }
+                });
+        } catch (e) {
+            console.warn('[admin_ops_live] subscribeFcmBroadcastHistory error:', e);
+        }
+    }
+
+    window.openFcmBroadcastModal = function () {
+        ensureFcmBroadcastModal();
+        if (typeof window.openModal === 'function') {
+            window.openModal('fcm-broadcast-modal');
+        } else {
+            var m = document.getElementById('fcm-broadcast-modal');
+            if (m) m.style.display = 'flex';
+        }
+        subscribeFcmBroadcastHistory();
+    };
+
+    window.closeFcmBroadcastModal = function () {
+        detachFcmBroadcastHistoryListener();
+        if (typeof window.closeModal === 'function') {
+            window.closeModal('fcm-broadcast-modal');
+        } else {
+            var m = document.getElementById('fcm-broadcast-modal');
+            if (m) m.style.display = 'none';
+        }
+    };
+
+    window.submitWebFcmBroadcast = function () {
+        if (!isCloudAdminSignedIn()) {
+            alert('🔐 먼저 상단 [Google 관리자 로그인] 버튼으로 관리자 계정에 로그인해 주세요.');
+            return;
+        }
+        var audienceEl = document.getElementById('fcm-broadcast-audience');
+        var titleEl = document.getElementById('fcm-broadcast-title');
+        var bodyEl = document.getElementById('fcm-broadcast-body');
+        var btn = document.getElementById('fcm-broadcast-submit-btn');
+
+        var targetAudience = audienceEl ? String(audienceEl.value || '전체 가입 회원').trim() : '전체 가입 회원';
+        var title = titleEl ? String(titleEl.value || '').trim() : '';
+        var body = bodyEl ? String(bodyEl.value || '').trim() : '';
+
+        if (!title) {
+            alert('푸시 알림 제목을 입력해 주세요.');
+            if (titleEl) titleEl.focus();
+            return;
+        }
+        if (!body) {
+            alert('푸시 알림 내용을 입력해 주세요.');
+            if (bodyEl) bodyEl.focus();
+            return;
+        }
+
+        var topicLabel = targetAudience.indexOf('가드') !== -1 ? 'guards (전담 가드 전체)' : 'all_users (전체 가입 회원)';
+        if (!confirm(
+            '[📣 원격 FCM 푸시 발송 확인]\n\n' +
+            '• 대상: ' + topicLabel + '\n' +
+            '• 제목: ' + title + '\n' +
+            '• 내용: ' + body + '\n\n' +
+            '지금 즉시 발송하시겠습니까?'
+        )) {
+            return;
+        }
+
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = '⏳ 발송 요청 중...';
+        }
+
+        firebase.firestore().collection('fcm_broadcasts').add({
+            title: title,
+            body: body,
+            targetAudience: targetAudience,
+            sentAt: Date.now(),
+            sentBy: getCurrentAdminDisplayName(),
+            status: '발송 요청됨 (Cloud Functions 전송 대기)'
+        }).then(function () {
+            if (titleEl) titleEl.value = '';
+            if (bodyEl) bodyEl.value = '';
+            showAdminLiveToast('📣 전체 푸시 공지 발송 요청 완료', '[' + targetAudience + '] ' + title, 'success');
+            alert('✅ 푸시 공지 발송이 요청되었습니다!\n잠시 후 아래 발송 이력에서 Cloud Functions 전송 완료 상태를 확인할 수 있습니다.');
+        }).catch(function (err) {
+            alert('❌ 푸시 발송 실패: ' + (err && err.message ? err.message : String(err)));
+        }).finally(function () {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = '📣 즉시 푸시 발송';
+            }
+        });
+    };
+
     function bootstrapMobileAndSyncEnhancements() {
         injectMobileAdminStyles();
         ensureMobileCloudControls();
@@ -2833,6 +3164,7 @@
         fixAllModalOpeners();
         fixPanelGuardsAddButton();
         ensureSaleEditModal();
+        ensureFcmBroadcastModal();
         overrideCrudWithCloudSync();
         wrapAllTableRenderers();
         syncMobileDbStatusControls(detectCurrentDbUiState(), lastDbDetail);
