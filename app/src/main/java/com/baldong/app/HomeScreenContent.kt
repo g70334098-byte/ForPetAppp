@@ -568,99 +568,12 @@ fun HomeScreenContent(
             }
         }
 
-        // 5. 💊 복약 & 백신 + 📊 반려동물 의료 가계부 (나란히 2분할 배치, 브라운 테두리)
+        // 5. 부산 동물병원 리스트 & 자주 묻는 질문 (확대 2분할 탭 카드, 브라운 테두리)
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(105.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // 좌측: 💊 복약 & 백신
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { showMedicationVaccineDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFB08968))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("💊 복약 & 백신", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF166534))
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFDCFCE7)
-                            ) {
-                                Text("D-Day", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-                            }
-                        }
-                        Column {
-                            val currentMeds = remember(showMedicationVaccineDialog) { PersistentStorageManager.loadMedicationList(context) }
-                            val currentVacs = remember(showMedicationVaccineDialog) { PersistentStorageManager.loadVaccineList(context) }
-                            val nextVac = currentVacs.minByOrNull { it.dDay }
-                            val medSummaryText = if (currentMeds.isEmpty()) "복약 일정 등록하기" else "오늘의 복약 체크 (${currentMeds.count { it.isTaken }}/${currentMeds.size})"
-                            val vacSummaryText = if (nextVac != null) "${nextVac.vaccineName.take(7)} D-${nextVac.dDay} / 캘린더 ➔" else "예방접종 & D-Day 캘린더 ➔"
-                            Text(medSummaryText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
-                            Text(vacSummaryText, fontSize = 10.sp, color = Color(0xFF64748B))
-                        }
-                    }
-                }
-
-                // 우측: 📊 반려동물 의료 가계부
-                Card(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable { showExpenseDialog = true },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFB08968))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("📊 의료 가계부", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0284C7))
-                            Surface(
-                                shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFE0F2FE)
-                            ) {
-                                Text("지출 통계", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
-                            }
-                        }
-                        Column {
-                            Text("병원 진료 • 약제비 관리", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
-                            Text("월별 영수증 아카이브 ➔", fontSize = 10.sp, color = Color(0xFF64748B))
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. 부산 동물병원 리스트 & 자주 묻는 질문 (컴팩트 2분할, 브라운 테두리)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(84.dp),
+                    .height(116.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Card(
@@ -670,15 +583,51 @@ fun HomeScreenContent(
                         .clickable { showHospitalListDialog = true },
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFB08968))
+                    border = BorderStroke(1.2.dp, Color(0xFFB08968)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.Center
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("🏥 동물병원 리스트", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🏥", fontSize = 24.sp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFE0F2FE)
+                            ) {
+                                Text(
+                                    "${hospitals.size}곳",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0284C7),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "동물병원 리스트",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.5.sp,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1
+                            )
+                            Text(
+                                "부산·양산 주차가능 병원 ➔",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF64748B),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
 
@@ -689,17 +638,51 @@ fun HomeScreenContent(
                         .clickable { showFaqDialog = true },
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = Color.White),
-                    border = BorderStroke(1.dp, Color(0xFFB08968))
+                    border = BorderStroke(1.2.dp, Color(0xFFB08968)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.Center
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("❓ 자주 묻는 질문", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text("• 이용 비용 & 바디캠 안내", fontSize = 11.sp, color = Color.Gray)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("❓", fontSize = 24.sp)
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFFEF3C7)
+                            ) {
+                                Text(
+                                    "이용 안내",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFB45309),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    softWrap = false,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "자주 묻는 질문",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.5.sp,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1
+                            )
+                            Text(
+                                "이용 비용 & 바디캠 안내 ➔",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF64748B),
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }
