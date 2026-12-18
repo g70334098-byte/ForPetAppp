@@ -66,6 +66,9 @@
     var selectedRegionScope = 'ALL'; // 'ALL' (부산+양산 같이보기) | 'BUSAN' (부산만) | 'YANGSAN' (양산만)
     var selectedDistrict = 'ALL';
     var selectedMonth = 'ALL';
+    var selectedPeriodPreset = 'ALL'; // 'ALL' | 'TODAY' | 'WEEK' | 'THIS_MONTH' | 'LAST_MONTH' | 'THIS_YEAR' | 'CUSTOM'
+    var selectedDateStart = '';
+    var selectedDateEnd = '';
     var showAllDistricts = false;
 
     function esc(v) {
@@ -215,20 +218,72 @@
         return m ? (parseInt(m[1].replace(/,/g, ''), 10) || 0) : 0;
     }
 
-    function extractSaleYearMonth(sale) {
+    function formatLocalYmd(dt) {
+        var y = dt.getFullYear();
+        var m = String(dt.getMonth() + 1);
+        var d = String(dt.getDate());
+        return y + '-' + (m.length === 1 ? '0' + m : m) + '-' + (d.length === 1 ? '0' + d : d);
+    }
+
+    function extractSaleYmd(sale) {
         if (!sale) return '';
         var dateStr = String(sale.date || '');
-        var m = dateStr.match(/(20\d{2})[-./](\d{1,2})/);
-        if (m) return m[1] + '-' + (m[2].length === 1 ? '0' + m[2] : m[2]);
+        var m = dateStr.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
+        if (m) {
+            var mo = m[2].length === 1 ? '0' + m[2] : m[2];
+            var dy = m[3].length === 1 ? '0' + m[3] : m[3];
+            return m[1] + '-' + mo + '-' + dy;
+        }
         var ts = Number(sale.createdAt) || 0;
         if (ts > 0) {
             var dt = new Date(ts);
-            if (!isNaN(dt.getTime())) {
-                var mo = String(dt.getMonth() + 1);
-                return dt.getFullYear() + '-' + (mo.length === 1 ? '0' + mo : mo);
-            }
+            if (!isNaN(dt.getTime())) return formatLocalYmd(dt);
         }
         return '';
+    }
+
+    function extractSaleYearMonth(sale) {
+        if (!sale) return '';
+        var ymd = extractSaleYmd(sale);
+        if (ymd) return ymd.slice(0, 7);
+        var dateStr = String(sale.date || '');
+        var m = dateStr.match(/(20\d{2})[-./](\d{1,2})/);
+        if (m) return m[1] + '-' + (m[2].length === 1 ? '0' + m[2] : m[2]);
+        return '';
+    }
+
+    function matchesActivePeriod(sale) {
+        if (!sale) return false;
+        if (selectedDateStart || selectedDateEnd) {
+            var ymd = extractSaleYmd(sale);
+            if (!ymd) return false;
+            if (selectedDateStart && ymd < selectedDateStart) return false;
+            if (selectedDateEnd && ymd > selectedDateEnd) return false;
+            return true;
+        }
+        if (selectedMonth && selectedMonth !== 'ALL') {
+            return extractSaleYearMonth(sale) === selectedMonth;
+        }
+        return true;
+    }
+
+    function getActivePeriodLabel() {
+        if (selectedDateStart || selectedDateEnd) {
+            if (selectedDateStart && selectedDateEnd && selectedDateStart === selectedDateEnd) {
+                return selectedDateStart;
+            }
+            return (selectedDateStart || '처음') + ' ~ ' + (selectedDateEnd || '현재');
+        }
+        if (selectedMonth && selectedMonth !== 'ALL') return selectedMonth + '월';
+        return '전체 기간';
+    }
+
+    function getActivePeriodFilenameTag() {
+        if (selectedDateStart || selectedDateEnd) {
+            return '_' + (selectedDateStart || '시작') + '_' + (selectedDateEnd || '현재');
+        }
+        if (selectedMonth && selectedMonth !== 'ALL') return '_' + selectedMonth;
+        return '_전체기간';
     }
 
     function injectStyles() {
@@ -239,6 +294,15 @@
             '.sales-filter-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }',
             '.sales-filter-select { padding:8px 12px; border:1px solid #cbd5e1; border-radius:10px; background:#ffffff; color:#0f172a; font-size:12.5px; font-weight:700; cursor:pointer; outline:none; }',
             '.sales-filter-select:focus { border-color:#0284c7; }',
+            '.sales-period-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:10px 12px; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; margin-bottom:12px; }',
+            '.sales-period-title { font-size:12px; font-weight:800; color:#334155; margin-right:4px; }',
+            '.sales-period-chip { padding:5px 11px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer; transition:all 0.14s ease; }',
+            '.sales-period-chip:hover { border-color:#0284c7; color:#0284c7; }',
+            '.sales-period-chip.active { background:#0f172a; border-color:#0f172a; color:#ffffff; }',
+            '.sales-date-input { padding:5px 8px; border:1px solid #cbd5e1; border-radius:8px; background:#ffffff; color:#0f172a; font-size:12px; font-weight:600; outline:none; }',
+            '.sales-date-input:focus { border-color:#0284c7; }',
+            '.sales-period-reset-btn { padding:5px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; font-size:11.5px; font-weight:700; cursor:pointer; }',
+            '.sales-period-reset-btn:hover { border-color:#ef4444; color:#dc2626; }',
             '.sales-district-section { background:#f8fafc; border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px; margin-bottom:16px; }',
             '.sales-scope-tabs { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:14px; }',
             '.sales-scope-tab { background:#ffffff; border:1.5px solid #cbd5e1; border-radius:12px; padding:10px 14px; cursor:pointer; text-align:left; transition:all 0.16s ease; display:flex; flex-direction:column; gap:3px; }',
@@ -354,7 +418,7 @@
         }
     }
 
-    function computeBreakdown(monthFilter, regionScope) {
+    function computeBreakdown(regionScope) {
         var list = (typeof salesData !== 'undefined' && Array.isArray(salesData)) ? salesData : [];
         var statsMap = {};
         var scopeTotalAmount = 0;
@@ -370,9 +434,7 @@
         for (var i = 0; i < list.length; i++) {
             var sale = list[i];
             if (!sale) continue;
-            if (monthFilter && monthFilter !== 'ALL') {
-                if (extractSaleYearMonth(sale) !== monthFilter) continue;
-            }
+            if (!matchesActivePeriod(sale)) continue;
             var dist = resolveSaleDistrict(sale);
             var amt = parseSaleAmount(sale);
             var grp = getRegionGroupOfDistrict(dist);
@@ -421,10 +483,56 @@
         window.renderSalesTable();
     };
 
+    window.selectSalesPeriodPreset = function (preset) {
+        selectedPeriodPreset = preset || 'ALL';
+        selectedMonth = 'ALL';
+        var now = new Date();
+        if (preset === 'TODAY') {
+            selectedDateStart = formatLocalYmd(now);
+            selectedDateEnd = selectedDateStart;
+        } else if (preset === 'WEEK') {
+            var s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+            selectedDateStart = formatLocalYmd(s);
+            selectedDateEnd = formatLocalYmd(now);
+        } else if (preset === 'THIS_MONTH') {
+            selectedDateStart = formatLocalYmd(new Date(now.getFullYear(), now.getMonth(), 1));
+            selectedDateEnd = formatLocalYmd(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+        } else if (preset === 'LAST_MONTH') {
+            selectedDateStart = formatLocalYmd(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+            selectedDateEnd = formatLocalYmd(new Date(now.getFullYear(), now.getMonth(), 0));
+        } else if (preset === 'THIS_YEAR') {
+            selectedDateStart = now.getFullYear() + '-01-01';
+            selectedDateEnd = now.getFullYear() + '-12-31';
+        } else {
+            selectedPeriodPreset = 'ALL';
+            selectedDateStart = '';
+            selectedDateEnd = '';
+        }
+        window.renderSalesTable();
+    };
+
+    window.onSalesDateRangeChange = function () {
+        var sEl = document.getElementById('sales-date-start');
+        var eEl = document.getElementById('sales-date-end');
+        selectedDateStart = sEl ? (sEl.value || '') : '';
+        selectedDateEnd = eEl ? (eEl.value || '') : '';
+        selectedMonth = 'ALL';
+        selectedPeriodPreset = (selectedDateStart || selectedDateEnd) ? 'CUSTOM' : 'ALL';
+        window.renderSalesTable();
+    };
+
     window.onSalesFilterChange = function () {
         var monthEl = document.getElementById('sales-month-filter');
         var distEl = document.getElementById('sales-district-filter');
-        if (monthEl) selectedMonth = monthEl.value || 'ALL';
+        if (monthEl) {
+            var nextMonth = monthEl.value || 'ALL';
+            if (nextMonth !== selectedMonth) {
+                selectedMonth = nextMonth;
+                selectedDateStart = '';
+                selectedDateEnd = '';
+                selectedPeriodPreset = nextMonth === 'ALL' ? 'ALL' : 'MONTH';
+            }
+        }
         if (distEl) selectedDistrict = distEl.value || 'ALL';
         window.renderSalesTable();
     };
@@ -475,7 +583,7 @@
         }
 
         // 3) 선택 기간 + 선택 권역(전체 / 부산만 / 양산만) 집계
-        var bd = computeBreakdown(selectedMonth, selectedRegionScope);
+        var bd = computeBreakdown(selectedRegionScope);
         var statsMap = bd.statsMap;
         var scopeTotalAmount = bd.scopeTotalAmount;
         var scopeTotalCount = bd.scopeTotalCount;
@@ -559,12 +667,39 @@
                 '</div>'
             ].join('');
 
-            var periodLabel = selectedMonth === 'ALL' ? '전체 기간' : (selectedMonth + '월');
+            var periodLabel = getActivePeriodLabel();
             var scopeTitle = selectedRegionScope === 'BUSAN'
                 ? '🌊 부산 16개 구·군별 매출 현황'
                 : (selectedRegionScope === 'YANGSAN'
                     ? '⛰️ 양산 권역별 매출 현황 (물금·증산 / 덕계·서창)'
                     : '🗺️ 부산·양산 지역별 매출 · 건수 현황');
+
+            var periodPresets = [
+                { id: 'ALL', label: '전체 기간' },
+                { id: 'TODAY', label: '오늘' },
+                { id: 'WEEK', label: '최근 7일' },
+                { id: 'THIS_MONTH', label: '이번 달' },
+                { id: 'LAST_MONTH', label: '지난 달' },
+                { id: 'THIS_YEAR', label: '올해' }
+            ];
+            var periodChipsHtml = periodPresets.map(function (p) {
+                var isAct = selectedPeriodPreset === p.id;
+                return '<button type="button" class="sales-period-chip ' + (isAct ? 'active' : '') + '" onclick="selectSalesPeriodPreset(\'' + p.id + '\')">' + p.label + '</button>';
+            }).join('');
+
+            var periodBarHtml = [
+                '<div class="sales-period-bar">',
+                '  <span class="sales-period-title">📅 기간 필터:</span>',
+                '  ' + periodChipsHtml,
+                '  <span style="color:#cbd5e1; margin:0 2px;">|</span>',
+                '  <input type="date" id="sales-date-start" class="sales-date-input" value="' + esc(selectedDateStart) + '" onchange="onSalesDateRangeChange()" title="시작일">',
+                '  <span style="font-size:12px; color:#64748b; font-weight:700;">~</span>',
+                '  <input type="date" id="sales-date-end" class="sales-date-input" value="' + esc(selectedDateEnd) + '" onchange="onSalesDateRangeChange()" title="종료일">',
+                ((selectedDateStart || selectedDateEnd || selectedMonth !== 'ALL')
+                    ? '<button type="button" class="sales-period-reset-btn" onclick="selectSalesPeriodPreset(\'ALL\')">✕ 초기화</button>'
+                    : ''),
+                '</div>'
+            ].join('');
 
             var isYangsanPill = selectedRegionScope === 'YANGSAN' || (selectedDistrict !== 'ALL' && getRegionGroupOfDistrict(selectedDistrict) === 'YANGSAN');
             var activePillHtml;
@@ -632,6 +767,7 @@
             }
 
             summaryEl.innerHTML = [
+                periodBarHtml,
                 scopeTabsHtml,
                 '<div class="sales-district-header">',
                 '  <div class="sales-district-title-wrap">',
@@ -653,7 +789,7 @@
         for (var idx = 0; idx < list.length; idx++) {
             var sale = list[idx];
             if (!sale) continue;
-            if (selectedMonth !== 'ALL' && extractSaleYearMonth(sale) !== selectedMonth) continue;
+            if (!matchesActivePeriod(sale)) continue;
             var rowDist = resolveSaleDistrict(sale);
             if (!matchesScope(rowDist, selectedRegionScope)) continue;
             if (selectedDistrict !== 'ALL' && rowDist !== selectedDistrict) continue;
@@ -725,42 +861,67 @@
         for (var i = 0; i < list.length; i++) {
             var s = list[i];
             if (!s) continue;
-            if (selectedMonth !== 'ALL' && extractSaleYearMonth(s) !== selectedMonth) continue;
+            if (!matchesActivePeriod(s)) continue;
             var d = resolveSaleDistrict(s);
             if (!matchesScope(d, selectedRegionScope)) continue;
             if (selectedDistrict !== 'ALL' && d !== selectedDistrict) continue;
-            filtered.push({ sale: s, dist: d });
+            filtered.push({ sale: s, dist: d, matched: findMatchedOrder(s) });
         }
         if (filtered.length === 0) {
             alert('내보낼 매출 정산 내역이 없습니다.');
             return;
         }
-        var headers = ['결제 일시', '오더 ID', '권역', '세부 지역(구/권역)', '서비스 종류', '고객명/아이이름', '원래 가격', '포인트 차감', '최종 결제 금액(원)', '결제 수단', '정산 상태'];
+        var headers = [
+            '결제 일시', '오더 ID', '권역', '세부 지역(구/권역)', '픽업 주소', '목적지 병원',
+            '서비스 종류', '고객명/아이이름', '원래 가격', '포인트 차감',
+            '예상 왕복거리(km)', '거리요금(원)', '최종 결제 금액(원)', '결제 수단', '정산 상태'
+        ];
+        var sumFinal = 0;
+        var sumDistFee = 0;
         var rows = filtered.map(function (entry) {
             var sale = entry.sale;
+            var m = entry.matched || {};
+            var amt = parseSaleAmount(sale);
+            var distKm = Number(m.estimatedRoundTripKm) || 0;
+            var distFee = Number(m.distanceSurcharge) || 0;
+            sumFinal += amt;
+            sumDistFee += distFee;
             return [
                 sale.date || '-',
                 sale.id || '',
                 getRegionGroupLabel(getRegionGroupOfDistrict(entry.dist)),
                 entry.dist,
+                resolveSalePickupTooltip(sale) || '',
+                m.hospital || sale.hospital || '',
                 sale.type || '병원 진료 동행',
                 sale.owner || '',
                 sale.price || '',
                 sale.discount || '0 원',
-                parseSaleAmount(sale),
+                distKm > 0 ? distKm.toFixed(1) : '',
+                distFee,
+                amt,
                 sale.method || '카드 자동 가결제',
                 sale.status || '정산 완료'
             ];
         });
-        var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        var monthTag = selectedMonth !== 'ALL' ? ('_' + selectedMonth) : '';
+        rows.push([
+            '합계 (' + filtered.length + '건)',
+            getActivePeriodLabel(),
+            selectedRegionScope === 'BUSAN' ? '부산' : (selectedRegionScope === 'YANGSAN' ? '양산' : '부산+양산'),
+            selectedDistrict === 'ALL' ? '전체' : selectedDistrict,
+            '', '', '', '', '', '', '',
+            sumDistFee,
+            sumFinal,
+            '', ''
+        ]);
+        var periodTag = getActivePeriodFilenameTag();
         var scopeTag = selectedRegionScope === 'BUSAN' ? '_부산' : (selectedRegionScope === 'YANGSAN' ? '_양산' : '');
         var distTag = selectedDistrict !== 'ALL' ? ('_' + selectedDistrict) : scopeTag;
-        downloadCsv('발자국동행_매출정산' + monthTag + distTag + '_' + todayStr + '.csv', headers, rows);
+        downloadCsv('발자국동행_매출정산' + periodTag + distTag + '.csv', headers, rows);
     };
 
     window.exportDistrictSalesCsvReport = function () {
-        var bd = computeBreakdown(selectedMonth, selectedRegionScope);
+        var bd = computeBreakdown(selectedRegionScope);
         if (bd.scopeTotalCount === 0) {
             alert('집계할 매출 내역이 없습니다.');
             return;
@@ -793,12 +954,11 @@
         });
         var avgTotal = bd.scopeTotalCount > 0 ? Math.round(bd.scopeTotalAmount / bd.scopeTotalCount) : 0;
         var totalScopeLabel = selectedRegionScope === 'BUSAN' ? '부산 전체' : (selectedRegionScope === 'YANGSAN' ? '양산 전체' : '부산+양산 전체');
-        rows.push(['합계', totalScopeLabel, '-', bd.scopeTotalCount, bd.scopeTotalAmount, avgTotal, '100.0%']);
+        rows.push(['합계', totalScopeLabel, getActivePeriodLabel(), bd.scopeTotalCount, bd.scopeTotalAmount, avgTotal, '100.0%']);
 
-        var todayStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-        var monthTag = selectedMonth !== 'ALL' ? ('_' + selectedMonth) : '_전체기간';
+        var periodTag = getActivePeriodFilenameTag();
         var scopeTag = selectedRegionScope === 'BUSAN' ? '_부산' : (selectedRegionScope === 'YANGSAN' ? '_양산' : '_부산양산전체');
-        downloadCsv('발자국동행_지역별매출집계' + scopeTag + monthTag + '_' + todayStr + '.csv', headers, rows);
+        downloadCsv('발자국동행_지역별매출집계' + scopeTag + periodTag + '.csv', headers, rows);
     };
 
     function bootstrapSalesDistrictAnalytics() {

@@ -109,6 +109,15 @@ data class BookingItem(
     val isSettled: Boolean = false,
     val settledRequestId: String = "",
     val createdAt: Long = 0L,
+    val estimatedRoundTripKm: Double = 0.0,
+    val distanceSurcharge: Int = 0,
+    val proxyConsentAgreed: Boolean = false,
+    val vetFeeApprovalLimit: String = "",
+    val proxySignatureDataUrl: String = "",
+    val proxySignedAt: Long = 0L,
+    val pickupSafetyChecklist: String = "",
+    val pickupSafetyNote: String = "",
+    val pickupSafetyCheckedAt: Long = 0L,
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스

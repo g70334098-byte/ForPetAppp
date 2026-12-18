@@ -900,6 +900,7 @@ fun DriverMainDashboardScreen(
     var selectedOrderForReport by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForHandOff by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForPickupPhoto by remember { mutableStateOf<BookingItem?>(null) }
+    var proxyCertOrder by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForQuickNotify by remember { mutableStateOf<BookingItem?>(null) }
     var selectedOrderForReject by remember { mutableStateOf<BookingItem?>(null) }
     var orderPendingStep6Confirm by remember { mutableStateOf<BookingItem?>(null) }
@@ -1824,6 +1825,89 @@ fun DriverMainDashboardScreen(
                                                 )
                                             }
                                         }
+                                        if (order.estimatedRoundTripKm > 0.0) {
+                                            val distText = if (order.distanceSurcharge > 0) {
+                                                "📏 예상 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (추가 거리요금 +${String.format(Locale.US, "%,d", order.distanceSurcharge)}원)"
+                                            } else {
+                                                "📏 예상 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (무료 10km 이내)"
+                                            }
+                                            Text(distText, fontSize = 11.sp, color = Color(0xFF0F766E), fontWeight = FontWeight.SemiBold)
+                                        }
+                                        if (order.proxyConsentAgreed || order.vetFeeApprovalLimit.isNotBlank() || order.proxySignatureDataUrl.isNotBlank()) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFEEF2FF),
+                                                border = BorderStroke(1.dp, Color(0xFFC7D2FE))
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            "📋 대리 수속 위임 · 진료비 승인 상한",
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF3730A3)
+                                                        )
+                                                        Text(
+                                                            order.vetFeeApprovalLimit.ifBlank { "보호자 전화 확인 후 진행" },
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color(0xFF1E1B4B),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Button(
+                                                        onClick = { proxyCertOrder = order },
+                                                        shape = RoundedCornerShape(7.dp),
+                                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4338CA)),
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                                    ) {
+                                                        Text("📋 위임장 제시", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (order.pickupSafetyChecklist.isNotBlank()) {
+                                            val hasPreWarn = order.pickupSafetyChecklist.contains("⚠️") || order.pickupSafetyNote.isNotBlank()
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = if (hasPreWarn) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
+                                                border = BorderStroke(1.dp, if (hasPreWarn) Color(0xFFFCD34D) else Color(0xFF86EFAC))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text(
+                                                        if (hasPreWarn) "🛡️ 픽업 사전점검 완료 (⚠️ 특이사항 기록)" else "🛡️ 픽업 사전점검 완료 (이상 없음)",
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (hasPreWarn) Color(0xFF92400E) else Color(0xFF166534)
+                                                    )
+                                                    Text(
+                                                        order.pickupSafetyChecklist,
+                                                        fontSize = 10.sp,
+                                                        color = Color(0xFF334155)
+                                                    )
+                                                    if (order.pickupSafetyNote.isNotBlank()) {
+                                                        Text(
+                                                            "📝 메모: ${order.pickupSafetyNote}",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFFB45309)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
 
                                     // ⏱️ 3단계 병원 진료 대기 실시간 타이머 & 초과 연장 기록 카드
@@ -2534,6 +2618,14 @@ fun DriverMainDashboardScreen(
         )
     }
 
+    // 📋 병원 접수처 제시용 공식 대리 수속 위임장 모달
+    proxyCertOrder?.let { order ->
+        com.baldong.app.ui.components.ProxyAuthorizationCertificateDialog(
+            booking = order,
+            onDismiss = { proxyCertOrder = null }
+        )
+    }
+
     // 📸 4단계 수의사 진료 소견 및 영수증/처방전 다중 사진 첨부 + 미리보기 팝업
     selectedOrderForReport?.let { order ->
         var doctorNoteText by remember(order.id) { mutableStateOf(order.doctorNote) }
@@ -2856,16 +2948,21 @@ fun DriverMainDashboardScreen(
         )
     }
 
-    // ✍️ 2단계 현장 아이 안심 인계 전자 서명 다이얼로그 -> 완료 후 탑승 사진 촬영으로 자연 연결
+    // ✍️ 2단계 현장 아이 안심 인계 사전 외관·안전 체크리스트 + 전자 서명/OTP/무인픽업 다이얼로그
     selectedOrderForHandOff?.let { order ->
         PetHandOffSignatureDialog(
             booking = order,
-            onConfirm = {
-                val updatedStatus = "2. 자택 도착 및 아이 안심 픽업 완료 (서명 인증 됨) 🐶"
-                val updatedOrder = order.copy(status = updatedStatus)
+            onConfirmWithChecklist = { checklistSummary, checklistNote ->
+                val updatedStatus = "2. 자택 도착 및 아이 안심 픽업 완료 (안전점검·인계 완료) 🐶"
+                val updatedOrder = order.copy(
+                    status = updatedStatus,
+                    pickupSafetyChecklist = checklistSummary,
+                    pickupSafetyNote = checklistNote,
+                    pickupSafetyCheckedAt = System.currentTimeMillis()
+                )
                 updateOrderInList(updatedOrder)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                Toast.makeText(context, "✍️ '${order.petName}' 서명 완료! 카시트 탑승 사진을 남겨주세요.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "🛡️ '${order.petName}' 사전 안전점검 및 인계 완료! 탑승 사진을 남겨주세요.", Toast.LENGTH_SHORT).show()
                 selectedOrderForHandOff = null
                 selectedOrderForPickupPhoto = updatedOrder
             },

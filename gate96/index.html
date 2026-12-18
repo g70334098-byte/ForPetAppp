@@ -1202,18 +1202,35 @@
                 <div class="search-box" style="flex-wrap:wrap; gap:8px;">
                     <input type="text" id="order-search" placeholder="고객명, 아이이름, 병원 검색..." onkeyup="renderOrdersTable()">
                     <button type="button" id="admin-sound-toggle-btn" class="btn-action" style="background:#0f172a; color:#f8fafc;" onclick="if(window.toggleAdminAlertSound) window.toggleAdminAlertSound()">🔔 알림음 ON</button>
+                    <button type="button" class="btn-action" style="background:#0284c7; color:#ffffff;" onclick="exportOrdersCsvReport()">📥 오더 엑셀(CSV)</button>
                     <button class="btn-action btn-green" onclick="openAddOrderModal()">➕ 신규 오더 수동 등록</button>
                 </div>
             </div>
 
             <!-- 상태별 원터치 필터 바 -->
-            <div id="order-status-filter-bar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; align-items:center;">
+            <div id="order-status-filter-bar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; align-items:center;">
                 <button type="button" class="order-filter-chip active" data-filter="ALL" onclick="setOrderStatusFilter('ALL')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #0284c7; background:#0284c7; color:#ffffff; font-size:12px; font-weight:700; cursor:pointer;">전체 <span data-count="ALL">0</span></button>
                 <button type="button" class="order-filter-chip" data-filter="PENDING" onclick="setOrderStatusFilter('PENDING')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #f59e0b; background:#fffbeb; color:#b45309; font-size:12px; font-weight:700; cursor:pointer;">⏳ 배차대기 <span data-count="PENDING">0</span></button>
                 <button type="button" class="order-filter-chip" data-filter="ACTIVE" onclick="setOrderStatusFilter('ACTIVE')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #38bdf8; background:#f0f9ff; color:#0369a1; font-size:12px; font-weight:700; cursor:pointer;">🚗 진행중 <span data-count="ACTIVE">0</span></button>
                 <button type="button" class="order-filter-chip" data-filter="COMPLETED" onclick="setOrderStatusFilter('COMPLETED')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #22c55e; background:#f0fdf4; color:#15803d; font-size:12px; font-weight:700; cursor:pointer;">✅ 완료 <span data-count="COMPLETED">0</span></button>
                 <button type="button" class="order-filter-chip" data-filter="CANCELLED" onclick="setOrderStatusFilter('CANCELLED')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #f87171; background:#fef2f2; color:#b91c1c; font-size:12px; font-weight:700; cursor:pointer;">❌ 취소 <span data-count="CANCELLED">0</span></button>
                 <button type="button" class="order-filter-chip" data-filter="TEST" onclick="setOrderStatusFilter('TEST')" style="padding:6px 12px; border-radius:20px; border:1.5px solid #a855f7; background:#faf5ff; color:#7e22ce; font-size:12px; font-weight:700; cursor:pointer;">🧪 테스트(0원) <span data-count="TEST">0</span></button>
+            </div>
+
+            <!-- 기간별 원터치 필터 & 시작일~종료일 선택 바 -->
+            <div id="order-date-filter-bar" style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; padding:10px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; align-items:center;">
+                <span style="font-size:12px; font-weight:800; color:#334155; margin-right:4px;">📅 기간 필터:</span>
+                <button type="button" class="order-period-chip" data-period="ALL" onclick="setOrderDatePreset('ALL')" style="padding:5px 10px; border-radius:8px; border:1px solid #0f172a; background:#0f172a; color:#ffffff; font-size:11.5px; font-weight:700; cursor:pointer;">전체</button>
+                <button type="button" class="order-period-chip" data-period="TODAY" onclick="setOrderDatePreset('TODAY')" style="padding:5px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer;">오늘</button>
+                <button type="button" class="order-period-chip" data-period="WEEK" onclick="setOrderDatePreset('WEEK')" style="padding:5px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer;">최근 7일</button>
+                <button type="button" class="order-period-chip" data-period="THIS_MONTH" onclick="setOrderDatePreset('THIS_MONTH')" style="padding:5px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer;">이번 달</button>
+                <button type="button" class="order-period-chip" data-period="LAST_MONTH" onclick="setOrderDatePreset('LAST_MONTH')" style="padding:5px 10px; border-radius:8px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; font-size:11.5px; font-weight:700; cursor:pointer;">지난 달</button>
+                <span style="color:#94a3b8; font-size:12px; margin:0 2px;">|</span>
+                <input type="date" id="order-date-start" onchange="onOrderDateRangeChange()" style="padding:4px 8px; border:1px solid #cbd5e1; border-radius:7px; font-size:12px; font-weight:600; color:#0f172a; background:#ffffff;">
+                <span style="font-size:12px; color:#64748b; font-weight:700;">~</span>
+                <input type="date" id="order-date-end" onchange="onOrderDateRangeChange()" style="padding:4px 8px; border:1px solid #cbd5e1; border-radius:7px; font-size:12px; font-weight:600; color:#0f172a; background:#ffffff;">
+                <button type="button" onclick="setOrderDatePreset('ALL')" style="padding:5px 9px; border-radius:7px; border:1px solid #cbd5e1; background:#ffffff; color:#64748b; font-size:11px; font-weight:700; cursor:pointer;">초기화</button>
+                <span id="order-period-summary" style="margin-left:auto; font-size:11.5px; font-weight:700; color:#0369a1;"></span>
             </div>
 
             <table>
@@ -3202,6 +3219,15 @@
                                 hospitalArrivedAt: Number(d.hospitalArrivedAt) || 0,
                                 isSettled: Boolean(d.isSettled),
                                 settledRequestId: d.settledRequestId || "",
+                                estimatedRoundTripKm: Number(d.estimatedRoundTripKm) || 0,
+                                distanceSurcharge: Number(d.distanceSurcharge) || 0,
+                                proxyConsentAgreed: Boolean(d.proxyConsentAgreed),
+                                vetFeeApprovalLimit: d.vetFeeApprovalLimit || "",
+                                proxySignatureDataUrl: d.proxySignatureDataUrl || "",
+                                proxySignedAt: Number(d.proxySignedAt) || 0,
+                                pickupSafetyChecklist: d.pickupSafetyChecklist || "",
+                                pickupSafetyNote: d.pickupSafetyNote || "",
+                                pickupSafetyCheckedAt: Number(d.pickupSafetyCheckedAt) || 0,
                                 createdAt: createdAtMs,
                                 updatedAt: Number(d.updatedAt) || createdAtMs
                             });
@@ -3865,17 +3891,177 @@
             renderOrdersTable();
         }
 
+        window.currentOrderPeriodPreset = 'ALL';
+        window.orderDateStart = '';
+        window.orderDateEnd = '';
+
+        function formatLocalYmdAdmin(d) {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        function extractOrderYmd(order) {
+            if (!order) return '';
+            const raw = String(order.time || '');
+            const m = raw.match(/(20\d{2})[-./](\d{1,2})[-./](\d{1,2})/);
+            if (m) {
+                return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+            }
+            const ts = Number(order.createdAt) || 0;
+            if (ts > 0) {
+                const dt = new Date(ts);
+                if (!isNaN(dt.getTime())) return formatLocalYmdAdmin(dt);
+            }
+            return '';
+        }
+
+        function matchesOrderDateFilter(order) {
+            const start = window.orderDateStart || '';
+            const end = window.orderDateEnd || '';
+            if (!start && !end) return true;
+            const ymd = extractOrderYmd(order);
+            if (!ymd) return false;
+            if (start && ymd < start) return false;
+            if (end && ymd > end) return false;
+            return true;
+        }
+
+        function updateOrderPeriodChipStyles() {
+            const bar = document.getElementById('order-date-filter-bar');
+            if (!bar) return;
+            const active = window.currentOrderPeriodPreset || 'ALL';
+            bar.querySelectorAll('.order-period-chip').forEach(btn => {
+                const isSel = btn.dataset.period === active;
+                btn.style.background = isSel ? '#0f172a' : '#ffffff';
+                btn.style.color = isSel ? '#ffffff' : '#334155';
+                btn.style.borderColor = isSel ? '#0f172a' : '#cbd5e1';
+            });
+        }
+
+        function setOrderDatePreset(preset) {
+            window.currentOrderPeriodPreset = preset || 'ALL';
+            const now = new Date();
+            let start = '';
+            let end = '';
+            if (preset === 'TODAY') {
+                start = formatLocalYmdAdmin(now);
+                end = start;
+            } else if (preset === 'WEEK') {
+                const s = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
+                start = formatLocalYmdAdmin(s);
+                end = formatLocalYmdAdmin(now);
+            } else if (preset === 'THIS_MONTH') {
+                start = formatLocalYmdAdmin(new Date(now.getFullYear(), now.getMonth(), 1));
+                end = formatLocalYmdAdmin(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+            } else if (preset === 'LAST_MONTH') {
+                start = formatLocalYmdAdmin(new Date(now.getFullYear(), now.getMonth() - 1, 1));
+                end = formatLocalYmdAdmin(new Date(now.getFullYear(), now.getMonth(), 0));
+            }
+            window.orderDateStart = start;
+            window.orderDateEnd = end;
+            const startEl = document.getElementById('order-date-start');
+            const endEl = document.getElementById('order-date-end');
+            if (startEl) startEl.value = start;
+            if (endEl) endEl.value = end;
+            updateOrderPeriodChipStyles();
+            renderOrdersTable();
+        }
+
+        function onOrderDateRangeChange() {
+            const startEl = document.getElementById('order-date-start');
+            const endEl = document.getElementById('order-date-end');
+            window.orderDateStart = startEl ? (startEl.value || '') : '';
+            window.orderDateEnd = endEl ? (endEl.value || '') : '';
+            window.currentOrderPeriodPreset = (window.orderDateStart || window.orderDateEnd) ? 'CUSTOM' : 'ALL';
+            updateOrderPeriodChipStyles();
+            renderOrdersTable();
+        }
+
+        function getFilteredOrdersForView() {
+            const searchInput = document.getElementById('order-search');
+            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
+            const allOrders = ordersData || [];
+            return allOrders.filter(o => {
+                if (!matchesOrderDateFilter(o)) return false;
+                const matchesQuery = !query ||
+                    (o.id || "").toLowerCase().includes(query) ||
+                    (o.pet || "").toLowerCase().includes(query) ||
+                    (o.owner || "").toLowerCase().includes(query) ||
+                    (o.hospital || "").toLowerCase().includes(query) ||
+                    (o.pickup || "").toLowerCase().includes(query) ||
+                    (o.guard || "").toLowerCase().includes(query);
+                if (!matchesQuery) return false;
+                const f = window.currentOrderStatusFilter || 'ALL';
+                if (f === 'ALL') return true;
+                if (f === 'TEST') return Boolean(o.isTestOrder);
+                return classifyOrderBucket(o) === f;
+            });
+        }
+
+        function exportOrdersCsvReport() {
+            const filtered = getFilteredOrdersForView();
+            if (!filtered.length) {
+                alert("내보낼 오더 내역이 없습니다.");
+                return;
+            }
+            const csvEscape = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const headers = [
+                "오더 ID", "서비스 구분", "반려동물", "보호자", "연락처",
+                "픽업 출발지", "목적지 병원", "예약 시각", "진행 상태",
+                "배차 가드", "차량 정보", "결제 금액",
+                "예상 왕복거리(km)", "추가 거리요금(원)", "초과 대기(분)",
+                "진료비 사전승인 상한", "위임장 전자서명",
+                "픽업 사전 안전점검", "픽업 사전 메모"
+            ];
+            const rows = filtered.map(item => [
+                item.id || '',
+                item.trim || '예약 진료',
+                `${item.pet || ''} (${item.type || ''})`,
+                item.owner || '',
+                item.phone || '',
+                item.pickup || '',
+                item.hospital || '',
+                item.time || '',
+                item.status || '',
+                item.guard || '',
+                item.vehicleInfo || '',
+                item.price || '',
+                Number(item.estimatedRoundTripKm) > 0 ? Number(item.estimatedRoundTripKm).toFixed(1) : '',
+                Number(item.distanceSurcharge) || 0,
+                Number(item.extraWaitingMinutes) || 0,
+                item.vetFeeApprovalLimit || '',
+                (item.proxyConsentAgreed || item.proxySignatureDataUrl) ? '서명 완료' : '미제출',
+                item.pickupSafetyChecklist || '',
+                item.pickupSafetyNote || ''
+            ].map(csvEscape).join(','));
+
+            const csvContent = "\uFEFF" + [headers.map(csvEscape).join(','), ...rows].join("\r\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const rangeTag = (window.orderDateStart || window.orderDateEnd)
+                ? `_${window.orderDateStart || '시작'}_${window.orderDateEnd || '오늘'}`
+                : `_전체_${formatLocalYmdAdmin(new Date())}`;
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `발자국동행_오더관제${rangeTag}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
         // 오더 테이블 렌더링
         function renderOrdersTable() {
             const tbody = document.getElementById('order-table-body');
             if (!tbody) return;
-            const searchInput = document.getElementById('order-search');
-            const query = searchInput ? searchInput.value.toLowerCase().trim() : '';
             const allOrders = ordersData || [];
+            const dateMatchedOrders = allOrders.filter(matchesOrderDateFilter);
 
-            // 상태별 카운트 갱신
-            const counts = { ALL: allOrders.length, PENDING: 0, ACTIVE: 0, COMPLETED: 0, CANCELLED: 0, TEST: 0 };
-            allOrders.forEach(o => {
+            // 기간 필터 내 상태별 카운트 갱신
+            const counts = { ALL: dateMatchedOrders.length, PENDING: 0, ACTIVE: 0, COMPLETED: 0, CANCELLED: 0, TEST: 0 };
+            dateMatchedOrders.forEach(o => {
                 const b = classifyOrderBucket(o);
                 if (counts[b] !== undefined) counts[b]++;
                 if (o.isTestOrder) counts.TEST++;
@@ -3888,21 +4074,18 @@
                 });
             }
 
+            const periodSummaryEl = document.getElementById('order-period-summary');
+            if (periodSummaryEl) {
+                if (window.orderDateStart || window.orderDateEnd) {
+                    periodSummaryEl.textContent = `조회 기간: ${window.orderDateStart || '전체'} ~ ${window.orderDateEnd || '현재'} (${dateMatchedOrders.length}건)`;
+                } else {
+                    periodSummaryEl.textContent = `전체 기간 ${allOrders.length}건`;
+                }
+            }
+
             tbody.innerHTML = '';
 
-            let filtered = allOrders.filter(o => {
-                const matchesQuery = !query ||
-                    (o.id || "").toLowerCase().includes(query) ||
-                    (o.pet || "").toLowerCase().includes(query) ||
-                    (o.owner || "").toLowerCase().includes(query) ||
-                    (o.hospital || "").toLowerCase().includes(query) ||
-                    (o.guard || "").toLowerCase().includes(query);
-                if (!matchesQuery) return false;
-                const f = window.currentOrderStatusFilter || 'ALL';
-                if (f === 'ALL') return true;
-                if (f === 'TEST') return Boolean(o.isTestOrder);
-                return classifyOrderBucket(o) === f;
-            });
+            let filtered = getFilteredOrdersForView();
 
             if (filtered.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="11" style="text-align:center; padding:26px; color:#64748b; font-size:13px;">해당 조건에 맞는 예약 오더가 없습니다.</td></tr>`;
@@ -3936,6 +4119,13 @@
                 const extraBadges = [];
                 if (item.isTestOrder) extraBadges.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;font-size:10px;">🧪 테스트</span>');
                 if (item.extraWaitingMinutes > 0) extraBadges.push(`<span class="badge" style="background:#fef3c7;color:#b45309;font-size:10px;">⏱️ +${item.extraWaitingMinutes}분</span>`);
+                if (item.proxyConsentAgreed || item.proxySignatureDataUrl) extraBadges.push('<span class="badge" style="background:#eef2ff;color:#3730a3;font-size:10px;">📋 위임장</span>');
+                if (item.pickupSafetyChecklist) {
+                    const hasWarn = item.pickupSafetyChecklist.includes('⚠️') || Boolean(item.pickupSafetyNote);
+                    extraBadges.push(hasWarn
+                        ? '<span class="badge" style="background:#fef3c7;color:#92400e;font-size:10px;">🛡️ 점검(특이)</span>'
+                        : '<span class="badge" style="background:#dcfce7;color:#166534;font-size:10px;">🛡️ 안전점검</span>');
+                }
                 if (item.isSettled) extraBadges.push('<span class="badge" style="background:#dcfce7;color:#15803d;font-size:10px;">✓ 정산됨</span>');
                 if (photoCount > 0) extraBadges.push(`<span class="badge" style="background:#e0f2fe;color:#0369a1;font-size:10px;">📸 ${photoCount}장</span>`);
 

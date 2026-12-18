@@ -239,6 +239,15 @@ object FirebaseSyncManager {
                 put("assignedGuardName", booking.assignedGuardName)
                 put("dispatchRejectReason", booking.dispatchRejectReason)
                 put("trackingToken", booking.trackingToken)
+                put("estimatedRoundTripKm", booking.estimatedRoundTripKm)
+                put("distanceSurcharge", booking.distanceSurcharge)
+                put("proxyConsentAgreed", booking.proxyConsentAgreed)
+                put("vetFeeApprovalLimit", booking.vetFeeApprovalLimit)
+                put("proxySignatureDataUrl", booking.proxySignatureDataUrl)
+                put("proxySignedAt", booking.proxySignedAt)
+                put("pickupSafetyChecklist", booking.pickupSafetyChecklist)
+                put("pickupSafetyNote", booking.pickupSafetyNote)
+                put("pickupSafetyCheckedAt", booking.pickupSafetyCheckedAt)
             }
             array.put(obj)
             prefs.edit().putString(KEY_PENDING_ORDERS, array.toString()).apply()
@@ -321,7 +330,16 @@ object FirebaseSyncManager {
                         dispatchStatus = obj.optString("dispatchStatus", "배차 대기"),
                         assignedGuardName = obj.optString("assignedGuardName", ""),
                         dispatchRejectReason = obj.optString("dispatchRejectReason", ""),
-                        trackingToken = obj.optString("trackingToken", "")
+                        trackingToken = obj.optString("trackingToken", ""),
+                        estimatedRoundTripKm = obj.optDouble("estimatedRoundTripKm", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                        distanceSurcharge = obj.optInt("distanceSurcharge", 0),
+                        proxyConsentAgreed = obj.optBoolean("proxyConsentAgreed", false),
+                        vetFeeApprovalLimit = obj.optString("vetFeeApprovalLimit", ""),
+                        proxySignatureDataUrl = obj.optString("proxySignatureDataUrl", ""),
+                        proxySignedAt = obj.optLong("proxySignedAt", 0L),
+                        pickupSafetyChecklist = obj.optString("pickupSafetyChecklist", ""),
+                        pickupSafetyNote = obj.optString("pickupSafetyNote", ""),
+                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L)
                     )
                     syncOrderToCloud(booking, context)
                 }
@@ -445,6 +463,15 @@ object FirebaseSyncManager {
                             "extraWaitingMinutes" to booking.extraWaitingMinutes,
                             "isSettled" to booking.isSettled,
                             "settledRequestId" to booking.settledRequestId,
+                            "estimatedRoundTripKm" to booking.estimatedRoundTripKm,
+                            "distanceSurcharge" to booking.distanceSurcharge,
+                            "proxyConsentAgreed" to booking.proxyConsentAgreed,
+                            "vetFeeApprovalLimit" to booking.vetFeeApprovalLimit,
+                            "proxySignatureDataUrl" to booking.proxySignatureDataUrl,
+                            "proxySignedAt" to booking.proxySignedAt,
+                            "pickupSafetyChecklist" to booking.pickupSafetyChecklist,
+                            "pickupSafetyNote" to booking.pickupSafetyNote,
+                            "pickupSafetyCheckedAt" to booking.pickupSafetyCheckedAt,
                             "createdAt" to (if (booking.createdAt > 0L) booking.createdAt else System.currentTimeMillis()),
                             "updatedAt" to System.currentTimeMillis(),
                         )
@@ -940,7 +967,16 @@ object FirebaseSyncManager {
                                     extraWaitingMinutes = (doc.get("extraWaitingMinutes") as? Number)?.toInt() ?: 0,
                                     isSettled = doc.getBoolean("isSettled") ?: false,
                                     settledRequestId = doc.getString("settledRequestId") ?: "",
-                                    createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: (doc.get("updatedAt") as? Number)?.toLong() ?: 0L
+                                    createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: (doc.get("updatedAt") as? Number)?.toLong() ?: 0L,
+                                    estimatedRoundTripKm = (doc.get("estimatedRoundTripKm") as? Number)?.toDouble() ?: 0.0,
+                                    distanceSurcharge = (doc.get("distanceSurcharge") as? Number)?.toInt() ?: 0,
+                                    proxyConsentAgreed = doc.getBoolean("proxyConsentAgreed") ?: false,
+                                    vetFeeApprovalLimit = doc.getString("vetFeeApprovalLimit") ?: "",
+                                    proxySignatureDataUrl = doc.getString("proxySignatureDataUrl") ?: "",
+                                    proxySignedAt = (doc.get("proxySignedAt") as? Number)?.toLong() ?: 0L,
+                                    pickupSafetyChecklist = doc.getString("pickupSafetyChecklist") ?: "",
+                                    pickupSafetyNote = doc.getString("pickupSafetyNote") ?: "",
+                                    pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L
                                 )
                             } catch (_: Exception) {
                                 null

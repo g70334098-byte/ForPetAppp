@@ -54,6 +54,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import com.kakao.sdk.common.KakaoSdk
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -957,6 +959,57 @@ fun TimelineProgressDialog(
                             Text("담당 가드($assignedGuardName)가 실시간으로 기록한 ${booking.petName} 아이의 케어 현황입니다.", fontSize = 11.sp, color = Color.Gray)
                         }
 
+                        if (booking.pickupSafetyChecklist.isNotBlank()) {
+                            item {
+                                val hasPreWarning = booking.pickupSafetyChecklist.contains("⚠️") || booking.pickupSafetyNote.isNotBlank()
+                                val checkedTimeStr = if (booking.pickupSafetyCheckedAt > 0L) {
+                                    java.text.SimpleDateFormat("MM/dd HH:mm", java.util.Locale.KOREA).format(java.util.Date(booking.pickupSafetyCheckedAt))
+                                } else ""
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (hasPreWarning) Color(0xFFFFFBEB) else Color(0xFFF0FDF4)
+                                    ),
+                                    border = BorderStroke(1.dp, if (hasPreWarning) Color(0xFFF59E0B) else Color(0xFF86EFAC))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(11.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (hasPreWarning) "🛡️ 픽업 전 외관·안전 점검 (특이사항 기록)" else "🛡️ 픽업 전 외관·안전 점검 이상 없음",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (hasPreWarning) Color(0xFF92400E) else Color(0xFF166534)
+                                            )
+                                            if (checkedTimeStr.isNotBlank()) {
+                                                Text(checkedTimeStr, fontSize = 10.sp, color = Color(0xFF64748B), fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        booking.pickupSafetyChecklist.split(" | ").forEach { line ->
+                                            if (line.isNotBlank()) {
+                                                Text("• $line", fontSize = 11.sp, color = Color(0xFF334155))
+                                            }
+                                        }
+                                        if (booking.pickupSafetyNote.isNotBlank()) {
+                                            Text(
+                                                "📝 가드 사전 메모: ${booking.pickupSafetyNote}",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFB45309)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         items(steps.size) { index ->
                             val (title, detail) = steps[index]
                             val isPassed = index < currentStepIndex || booking.isCompleted
@@ -1684,41 +1737,52 @@ fun CareAlbumShareDialog(
     )
 }
 
-// ✍️ 2번: 현장 아이 안심 인계 '전자 서명' & OTP 안심 핀코드 인증 다이얼로그
+// ✍️ 2번: 현장 아이 안심 인계 '사전 외관·안전 체크리스트' & 전자 서명 / OTP / 무인 픽업 인증 다이얼로그
 @Composable
 fun PetHandOffSignatureDialog(
     booking: BookingItem,
-    onConfirm: (isSigned: Boolean) -> Unit,
+    onConfirm: (isSigned: Boolean) -> Unit = {},
+    onConfirmWithChecklist: ((checklistSummary: String, checklistNote: String) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     var inputOtpCode by remember { mutableStateOf("") }
-    var selectedTab by remember { mutableIntStateOf(0) } // 0: 전자 서명, 1: 안심 OTP 핀코드
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: 전자 서명, 1: 안심 OTP, 2: 무인 픽업(가드 단독 확인)
+
+    // 🛡️ 픽업 전 사전 외관·안전 체크리스트 (분쟁 예방)
+    var appearanceNormal by remember(booking.id) { mutableStateOf(true) } // true: 이상 없음, false: 사전 특이사항 있음
+    var breathingConditionNormal by remember(booking.id) { mutableStateOf(true) } // true: 양호, false: 주의(구토/설사 등)
+    var harnessCarrierLocked by remember(booking.id) { mutableStateOf(false) }
+    var frontDoorSecured by remember(booking.id) { mutableStateOf(false) }
+    var prePickupNote by remember(booking.id) { mutableStateOf(booking.pickupSafetyNote) }
 
     // 서명 캔버스 드로잉 경로
     val strokePaths = remember { mutableStateListOf<List<Offset>>() }
     var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
 
     AlertDialog(
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.fillMaxWidth(0.95f),
         onDismissRequest = onDismiss,
         title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("✍️", fontSize = 20.sp)
-                    Text("현장 아이 안심 인계 공식 서명", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Text("🛡️", fontSize = 20.sp)
+                Column {
+                    Text("픽업 사전 안전점검 & 안심 인계", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
+                    Text("출발 전 아이 상태·잠금 확인 기록 (분쟁 예방)", fontSize = 11.sp, color = Color(0xFF64748B))
                 }
             }
         },
         text = {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 520.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // 요약 배너
@@ -1735,25 +1799,152 @@ fun PetHandOffSignatureDialog(
                         Text("• 대상 아이: ${booking.petName} (${booking.species})", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF15803D))
                         val assignedGuardName = booking.assignedGuardName.ifBlank { ReportShareHelper.extractAssignedGuardName(booking.vehicleInfo) }
                         Text("• 담당 가드: $assignedGuardName (${booking.vehicleInfo.ifBlank { "발동 케어카" }})", fontSize = 11.sp, color = Color(0xFF166534))
-                        Text("• 인계 장소: 보호자 자택 현관 (안심 인계 확인)", fontSize = 11.sp, color = Color(0xFF166534))
+                        Text("• 인계 장소: ${booking.pickupAddress.ifBlank { "보호자 자택 현관" }}", fontSize = 11.sp, color = Color(0xFF166534))
                     }
                 }
 
-                // 탭 선택: [✍️ 직접 전자 서명] vs [🔢 안심 4자리 OTP]
+                // 🛡️ 1. 픽업 전 사전 외관·안전 체크리스트 카드
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.2.dp, Color(0xFFCBD5E1))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "🛡️ 픽업 전 사전 외관·안전 체크리스트 (필수)",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF0F172A)
+                        )
+
+                        // 항목 1: 외관 · 보행 상태
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("1. 외관 · 보행 상태 (외상 · 절뚝거림 · 출혈 확인)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = appearanceNormal,
+                                    onClick = { appearanceNormal = true },
+                                    label = { Text("✅ 이상 없음", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = !appearanceNormal,
+                                    onClick = { appearanceNormal = false },
+                                    label = { Text("⚠️ 사전 특이사항", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // 항목 2: 호흡 · 활력 · 구토/배변
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("2. 호흡 · 활력 · 컨디션 (구토 · 설사 흔적 확인)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = breathingConditionNormal,
+                                    onClick = { breathingConditionNormal = true },
+                                    label = { Text("✅ 양호", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FilterChip(
+                                    selected = !breathingConditionNormal,
+                                    onClick = { breathingConditionNormal = false },
+                                    label = { Text("⚠️ 이상징후 있음", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+
+                        // 항목 3: 하네스/이동장 이중 잠금 (필수 체크)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { harnessCarrierLocked = !harnessCarrierLocked },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (harnessCarrierLocked) Color(0xFFDCFCE7) else Color.White,
+                            border = BorderStroke(1.dp, if (harnessCarrierLocked) Color(0xFF22C55E) else Color(0xFFCBD5E1))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = harnessCarrierLocked, onCheckedChange = { harnessCarrierLocked = it })
+                                Text(
+                                    "🔒 하네스·리드줄 / 이동장 이중 잠금 완료 (필수)",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                            }
+                        }
+
+                        // 항목 4: 현관문 시건 및 자택 안전 (필수 체크)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { frontDoorSecured = !frontDoorSecured },
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (frontDoorSecured) Color(0xFFDCFCE7) else Color.White,
+                            border = BorderStroke(1.dp, if (frontDoorSecured) Color(0xFF22C55E) else Color(0xFFCBD5E1))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = frontDoorSecured, onCheckedChange = { frontDoorSecured = it })
+                                Text(
+                                    "🚪 자택 현관문 시건(잠금) 및 실내 안전 확인 (필수)",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                            }
+                        }
+
+                        val requireNote = !appearanceNormal || !breathingConditionNormal
+                        OutlinedTextField(
+                            value = prePickupNote,
+                            onValueChange = { if (it.length <= 200) prePickupNote = it },
+                            label = {
+                                Text(
+                                    if (requireNote) "⚠️ 사전 특이사항 필수 기록 (분쟁 예방)" else "📝 사전 상태 특이사항 메모 (선택)",
+                                    fontSize = 11.sp
+                                )
+                            },
+                            placeholder = {
+                                Text("예: 픽업 전부터 왼쪽 뒷다리 절뚝거림 / 이동장 지퍼 느슨함 등", fontSize = 11.sp)
+                            },
+                            maxLines = 2,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+
+                // 2. 탭 선택: [✍️ 직접 서명] vs [🔢 OTP] vs [🏠 무인 픽업]
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     FilterChip(
                         selected = (selectedTab == 0),
                         onClick = { selectedTab = 0 },
-                        label = { Text("✍️ 손가락 전자 서명", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("✍️ 서명", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
                         selected = (selectedTab == 1),
                         onClick = { selectedTab = 1 },
-                        label = { Text("🔢 안심 4자리 OTP", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        label = { Text("🔢 OTP", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = (selectedTab == 2),
+                        onClick = { selectedTab = 2 },
+                        label = { Text("🏠 무인픽업", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1761,11 +1952,11 @@ fun PetHandOffSignatureDialog(
                 if (selectedTab == 0) {
                     // 전자 서명 패드 캔버스
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("서명 패드 (손가락으로 서명해 주세요)", fontSize = 11.sp, color = Color.Gray)
+                        Text("서명 패드 (보호자 또는 대리인 손가락 서명)", fontSize = 11.sp, color = Color.Gray)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(160.dp),
+                                .height(135.dp),
                             shape = RoundedCornerShape(10.dp),
                             color = Color(0xFFFAFAFA),
                             border = BorderStroke(1.5.dp, Color(0xFFCBD5E1))
@@ -1775,21 +1966,24 @@ fun PetHandOffSignatureDialog(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .pointerInput(Unit) {
-                                            detectDragGestures(
-                                                onDragStart = { offset ->
-                                                    currentStroke = listOf(offset)
-                                                },
-                                                onDrag = { change, _ ->
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                down.consume()
+                                                currentStroke = listOf(down.position)
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull() ?: break
+                                                    if (!change.pressed) {
+                                                        if (currentStroke.isNotEmpty()) {
+                                                            strokePaths.add(currentStroke)
+                                                            currentStroke = emptyList()
+                                                        }
+                                                        break
+                                                    }
                                                     change.consume()
                                                     currentStroke = currentStroke + change.position
-                                                },
-                                                onDragEnd = {
-                                                    if (currentStroke.isNotEmpty()) {
-                                                        strokePaths.add(currentStroke)
-                                                        currentStroke = emptyList()
-                                                    }
                                                 }
-                                            )
+                                            }
                                         }
                                 ) {
                                     // 그려진 선들
@@ -1837,12 +2031,12 @@ fun PetHandOffSignatureDialog(
                             }
                         }
                     }
-                } else {
+                } else if (selectedTab == 1) {
                     // OTP 인증
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -1866,14 +2060,38 @@ fun PetHandOffSignatureDialog(
                         )
                         Text("보호자와 합의한 숫자 4자리 안심 핀코드를 입력해 주세요.", fontSize = 10.sp, color = Color(0xFF0284C7))
                     }
+                } else {
+                    // 무인 픽업 (보호자 부재)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color(0xFFEFF6FF),
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD))
+                    ) {
+                        Text(
+                            "🏠 보호자 부재(무인 도어락 출입) 픽업으로 진행합니다.\n상단 사전 외관·안전 체크리스트와 이어지는 탑승 인증샷이 보호자 타임라인에 실시간 증빙으로 기록됩니다.",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF1E3A8A),
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
+                    if (!harnessCarrierLocked || !frontDoorSecured) {
+                        Toast.makeText(context, "🔒 하네스·이동장 잠금 및 현관문 시건 확인을 모두 체크해 주세요.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
+                    if ((!appearanceNormal || !breathingConditionNormal) && prePickupNote.isBlank()) {
+                        Toast.makeText(context, "⚠️ 사전 특이사항이 있는 경우 간단한 상태 메모를 남겨주세요.", Toast.LENGTH_SHORT).show()
+                        return@Button
+                    }
                     if (selectedTab == 0 && strokePaths.isEmpty()) {
-                        Toast.makeText(context, "서명 패드에 서명을 진행해 주세요.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "서명 패드에 서명을 진행하거나 무인픽업 탭을 선택해 주세요.", Toast.LENGTH_SHORT).show()
                         return@Button
                     }
                     if (selectedTab == 1 && (inputOtpCode.length != 4 || !inputOtpCode.all { it.isDigit() })) {
@@ -1881,11 +2099,28 @@ fun PetHandOffSignatureDialog(
                         return@Button
                     }
 
-                    onConfirm(true)
+                    val modeTag = when (selectedTab) {
+                        0 -> "보호자 현장서명"
+                        1 -> "안심 OTP 확인"
+                        else -> "무인픽업 가드확인"
+                    }
+                    val summary = listOf(
+                        if (appearanceNormal) "외관·보행: ✅ 이상 없음" else "외관·보행: ⚠️ 사전 특이사항",
+                        if (breathingConditionNormal) "호흡·컨디션: ✅ 양호" else "호흡·컨디션: ⚠️ 이상징후",
+                        "하네스·이동장 이중잠금: ✅ 확인",
+                        "현관문 시건·안전: ✅ 확인 ($modeTag)"
+                    ).joinToString(" | ")
+
+                    val cleanNote = prePickupNote.trim()
+                    if (onConfirmWithChecklist != null) {
+                        onConfirmWithChecklist(summary, cleanNote)
+                    } else {
+                        onConfirm(true)
+                    }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
             ) {
-                Text("인계 공식 인증 완료 ✓", fontWeight = FontWeight.Bold)
+                Text("안전점검 · 인계 완료 ✓", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {

@@ -10,12 +10,13 @@ object BookingPricingEngine {
         val multiPetAddOn: Int,
         val waitingPackagePrice: Int,
         val weightSurcharge: Int = 0,
+        val distanceSurcharge: Int = 0,
         val couponDiscount: Int,
         val appliedPoints: Int,
         val finalPayableAmount: Int
     ) {
         val grossTotal: Int
-            get() = basePrice + multiPetAddOn + waitingPackagePrice + weightSurcharge
+            get() = basePrice + multiPetAddOn + waitingPackagePrice + weightSurcharge + distanceSurcharge
     }
 
     fun calculateWeightSurcharge(petWeightKg: Double): Int {
@@ -44,7 +45,8 @@ object BookingPricingEngine {
         couponDiscount: Int = 0,
         requestedPoints: Int = 0,
         availableUserPoints: Int = requestedPoints,
-        petWeightKg: Double = 4.0
+        petWeightKg: Double = 4.0,
+        distanceSurcharge: Int = 0
     ): PriceBreakdown {
         val isEmergency = serviceTrim.contains("긴급")
         val isWalkIn = serviceTrim.contains("미예약")
@@ -66,7 +68,8 @@ object BookingPricingEngine {
         }
 
         val weightSurcharge = calculateWeightSurcharge(petWeightKg)
-        val grossTotal = singleBase + multiPetAddOn + waitingPrice + weightSurcharge
+        val safeDistanceSurcharge = distanceSurcharge.coerceAtLeast(0)
+        val grossTotal = singleBase + multiPetAddOn + waitingPrice + weightSurcharge + safeDistanceSurcharge
         val safeCoupon = couponDiscount.coerceIn(0, grossTotal)
         val afterCoupon = (grossTotal - safeCoupon).coerceAtLeast(0)
         val maxUsablePoints = minOf(availableUserPoints.coerceAtLeast(0), afterCoupon)
@@ -78,6 +81,7 @@ object BookingPricingEngine {
             multiPetAddOn = multiPetAddOn,
             waitingPackagePrice = waitingPrice,
             weightSurcharge = weightSurcharge,
+            distanceSurcharge = safeDistanceSurcharge,
             couponDiscount = safeCoupon,
             appliedPoints = safePoints,
             finalPayableAmount = finalPayable

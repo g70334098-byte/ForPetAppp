@@ -1999,7 +1999,27 @@ fun HomeScreenContent(
         var pendingTossSuccessAction by remember { mutableStateOf<((com.baldong.app.ui.payment.TossPaymentResult?) -> Unit)?>(null) }
         var isMultiPetSelected by remember { mutableStateOf(false) }
         var multiPetCount by remember { mutableIntStateOf(2) }
+        var bookingDistanceEstimate by remember {
+            mutableStateOf<com.baldong.app.domain.HospitalDistanceEngine.RoundTripEstimate?>(null)
+        }
+        var vetFeeApprovalLimit by remember {
+            mutableStateOf(com.baldong.app.ui.components.VET_FEE_APPROVAL_OPTIONS.first())
+        }
+        var proxyConsentAgreed by remember { mutableStateOf(false) }
+        var proxySignatureDataUrl by remember { mutableStateOf("") }
 
+        val targetBookingHospitalForDist = customHospitalName.trim().ifEmpty {
+            if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원"
+        }
+        LaunchedEffect(userAddress, targetBookingHospitalForDist) {
+            bookingDistanceEstimate = com.baldong.app.ui.components.resolvePickupToHospitalEstimate(
+                context = context,
+                pickupAddress = userAddress,
+                hospitalName = targetBookingHospitalForDist
+            )
+        }
+
+        val bookingDistanceSurcharge = bookingDistanceEstimate?.distanceSurcharge ?: 0
         val activePetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
         val preCouponGross = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
             serviceTrim = selectedServiceTrim,
@@ -2009,7 +2029,8 @@ fun HomeScreenContent(
             couponDiscount = 0,
             requestedPoints = 0,
             availableUserPoints = 0,
-            petWeightKg = activePetWeightNum
+            petWeightKg = activePetWeightNum,
+            distanceSurcharge = bookingDistanceSurcharge
         ).grossTotal
         val validSelectedCoupon = selectedCoupon?.takeIf { !it.isUsed && preCouponGross >= it.minOrderAmount }
         val bookingBreakdown = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
@@ -2020,7 +2041,8 @@ fun HomeScreenContent(
             couponDiscount = validSelectedCoupon?.discountAmount ?: 0,
             requestedPoints = usePointsAmount,
             availableUserPoints = userPoints,
-            petWeightKg = activePetWeightNum
+            petWeightKg = activePetWeightNum,
+            distanceSurcharge = bookingDistanceSurcharge
         )
         val bookingMaxUsablePoints = kotlin.math.min(
             userPoints,
@@ -3234,6 +3256,15 @@ fun HomeScreenContent(
                         }
                     }
 
+                    // 8.5 예상 이동거리 & 거리요금 자동 계산 미리보기
+                    item {
+                        com.baldong.app.ui.components.DistanceFarePreviewCard(
+                            estimate = bookingDistanceEstimate,
+                            pickupAddress = userAddress,
+                            hospitalName = targetBookingHospitalForDist
+                        )
+                    }
+
                     // 9. 예상 금액 미리보기 카드
                     item {
                         val finalPrice = bookingBreakdown.finalPayableAmount
@@ -3392,6 +3423,33 @@ fun HomeScreenContent(
                                         val weightTag = com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)
                                         Text("⚖️ 몸무게 구간 추가금 ($weightTag)", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                                         Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                    }
+                                }
+                                bookingDistanceEstimate?.let { est ->
+                                    if (est.distanceSurcharge > 0) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(
+                                                "📏 예상 거리 추가금 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
+                                                fontSize = 12.sp,
+                                                color = Color(0xFFEA580C),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFEA580C)
+                                            )
+                                        }
+                                    } else {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(
+                                                "📏 예상 이동거리 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
+                                                fontSize = 11.5.sp,
+                                                color = Color(0xFF047857)
+                                            )
+                                            Text("무료 (10km 이내)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                                        }
                                     }
                                 }
                                 if (userCoupons.isNotEmpty()) {
@@ -3563,6 +3621,21 @@ fun HomeScreenContent(
                         }
                     }
 
+                    // 📋 병원 대리 수속 위임장 · 진료비 사전 승인 상한 동의 + 보호자 자필 전자서명
+                    item {
+                        com.baldong.app.ui.components.ProxyAuthorizationConsentCard(
+                            ownerName = bookingOwnerName,
+                            petName = bookingPetName,
+                            hospitalName = finalHospital,
+                            vetFeeApprovalLimit = vetFeeApprovalLimit,
+                            onVetFeeApprovalLimitChange = { vetFeeApprovalLimit = it },
+                            proxyConsentAgreed = proxyConsentAgreed,
+                            onProxyConsentAgreedChange = { proxyConsentAgreed = it },
+                            signatureDataUrl = proxySignatureDataUrl,
+                            onSignatureChanged = { proxySignatureDataUrl = it }
+                        )
+                    }
+
                     // 3. ⚡ 간편결제 수단 선택 카드
                     item {
                         Card(
@@ -3722,6 +3795,14 @@ fun HomeScreenContent(
                                 showPostalCodeSearchDialog = true
                                 return@Button
                             }
+                            if (!proxyConsentAgreed) {
+                                Toast.makeText(context, "📋 동물병원 대리 수속·진료 동행 위임에 체크 동의해 주세요!", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
+                            if (proxySignatureDataUrl.isBlank()) {
+                                Toast.makeText(context, "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
                             val purposeList = mutableListOf<String>()
                             if (isCareSelected) purposeList.add("병원 진찰")
                             if (isMedicineSelected) purposeList.add("처방약 수령")
@@ -3739,9 +3820,15 @@ fun HomeScreenContent(
                             val addressSummary = "📍 주소: $userAddress $userDetailAddress"
                             val insuranceNote = if (hasPetInsurance) " | 🐾 펫보험: $selectedInsuranceCompany (진단서/영수증 첨부 필수)" else ""
                             val weightNote = if (bookingBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)}): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(bookingBreakdown.weightSurcharge)}원" else ""
+                            val distNote = bookingDistanceEstimate?.let { est ->
+                                val kmStr = String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)
+                                if (est.distanceSurcharge > 0) " | 📏 예상거리(왕복 ${kmStr}km): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원"
+                                else " | 📏 예상거리(왕복 ${kmStr}km 무료)"
+                            }.orEmpty()
+                            val proxyNote = " | 📋 대리위임서명완료($vetFeeApprovalLimit)"
                             val pointNote = if (appliedPoints > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPoints)}P 차감 결제 적용 (가결제 승인액: ${formattedPriceStr}원)" else ""
-                            val combinedNote = "$addressSummary | 목적: $purposeStr | 과목: $selectedDepartment ($symptomStr) | $entrySummary" +
-                                    (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + insuranceNote + weightNote + pointNote
+                            val combinedNote = ("$addressSummary | 목적: $purposeStr | 과목: $selectedDepartment ($symptomStr) | $entrySummary" +
+                                    (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + insuranceNote + weightNote + distNote + proxyNote + pointNote).take(950)
 
                             val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
                             val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
@@ -3779,7 +3866,7 @@ fun HomeScreenContent(
                                     vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
                                     dispatchStatus = "배차 대기",
                                     assignedGuardName = aiGuardName,
-                                    symptomNote = combinedNote + pgAuditNote,
+                                    symptomNote = (combinedNote + pgAuditNote).take(990),
                                     estimatedPrice = if (pgResult?.isSandbox == true) {
                                         "[$selectedPaymentMethod · 미결제] ${formattedPriceStr}원"
                                     } else {
@@ -3792,7 +3879,13 @@ fun HomeScreenContent(
                                     usedPoints = appliedPoints,
                                     couponId = validSelectedCoupon?.id,
                                     multiPetDiscountAmount = bookingBreakdown.multiPetAddOn,
-                                    vetQuestions = vetQuestionsInput.trim()
+                                    vetQuestions = vetQuestionsInput.trim(),
+                                    estimatedRoundTripKm = bookingDistanceEstimate?.roundTripRoadKm ?: 0.0,
+                                    distanceSurcharge = bookingDistanceSurcharge,
+                                    proxyConsentAgreed = proxyConsentAgreed,
+                                    vetFeeApprovalLimit = vetFeeApprovalLimit,
+                                    proxySignatureDataUrl = proxySignatureDataUrl,
+                                    proxySignedAt = System.currentTimeMillis()
                                 )
                                 Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
                                 if (appliedPoints > 0) {
@@ -4108,12 +4201,31 @@ fun HomeScreenContent(
         var showEmergencyPaymentDialog by remember { mutableStateOf(false) }
         var pendingEmergencySubmit by remember { mutableStateOf<((com.baldong.app.ui.payment.TossPaymentResult?) -> Unit)?>(null) }
         var useEmergencyPoints by remember { mutableIntStateOf(0) }
+        var emergencyDistanceEstimate by remember {
+            mutableStateOf<com.baldong.app.domain.HospitalDistanceEngine.RoundTripEstimate?>(null)
+        }
+        var emergencyVetFeeLimit by remember {
+            mutableStateOf(com.baldong.app.ui.components.VET_FEE_APPROVAL_OPTIONS.first())
+        }
+        var emergencyProxyAgreed by remember { mutableStateOf(false) }
+        var emergencyProxySignature by remember { mutableStateOf("") }
+
+        LaunchedEffect(userAddress, selectedEmergencyHospital) {
+            emergencyDistanceEstimate = com.baldong.app.ui.components.resolvePickupToHospitalEstimate(
+                context = context,
+                pickupAddress = userAddress,
+                hospitalName = selectedEmergencyHospital
+            )
+        }
+
+        val emergencyDistanceSurcharge = emergencyDistanceEstimate?.distanceSurcharge ?: 0
         val emergencyPetWeightNum = activePet.weight.replace("[^0-9.]".toRegex(), "").toDoubleOrNull() ?: 4.0
         val emergencyBreakdown = com.baldong.app.domain.BookingPricingEngine.calculatePrice(
             serviceTrim = "🚨 긴급출동",
             petWeightKg = emergencyPetWeightNum,
             requestedPoints = useEmergencyPoints,
-            availableUserPoints = userPoints
+            availableUserPoints = userPoints,
+            distanceSurcharge = emergencyDistanceSurcharge
         )
         val emergencyMaxUsablePoints = kotlin.math.min(userPoints, emergencyBreakdown.grossTotal)
         val formattedEmergencyPrice = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.finalPayableAmount)
@@ -4605,6 +4717,24 @@ fun HomeScreenContent(
                                         }
                                     }
                                 }
+                                emergencyDistanceEstimate?.let { est ->
+                                    if (est.distanceSurcharge > 0) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(
+                                                "📏 예상 거리 추가금 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
+                                                fontSize = 11.5.sp,
+                                                color = Color(0xFFEA580C),
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFFEA580C)
+                                            )
+                                        }
+                                    }
+                                }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -4632,6 +4762,30 @@ fun HomeScreenContent(
                             }
                         }
                     }
+
+                    // 9.5 예상 이동거리 & 거리요금 미리보기 (긴급출동)
+                    item {
+                        com.baldong.app.ui.components.DistanceFarePreviewCard(
+                            estimate = emergencyDistanceEstimate,
+                            pickupAddress = userAddress,
+                            hospitalName = selectedEmergencyHospital
+                        )
+                    }
+
+                    // 10. 응급실 대리 수속 위임장 · 진료비 승인 상한 · 자필 전자서명
+                    item {
+                        com.baldong.app.ui.components.ProxyAuthorizationConsentCard(
+                            ownerName = emergencyOwnerName,
+                            petName = emergencyPetName,
+                            hospitalName = selectedEmergencyHospital.ifBlank { "응급 동물병원" },
+                            vetFeeApprovalLimit = emergencyVetFeeLimit,
+                            onVetFeeApprovalLimitChange = { emergencyVetFeeLimit = it },
+                            proxyConsentAgreed = emergencyProxyAgreed,
+                            onProxyConsentAgreedChange = { emergencyProxyAgreed = it },
+                            signatureDataUrl = emergencyProxySignature,
+                            onSignatureChanged = { emergencyProxySignature = it }
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -4647,15 +4801,29 @@ fun HomeScreenContent(
                             showEmergencyHospitalPicker = true
                             return@Button
                         }
+                        if (!emergencyProxyAgreed) {
+                            Toast.makeText(context, "📋 응급실 대리 수속·진료 동행 위임에 체크 동의해 주세요!", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
+                        if (emergencyProxySignature.isBlank()) {
+                            Toast.makeText(context, "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!", Toast.LENGTH_SHORT).show()
+                            return@Button
+                        }
                         val finalEmergencyHospital = selectedEmergencyHospital
                         val symptomsStr = if (selectedEmergencySymptoms.isNotEmpty()) selectedEmergencySymptoms.joinToString(", ") else "급성 응급 증상"
                         val emergencyAddressSummary = "📍 주소: $userAddress $userDetailAddress"
                         val insuranceEmergencyNote = if (hasEmergencyPetInsurance) " | 🐾 펫보험 가입 유무 체크됨" else ""
                         val weightEmergencyNote = if (emergencyBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(emergencyPetWeightNum)}): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(emergencyBreakdown.weightSurcharge)}원" else ""
+                        val distEmergencyNote = emergencyDistanceEstimate?.let { est ->
+                            val kmStr = String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)
+                            if (est.distanceSurcharge > 0) " | 📏 예상거리(왕복 ${kmStr}km): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원"
+                            else " | 📏 예상거리(왕복 ${kmStr}km 무료)"
+                        }.orEmpty()
+                        val proxyEmergencyNote = " | 📋 대리위임서명완료($emergencyVetFeeLimit)"
                         val appliedEmergencyPts = emergencyBreakdown.appliedPoints
                         val pointEmergencyNote = if (appliedEmergencyPts > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedEmergencyPts)}P 차감 결제 적용 (가결제 승인액: ${formattedEmergencyPrice}원)" else ""
-                        val combinedEmergencyNote = "$emergencyAddressSummary | 증상: $symptomsStr | 비상연락: $emergencyPhone" +
-                                (if (customEmergencyNote.isNotEmpty()) " | 메모: $customEmergencyNote" else "") + insuranceEmergencyNote + weightEmergencyNote + pointEmergencyNote
+                        val combinedEmergencyNote = ("$emergencyAddressSummary | 증상: $symptomsStr | 비상연락: $emergencyPhone" +
+                                (if (customEmergencyNote.isNotEmpty()) " | 메모: $customEmergencyNote" else "") + insuranceEmergencyNote + weightEmergencyNote + distEmergencyNote + proxyEmergencyNote + pointEmergencyNote).take(950)
 
                         val currentEmergencyPickup = ("$userAddress $userDetailAddress").trim().ifEmpty { "응급 픽업지 (부산 전역)" }
                         val currentUserId = PersistentStorageManager.loadUserId(context)
@@ -4684,13 +4852,19 @@ fun HomeScreenContent(
                                 vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
                                 dispatchStatus = "배차 대기",
                                 assignedGuardName = aiGuardName,
-                                symptomNote = combinedEmergencyNote + pgAuditNote,
+                                symptomNote = (combinedEmergencyNote + pgAuditNote).take(990),
                                 estimatedPrice = if (pgRes?.isSandbox == true) {
                                     "[$selectedEmergencyPaymentMethod · 미결제] ${formattedEmergencyPrice}원"
                                 } else {
                                     "[$selectedEmergencyPaymentMethod] ${formattedEmergencyPrice}원"
                                 },
-                                usedPoints = appliedEmergencyPts
+                                usedPoints = appliedEmergencyPts,
+                                estimatedRoundTripKm = emergencyDistanceEstimate?.roundTripRoadKm ?: 0.0,
+                                distanceSurcharge = emergencyDistanceSurcharge,
+                                proxyConsentAgreed = emergencyProxyAgreed,
+                                vetFeeApprovalLimit = emergencyVetFeeLimit,
+                                proxySignatureDataUrl = emergencyProxySignature,
+                                proxySignedAt = System.currentTimeMillis()
                             )
                             if (appliedEmergencyPts > 0) {
                                 val remainingPoints = (userPoints - appliedEmergencyPts).coerceAtLeast(0)

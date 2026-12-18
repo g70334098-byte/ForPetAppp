@@ -122,6 +122,7 @@ fun BookingHistoryScreen(
     var showChatForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showAlbumForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showReceiptForBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var showProxyCertForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var previewImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     val activeList = bookingList.filter { !it.isCompleted }
@@ -384,6 +385,54 @@ fun BookingHistoryScreen(
                                         }
                                     }
 
+                                    if (booking.pickupSafetyChecklist.isNotBlank()) {
+                                        val hasPreWarn = booking.pickupSafetyChecklist.contains("⚠️") || booking.pickupSafetyNote.isNotBlank()
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (hasPreWarn) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
+                                            border = BorderStroke(1.dp, if (hasPreWarn) Color(0xFFF59E0B) else Color(0xFF86EFAC))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    if (hasPreWarn) "🛡️ 픽업 전 외관·안전 점검 완료 (특이사항 기록)" else "🛡️ 픽업 전 외관·안전 점검 완료 (이상 없음)",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (hasPreWarn) Color(0xFF92400E) else Color(0xFF166534)
+                                                )
+                                                Text(booking.pickupSafetyChecklist, fontSize = 10.sp, color = Color(0xFF334155))
+                                                if (booking.pickupSafetyNote.isNotBlank()) {
+                                                    Text("📝 가드 메모: ${booking.pickupSafetyNote}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (booking.proxyConsentAgreed || booking.vetFeeApprovalLimit.isNotBlank() || booking.proxySignatureDataUrl.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = { showProxyCertForBooking = booking },
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF4338CA)),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = Color(0xFFEEF2FF),
+                                                contentColor = Color(0xFF3730A3)
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                "📋 동물병원 대리 수속 위임장 · 진료비 승인서 확인",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -586,6 +635,56 @@ fun BookingHistoryScreen(
                                     ) {
                                         Text("🚙 이송 차량: ${booking.vehicleInfo}", fontSize = 12.sp, color = Color(0xFF0284C7))
                                         Text("💳 최종 결제: ${booking.estimatedPrice}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                        if (booking.estimatedRoundTripKm > 0.0) {
+                                            Text(
+                                                "📏 예상 왕복 ${String.format(Locale.US, "%.1f", booking.estimatedRoundTripKm)}km" +
+                                                    if (booking.distanceSurcharge > 0) " (거리요금 +${String.format(Locale.US, "%,d", booking.distanceSurcharge)}원)" else " (무료 구간)",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF0F766E)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (booking.pickupSafetyChecklist.isNotBlank()) {
+                                    val hasPreWarn = booking.pickupSafetyChecklist.contains("⚠️") || booking.pickupSafetyNote.isNotBlank()
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (hasPreWarn) Color(0xFFFFFBEB) else Color(0xFFF0FDF4),
+                                        border = BorderStroke(1.dp, if (hasPreWarn) Color(0xFFF59E0B) else Color(0xFF86EFAC))
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                if (hasPreWarn) "🛡️ 픽업 전 외관·안전 점검 기록 (특이사항 있음)" else "🛡️ 픽업 전 외관·안전 점검 완료 (이상 없음)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (hasPreWarn) Color(0xFF92400E) else Color(0xFF166534)
+                                            )
+                                            Text(booking.pickupSafetyChecklist, fontSize = 10.sp, color = Color(0xFF334155))
+                                            if (booking.pickupSafetyNote.isNotBlank()) {
+                                                Text("📝 가드 메모: ${booking.pickupSafetyNote}", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                            }
+                                        }
+                                    }
+                                }
+
+                                if (booking.proxyConsentAgreed || booking.vetFeeApprovalLimit.isNotBlank() || booking.proxySignatureDataUrl.isNotBlank()) {
+                                    OutlinedButton(
+                                        onClick = { showProxyCertForBooking = booking },
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF4338CA)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = Color(0xFFEEF2FF),
+                                            contentColor = Color(0xFF3730A3)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("📋 제출한 대리 수속 위임장 · 서명 내역 보기", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
 
@@ -1307,6 +1406,13 @@ fun BookingHistoryScreen(
 
     showReceiptForBooking?.let { booking ->
         DigitalReceiptDialog(booking = booking, onDismiss = { showReceiptForBooking = null })
+    }
+
+    showProxyCertForBooking?.let { booking ->
+        com.baldong.app.ui.components.ProxyAuthorizationCertificateDialog(
+            booking = booking,
+            onDismiss = { showProxyCertForBooking = null }
+        )
     }
 
     // 🔍 영수증 / 처방전 원본 고화질 확대 모달 팝업

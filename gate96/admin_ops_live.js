@@ -2293,6 +2293,7 @@
             '  </div>' +
             '  <div id="inspect-modal-badges" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;"></div>' +
             '  <div id="inspect-modal-summary" class="inspect-summary-grid"></div>' +
+            '  <div id="inspect-proxy-container" style="margin-bottom:12px;"></div>' +
             '  <div class="inspect-section-title">' +
             '    <span>📸 현장 인증 사진 · 영수증 · 처방전 · 도어락</span>' +
             '    <span id="inspect-photo-count" style="font-size:12px;color:#0284c7;">0장</span>' +
@@ -2362,6 +2363,14 @@
             bHtml.push('<span class="badge ' + (order.isCancelled ? 'badge-red' : (order.isCompleted ? 'badge-active' : 'badge-pending')) + '">' + escHtml(order.status || '진행중') + '</span>');
             if (order.isTestOrder) bHtml.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;">🧪 테스트(0원)</span>');
             if (Number(order.extraWaitingMinutes) > 0) bHtml.push('<span class="badge" style="background:#fef3c7;color:#92400e;">⏱️ 초과대기 +' + Number(order.extraWaitingMinutes) + '분</span>');
+            if (Number(order.distanceSurcharge) > 0) bHtml.push('<span class="badge" style="background:#e0f2fe;color:#0369a1;">📏 거리요금 +' + Number(order.distanceSurcharge).toLocaleString() + '원</span>');
+            if (order.proxyConsentAgreed || order.proxySignatureDataUrl) bHtml.push('<span class="badge" style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;">📋 위임장 전자서명 완료</span>');
+            if (order.pickupSafetyChecklist) {
+                var hasSafetyWarn = String(order.pickupSafetyChecklist).indexOf('⚠️') !== -1 || Boolean(order.pickupSafetyNote);
+                bHtml.push(hasSafetyWarn
+                    ? '<span class="badge" style="background:#fef3c7;color:#92400e;border:1px solid #fcd34d;">🛡️ 픽업안전점검 (특이사항)</span>'
+                    : '<span class="badge" style="background:#dcfce7;color:#166534;border:1px solid #86efac;">🛡️ 픽업안전점검 완료</span>');
+            }
             if (order.isSettled) bHtml.push('<span class="badge" style="background:#dcfce7;color:#166534;">✓ 정산완료' + (order.settledRequestId ? ' (' + escHtml(order.settledRequestId) + ')' : '') + '</span>');
             badgesEl.innerHTML = bHtml.join('');
         }
@@ -2375,13 +2384,78 @@
                 : escHtml(order.phone || '-');
             var arrivedText = Number(order.hospitalArrivedAt) > 0 ? fmtTime(order.hospitalArrivedAt) : '미도착/미기록';
             var extraWaitText = Number(order.extraWaitingMinutes) > 0 ? ('+' + Number(order.extraWaitingMinutes) + '분') : '없음 (기본 40분 내)';
+            var distKm = Number(order.estimatedRoundTripKm) || 0;
+            var distFee = Number(order.distanceSurcharge) || 0;
+            var distText = distKm > 0
+                ? ('왕복 약 ' + distKm.toFixed(1) + 'km · ' + (distFee > 0 ? ('+' + distFee.toLocaleString() + '원') : '무료 10km 이내'))
+                : '미측정';
             sumEl.innerHTML =
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">보호자 연락처</span><span class="inspect-summary-val">' + phoneHtml + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">배차 가드 / 차량</span><span class="inspect-summary-val">' + escHtml(order.guard || '-') + (order.vehicleInfo ? ' · ' + escHtml(order.vehicleInfo) : '') + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">예약 시각 / 금액</span><span class="inspect-summary-val">' + escHtml(order.time || '-') + ' · ' + escHtml(order.price || '-') + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">목적지 (병원)</span><span class="inspect-summary-val">' + escHtml(order.hospital || '-') + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">병원 도착 / 초과대기</span><span class="inspect-summary-val">' + escHtml(arrivedText) + ' / ' + escHtml(extraWaitText) + '</span></div>' +
-                '<div class="inspect-summary-item"><span class="inspect-summary-label">픽업 출발지</span><span class="inspect-summary-val">' + escHtml(order.pickup || '-') + '</span></div>';
+                '<div class="inspect-summary-item"><span class="inspect-summary-label">예상 왕복거리 / 추가요금</span><span class="inspect-summary-val">' + escHtml(distText) + '</span></div>' +
+                '<div class="inspect-summary-item" style="grid-column:1 / -1;"><span class="inspect-summary-label">픽업 출발지</span><span class="inspect-summary-val">' + escHtml(order.pickup || '-') + '</span></div>';
+        }
+
+        // 📋 대리 수속 위임장 · 진료비 사전승인 & 🛡️ 가드 픽업 사전 외관·안전 체크리스트 영역
+        var proxyEl = document.getElementById('inspect-proxy-container');
+        if (proxyEl) {
+            proxyEl.innerHTML = '';
+            if (order.proxyConsentAgreed || order.vetFeeApprovalLimit || order.proxySignatureDataUrl) {
+                var signedStr = Number(order.proxySignedAt) > 0 ? fmtTime(order.proxySignedAt) : '서명 시각 미기록';
+                var box = document.createElement('div');
+                box.style.cssText = 'background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:8px;';
+                var infoDiv = document.createElement('div');
+                infoDiv.style.cssText = 'flex:1;min-width:220px;';
+                infoDiv.innerHTML =
+                    '<div style="font-size:12.5px;font-weight:800;color:#312e81;margin-bottom:4px;">📋 동물병원 대리 수속 위임장 & 진료비 사전 승인</div>' +
+                    '<div style="font-size:12px;color:#1e293b;margin-bottom:2px;"><b>진료비 사전 승인 상한:</b> ' + escHtml(order.vetFeeApprovalLimit || '보호자 전화 확인 후 진행') + '</div>' +
+                    '<div style="font-size:11px;color:#475569;">위임 동의: ' + (order.proxyConsentAgreed ? '✅ 동의 완료' : '미동의') + ' · 서명일시: ' + escHtml(signedStr) + '</div>';
+                box.appendChild(infoDiv);
+                if (order.proxySignatureDataUrl && isWebRenderablePhoto(order.proxySignatureDataUrl)) {
+                    var sigWrap = document.createElement('div');
+                    sigWrap.style.cssText = 'background:#ffffff;border:1px solid #cbd5e1;border-radius:8px;padding:4px 8px;text-align:center;cursor:pointer;';
+                    sigWrap.title = '클릭하여 서명 확대 보기';
+                    var sigImg = document.createElement('img');
+                    sigImg.src = order.proxySignatureDataUrl;
+                    sigImg.alt = '보호자 전자서명';
+                    sigImg.style.cssText = 'height:54px;max-width:160px;object-fit:contain;display:block;';
+                    sigWrap.appendChild(sigImg);
+                    var sigCap = document.createElement('div');
+                    sigCap.style.cssText = 'font-size:10px;color:#64748b;margin-top:2px;';
+                    sigCap.textContent = '보호자 전자서명 (클릭 확대)';
+                    sigWrap.appendChild(sigCap);
+                    sigWrap.addEventListener('click', function () {
+                        window.openAdminPhotoLightbox(order.proxySignatureDataUrl, '📋 ' + (order.owner || '보호자') + ' 대리 수속 위임장 전자서명');
+                    });
+                    box.appendChild(sigWrap);
+                }
+                proxyEl.appendChild(box);
+            }
+            if (order.pickupSafetyChecklist) {
+                var hasWarn = String(order.pickupSafetyChecklist).indexOf('⚠️') !== -1 || Boolean(order.pickupSafetyNote);
+                var checkedStr = Number(order.pickupSafetyCheckedAt) > 0 ? fmtTime(order.pickupSafetyCheckedAt) : '점검 시각 미기록';
+                var safetyBox = document.createElement('div');
+                safetyBox.style.cssText = hasWarn
+                    ? 'background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:11px 14px;'
+                    : 'background:#f0fdf4;border:1px solid #86efac;border-radius:10px;padding:11px 14px;';
+                var itemsHtml = String(order.pickupSafetyChecklist).split(' | ').map(function (s) {
+                    return '<span style="display:inline-block;background:#ffffff;border:1px solid #e2e8f0;border-radius:6px;padding:3px 8px;font-size:11.5px;color:#1e293b;font-weight:700;">' + escHtml(s) + '</span>';
+                }).join(' ');
+                var noteHtml = order.pickupSafetyNote
+                    ? '<div style="margin-top:6px;font-size:12px;font-weight:800;color:#b45309;">📝 가드 사전 메모: ' + escHtml(order.pickupSafetyNote) + '</div>'
+                    : '';
+                safetyBox.innerHTML =
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;flex-wrap:wrap;">' +
+                    '  <span style="font-size:12.5px;font-weight:800;color:' + (hasWarn ? '#92400e' : '#166534') + ';">🛡️ 가드 픽업 전 사전 외관·안전 체크리스트 ' + (hasWarn ? '(⚠️ 사전 특이사항 기록)' : '(이상 없음)') + '</span>' +
+                    '  <span style="font-size:11px;color:#64748b;font-weight:600;">점검 일시: ' + escHtml(checkedStr) + '</span>' +
+                    '</div>' +
+                    '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + itemsHtml + '</div>' +
+                    noteHtml;
+                proxyEl.appendChild(safetyBox);
+            }
         }
 
         // 사진 갤러리

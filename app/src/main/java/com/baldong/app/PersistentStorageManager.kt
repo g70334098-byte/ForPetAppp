@@ -687,6 +687,15 @@ object PersistentStorageManager {
                 put("isSettled", item.isSettled)
                 put("settledRequestId", item.settledRequestId)
                 put("createdAt", item.createdAt)
+                put("estimatedRoundTripKm", item.estimatedRoundTripKm)
+                put("distanceSurcharge", item.distanceSurcharge)
+                put("proxyConsentAgreed", item.proxyConsentAgreed)
+                put("vetFeeApprovalLimit", item.vetFeeApprovalLimit)
+                put("proxySignatureDataUrl", item.proxySignatureDataUrl)
+                put("proxySignedAt", item.proxySignedAt)
+                put("pickupSafetyChecklist", item.pickupSafetyChecklist)
+                put("pickupSafetyNote", item.pickupSafetyNote)
+                put("pickupSafetyCheckedAt", item.pickupSafetyCheckedAt)
             }
             jsonArray.put(obj)
         }
@@ -762,7 +771,16 @@ object PersistentStorageManager {
                         extraWaitingMinutes = obj.optInt("extraWaitingMinutes", 0),
                         isSettled = obj.optBoolean("isSettled", false),
                         settledRequestId = obj.optString("settledRequestId", ""),
-                        createdAt = obj.optLong("createdAt", 0L)
+                        createdAt = obj.optLong("createdAt", 0L),
+                        estimatedRoundTripKm = obj.optDouble("estimatedRoundTripKm", 0.0).takeIf { !it.isNaN() } ?: 0.0,
+                        distanceSurcharge = obj.optInt("distanceSurcharge", 0),
+                        proxyConsentAgreed = obj.optBoolean("proxyConsentAgreed", false),
+                        vetFeeApprovalLimit = obj.optString("vetFeeApprovalLimit", ""),
+                        proxySignatureDataUrl = obj.optString("proxySignatureDataUrl", ""),
+                        proxySignedAt = obj.optLong("proxySignedAt", 0L),
+                        pickupSafetyChecklist = obj.optString("pickupSafetyChecklist", ""),
+                        pickupSafetyNote = obj.optString("pickupSafetyNote", ""),
+                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L)
                     )
                 )
             }
