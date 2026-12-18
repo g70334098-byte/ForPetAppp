@@ -473,11 +473,11 @@ fun LiveGpsMapDialog(
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = true
-                                settings.allowContentAccess = true
+                                settings.allowContentAccess = false
                                 @Suppress("DEPRECATION")
-                                settings.allowFileAccessFromFileURLs = true
+                                settings.allowFileAccessFromFileURLs = false
                                 @Suppress("DEPRECATION")
-                                settings.allowUniversalAccessFromFileURLs = true
+                                settings.allowUniversalAccessFromFileURLs = false
                                 settings.setSupportZoom(false)
                                 settings.builtInZoomControls = false
                                 settings.displayZoomControls = false

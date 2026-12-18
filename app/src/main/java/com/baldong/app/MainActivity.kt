@@ -189,9 +189,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // ⏰ 투약·예방접종 정시 로컬 휴대폰 알림 스케줄 자동 동기화
-        com.baldong.app.service.CareReminderScheduler.scheduleAllCareReminders(applicationContext)
-
         setContent {
             com.baldong.app.ui.theme.BaldongTheme {
                 BaldongApp(
