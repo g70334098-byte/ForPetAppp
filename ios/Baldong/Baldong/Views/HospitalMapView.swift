@@ -392,7 +392,7 @@ struct HospitalDetailSheet: View {
             .navigationTitle("병원 상세 정보")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
             }

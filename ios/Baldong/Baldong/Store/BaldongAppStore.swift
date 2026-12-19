@@ -9,7 +9,6 @@ enum MainTab: Int, Hashable {
     case myPage = 4
 }
 
-@MainActor
 final class BaldongAppStore: ObservableObject {
     @Published var hospitals: [HospitalInfo] = []
     @Published var orders: [BookingItem] = []
@@ -26,6 +25,7 @@ final class BaldongAppStore: ObservableObject {
     private let profileKey = "baldong_ios_profile_v1"
 
     init() {
+        FirebaseSyncService.shared.configureIfAvailable()
         hospitals = HospitalRepository.loadBundledHospitals()
         loadLocalState()
         refreshCloudState()

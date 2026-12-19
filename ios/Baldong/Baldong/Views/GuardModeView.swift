@@ -153,7 +153,7 @@ struct GuardModeView: View {
             .navigationTitle("🚘 전담 가드 관제 (\(selectedSlot.rawValue))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("보호자 모드") {
                         gpsManager.stopBroadcast()
                         dismiss()

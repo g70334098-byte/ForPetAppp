@@ -2,12 +2,7 @@ import SwiftUI
 
 @main
 struct BaldongApp: App {
-    @StateObject private var store: BaldongAppStore
-
-    init() {
-        FirebaseSyncService.shared.configureIfAvailable()
-        _store = StateObject(wrappedValue: BaldongAppStore())
-    }
+    @StateObject private var store = BaldongAppStore()
 
     var body: some Scene {
         WindowGroup {

@@ -308,7 +308,7 @@ struct HospitalPickerSheet: View {
             .navigationTitle("동물병원 선택 (\(filtered.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
             }

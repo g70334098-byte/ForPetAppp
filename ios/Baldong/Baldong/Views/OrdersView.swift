@@ -208,7 +208,7 @@ struct OrderChatSheet: View {
             .navigationTitle("💬 안심톡 · \(order.petName)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
             }
