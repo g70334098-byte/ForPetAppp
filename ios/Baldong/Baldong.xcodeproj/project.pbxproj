@@ -1,0 +1,388 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		B10000012D00000100000001 /* BaldongApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000012D00000100000001 /* BaldongApp.swift */; };
+		B10000022D00000100000001 /* BaldongTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000022D00000100000001 /* BaldongTheme.swift */; };
+		B10000032D00000100000001 /* BaldongModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000032D00000100000001 /* BaldongModels.swift */; };
+		B10000042D00000100000001 /* FirebaseSyncService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000042D00000100000001 /* FirebaseSyncService.swift */; };
+		B10000052D00000100000001 /* GuardLocationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000052D00000100000001 /* GuardLocationManager.swift */; };
+		B10000062D00000100000001 /* BaldongAppStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000062D00000100000001 /* BaldongAppStore.swift */; };
+		B10000072D00000100000001 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000072D00000100000001 /* HomeView.swift */; };
+		B10000082D00000100000001 /* HospitalMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000082D00000100000001 /* HospitalMapView.swift */; };
+		B10000092D00000100000001 /* BookingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000092D00000100000001 /* BookingView.swift */; };
+		B10000102D00000100000001 /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000102D00000100000001 /* OrdersView.swift */; };
+		B10000112D00000100000001 /* MyPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000112D00000100000001 /* MyPageView.swift */; };
+		B10000122D00000100000001 /* GuardModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000122D00000100000001 /* GuardModeView.swift */; };
+		B10000132D00000100000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000132D00000100000001 /* Assets.xcassets */; };
+		B10000142D00000100000001 /* hospitals_busan.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000142D00000100000001 /* hospitals_busan.json */; };
+		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = P10000012D00000100000001 /* FirebaseCore */; };
+		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = P10000022D00000100000001 /* FirebaseAuth */; };
+		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = P10000032D00000100000001 /* FirebaseFirestore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		F10000002D00000100000001 /* Baldong.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Baldong.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		F10000012D00000100000001 /* BaldongApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongApp.swift; sourceTree = "<group>"; };
+		F10000022D00000100000001 /* BaldongTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongTheme.swift; sourceTree = "<group>"; };
+		F10000032D00000100000001 /* BaldongModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongModels.swift; sourceTree = "<group>"; };
+		F10000042D00000100000001 /* FirebaseSyncService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirebaseSyncService.swift; sourceTree = "<group>"; };
+		F10000052D00000100000001 /* GuardLocationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardLocationManager.swift; sourceTree = "<group>"; };
+		F10000062D00000100000001 /* BaldongAppStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongAppStore.swift; sourceTree = "<group>"; };
+		F10000072D00000100000001 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		F10000082D00000100000001 /* HospitalMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HospitalMapView.swift; sourceTree = "<group>"; };
+		F10000092D00000100000001 /* BookingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookingView.swift; sourceTree = "<group>"; };
+		F10000102D00000100000001 /* OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrdersView.swift; sourceTree = "<group>"; };
+		F10000112D00000100000001 /* MyPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyPageView.swift; sourceTree = "<group>"; };
+		F10000122D00000100000001 /* GuardModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardModeView.swift; sourceTree = "<group>"; };
+		F10000132D00000100000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F10000142D00000100000001 /* hospitals_busan.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hospitals_busan.json; sourceTree = "<group>"; };
+		F10000152D00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D10000022D00000100000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000212D00000100000001 /* FirebaseCore in Frameworks */,
+				B10000222D00000100000001 /* FirebaseAuth in Frameworks */,
+				B10000232D00000100000001 /* FirebaseFirestore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		G10000002D00000100000001 = {
+			isa = PBXGroup;
+			children = (
+				G10000012D00000100000001 /* Baldong */,
+				G10000022D00000100000001 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		G10000012D00000100000001 /* Baldong */ = {
+			isa = PBXGroup;
+			children = (
+				F10000012D00000100000001 /* BaldongApp.swift */,
+				F10000152D00000100000001 /* Info.plist */,
+				F10000132D00000100000001 /* Assets.xcassets */,
+				G10000032D00000100000001 /* Theme */,
+				G10000042D00000100000001 /* Models */,
+				G10000052D00000100000001 /* Services */,
+				G10000062D00000100000001 /* Store */,
+				G10000072D00000100000001 /* Views */,
+				G10000082D00000100000001 /* Resources */,
+			);
+			path = Baldong;
+			sourceTree = "<group>";
+		};
+		G10000022D00000100000001 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				F10000002D00000100000001 /* Baldong.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		G10000032D00000100000001 /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				F10000022D00000100000001 /* BaldongTheme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		G10000042D00000100000001 /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				F10000032D00000100000001 /* BaldongModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		G10000052D00000100000001 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				F10000042D00000100000001 /* FirebaseSyncService.swift */,
+				F10000052D00000100000001 /* GuardLocationManager.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		G10000062D00000100000001 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				F10000062D00000100000001 /* BaldongAppStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		G10000072D00000100000001 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				F10000072D00000100000001 /* HomeView.swift */,
+				F10000082D00000100000001 /* HospitalMapView.swift */,
+				F10000092D00000100000001 /* BookingView.swift */,
+				F10000102D00000100000001 /* OrdersView.swift */,
+				F10000112D00000100000001 /* MyPageView.swift */,
+				F10000122D00000100000001 /* GuardModeView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		G10000082D00000100000001 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				F10000142D00000100000001 /* hospitals_busan.json */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		T10000012D00000100000001 /* Baldong */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000022D00000100000001 /* Build configuration list for PBXNativeTarget "Baldong" */;
+			buildPhases = (
+				D10000012D00000100000001 /* Sources */,
+				D10000022D00000100000001 /* Frameworks */,
+				D10000032D00000100000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Baldong;
+			packageProductDependencies = (
+				P10000012D00000100000001 /* FirebaseCore */,
+				P10000022D00000100000001 /* FirebaseAuth */,
+				P10000032D00000100000001 /* FirebaseFirestore */,
+			);
+			productName = Baldong;
+			productReference = F10000002D00000100000001 /* Baldong.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000012D00000100000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					T10000012D00000100000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+				};
+			};
+			buildConfigurationList = C10000012D00000100000001 /* Build configuration list for PBXProject "Baldong" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ko;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ko,
+				en,
+				Base,
+			);
+			mainGroup = G10000002D00000100000001;
+			packageReferences = (
+				R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
+			productRefGroup = G10000022D00000100000001 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				T10000012D00000100000001 /* Baldong */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D10000032D00000100000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000132D00000100000001 /* Assets.xcassets in Resources */,
+				B10000142D00000100000001 /* hospitals_busan.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		D10000012D00000100000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000012D00000100000001 /* BaldongApp.swift in Sources */,
+				B10000022D00000100000001 /* BaldongTheme.swift in Sources */,
+				B10000032D00000100000001 /* BaldongModels.swift in Sources */,
+				B10000042D00000100000001 /* FirebaseSyncService.swift in Sources */,
+				B10000052D00000100000001 /* GuardLocationManager.swift in Sources */,
+				B10000062D00000100000001 /* BaldongAppStore.swift in Sources */,
+				B10000072D00000100000001 /* HomeView.swift in Sources */,
+				B10000082D00000100000001 /* HospitalMapView.swift in Sources */,
+				B10000092D00000100000001 /* BookingView.swift in Sources */,
+				B10000102D00000100000001 /* OrdersView.swift in Sources */,
+				B10000112D00000100000001 /* MyPageView.swift in Sources */,
+				B10000122D00000100000001 /* GuardModeView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		E10000012D00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E10000022D00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E10000032D00000100000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Baldong/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baldong.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E10000042D00000100000001 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = "";
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Baldong/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.baldong.app;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		C10000012D00000100000001 /* Build configuration list for PBXProject "Baldong" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000012D00000100000001 /* Debug */,
+				E10000022D00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C10000022D00000100000001 /* Build configuration list for PBXNativeTarget "Baldong" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E10000032D00000100000001 /* Debug */,
+				E10000042D00000100000001 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 13.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		P10000012D00000100000001 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		P10000022D00000100000001 /* FirebaseAuth */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAuth;
+		};
+		P10000032D00000100000001 /* FirebaseFirestore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseFirestore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A10000012D00000100000001 /* Project object */;
+}
