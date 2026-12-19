@@ -14,7 +14,7 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "T10000012D00000100000001"
+               BlueprintIdentifier = "1B0000012D00000100000001"
                BuildableName = "Baldong.app"
                BlueprintName = "Baldong"
                ReferencedContainer = "container:Baldong.xcodeproj">
@@ -36,7 +36,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "T10000012D00000100000001"
+            BlueprintIdentifier = "1B0000012D00000100000001"
             BuildableName = "Baldong.app"
             BlueprintName = "Baldong"
             ReferencedContainer = "container:Baldong.xcodeproj">
@@ -53,7 +53,7 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "T10000012D00000100000001"
+            BlueprintIdentifier = "1B0000012D00000100000001"
             BuildableName = "Baldong.app"
             BlueprintName = "Baldong"
             ReferencedContainer = "container:Baldong.xcodeproj">

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import MapKit
 
 // MARK: - 186개 동물병원 Apple MapKit 뷰 (iOS 16+ 완벽 호환)

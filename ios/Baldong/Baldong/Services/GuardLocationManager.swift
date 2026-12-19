@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import CoreLocation
 
 /// 전담 가드 실시간 GPS 매니저 (아이폰 SE2 실기기 위치 -> Firestore guard_live 송출)

@@ -21,9 +21,9 @@
 		B10000122D00000100000001 /* GuardModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000122D00000100000001 /* GuardModeView.swift */; };
 		B10000132D00000100000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000132D00000100000001 /* Assets.xcassets */; };
 		B10000142D00000100000001 /* hospitals_busan.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000142D00000100000001 /* hospitals_busan.json */; };
-		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = P10000012D00000100000001 /* FirebaseCore */; };
-		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = P10000022D00000100000001 /* FirebaseAuth */; };
-		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = P10000032D00000100000001 /* FirebaseFirestore */; };
+		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000012D00000100000001 /* FirebaseCore */; };
+		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000022D00000100000001 /* FirebaseAuth */; };
+		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000032D00000100000001 /* FirebaseFirestore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -59,31 +59,31 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		G10000002D00000100000001 = {
+		1A0000002D00000100000001 = {
 			isa = PBXGroup;
 			children = (
-				G10000012D00000100000001 /* Baldong */,
-				G10000022D00000100000001 /* Products */,
+				1A0000012D00000100000001 /* Baldong */,
+				1A0000022D00000100000001 /* Products */,
 			);
 			sourceTree = "<group>";
 		};
-		G10000012D00000100000001 /* Baldong */ = {
+		1A0000012D00000100000001 /* Baldong */ = {
 			isa = PBXGroup;
 			children = (
 				F10000012D00000100000001 /* BaldongApp.swift */,
 				F10000152D00000100000001 /* Info.plist */,
 				F10000132D00000100000001 /* Assets.xcassets */,
-				G10000032D00000100000001 /* Theme */,
-				G10000042D00000100000001 /* Models */,
-				G10000052D00000100000001 /* Services */,
-				G10000062D00000100000001 /* Store */,
-				G10000072D00000100000001 /* Views */,
-				G10000082D00000100000001 /* Resources */,
+				1A0000032D00000100000001 /* Theme */,
+				1A0000042D00000100000001 /* Models */,
+				1A0000052D00000100000001 /* Services */,
+				1A0000062D00000100000001 /* Store */,
+				1A0000072D00000100000001 /* Views */,
+				1A0000082D00000100000001 /* Resources */,
 			);
 			path = Baldong;
 			sourceTree = "<group>";
 		};
-		G10000022D00000100000001 /* Products */ = {
+		1A0000022D00000100000001 /* Products */ = {
 			isa = PBXGroup;
 			children = (
 				F10000002D00000100000001 /* Baldong.app */,
@@ -91,7 +91,7 @@
 			name = Products;
 			sourceTree = "<group>";
 		};
-		G10000032D00000100000001 /* Theme */ = {
+		1A0000032D00000100000001 /* Theme */ = {
 			isa = PBXGroup;
 			children = (
 				F10000022D00000100000001 /* BaldongTheme.swift */,
@@ -99,7 +99,7 @@
 			path = Theme;
 			sourceTree = "<group>";
 		};
-		G10000042D00000100000001 /* Models */ = {
+		1A0000042D00000100000001 /* Models */ = {
 			isa = PBXGroup;
 			children = (
 				F10000032D00000100000001 /* BaldongModels.swift */,
@@ -107,7 +107,7 @@
 			path = Models;
 			sourceTree = "<group>";
 		};
-		G10000052D00000100000001 /* Services */ = {
+		1A0000052D00000100000001 /* Services */ = {
 			isa = PBXGroup;
 			children = (
 				F10000042D00000100000001 /* FirebaseSyncService.swift */,
@@ -116,7 +116,7 @@
 			path = Services;
 			sourceTree = "<group>";
 		};
-		G10000062D00000100000001 /* Store */ = {
+		1A0000062D00000100000001 /* Store */ = {
 			isa = PBXGroup;
 			children = (
 				F10000062D00000100000001 /* BaldongAppStore.swift */,
@@ -124,7 +124,7 @@
 			path = Store;
 			sourceTree = "<group>";
 		};
-		G10000072D00000100000001 /* Views */ = {
+		1A0000072D00000100000001 /* Views */ = {
 			isa = PBXGroup;
 			children = (
 				F10000072D00000100000001 /* HomeView.swift */,
@@ -137,7 +137,7 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
-		G10000082D00000100000001 /* Resources */ = {
+		1A0000082D00000100000001 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
 				F10000142D00000100000001 /* hospitals_busan.json */,
@@ -148,7 +148,7 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		T10000012D00000100000001 /* Baldong */ = {
+		1B0000012D00000100000001 /* Baldong */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = C10000022D00000100000001 /* Build configuration list for PBXNativeTarget "Baldong" */;
 			buildPhases = (
@@ -162,9 +162,9 @@
 			);
 			name = Baldong;
 			packageProductDependencies = (
-				P10000012D00000100000001 /* FirebaseCore */,
-				P10000022D00000100000001 /* FirebaseAuth */,
-				P10000032D00000100000001 /* FirebaseFirestore */,
+				1C0000012D00000100000001 /* FirebaseCore */,
+				1C0000022D00000100000001 /* FirebaseAuth */,
+				1C0000032D00000100000001 /* FirebaseFirestore */,
 			);
 			productName = Baldong;
 			productReference = F10000002D00000100000001 /* Baldong.app */;
@@ -180,7 +180,7 @@
 				LastSwiftUpdateCheck = 1600;
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
-					T10000012D00000100000001 = {
+					1B0000012D00000100000001 = {
 						CreatedOnToolsVersion = 16.0;
 					};
 				};
@@ -194,15 +194,15 @@
 				en,
 				Base,
 			);
-			mainGroup = G10000002D00000100000001;
+			mainGroup = 1A0000002D00000100000001;
 			packageReferences = (
-				R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
-			productRefGroup = G10000022D00000100000001 /* Products */;
+			productRefGroup = 1A0000022D00000100000001 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				T10000012D00000100000001 /* Baldong */,
+				1B0000012D00000100000001 /* Baldong */,
 			);
 		};
 /* End PBXProject section */
@@ -356,30 +356,30 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+		1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 13.0.0;
+				minimumVersion = 11.15.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		P10000012D00000100000001 /* FirebaseCore */ = {
+		1C0000012D00000100000001 /* FirebaseCore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseCore;
 		};
-		P10000022D00000100000001 /* FirebaseAuth */ = {
+		1C0000022D00000100000001 /* FirebaseAuth */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAuth;
 		};
-		P10000032D00000100000001 /* FirebaseFirestore */ = {
+		1C0000032D00000100000001 /* FirebaseFirestore */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = R10000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFirestore;
 		};
 /* End XCSwiftPackageProductDependency section */
