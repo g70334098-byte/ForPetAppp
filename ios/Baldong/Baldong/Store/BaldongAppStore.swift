@@ -14,6 +14,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var selectedTab: MainTab = .home
     @Published var isLargeFontMode: Bool = false
     @Published var locationStatusText: String = "📍 부산광역시 실시간 케어 권역"
+    @Published var currentUserLat: Double = 35.1576
+    @Published var currentUserLng: Double = 129.0591
+    @Published var hasRealUserGps: Bool = false
 
     // MARK: - 데이터 저장소
     @Published var hospitals: [HospitalInfo] = []
@@ -91,6 +94,13 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if !profile.userEmail.isEmpty { return profile.userEmail }
         if !profile.userId.isEmpty { return profile.userId }
         return profile.ownerName.isEmpty ? "발자국동행보호자" : profile.ownerName
+    }
+
+    func findHospital(named name: String) -> HospitalInfo? {
+        let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        if let exact = hospitals.first(where: { $0.name == clean }) { return exact }
+        return hospitals.first(where: { $0.name.localizedCaseInsensitiveContains(clean) || clean.localizedCaseInsensitiveContains($0.name) })
     }
 
     // MARK: - Toast Notification
@@ -235,6 +245,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
+        DispatchQueue.main.async {
+            self.currentUserLat = loc.coordinate.latitude
+            self.currentUserLng = loc.coordinate.longitude
+            self.hasRealUserGps = true
+        }
         geocoder.reverseGeocodeLocation(loc, preferredLocale: Locale(identifier: "ko_KR")) { [weak self] placemarks, _ in
             guard let self = self, let pm = placemarks?.first else { return }
             let area = [pm.administrativeArea, pm.locality, pm.subLocality]

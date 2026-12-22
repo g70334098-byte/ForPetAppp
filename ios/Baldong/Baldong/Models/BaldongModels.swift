@@ -593,6 +593,48 @@ enum AuthSecurityHelper {
     }
 }
 
+// MARK: - 거리 자동 계산 & 왕복 추가 요금 엔진 (Android DistanceFarePreviewCard 100% 동일)
+struct DistanceEstimate {
+    let oneWayKm: Double
+    let roundTripKm: Double
+    let excessKm: Double
+    let surchargeWon: Int
+}
+
+enum HospitalDistanceEngine {
+    static let freeRoundTripKm: Double = 10.0
+    static let extraWonPerKm: Int = 400
+    private static let roadDetourFactor: Double = 1.35
+
+    /// Haversine 직선 거리 (km)
+    static func straightDistanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double) -> Double {
+        guard lat1 > 1.0, lng1 > 1.0, lat2 > 1.0, lng2 > 1.0 else { return 0.0 }
+        let r = 6371.0
+        let dLat = (lat2 - lat1) * .pi / 180.0
+        let dLng = (lng2 - lng1) * .pi / 180.0
+        let a = sin(dLat / 2) * sin(dLat / 2) +
+            cos(lat1 * .pi / 180.0) * cos(lat2 * .pi / 180.0) *
+            sin(dLng / 2) * sin(dLng / 2)
+        let c = 2 * atan2(sqrt(a), sqrt(max(0, 1 - a)))
+        return r * c
+    }
+
+    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +400원 산정
+    static func estimateRoundTrip(fromLat: Double, fromLng: Double, toHospital: HospitalInfo) -> DistanceEstimate {
+        let straight = straightDistanceKm(lat1: fromLat, lng1: fromLng, lat2: toHospital.lat, lng2: toHospital.lng)
+        let oneWay = max(0.5, (straight * roadDetourFactor * 10.0).rounded() / 10.0)
+        let roundTrip = (oneWay * 2.0 * 10.0).rounded() / 10.0
+        let excess = max(0.0, roundTrip - freeRoundTripKm)
+        let surcharge = excess > 0.0 ? Int(ceil(excess)) * extraWonPerKm : 0
+        return DistanceEstimate(
+            oneWayKm: oneWay,
+            roundTripKm: roundTrip,
+            excessKm: (excess * 10.0).rounded() / 10.0,
+            surchargeWon: surcharge
+        )
+    }
+}
+
 // MARK: - 번들 186개 병원 로더
 enum HospitalRepository {
     static func loadBundledHospitals() -> [HospitalInfo] {

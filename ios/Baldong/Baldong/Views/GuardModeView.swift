@@ -61,11 +61,12 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
-// MARK: - 전담 케어 가드 전용 운행 모드 (Android DriverScreen 100% 동기화)
+// MARK: - 전담 케어 가드 전용 운행 모드 (Android DriverScreen 2탭: 배차 오더 / 관제 지도 100% 동기화)
 struct GuardModeView: View {
     @EnvironmentObject var store: BaldongAppStore
     @StateObject private var broadcaster = GuardLocationBroadcaster()
 
+    @State private var selectedGuardTab: Int = 0 // 0: 📋 배차 오더, 1: 🗺️ 관제 지도
     @State private var selectedSlot: GuardSlot = .guard1
     @State private var guardName: String = "박찬헌 가드"
     @State private var carPlate: String = "발동 케어카 1호 (부산 38가 5394)"
@@ -73,6 +74,9 @@ struct GuardModeView: View {
     @State private var showSosConfirm: Bool = false
     @State private var sosReason: String = "현장 긴급 지원 요청 (응급/교통)"
     @State private var showLogoutConfirm: Bool = false
+    @State private var mapCenterLat: Double = 35.1576
+    @State private var mapCenterLng: Double = 129.0591
+    @State private var mapZoomLevel: Int = 13
 
     private let progressionSteps: [(label: String, status: String, dispatch: String, done: Bool)] = [
         ("1. 배차 수락", "배차 확정 (출발 준비)", "ACCEPTED", false),
@@ -89,43 +93,60 @@ struct GuardModeView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 14) {
-                    // 1. 가드 차량 선택 & 실시간 GPS 송출 컨트롤
-                    gpsControlCard
+            VStack(spacing: 0) {
+                // ✅ Android 동일: 가드 2탭 전환 바 (배차 오더 / 관제 지도)
+                Picker("가드 탭", selection: $selectedGuardTab) {
+                    Text("📋 배차 오더 (\(activeOrders.count))").tag(0)
+                    Text("🗺️ 실시간 관제 지도").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(BaldongTheme.background)
 
-                    // 2. 현장 응급 SOS 발신 카드
-                    sosEmergencyCard
+                if selectedGuardTab == 0 {
+                    ScrollView {
+                        VStack(spacing: 14) {
+                            // 1. 가드 차량 선택 & 실시간 GPS 송출 컨트롤
+                            gpsControlCard
 
-                    // 3. 실시간 배차 오더 목록
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("📋 실시간 배차 오더 (\(activeOrders.count)건)")
-                                .font(.headline)
-                                .foregroundColor(BaldongTheme.textPrimary)
-                            Spacer()
-                            Text("gate96 실시간 연동")
-                                .font(.caption2.bold())
-                                .foregroundColor(BaldongTheme.accentTealDark)
-                        }
+                            // 2. 현장 응급 SOS 발신 카드
+                            sosEmergencyCard
 
-                        if activeOrders.isEmpty {
-                            Text("현재 대기/진행 중인 동행 오더가 없습니다.")
-                                .font(.caption)
-                                .foregroundColor(BaldongTheme.textSecondary)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 24)
-                                .baldongCard()
-                        } else {
-                            ForEach(activeOrders) { order in
-                                guardOrderCard(order)
+                            // 3. 실시간 배차 오더 목록
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Text("📋 실시간 배차 오더 (\(activeOrders.count)건)")
+                                        .font(.headline)
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    Spacer()
+                                    Text("gate96 실시간 연동")
+                                        .font(.caption2.bold())
+                                        .foregroundColor(BaldongTheme.accentTealDark)
+                                }
+
+                                if activeOrders.isEmpty {
+                                    Text("현재 대기/진행 중인 동행 오더가 없습니다.")
+                                        .font(.caption)
+                                        .foregroundColor(BaldongTheme.textSecondary)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 24)
+                                        .baldongCard()
+                                } else {
+                                    ForEach(activeOrders) { order in
+                                        guardOrderCard(order)
+                                    }
+                                }
                             }
                         }
+                        .padding(14)
                     }
+                    .background(BaldongTheme.background.ignoresSafeArea())
+                } else {
+                    // ✅ Android GuardDashboardScreens.kt 동일: 한국어 Leaflet 실시간 관제 지도 탭
+                    guardControlMapTab
                 }
-                .padding(14)
             }
-            .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("🚘 발동 전담 가드 모드")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -144,6 +165,8 @@ struct GuardModeView: View {
                     else if g.id == "guard3" { selectedSlot = .guard3 }
                     else { selectedSlot = .guard1 }
                 }
+                mapCenterLat = broadcaster.lastLat
+                mapCenterLng = broadcaster.lastLng
             }
             .onDisappear {
                 if broadcaster.isBroadcasting {
@@ -177,6 +200,84 @@ struct GuardModeView: View {
                 }
             } message: {
                 Text("운행을 종료하고 로그인 화면으로 돌아가시겠습니까?")
+            }
+        }
+    }
+
+    private var guardControlMapTab: some View {
+        VStack(spacing: 0) {
+            // 상단 다크 상태 바
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("🚘 \(guardName) · \(carPlate)")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                    Text("GPS: \(broadcaster.lastUpdatedText) (\(String(format: "%.4f", broadcaster.lastLat)), \(String(format: "%.4f", broadcaster.lastLng)))")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(Color(hex: 0xCBD5E1))
+                }
+                Spacer()
+                Button {
+                    if broadcaster.isBroadcasting {
+                        broadcaster.stop()
+                    } else {
+                        broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate)
+                    }
+                } label: {
+                    Text(broadcaster.isBroadcasting ? "🟢 송출 중" : "📡 송출 시작")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(broadcaster.isBroadcasting ? BaldongTheme.accentGreen : BaldongTheme.accentSky)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(BaldongTheme.textPrimary)
+
+            ZStack(alignment: .bottom) {
+                BaldongLeafletMapView(
+                    bookedHospitalName: activeOrders.first?.hospitalName,
+                    guardLat: broadcaster.lastLat,
+                    guardLng: broadcaster.lastLng,
+                    centerLat: mapCenterLat,
+                    centerLng: mapCenterLng,
+                    zoomLevel: mapZoomLevel,
+                    filterMode: .all,
+                    showFilterBar: true
+                )
+                .ignoresSafeArea(edges: .bottom)
+
+                HStack(spacing: 8) {
+                    Button {
+                        mapCenterLat = broadcaster.lastLat
+                        mapCenterLng = broadcaster.lastLng
+                        mapZoomLevel = 15
+                    } label: {
+                        Text("📍 내 케어카 중심")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(BaldongTheme.textPrimary.opacity(0.9))
+                            .foregroundColor(.white)
+                            .cornerRadius(18)
+                    }
+
+                    Button {
+                        showSosConfirm = true
+                    } label: {
+                        Text("🚨 현장 SOS")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .background(BaldongTheme.accentRed)
+                            .foregroundColor(.white)
+                            .cornerRadius(18)
+                    }
+                }
+                .padding(.bottom, 16)
             }
         }
     }
@@ -327,6 +428,23 @@ struct GuardModeView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 9)
                         .background(BaldongTheme.accentSky)
+                        .foregroundColor(.white)
+                        .cornerRadius(9)
+                }
+
+                Button {
+                    if let h = store.findHospital(named: order.hospitalName) {
+                        mapCenterLat = h.lat
+                        mapCenterLng = h.lng
+                        mapZoomLevel = 14
+                    }
+                    selectedGuardTab = 1
+                } label: {
+                    Text("🗺️ 지도")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(BaldongTheme.accentTeal)
                         .foregroundColor(.white)
                         .cornerRadius(9)
                 }

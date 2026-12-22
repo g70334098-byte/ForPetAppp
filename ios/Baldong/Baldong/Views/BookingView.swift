@@ -1,6 +1,7 @@
 import SwiftUI
+import CoreLocation
 
-/// Android HomeScreenContent의 2단계 예약/가결제 플로우 100% 포팅
+/// Android HomeScreenContent의 2단계 예약/가결제 플로우 + 거리/요금 자동 산정 + 한국어 Leaflet 경로 지도 100% 포팅
 struct BookingView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @Environment(\.dismiss) private var dismiss
@@ -16,11 +17,13 @@ struct BookingView: View {
     @State private var petWeightKg: Double = 4.5
     @State private var selectedPetTags: Set<String> = []
 
-    // 2. 보호자 & 픽업지
+    // 2. 보호자 & 픽업지 + 픽업 좌표(지오코딩/GPS)
     @State private var ownerName: String = ""
     @State private var ownerPhone: String = ""
     @State private var pickupAddress: String = ""
     @State private var detailAddress: String = ""
+    @State private var pickupLat: Double = 35.1576
+    @State private var pickupLng: Double = 129.0591
     @State private var hasPetInsurance: Bool = false
 
     // 3. 진료 목적 / 과목 / 수의사 사전 질문
@@ -44,8 +47,10 @@ struct BookingView: View {
     // 모달 상태
     @State private var showHospitalPicker: Bool = false
     @State private var showAddressSearch: Bool = false
+    @State private var showExpandedRouteMap: Bool = false
     @State private var errorAlert: String? = nil
 
+    private let geocoder = CLGeocoder()
     private let petCareTagOptions = ["입질 주의", "분리불안", "차 멀미 있음", "낯가림 심함", "노령견/묘", "안아주기 선호"]
     private let purposeOptions = ["정기 검진", "예방접종", "피부/귀 질환", "소화기/구토", "안과/치과", "수술/재진", "응급 처치"]
     private let departmentOptions = ["내과/일반진료", "외과/정형외과", "피부과", "안과", "치과", "영상진단/검진", "응급의학과"]
@@ -59,13 +64,22 @@ struct BookingView: View {
 
     private var petCount: Int { max(1, selectedPetIds.count) }
 
+    private var distanceEstimate: DistanceEstimate? {
+        guard let h = selectedHospital else { return nil }
+        return HospitalDistanceEngine.estimateRoundTrip(
+            fromLat: pickupLat,
+            fromLng: pickupLng,
+            toHospital: h
+        )
+    }
+
     private var breakdown: PriceBreakdown {
         BookingPricingEngine.calculate(
             trim: selectedTrim,
             petCount: petCount,
             waitingPackageHours: waitingHours,
             petWeightKg: petWeightKg,
-            distanceSurcharge: 0,
+            distanceSurcharge: distanceEstimate?.surchargeWon ?? 0,
             couponDiscount: 0,
             requestedPoints: usePointsInput,
             availablePoints: store.profile.points
@@ -118,6 +132,32 @@ struct BookingView: View {
             .sheet(isPresented: $showAddressSearch) {
                 KakaoAddressSearchSheet { zip, road in
                     pickupAddress = zip.isEmpty ? road : "[\(zip)] \(road)"
+                    geocodePickupAddress(road)
+                }
+            }
+            .sheet(isPresented: $showExpandedRouteMap) {
+                if let h = selectedHospital {
+                    NavigationStack {
+                        BaldongLeafletMapView(
+                            bookedHospitalName: h.name,
+                            homeLat: pickupLat,
+                            homeLng: pickupLng,
+                            homeAddress: pickupAddress.isEmpty ? "자택 픽업지" : pickupAddress,
+                            centerLat: (pickupLat + h.lat) / 2.0,
+                            centerLng: (pickupLng + h.lng) / 2.0,
+                            zoomLevel: 12,
+                            filterMode: .hospitalOnly,
+                            showFilterBar: true
+                        )
+                        .ignoresSafeArea(edges: .bottom)
+                        .navigationTitle("🗺️ 픽업지 ➔ \(h.name)")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .navigationBarTrailing) {
+                                Button("닫기") { showExpandedRouteMap = false }
+                            }
+                        }
+                    }
                 }
             }
             .alert("확인 필요", isPresented: Binding(get: { errorAlert != nil }, set: { if !$0 { errorAlert = nil } })) {
@@ -132,7 +172,7 @@ struct BookingView: View {
     // MARK: - Step 1: 상세 예약 입력 (Android BookingDialog 1단계 100% 동일)
     private var step1Content: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 0. 서비스 트림
+            // 1. 서비스 트림
             VStack(alignment: .leading, spacing: 8) {
                 Text("1. 케어 서비스 트림 선택").font(.headline)
                 Picker("트림", selection: $selectedTrim) {
@@ -147,7 +187,7 @@ struct BookingView: View {
             }
             .baldongCard()
 
-            // 1. 등록된 우리 아이 원터치 다견·다묘 선택
+            // 2. 등록된 우리 아이 원터치 다견·다묘 선택
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("2. 우리 아이 선택 (다견·다묘 콤보 가능)").font(.headline)
@@ -214,7 +254,7 @@ struct BookingView: View {
             }
             .baldongCard()
 
-            // 2. 보호자 & 픽업 주소
+            // 3. 보호자 & 픽업 주소
             VStack(alignment: .leading, spacing: 10) {
                 Text("3. 보호자 정보 & 자택 픽업 주소").font(.headline)
                 TextField("보호자 실명", text: $ownerName).textFieldStyle(.roundedBorder)
@@ -225,7 +265,7 @@ struct BookingView: View {
                 HStack {
                     Text("📍 자택 도로명 주소").font(.caption.bold()).foregroundColor(BaldongTheme.textBody)
                     Spacer()
-                    Button("🔍 주소 검색") { showAddressSearch = true }
+                    Button("🔍 우편번호 · 주소 검색") { showAddressSearch = true }
                         .font(.caption.bold())
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
@@ -233,7 +273,9 @@ struct BookingView: View {
                         .foregroundColor(.white)
                         .cornerRadius(8)
                 }
-                TextField("부산광역시 ...", text: $pickupAddress).textFieldStyle(.roundedBorder)
+                TextField("부산광역시 ...", text: $pickupAddress)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { geocodePickupAddress(pickupAddress) }
                 TextField("상세 주소 (동/호수)", text: $detailAddress).textFieldStyle(.roundedBorder)
 
                 Toggle("🐾 펫보험 가입 (진단서/영수증 서류 수령 요청)", isOn: $hasPetInsurance)
@@ -242,7 +284,7 @@ struct BookingView: View {
             }
             .baldongCard()
 
-            // 3. 목적지 동물병원 (부산·양산 186곳) & 일시
+            // 4. 목적지 동물병원 (부산·양산 186곳) + 거리/요금 자동 계산 + 한국어 Leaflet 지도 미리보기
             VStack(alignment: .leading, spacing: 10) {
                 Text("4. 목적지 동물병원 & 픽업 시각").font(.headline)
                 Button(action: { showHospitalPicker = true }) {
@@ -273,6 +315,11 @@ struct BookingView: View {
                 }
                 .buttonStyle(.plain)
 
+                // ✅ Android 동일: 거리 자동 계산 & 왕복 추가 요금 안내 카드 + 실시간 한국어 지도 미리보기
+                if let h = selectedHospital, let dist = distanceEstimate {
+                    distanceFarePreviewCard(hospital: h, dist: dist)
+                }
+
                 DatePicker("픽업 예약 일시", selection: $bookingDate, displayedComponents: [.date, .hourAndMinute])
                     .environment(\.locale, Locale(identifier: "ko_KR"))
 
@@ -288,7 +335,7 @@ struct BookingView: View {
             }
             .baldongCard()
 
-            // 4. 진료 목적 / 과목 / 수의사 사전 질문 / 출입 안내
+            // 5. 진료 목적 / 과목 / 수의사 사전 질문 / 출입 안내
             VStack(alignment: .leading, spacing: 10) {
                 Text("5. 진료 목적 & 수의사 1:1 사전 질문함").font(.headline)
                 tagWrapGrid(items: purposeOptions, selected: $selectedPurposes)
@@ -313,7 +360,7 @@ struct BookingView: View {
             }
             .baldongCard()
 
-            // 5. 보유 포인트 차감 & 예상 금액 미리보기
+            // 6. 보유 포인트 차감 & 예상 금액 미리보기
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text("6. 💰 보유 포인트 차감 사용").font(.headline)
@@ -362,6 +409,78 @@ struct BookingView: View {
         }
     }
 
+    // MARK: - 거리 자동 계산 + 한국어 Leaflet 경로 지도 미리보기 (Android DistanceFarePreviewCard 동일)
+    private func distanceFarePreviewCard(hospital: HospitalInfo, dist: DistanceEstimate) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("🛣️ 픽업지 ➔ 병원 예상 거리 & 지도")
+                    .font(.caption.bold())
+                    .foregroundColor(BaldongTheme.accentSkyDark)
+                Spacer()
+                Button("🗺️ 크게 보기") { showExpandedRouteMap = true }
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(BaldongTheme.accentSky)
+                    .foregroundColor(.white)
+                    .cornerRadius(6)
+            }
+
+            // 한국어 Google 타일 Leaflet 지도 미리보기
+            BaldongLeafletMapView(
+                bookedHospitalName: hospital.name,
+                homeLat: pickupLat,
+                homeLng: pickupLng,
+                homeAddress: pickupAddress.isEmpty ? "자택 픽업지" : pickupAddress,
+                centerLat: (pickupLat + hospital.lat) / 2.0,
+                centerLng: (pickupLng + hospital.lng) / 2.0,
+                zoomLevel: 12,
+                filterMode: .hospitalOnly,
+                showFilterBar: false
+            )
+            .frame(height: 185)
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("편도 예상: 약 \(String(format: "%.1f", dist.oneWayKm))km")
+                        .font(.caption2)
+                        .foregroundColor(BaldongTheme.textSecondary)
+                    Text("왕복 총 거리: 약 \(String(format: "%.1f", dist.roundTripKm))km")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.textPrimary)
+                }
+                Spacer()
+                if dist.surchargeWon > 0 {
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("10km 초과 \(String(format: "%.1f", dist.excessKm))km")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentOrange)
+                        Text("+\(BaldongTheme.formatWon(dist.surchargeWon))")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentOrange)
+                    }
+                } else {
+                    Text("✅ 왕복 10km 무료 구간")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(BaldongTheme.softGreenBg)
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                        .cornerRadius(6)
+                }
+            }
+            Text("※ 왕복 10km까지 기본요금 포함 무료, 초과 시 1km당 +400원 정찰제 자동 산정")
+                .font(.system(size: 10))
+                .foregroundColor(BaldongTheme.textSecondary)
+        }
+        .padding(11)
+        .background(BaldongTheme.softSkyBg)
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+    }
+
     // MARK: - Step 2: 최종 확인 & 위임장 & 간편결제 (Android BookingDialog 2단계 100% 동일)
     private var step2PaymentContent: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -371,6 +490,9 @@ struct BookingView: View {
                 summaryRow("서비스 트림", selectedTrim.rawValue)
                 summaryRow("반려동물", "\(species == "고양이" ? "🐱" : "🐶") \(petName) (\(petCount)마리 · \(String(format: "%.1f", petWeightKg))kg)")
                 summaryRow("목적지 병원", selectedHospital?.name ?? "-")
+                if let dist = distanceEstimate {
+                    summaryRow("왕복 예상 거리", "약 \(String(format: "%.1f", dist.roundTripKm))km")
+                }
                 summaryRow("픽업 일시", formattedBookingDate)
                 summaryRow("픽업 주소", "\(pickupAddress) \(detailAddress)".trimmingCharacters(in: .whitespaces))
                 summaryRow("보호자", "\(ownerName) (\(ownerPhone))")
@@ -469,6 +591,9 @@ struct BookingView: View {
             if breakdown.weightSurcharge > 0 {
                 summaryRow("체중 구간 추가 요금", "+\(BaldongTheme.formatWon(breakdown.weightSurcharge))")
             }
+            if breakdown.distanceSurcharge > 0 {
+                summaryRow("왕복 10km 초과 거리 할증", "+\(BaldongTheme.formatWon(breakdown.distanceSurcharge))")
+            }
             if breakdown.appliedPoints > 0 {
                 summaryRow("보유 포인트 차감", "-\(BaldongTheme.formatWon(breakdown.appliedPoints))")
             }
@@ -519,6 +644,22 @@ struct BookingView: View {
         return f.string(from: bookingDate)
     }
 
+    private func geocodePickupAddress(_ raw: String) {
+        let cleaned = raw
+            .replacingOccurrences(of: #"\[[^\]]+\]"#, with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleaned.count >= 4 else { return }
+        geocoder.cancelGeocode()
+        geocoder.geocodeAddressString(cleaned, in: nil, preferredLocale: Locale(identifier: "ko_KR")) { placemarks, _ in
+            if let coord = placemarks?.first?.location?.coordinate, coord.latitude > 30.0 {
+                DispatchQueue.main.async {
+                    self.pickupLat = coord.latitude
+                    self.pickupLng = coord.longitude
+                }
+            }
+        }
+    }
+
     private func prefillFromStore() {
         selectedTrim = store.selectedTrimForBooking
         let active = store.activePet
@@ -530,6 +671,8 @@ struct BookingView: View {
         ownerPhone = store.profile.ownerPhone
         pickupAddress = store.profile.pickupAddress
         detailAddress = store.profile.detailAddress
+        pickupLat = store.currentUserLat
+        pickupLng = store.currentUserLng
 
         if let h = store.selectedHospitalForBooking {
             selectedHospital = h
@@ -545,6 +688,10 @@ struct BookingView: View {
             if !pre.pickupAddress.isEmpty { pickupAddress = pre.pickupAddress }
             if !pre.pickupDetailAddress.isEmpty { detailAddress = pre.pickupDetailAddress }
             if !pre.symptomNote.isEmpty { symptomNote = pre.symptomNote }
+        }
+
+        if !pickupAddress.isEmpty {
+            geocodePickupAddress(pickupAddress)
         }
     }
 
@@ -606,6 +753,8 @@ struct BookingView: View {
             petTags: selectedPetTags.sorted().joined(separator: ", "),
             vetQuestions: vetQuestion.trimmingCharacters(in: .whitespaces),
             trackingToken: "TRK_\(orderId.filter { $0.isLetter || $0.isNumber })_BALDONG",
+            estimatedRoundTripKm: distanceEstimate?.roundTripKm ?? 0.0,
+            distanceSurcharge: breakdown.distanceSurcharge,
             proxyConsentAgreed: proxyConsentAgreed,
             vetFeeApprovalLimit: vetFeeApprovalLimit
         )
@@ -622,7 +771,7 @@ struct BookingView: View {
             store.showToast(
                 synced
                     ? "✅ 예약 확정 완료! 안드로이드·가드·관제실(gate96)에 실시간 전송되었습니다."
-                    : "✅ 예약 접수 완료! (GoogleService-Info.plist 추가 시 실시간 DB 동기화)"
+                    : "✅ 예약 접수 완료! 실시간 지도에서 위치를 확인하실 수 있습니다."
             )
             dismiss()
         }

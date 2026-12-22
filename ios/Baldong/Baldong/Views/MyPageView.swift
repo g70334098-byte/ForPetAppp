@@ -20,14 +20,14 @@ struct MyPageView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                // 1. 보호자 프로필 & 픽업 주소 카드
+                // 1. 👤 프로필 및 회원 정보 설정 (Android MyPageScreen 1:1 순서)
                 profileAndAddressCard
 
-                // 2. 포인트 지갑 & 출석 룰렛 · 이벤트 카드
-                pointsWalletCard
-
-                // 3. 투명한 가결제 / 환불 정책 안내
+                // 2. 💳 안심 결제 수단 및 가결제 안내 (🔒 보안 준수)
                 paymentPolicyCard
+
+                // 3. 💰 내 계정 적립 포인트 & 출석 룰렛 · 이벤트 카드
+                pointsWalletCard
 
                 // 4. 고객센터 & 실시간 문의
                 customerServiceCard
@@ -129,36 +129,28 @@ struct MyPageView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
 
                 HStack {
-                    Text("기본 픽업 주소")
+                    Text("기본 픽업 도로명 주소")
                         .font(.caption.bold())
                         .foregroundColor(BaldongTheme.textSecondary)
                     Spacer()
                     Button {
                         showAddressSearch = true
                     } label: {
-                        Text("🔍 도로명 주소 검색")
+                        Text("🔍 우편번호 · 주소 검색")
                             .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentSkyDark)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(BaldongTheme.accentSky)
+                            .foregroundColor(.white)
+                            .cornerRadius(7)
                     }
                 }
 
-                Button {
-                    showAddressSearch = true
-                } label: {
-                    HStack {
-                        Text(pickupAddress.isEmpty ? "도로명 주소를 검색해 주세요" : pickupAddress)
-                            .font(.subheadline)
-                            .foregroundColor(pickupAddress.isEmpty ? BaldongTheme.textSecondary : BaldongTheme.textPrimary)
-                            .multilineTextAlignment(.leading)
-                        Spacer()
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(BaldongTheme.accentSky)
-                    }
+                TextField("부산광역시 ... (검색 또는 직접 입력)", text: $pickupAddress)
                     .padding(10)
                     .background(BaldongTheme.softCardBg)
                     .cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
-                }
 
                 TextField("상세 주소 (동/호수/공동현관 안내)", text: $detailAddress)
                     .padding(10)
@@ -238,13 +230,23 @@ struct MyPageView: View {
         .baldongCard(borderColor: BaldongTheme.accentAmber)
     }
 
-    // MARK: - 3. 결제 / 환불 정책 안내
+    // MARK: - 2. 안심 결제 수단 / 환불 정책 안내
     private var paymentPolicyCard: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("💳 투명한 가결제 & 무료 취소 정책")
-                .font(.subheadline.bold())
-                .foregroundColor(BaldongTheme.textPrimary)
-            Text("• 예약 접수 시에는 예상 금액 기준 가승인(가결제)으로 진행되며, 가드 배차 확정 전까지는 언제든 100% 무료 취소 및 포인트 전액 환원이 가능합니다.\n• 병원 진료비는 병원 영수증 실비 그대로 별도 투명 정산됩니다.")
+            HStack {
+                Text("💳 안심 결제 수단 안내")
+                    .font(.subheadline.bold())
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Spacer()
+                Text("🔒 보안 준수")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(BaldongTheme.softGreenBg)
+                    .foregroundColor(BaldongTheme.accentGreenDark)
+                    .cornerRadius(6)
+            }
+            Text("• 예약 접수 시에는 예상 금액 기준 가승인(가결제)으로 진행되며, 가드 배차 확정 전까지는 언제든 100% 무료 취소 및 포인트 전액 환원이 가능합니다.\n• 병원 진료비는 병원 영수증 실비 그대로 보호자님 직접 수납(계좌이체/결제링크) 원칙으로 투명하게 정산됩니다.")
                 .font(.caption)
                 .foregroundColor(BaldongTheme.textBody)
                 .lineSpacing(3)

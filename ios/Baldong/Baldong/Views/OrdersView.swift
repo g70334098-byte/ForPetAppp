@@ -1,8 +1,7 @@
 import SwiftUI
-import MapKit
 import UIKit
 
-// MARK: - 탭 1: 예약 내역 / 실시간 추적 / 리포트 (Android BookingHistoryScreen 100% 동일)
+// MARK: - 탭 1: 예약 내역 / 실시간 한국어 지도 추적 / 리포트 (Android BookingHistoryScreen 100% 동일)
 struct OrdersView: View {
     @EnvironmentObject var store: BaldongAppStore
 
@@ -95,6 +94,7 @@ struct OrdersView: View {
         }
         .sheet(item: $liveMapOrder) { order in
             LiveGuardGpsMapSheet(order: order)
+                .environmentObject(store)
         }
         .sheet(item: $chatOrder) { order in
             OrderChatSheet(
@@ -211,12 +211,16 @@ struct OrdersView: View {
         }
     }
 
-    // MARK: - 예약 오더 카드 (Android BookingHistoryScreen 카드 100% 동일)
+    // MARK: - 예약 오더 카드 (Android BookingHistoryScreen 카드 1:1 매칭 + 한국어 Leaflet 지도 내장)
     private func orderCard(_ order: BookingItem) -> some View {
         let isFreeCancelable = BookingPricingEngine.isFreeCancellationAllowed(order: order)
         let badgeColor: Color = order.isCancelled
             ? BaldongTheme.accentRed
             : (order.isCompleted ? BaldongTheme.accentGreen : BaldongTheme.accentSky)
+        let matchedHospital = store.findHospital(named: order.hospitalName)
+        let mapCenterLat = matchedHospital?.lat ?? store.currentUserLat
+        let mapCenterLng = matchedHospital?.lng ?? store.currentUserLng
+        let isAccepted = order.dispatchStatus.uppercased() == "ACCEPTED" || order.dispatchStatus.contains("수락")
 
         return VStack(alignment: .leading, spacing: 10) {
             // 상태 헤더
@@ -255,6 +259,12 @@ struct OrdersView: View {
                     .foregroundColor(BaldongTheme.textSecondary)
                     .lineLimit(2)
 
+                if order.estimatedRoundTripKm > 0 {
+                    Text("🛣️ 왕복 예상 거리: 약 \(String(format: "%.1f", order.estimatedRoundTripKm))km")
+                        .font(.caption2.bold())
+                        .foregroundColor(BaldongTheme.accentSky)
+                }
+
                 if !order.assignedGuardName.isEmpty {
                     Text("🚘 담당 가드: \(order.assignedGuardName) · \(order.vehicleInfo)")
                         .font(.caption.bold())
@@ -274,11 +284,61 @@ struct OrdersView: View {
                 .padding(.top, 4)
             }
 
-            Divider()
-
-            // 진행 중 오더 전용 실시간 액션 버튼들
+            // 배차 승낙 / 대기 / 거절 상태 배너 (Android 1:1)
             if !order.isCompleted && !order.isCancelled {
-                // 민트 실시간 위치 확인 버튼
+                if !order.dispatchRejectReason.isEmpty {
+                    Text("⚠️ 배차 조정 안내: \(order.dispatchRejectReason)")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentRedDark)
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(BaldongTheme.softRedBg)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                } else if isAccepted {
+                    let gName = order.assignedGuardName.isEmpty ? "전담 수석가드" : order.assignedGuardName
+                    Text("✅ 가드 배차 승낙 완료 · \(gName)님이 안전 동행을 준비 중입니다.")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                        .padding(9)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(BaldongTheme.softGreenBg)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+
+                // ✅ 실시간 한국어 Leaflet 미니 지도 (예약 즉시 지도 확인 가능!)
+                ZStack(alignment: .bottomTrailing) {
+                    BaldongLeafletMapView(
+                        bookedHospitalName: order.hospitalName,
+                        homeLat: store.currentUserLat,
+                        homeLng: store.currentUserLng,
+                        homeAddress: order.pickupAddress,
+                        centerLat: mapCenterLat,
+                        centerLng: mapCenterLng,
+                        zoomLevel: 13,
+                        filterMode: .all,
+                        showFilterBar: false
+                    )
+                    .frame(height: 175)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+
+                    Button {
+                        liveMapOrder = order
+                    } label: {
+                        Text("🗺️ 전체화면 지도 열기 ↗")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(BaldongTheme.textPrimary.opacity(0.88))
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
+                    }
+                    .padding(8)
+                }
+
+                // ✅ Android 시그니처 민트(#2DD4BF) + 다크 텍스트(#0F172A) 실시간 위치 확인 버튼
                 Button {
                     liveMapOrder = order
                 } label: {
@@ -288,43 +348,115 @@ struct OrdersView: View {
                             .font(.subheadline.bold())
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 11)
-                    .background(BaldongTheme.accentTeal)
-                    .foregroundColor(.white)
+                    .padding(.vertical, 12)
+                    .background(BaldongTheme.accentMint)
+                    .foregroundColor(BaldongTheme.textPrimary)
                     .cornerRadius(11)
                 }
 
-                // 3열: 바디캠 / 가드 안심톡 / 가족 링크 공유
-                HStack(spacing: 6) {
-                    miniActionBtn("📹 바디캠", bg: BaldongTheme.softSkyBg, fg: BaldongTheme.accentSkyDark) {
+                // ✅ Android 2열 아웃라인 버튼: 바디캠 영상 / 가드 안심 톡
+                HStack(spacing: 8) {
+                    outlinedActionBtn("📹 바디캠 영상", border: BaldongTheme.accentSky, fg: BaldongTheme.accentSkyDark) {
                         bodycamOrder = order
                     }
-                    miniActionBtn("💬 안심 톡", bg: BaldongTheme.softGreenBg, fg: BaldongTheme.accentGreenDark) {
+                    outlinedActionBtn("💬 가드 안심 톡", border: BaldongTheme.accentGreen, fg: BaldongTheme.accentGreenDark) {
                         chatOrder = order
-                    }
-                    miniActionBtn("👨‍👩‍👧‍👦 가족공유", bg: BaldongTheme.softAmberBg, fg: BaldongTheme.accentAmberDark) {
-                        let link = order.familyTrackingURLString
-                        UIPasteboard.general.string = link
-                        shareURLText = "🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"
                     }
                 }
 
-                // 위임장 / 수정 / 무료 취소
-                HStack(spacing: 6) {
-                    miniActionBtn("📋 위임장", bg: BaldongTheme.softSlateBg, fg: BaldongTheme.textPrimary) {
-                        proxyConsentOrder = order
+                // ✅ Android 인디고 위임장 확인 버튼
+                Button {
+                    proxyConsentOrder = order
+                } label: {
+                    Text("📋 동물병원 대리 수속 위임장 · 진료비 승인서 확인")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(hex: 0xEEF2FF))
+                        .foregroundColor(Color(hex: 0x3730A3))
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0x4338CA), lineWidth: 1))
+                }
+
+                // ✅ Android 2열: 가족 위치 링크 공유 (Teal #0F766E) + 1초 재예약 (Amber Outline)
+                HStack(spacing: 8) {
+                    Button {
+                        let link = order.familyTrackingURLString
+                        UIPasteboard.general.string = link
+                        shareURLText = "🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"
+                    } label: {
+                        Text("👨‍👩‍👧‍👦 가족 위치 링크 공유")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(BaldongTheme.accentTealDark)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
                     }
-                    if isFreeCancelable {
-                        miniActionBtn("✏️ 수정", bg: BaldongTheme.softSlateBg, fg: BaldongTheme.accentSkyDark) {
-                            editOrderTarget = order
-                        }
-                        miniActionBtn("🗑️ 무료 취소", bg: BaldongTheme.softRedBg, fg: BaldongTheme.accentRed) {
-                            selectedCancelReason = cancelReasons[0]
-                            cancelOrderTarget = order
-                        }
+
+                    Button {
+                        let prefill = QuickBookingPrefill(
+                            hospitalName: order.hospitalName,
+                            pickupAddress: order.pickupAddress,
+                            symptomNote: order.symptomNote,
+                            trim: ServiceTrim.from(raw: order.serviceTrim),
+                            bannerMessage: "⚡ [1초 재예약] 이전 병원·주소·증상이 자동 입력되었습니다."
+                        )
+                        store.openBooking(trim: prefill.trim, prefill: prefill)
+                    } label: {
+                        Text("⚡ 1초 재예약")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(BaldongTheme.softAmberBg)
+                            .foregroundColor(BaldongTheme.accentAmberDark)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentAmber, lineWidth: 1))
                     }
                 }
+
+                // ✅ Android 레드 무료 취소/변경 박스
+                if isFreeCancelable {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("⏳ 가드 배차 승낙 대기 중 · 배차 확정 전 100% 무료 변경/취소")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentRedDark)
+
+                        HStack(spacing: 8) {
+                            Button {
+                                editOrderTarget = order
+                            } label: {
+                                Text("✏️ 시간·병원 변경")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(Color.white)
+                                    .foregroundColor(BaldongTheme.accentSkyDark)
+                                    .cornerRadius(9)
+                                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.accentSky, lineWidth: 1))
+                            }
+
+                            Button {
+                                selectedCancelReason = cancelReasons[0]
+                                cancelOrderTarget = order
+                            } label: {
+                                Text("🗑️ 예약 취소/삭제")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background(BaldongTheme.accentRed)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(9)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softRedBg)
+                    .cornerRadius(11)
+                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                }
             } else {
+                Divider()
                 // 완료 / 취소 오더: 디지털 영수증, 1초 재예약, 2주 뒤 재진 예약
                 HStack(spacing: 6) {
                     miniActionBtn("🧾 영수증·리포트", bg: BaldongTheme.softSkyBg, fg: BaldongTheme.accentSkyDark) {
@@ -356,6 +488,19 @@ struct OrdersView: View {
         .baldongCard()
     }
 
+    private func outlinedActionBtn(_ title: String, border: Color, fg: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.bold())
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(Color.white)
+                .foregroundColor(fg)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(border, lineWidth: 1))
+        }
+    }
+
     private func miniActionBtn(_ title: String, bg: Color, fg: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
@@ -369,8 +514,9 @@ struct OrdersView: View {
     }
 }
 
-// MARK: - 담당 가드 실시간 GPS 위치 시트 (guard_live 실시간 수신)
+// MARK: - 담당 가드 실시간 GPS 위치 시트 (Android LiveGpsMapDialog 100% 동일: 다크 헤더 + 한국어 Leaflet 지도)
 struct LiveGuardGpsMapSheet: View {
+    @EnvironmentObject var store: BaldongAppStore
     @Environment(\.dismiss) private var dismiss
     let order: BookingItem
 
@@ -384,33 +530,57 @@ struct LiveGuardGpsMapSheet: View {
         status: "🟢 LIVE 운행",
         updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
     )
-    @State private var region = MKCoordinateRegion(
-        center: CLLocationCoordinate2D(latitude: 35.1576, longitude: 129.0591),
-        span: MKCoordinateSpan(latitudeDelta: 0.025, longitudeDelta: 0.025)
-    )
+    @State private var centerLat: Double = 35.1576
+    @State private var centerLng: Double = 129.0591
+    @State private var zoomLevel: Int = 14
+    @State private var shareText: String? = nil
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Map(coordinateRegion: $region, annotationItems: [guardLoc]) { loc in
-                    MapAnnotation(coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lng)) {
-                        VStack(spacing: 3) {
-                            Text("🚘")
-                                .font(.title2)
-                                .padding(8)
-                                .background(Circle().fill(BaldongTheme.accentTeal))
-                                .shadow(radius: 4)
-                            Text(loc.guardName)
-                                .font(.caption2.bold())
+                // ✅ Android 동일: 다크 슬레이트 실시간 관제 헤더
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text("👨‍✈️ 지정 배차: \(guardLoc.guardName)")
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                            Text("🟢 LIVE")
+                                .font(.system(size: 10, weight: .heavy))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(Color.white.opacity(0.95))
+                                .background(BaldongTheme.accentGreen)
+                                .foregroundColor(.white)
                                 .cornerRadius(6)
                         }
+                        Text("🏡 \(order.pickupAddress) ➔ 🏥 \(order.hospitalName)")
+                            .font(.caption2)
+                            .foregroundColor(Color(hex: 0xCBD5E1))
+                            .lineLimit(1)
                     }
+                    Spacer()
                 }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(BaldongTheme.textPrimary)
+
+                // ✅ Android guard_map.html 그대로 로드한 한국어 Leaflet 실시간 지도
+                BaldongLeafletMapView(
+                    bookedHospitalName: order.hospitalName,
+                    homeLat: store.currentUserLat,
+                    homeLng: store.currentUserLng,
+                    homeAddress: order.pickupAddress,
+                    guardLat: guardLoc.lat,
+                    guardLng: guardLoc.lng,
+                    centerLat: centerLat,
+                    centerLng: centerLng,
+                    zoomLevel: zoomLevel,
+                    filterMode: .all,
+                    showFilterBar: true
+                )
                 .frame(maxHeight: .infinity)
 
+                // 하단 안심 통화 & 가족 공유 카드
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text(guardLoc.status)
@@ -421,18 +591,22 @@ struct LiveGuardGpsMapSheet: View {
                             .foregroundColor(BaldongTheme.accentGreenDark)
                             .cornerRadius(8)
                         Spacer()
-                        Text(order.status)
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentSkyDark)
+                        Button("📍 가드 위치 중심") {
+                            centerLat = guardLoc.lat
+                            centerLng = guardLoc.lng
+                            zoomLevel = 15
+                        }
+                        .font(.caption.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(BaldongTheme.softSkyBg)
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .cornerRadius(8)
                     }
 
                     Text("🚘 \(guardLoc.guardName) · \(guardLoc.carPlate)")
                         .font(.subheadline.bold())
                         .foregroundColor(BaldongTheme.textPrimary)
-
-                    Text("🏥 목적지: \(order.hospitalName)")
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
 
                     HStack(spacing: 8) {
                         Button {
@@ -442,45 +616,58 @@ struct LiveGuardGpsMapSheet: View {
                             )
                             PhoneDialHelper.dial(resolved.phone)
                         } label: {
-                            Text("📞 담당 가드 전화")
+                            Text("📞 담당 가드 직통 안심 통화")
                                 .font(.caption.bold())
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
+                                .padding(.vertical, 12)
                                 .background(BaldongTheme.accentGreen)
                                 .foregroundColor(.white)
                                 .cornerRadius(10)
                         }
 
                         Button {
-                            UIPasteboard.general.string = order.familyTrackingURLString
+                            let link = order.familyTrackingURLString
+                            UIPasteboard.general.string = link
+                            shareText = "🐾 [발자국동행 실시간 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 확인: \(link)"
                         } label: {
-                            Text("🔗 가족 링크 복사")
+                            Text("👨‍👩‍👧‍👦 가족 링크 공유")
                                 .font(.caption.bold())
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 11)
-                                .background(BaldongTheme.softSkyBg)
-                                .foregroundColor(BaldongTheme.accentSkyDark)
+                                .padding(.vertical, 12)
+                                .background(BaldongTheme.accentTealDark)
+                                .foregroundColor(.white)
                                 .cornerRadius(10)
                         }
                     }
                 }
-                .padding(16)
+                .padding(14)
                 .background(BaldongTheme.surface)
             }
-            .navigationTitle("🚘 가드 실시간 위치")
+            .navigationTitle("🚘 가드 실시간 위치 관제")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
             }
+            .sheet(isPresented: Binding(get: { shareText != nil }, set: { if !$0 { shareText = nil } })) {
+                if let text = shareText {
+                    ShareSheet(items: [text])
+                }
+            }
             .onAppear {
+                if let h = store.findHospital(named: order.hospitalName) {
+                    centerLat = h.lat
+                    centerLng = h.lng
+                } else {
+                    centerLat = store.currentUserLat
+                    centerLng = store.currentUserLng
+                }
                 FirebaseSyncService.shared.listenToGuardGps(guardName: order.assignedGuardName) { loc in
                     DispatchQueue.main.async {
                         self.guardLoc = loc
-                        withAnimation {
-                            self.region.center = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lng)
-                        }
+                        self.centerLat = loc.lat
+                        self.centerLng = loc.lng
                     }
                 }
             }

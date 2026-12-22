@@ -200,11 +200,26 @@ struct AdminDashboardView: View {
 
     private var liveGuardsSection: some View {
         VStack(spacing: 10) {
+            // 실시간 한국어 Leaflet 관제 지도 (Android Admin 동일)
+            BaldongLeafletMapView(
+                bookedHospitalName: store.activeOrder?.hospitalName,
+                guardLat: store.liveGuards.first?.lat ?? 35.1576,
+                guardLng: store.liveGuards.first?.lng ?? 129.0591,
+                centerLat: store.liveGuards.first?.lat ?? 35.1576,
+                centerLng: store.liveGuards.first?.lng ?? 129.0591,
+                zoomLevel: 12,
+                filterMode: .all,
+                showFilterBar: true
+            )
+            .frame(height: 240)
+            .cornerRadius(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.accentSky, lineWidth: 1))
+
             if store.liveGuards.isEmpty {
                 Text("현재 실시간 위치를 송출 중인 가드 차량이 없습니다.")
                     .font(.caption)
                     .foregroundColor(BaldongTheme.textSecondary)
-                    .padding(.vertical, 30)
+                    .padding(.vertical, 20)
             } else {
                 ForEach(store.liveGuards) { g in
                     HStack {
