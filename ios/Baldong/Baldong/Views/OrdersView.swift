@@ -968,11 +968,14 @@ struct EditBookingSheet: View {
                     }
 
                     Button {
+                        let cleanHospital = hospitalName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cleanTime = timeText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cleanPickup = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
                         var updated = order
-                        updated.hospitalName = hospitalName
-                        updated.time = timeText
-                        updated.pickupAddress = pickupAddress
-                        updated.symptomNote = symptomNote
+                        updated.hospitalName = cleanHospital.isEmpty ? order.hospitalName : cleanHospital
+                        updated.time = cleanTime.isEmpty ? order.time : cleanTime
+                        updated.pickupAddress = cleanPickup.isEmpty ? order.pickupAddress : cleanPickup
+                        updated.symptomNote = symptomNote.trimmingCharacters(in: .whitespacesAndNewlines)
                         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
                         onSave(updated)
                         dismiss()

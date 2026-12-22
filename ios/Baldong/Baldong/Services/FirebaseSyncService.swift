@@ -85,6 +85,22 @@ final class FirebaseSyncService {
         #endif
     }
 
+    /// 로그아웃·계정전환 시 모든 Firestore 실시간 리스너 정리 (재로그인 시 PERMISSION_DENIED 고착 방지)
+    func detachAllListeners() {
+        #if canImport(FirebaseFirestore)
+        ordersListener?.remove()
+        ordersListener = nil
+        chatListener?.remove()
+        chatListener = nil
+        guardLiveListener?.remove()
+        guardLiveListener = nil
+        allGuardsListener?.remove()
+        allGuardsListener = nil
+        sosListener?.remove()
+        sosListener = nil
+        #endif
+    }
+
     func signInStaffEmail(_ email: String, password: String, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseAuth)
         guard isConfigured else {
@@ -307,33 +323,36 @@ final class FirebaseSyncService {
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let token = order.resolvedTrackingToken
 
+            let safeStatus = String(newStatus.prefix(80))
+            let safeDispatchStatus = String(dispatchStatus.prefix(40))
+
             var orderPatch: [String: Any] = [
-                "status": newStatus,
-                "dispatchStatus": dispatchStatus,
+                "status": safeStatus,
+                "dispatchStatus": safeDispatchStatus,
                 "isCompleted": isCompleted,
                 "updatedAt": now
             ]
             if let gName = assignedGuardName, !gName.isEmpty {
-                orderPatch["assignedGuardName"] = gName
+                orderPatch["assignedGuardName"] = String(gName.prefix(60))
             }
             if let vInfo = vehicleInfo, !vInfo.isEmpty {
-                orderPatch["vehicleInfo"] = vInfo
+                orderPatch["vehicleInfo"] = String(vInfo.prefix(40))
             }
             if let reason = cancelReason, !reason.isEmpty {
-                orderPatch["cancelReason"] = reason
+                orderPatch["cancelReason"] = String(reason.prefix(200))
             }
 
             var trackPatch: [String: Any] = [
-                "status": newStatus,
-                "dispatchStatus": dispatchStatus,
+                "status": safeStatus,
+                "dispatchStatus": safeDispatchStatus,
                 "isCompleted": isCompleted,
                 "updatedAt": now
             ]
             if let gName = assignedGuardName, !gName.isEmpty {
-                trackPatch["guardName"] = gName
+                trackPatch["guardName"] = String(gName.prefix(60))
             }
             if let vInfo = vehicleInfo, !vInfo.isEmpty {
-                trackPatch["vehicleInfo"] = vInfo
+                trackPatch["vehicleInfo"] = String(vInfo.prefix(40))
             }
 
             let batch = db.batch()
@@ -761,36 +780,40 @@ final class FirebaseSyncService {
         ensureAnonymousSession { _ in
             let db = Firestore.firestore()
             let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeGuardName = String(guardName.prefix(60))
+            let safeCarPlate = String(carPlate.prefix(40))
             let payload: [String: Any] = [
                 "guardId": slot.rawValue,
-                "guardName": guardName,
-                "carPlate": carPlate,
+                "guardName": safeGuardName,
+                "carPlate": safeCarPlate,
                 "lat": lat,
                 "lng": lng,
                 "isOnline": isOnline,
                 "status": isOnline ? "🟢 LIVE 운행" : "⏸️ 운행 종료",
                 "updatedAt": now
             ]
-            let batch = db.batch()
-            batch.setData(payload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
-            let sanitized = guardName.trimmingCharacters(in: .whitespacesAndNewlines)
+            // guard_live 배치를 독립 커밋하여 public_tracking 개별 토큰 오류가 GPS 송출을 중단시키지 않도록 보호
+            let guardBatch = db.batch()
+            guardBatch.setData(payload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
+            let sanitized = safeGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: " ", with: "_")
             if !sanitized.isEmpty {
-                batch.setData(payload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
+                guardBatch.setData(payload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
             }
             if slot == .guard1 {
-                batch.setData(payload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
+                guardBatch.setData(payload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
             }
+            guardBatch.commit(completion: nil)
+
             for token in activeOrderTokens where token.count >= 12 {
-                batch.setData([
+                db.collection("public_tracking").document(token).setData([
                     "guardLat": lat,
                     "guardLng": lng,
-                    "guardName": guardName,
-                    "vehicleInfo": carPlate,
+                    "guardName": safeGuardName,
+                    "vehicleInfo": safeCarPlate,
                     "updatedAt": now
-                ], forDocument: db.collection("public_tracking").document(token), merge: true)
+                ], merge: true)
             }
-            batch.commit(completion: nil)
         }
         #endif
     }
@@ -800,27 +823,52 @@ final class FirebaseSyncService {
         guard isConfigured else { return }
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
-            self.guardLiveListener?.remove()
             let clean = guardName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "_")
-            let docId = clean.isEmpty ? "ray_care_car" : "guard_\(clean)"
-            self.guardLiveListener = Firestore.firestore().collection("guard_live").document(docId)
-                .addSnapshotListener { snap, _ in
-                    if let d = snap?.data() {
-                        onUpdate(GuardLiveLocation(
-                            id: docId,
-                            guardName: (d["guardName"] as? String) ?? (guardName.isEmpty ? "박찬헌 가드" : guardName),
-                            carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
-                            lat: (d["lat"] as? Double) ?? 35.1576,
-                            lng: (d["lng"] as? Double) ?? 129.0591,
-                            isOnline: (d["isOnline"] as? Bool) ?? true,
-                            status: (d["status"] as? String) ?? "🟢 LIVE 운행",
-                            updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
-                        ))
-                    }
-                }
+            let primaryDocId = clean.isEmpty ? "ray_care_car" : "guard_\(clean)"
+            let fallbackName = guardName.isEmpty ? "박찬헌 가드" : guardName
+            self.attachGuardGpsListener(
+                docId: primaryDocId,
+                fallbackName: fallbackName,
+                allowFallback: primaryDocId != "ray_care_car",
+                onUpdate: onUpdate
+            )
         }
         #endif
     }
+
+    #if canImport(FirebaseFirestore)
+    private func attachGuardGpsListener(
+        docId: String,
+        fallbackName: String,
+        allowFallback: Bool,
+        onUpdate: @escaping (GuardLiveLocation) -> Void
+    ) {
+        guardLiveListener?.remove()
+        guardLiveListener = Firestore.firestore().collection("guard_live").document(docId)
+            .addSnapshotListener { [weak self] snap, _ in
+                if let snap = snap, snap.exists, let d = snap.data() {
+                    onUpdate(GuardLiveLocation(
+                        id: docId,
+                        guardName: (d["guardName"] as? String) ?? fallbackName,
+                        carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
+                        lat: (d["lat"] as? Double) ?? 35.1576,
+                        lng: (d["lng"] as? Double) ?? 129.0591,
+                        isOnline: (d["isOnline"] as? Bool) ?? true,
+                        status: (d["status"] as? String) ?? "🟢 LIVE 운행",
+                        updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
+                    ))
+                } else if allowFallback, docId != "ray_care_car" {
+                    // 담당 가드 전용 문서가 아직 없으면 공용 ray_care_car 문서로 1회 자동 폴백
+                    self?.attachGuardGpsListener(
+                        docId: "ray_care_car",
+                        fallbackName: fallbackName,
+                        allowFallback: false,
+                        onUpdate: onUpdate
+                    )
+                }
+            }
+    }
+    #endif
 
     func detachGuardGpsListener() {
         #if canImport(FirebaseFirestore)
@@ -838,10 +886,12 @@ final class FirebaseSyncService {
             self.allGuardsListener = Firestore.firestore().collection("guard_live")
                 .addSnapshotListener { snap, _ in
                     guard let docs = snap?.documents else { return }
-                    let list: [GuardLiveLocation] = docs.compactMap { doc in
-                        if doc.documentID == "ray_care_car" { return nil }
+                    // guard1 + guard_<이름> 중복 문서 병합 (최신 updatedAt 우선, 동률 시 정규 슬롯 문서 우선)
+                    var dedupByName: [String: GuardLiveLocation] = [:]
+                    for doc in docs {
+                        if doc.documentID == "ray_care_car" { continue }
                         let d = doc.data()
-                        return GuardLiveLocation(
+                        let item = GuardLiveLocation(
                             id: doc.documentID,
                             guardName: (d["guardName"] as? String) ?? doc.documentID,
                             carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
@@ -851,6 +901,23 @@ final class FirebaseSyncService {
                             status: (d["status"] as? String) ?? "대기",
                             updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
                         )
+                        let key = item.guardName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                        let normalizedKey = key.isEmpty ? doc.documentID : key
+                        if let existing = dedupByName[normalizedKey] {
+                            let isNewer = item.updatedAt > existing.updatedAt
+                            let isSameTimePreferCanonical = item.updatedAt == existing.updatedAt &&
+                                !item.id.hasPrefix("guard_") && existing.id.hasPrefix("guard_")
+                            if isNewer || isSameTimePreferCanonical {
+                                dedupByName[normalizedKey] = item
+                            }
+                        } else {
+                            dedupByName[normalizedKey] = item
+                        }
+                    }
+                    let list = dedupByName.values.sorted { lhs, rhs in
+                        if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
+                        if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+                        return lhs.id < rhs.id
                     }
                     onUpdate(list)
                 }
@@ -877,9 +944,9 @@ final class FirebaseSyncService {
             let alertId = "SOS_\(now)"
             let data: [String: Any] = [
                 "id": alertId,
-                "guardName": guardName,
-                "carPlate": carPlate,
-                "reason": reason,
+                "guardName": String(guardName.prefix(60)),
+                "carPlate": String(carPlate.prefix(40)),
+                "reason": String(reason.prefix(300)),
                 "lat": lat,
                 "lng": lng,
                 "status": "긴급 접수",

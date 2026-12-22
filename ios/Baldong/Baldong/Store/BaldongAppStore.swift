@@ -216,18 +216,21 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         UserDefaults.standard.set(true, forKey: kLoggedIn)
         isAdminUser = false
         selectedTab = .home
+        startCloudListeners()
         currentScreen = .main
     }
 
     func completeGuardLogin(guardProfile: GuardAccountProfile) {
         loggedGuardProfile = guardProfile
         isAdminUser = false
+        startCloudListeners()
         currentScreen = .driver
     }
 
     func completeAdminLogin(adminName: String) {
         isAdminUser = true
         currentAdminName = adminName
+        startCloudListeners()
         FirebaseSyncService.shared.listenToAllLiveGuards { [weak self] guards in
             DispatchQueue.main.async { self?.liveGuards = guards }
         }
@@ -241,7 +244,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         UserDefaults.standard.set(false, forKey: kLoggedIn)
         isAdminUser = false
         loggedGuardProfile = nil
+        liveGuards = []
+        sosAlerts = []
         selectedTab = .home
+        FirebaseSyncService.shared.detachAllListeners()
         FirebaseSyncService.shared.signOutAuth()
         currentScreen = .login
     }
@@ -253,6 +259,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         pets = []
         orders = []
         pointLogs = []
+        medications = []
+        vaccines = []
+        expenses = []
+        favoriteHospitals = []
+        favoriteAddresses = []
         ensureDefaults()
         saveAllLocal()
         logout()
@@ -357,6 +368,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func cancelOrder(_ order: BookingItem, reason: String = "보호자 직접 무료 취소") {
+        guard !order.isCancelled else { return }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
             orders[idx].status = "예약 취소 ❌"
@@ -366,7 +378,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             orders[idx].updatedAt = now
             saveLocalOrders()
         }
-        if order.usedPoints > 0 {
+        let isOwnOrder = order.userId.isEmpty ||
+            order.userId.caseInsensitiveCompare(profile.userId) == .orderedSame
+        if order.usedPoints > 0 && !isAdminUser && isOwnOrder {
             let restored = profile.points + order.usedPoints
             updatePoints(
                 newPoints: restored,
@@ -614,11 +628,17 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Persistence Helpers
     private func generateReferralCode(seed: String) -> String {
         let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-        var hash = abs(seed.hashValue)
+        // 결정적 FNV-1a 64비트 해시 (Int.min abs 크래시 및 앱 재시작 시 시드 변동 방지)
+        var hash: UInt64 = 14695981039346656037
+        for byte in seed.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1099511628211
+        }
         var code = ""
+        let count = UInt64(chars.count)
         for _ in 0..<6 {
-            code.append(chars[hash % chars.count])
-            hash = (hash / 7) + 31
+            code.append(chars[Int(hash % count)])
+            hash = (hash / 7) &+ 31
         }
         return code
     }
@@ -706,6 +726,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         saveLocalReviews()
         saveLocalPointLogs()
         saveLocalHealth()
+        UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
+        UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
     }
 
     private func saveLocalOrders() {
