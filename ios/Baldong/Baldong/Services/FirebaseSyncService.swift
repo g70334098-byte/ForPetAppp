@@ -82,6 +82,29 @@ final class FirebaseSyncService {
         #endif
     }
 
+    func signInWithApple(idToken: String, rawNonce: String, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseAuth)
+        guard isConfigured else {
+            completion(true)
+            return
+        }
+        let credential = OAuthProvider.credential(
+            withProviderID: "apple.com",
+            idToken: idToken,
+            rawNonce: rawNonce
+        )
+        Auth.auth().signIn(with: credential) { result, _ in
+            if result != nil {
+                completion(true)
+            } else {
+                self.ensureAnonymousSession { _ in completion(true) }
+            }
+        }
+        #else
+        completion(true)
+        #endif
+    }
+
     // MARK: - 1. 오더 실시간 수신 (orders)
     func listenToOrders(onUpdate: @escaping ([BookingItem]) -> Void) {
         #if canImport(FirebaseFirestore)

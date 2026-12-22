@@ -3,6 +3,13 @@ import Combine
 import SwiftUI
 import CoreLocation
 
+struct SocialAuthPrefill {
+    let provider: String // "Apple" or "Kakao"
+    let userId: String
+    let email: String
+    let ownerName: String
+}
+
 final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: - 화면 라우팅 & 권한
     @Published var currentScreen: ScreenState = .onboarding
@@ -37,6 +44,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var selectedHospitalForBooking: HospitalInfo? = nil
     @Published var selectedTrimForBooking: ServiceTrim = .reserved
     @Published var quickBookingPrefill: QuickBookingPrefill? = nil
+    @Published var pendingSocialSignUp: SocialAuthPrefill? = nil
     @Published var selectedDistrictFilter: String = "전체"
     @Published var isCloudConnected: Bool = false
     @Published var cloudStatusText: String = ""
