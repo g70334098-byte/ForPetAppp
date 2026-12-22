@@ -1435,7 +1435,7 @@
                 <thead>
                     <tr>
                         <th>회원명</th>
-                        <th>가입 연동 계정 (Google / Kakao / 일반)</th>
+                        <th>가입 연동 계정 (Google / Kakao / Apple)</th>
                         <th>연락처 (DB Key)</th>
                         <th>자택 주소</th>
                         <th>등록 반려동물</th>
@@ -1737,8 +1737,8 @@
             </div>
 
             <div class="form-group">
-                <label>가입 연동 계정 (Google / Kakao)</label>
-                <input type="text" id="form-user-provider" placeholder="예: 🔴 Google 계정 (g70334098@gmail.com)">
+                <label>가입 연동 계정 (Google / Kakao / Apple)</label>
+                <input type="text" id="form-user-provider" placeholder="예: 🍎 Apple (user@icloud.com) / 💛 카카오톡 / 🔴 Google">
             </div>
 
             <div class="form-group">
@@ -3339,7 +3339,7 @@
                         const cloudUsers = [];
                         snapshot.forEach(doc => {
                             const d = doc.data();
-                            const provLabel = d.provider === "Kakao" ? "💛 카카오톡" : (d.provider === "Google" ? "🔴 Google" : (d.provider || "일반"));
+                            const provLabel = d.provider === "Kakao" ? "💛 카카오톡" : (d.provider === "Apple" ? "🍎 Apple" : (d.provider === "Google" ? "🔴 Google" : (d.provider || "일반")));
                             const roadAddr = (d.address || "").trim();
                             const detailAddr = (d.detailAddress || "").trim();
                             const fullAddr = (d.fullAddress || (roadAddr + " " + detailAddr)).trim();
@@ -4529,7 +4529,9 @@
                     if (!m1 && !m2 && !m3 && !m4 && !m5) return;
                 }
 
+                const isAppleProvider = providerStr.includes('Apple') || providerStr.includes('애플');
                 const badgeClass = providerStr.includes('Google') ? 'badge-red' : (providerStr.includes('카카오') ? 'badge-yellow' : 'badge-blue');
+                const badgeInlineStyle = isAppleProvider ? ' style="background:#0f172a; color:#ffffff;"' : '';
                 const pts = typeof user.points === 'number' ? user.points : 0;
                 const hasRealPhone = Boolean(user.phone && user.phone !== '010-0000-0000' && user.phone !== '연락처 미등록' && user.phone.trim().length >= 9);
                 const isIdentityVerified = Boolean(user.isVerified || (user.ownerRealName && hasRealPhone));
@@ -4544,7 +4546,7 @@
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td><div style="display:flex; align-items:center;">${avatarHtml}<b style="color:#0284c7; cursor:pointer;" onclick="openUserDetailModal(${index})">${escapeHtml(displayMemberName)} 🔍</b> ${verifiedBadge}</div></td>
-                    <td><span class="badge ${badgeClass}">${escapeHtml(providerStr)}</span></td>
+                    <td><span class="badge ${badgeClass}"${badgeInlineStyle}>${escapeHtml(providerStr)}</span></td>
                     <td><b style="color:#0284c7;">${escapeHtml(userPhone)}</b></td>
                     <td style="font-size:12px;">${escapeHtml(userAddr)}</td>
                     <td><b style="color:#d97706; cursor:pointer;" onclick="openUserDetailModal(${index})">${escapeHtml(userPet)} 🐾</b></td>

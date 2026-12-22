@@ -175,7 +175,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if profile.referralCode.isEmpty {
             profile.referralCode = generateReferralCode(seed: userId)
         }
-        saveProfile(syncCloud: true)
+        saveProfile(syncCloud: true, syncPoints: points != nil)
         UserDefaults.standard.set(true, forKey: kLoggedIn)
         isAdminUser = false
         selectedTab = .home
@@ -520,7 +520,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     // MARK: - Profile & Display Settings
-    func saveProfile(syncCloud: Bool = true) {
+    func saveProfile(syncCloud: Bool = true, syncPoints: Bool = false) {
         profile.isLargeFontMode = isLargeFontMode
         if let data = try? JSONEncoder().encode(profile) {
             UserDefaults.standard.set(data, forKey: kProfile)
@@ -529,7 +529,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             FirebaseSyncService.shared.syncUserProfile(
                 profile: profile,
                 petSummary: "\(activePet.name) (\(activePet.type), \(activePet.weight)kg)",
-                syncPoints: false
+                syncPoints: syncPoints
             )
         }
     }
