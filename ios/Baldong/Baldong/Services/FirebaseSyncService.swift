@@ -126,7 +126,7 @@ final class FirebaseSyncService {
             return
         }
         let credential = OAuthProvider.credential(
-            withProviderID: "apple.com",
+            providerID: .apple,
             idToken: idToken,
             rawNonce: rawNonce
         )

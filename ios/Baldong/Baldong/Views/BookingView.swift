@@ -1848,6 +1848,7 @@ struct BookingView: View {
             errorAlert = "🔐 비대면 도어락 출입을 선택하셨습니다. 일회용 비밀번호를 입력해 주세요."
             return
         }
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         withAnimation { bookingStep = 2 }
     }
 
