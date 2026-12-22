@@ -32,6 +32,7 @@
 		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000012D00000100000001 /* FirebaseCore */; };
 		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000022D00000100000001 /* FirebaseAuth */; };
 		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000032D00000100000001 /* FirebaseFirestore */; };
+		B10000262D00000100000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F10000252D00000100000001 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -60,6 +61,7 @@
 		F10000222D00000100000001 /* leaflet.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = leaflet.css; sourceTree = "<group>"; };
 		F10000152D00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F10000242D00000100000001 /* Baldong.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Baldong.entitlements; sourceTree = "<group>"; };
+		F10000252D00000100000001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -90,6 +92,7 @@
 				F10000012D00000100000001 /* BaldongApp.swift */,
 				F10000152D00000100000001 /* Info.plist */,
 				F10000242D00000100000001 /* Baldong.entitlements */,
+				F10000252D00000100000001 /* GoogleService-Info.plist */,
 				F10000132D00000100000001 /* Assets.xcassets */,
 				1A0000032D00000100000001 /* Theme */,
 				1A0000042D00000100000001 /* Models */,
@@ -243,6 +246,7 @@
 				B10000192D00000100000001 /* guard_map.html in Resources */,
 				B10000202D00000100000001 /* leaflet.js in Resources */,
 				B10000242D00000100000001 /* leaflet.css in Resources */,
+				B10000262D00000100000001 /* GoogleService-Info.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
