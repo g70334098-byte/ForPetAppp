@@ -468,6 +468,8 @@ struct GuardAccountProfile: Identifiable, Hashable {
     var vehicleLabel: String
     var passwordHash: String = ""
     var customPinPlain: String = ""
+    var bankAccount: String = ""
+    var netEarningsOverride: Int? = nil
     var isDeleted: Bool = false
 }
 
@@ -584,6 +586,8 @@ enum AuthSecurityHelper {
                 }
                 if !cloud.passwordHash.isEmpty { base.passwordHash = cloud.passwordHash }
                 if !cloud.customPinPlain.isEmpty { base.customPinPlain = cloud.customPinPlain }
+                if !cloud.bankAccount.isEmpty { base.bankAccount = cloud.bankAccount }
+                if let net = cloud.netEarningsOverride { base.netEarningsOverride = net }
                 merged[idx] = base
             } else if !cloud.name.isEmpty {
                 merged.append(cloud)

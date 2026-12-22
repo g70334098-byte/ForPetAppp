@@ -93,8 +93,29 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         return pets.first ?? PetProfile(name: "우리 아이", type: "반려동물")
     }
 
+    /// 현재 로그인한 보호자 본인의 예약만 안전하게 필터링 (타 회원 개인정보/예약 노출 차단)
+    var myOrders: [BookingItem] {
+        let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let phoneDigits = profile.ownerPhone.filter { $0.isNumber }
+        if uid.isEmpty && email.isEmpty && phoneDigits.count < 8 {
+            return orders
+        }
+        return orders.filter { item in
+            let oUid = item.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let oEmail = item.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let oPhone = item.ownerPhone.filter { $0.isNumber }
+            if !uid.isEmpty && !oUid.isEmpty && oUid == uid { return true }
+            if !email.isEmpty && (!oEmail.isEmpty && oEmail == email || !oUid.isEmpty && oUid == email) { return true }
+            if !uid.isEmpty && !oEmail.isEmpty && oEmail == uid { return true }
+            if phoneDigits.count >= 8 && oPhone == phoneDigits { return true }
+            if !isCloudConnected && oUid.isEmpty && oEmail.isEmpty { return true }
+            return false
+        }
+    }
+
     var activeOrder: BookingItem? {
-        orders.first { !$0.isCompleted && !$0.isCancelled }
+        myOrders.first { !$0.isCompleted && !$0.isCancelled }
     }
 
     var allDistricts: [String] {
@@ -373,6 +394,40 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             vehicleInfo: vehicleInfo,
             isCompleted: isCompleted
         ) { _ in }
+    }
+
+    func updateOrderReportAsGuard(
+        order: BookingItem,
+        doctorNote: String,
+        prescription: String,
+        bodycamLiveUrl: String
+    ) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+            orders[idx].doctorNote = doctorNote
+            orders[idx].prescription = prescription
+            orders[idx].bodycamLiveUrl = bodycamLiveUrl
+            orders[idx].updatedAt = now
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.updateOrderMedicalReport(
+            orderId: order.id,
+            doctorNote: doctorNote,
+            prescription: prescription,
+            bodycamLiveUrl: bodycamLiveUrl
+        ) { _ in }
+    }
+
+    func rejectOrderAsGuard(order: BookingItem, reason: String) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+            orders[idx].status = "배차 조정 중 (재배차 대기)"
+            orders[idx].dispatchStatus = "REJECTED"
+            orders[idx].dispatchRejectReason = reason
+            orders[idx].updatedAt = now
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.rejectOrderAsGuard(order: order, reason: reason) { _ in }
     }
 
     // MARK: - Multi-Pet Management

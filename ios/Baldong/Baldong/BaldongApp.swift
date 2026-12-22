@@ -66,7 +66,7 @@ struct MainShellView: View {
     @State private var showStaffLoginSheet: Bool = false
 
     private var activeOrderCount: Int {
-        store.orders.filter { !$0.isCompleted && !$0.isCancelled }.count
+        store.myOrders.filter { !$0.isCompleted && !$0.isCancelled }.count
     }
 
     var body: some View {

@@ -209,11 +209,18 @@ final class FirebaseSyncService {
                 "waitingPackageHours": order.waitingPackageHours,
                 "isCompleted": order.isCompleted,
                 "usedPoints": order.usedPoints,
+                "couponId": order.couponId,
+                "multiPetDiscountAmount": order.multiPetDiscountAmount,
                 "selectedPetList": order.selectedPetList,
+                "familyPhone": order.familyPhone,
                 "petTags": order.petTags,
                 "vetQuestions": order.vetQuestions,
+                "estimatedRoundTripKm": order.estimatedRoundTripKm,
+                "distanceSurcharge": order.distanceSurcharge,
                 "proxyConsentAgreed": order.proxyConsentAgreed,
                 "vetFeeApprovalLimit": order.vetFeeApprovalLimit,
+                "pickupSafetyChecklist": order.pickupSafetyChecklist,
+                "pickupSafetyNote": order.pickupSafetyNote,
                 "trackingToken": token,
                 "createdAt": order.createdAt > 0 ? order.createdAt : now,
                 "updatedAt": now
@@ -327,6 +334,111 @@ final class FirebaseSyncService {
                 "updatedAt": now
             ]
             Firestore.firestore().collection("orders").document(order.id).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 🩺 가드 진료 리포트(수의사 소견·처방·바디캠 URL) 실시간 저장 (Android 1:1)
+    func updateOrderMedicalReport(
+        orderId: String,
+        doctorNote: String,
+        prescription: String,
+        bodycamLiveUrl: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, !orderId.isEmpty else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let patch: [String: Any] = [
+                "doctorNote": doctorNote,
+                "prescription": prescription,
+                "bodycamLiveUrl": bodycamLiveUrl,
+                "updatedAt": now
+            ]
+            Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// ❌ 가드 배차 거절 사유 기록 (orders + public_tracking 동기화)
+    func rejectOrderAsGuard(
+        order: BookingItem,
+        reason: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let token = order.resolvedTrackingToken
+            let orderPatch: [String: Any] = [
+                "status": "배차 조정 중 (재배차 대기)",
+                "dispatchStatus": "REJECTED",
+                "dispatchRejectReason": reason,
+                "updatedAt": now
+            ]
+            let trackPatch: [String: Any] = [
+                "status": "배차 조정 중 (재배차 대기)",
+                "dispatchStatus": "REJECTED",
+                "updatedAt": now
+            ]
+            let batch = db.batch()
+            batch.setData(orderPatch, forDocument: db.collection("orders").document(order.id), merge: true)
+            if token.count >= 12 {
+                batch.setData(trackPatch, forDocument: db.collection("public_tracking").document(token), merge: true)
+            }
+            batch.commit { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 💰 가드 주간 정산 신청 (settlement_requests 컬렉션 — firestore.rules 100% 준수)
+    func submitSettlementRequest(
+        guardName: String,
+        bankAccount: String,
+        netAmount: Int,
+        orderIds: [String],
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let reqId = "SETTLE_\(now)"
+            let data: [String: Any] = [
+                "id": reqId,
+                "guardName": String(guardName.prefix(60)),
+                "bankAccount": String(bankAccount.prefix(120)),
+                "netAmount": max(0, netAmount),
+                "orderCount": orderIds.count,
+                "orderIds": Array(orderIds.prefix(200)),
+                "status": "입금 대기",
+                "createdAt": now
+            ]
+            Firestore.firestore().collection("settlement_requests").document(reqId).setData(data) { err in
                 completion(err == nil)
             }
         }
@@ -453,23 +565,37 @@ final class FirebaseSyncService {
         ensureAnonymousSession { _ in
             Firestore.firestore().collection("guard_accounts").getDocuments { snap, _ in
                 if let docs = snap?.documents {
-                    let parsed: [GuardAccountProfile] = docs.map { doc in
+                    let parsed: [GuardAccountProfile] = docs.compactMap { doc in
                         let d = doc.data()
-                        let name = (d["name"] as? String) ?? ""
-                        let plate = (d["plateNumber"] as? String) ?? (d["carPlate"] as? String) ?? ""
-                        let phone = (d["phone"] as? String) ?? AuthSecurityHelper.officialSupportPhone
-                        let accountId = (d["accountId"] as? String) ?? doc.documentID
+                        let name = ((d["guardName"] as? String) ?? (d["name"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let plate = ((d["carPlate"] as? String) ?? (d["plateNumber"] as? String) ?? (d["plate"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let phone = ((d["phone"] as? String) ?? AuthSecurityHelper.officialSupportPhone)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let accountId = ((d["accountId"] as? String) ?? doc.documentID)
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let isDeleted = (d["deleted"] as? Bool) ?? (d["isDeleted"] as? Bool) ?? false
+                        let customPin = ((d["guardPin"] as? String) ?? (d["password"] as? String) ?? (d["customPinPlain"] as? String) ?? (d["pin"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let bankAccount = ((d["bankAccount"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let netEarnings = (d["netEarnings"] as? Int) ?? (d["netEarnings"] as? NSNumber)?.intValue
+                        if name.isEmpty && !isDeleted && accountId.isEmpty { return nil }
+                        let loginIds = Array(Set([doc.documentID, accountId].filter { !$0.isEmpty }))
                         return GuardAccountProfile(
                             id: doc.documentID,
-                            loginIds: [doc.documentID, accountId].filter { !$0.isEmpty },
+                            loginIds: loginIds,
                             name: name,
                             title: (d["title"] as? String) ?? "발자국동행 전담 케어 가드",
-                            phone: phone,
+                            phone: phone.isEmpty ? AuthSecurityHelper.officialSupportPhone : phone,
                             plateNumber: plate,
                             vehicleLabel: plate.isEmpty ? "발동 케어카" : "발동 케어카 (\(plate))",
                             passwordHash: (d["passwordHash"] as? String) ?? "",
-                            customPinPlain: (d["customPinPlain"] as? String) ?? (d["pin"] as? String) ?? "",
-                            isDeleted: (d["isDeleted"] as? Bool) ?? false
+                            customPinPlain: customPin,
+                            bankAccount: bankAccount,
+                            netEarningsOverride: netEarnings,
+                            isDeleted: isDeleted
                         )
                     }
                     AuthSecurityHelper.mergeCloudGuards(parsed)
@@ -549,14 +675,34 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 7. 다중 가드 실시간 GPS 송출 & 수신 (guard_live)
+    func sendOrderChatMessage(
+        orderId: String,
+        sender: String,
+        isDriver: Bool,
+        text: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        let msg = ChatMessage(
+            id: "\(Int64(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(4))",
+            senderName: sender,
+            isDriver: isDriver,
+            messageText: text,
+            timestamp: f.string(from: Date())
+        )
+        sendChatMessage(orderId: orderId, message: msg, completion: completion)
+    }
+
+    // MARK: - 7. 다중 가드 실시간 GPS 송출 & 수신 (guard_live + public_tracking 동기화)
     func publishGuardGps(
         slot: GuardSlot,
         guardName: String,
         carPlate: String,
         lat: Double,
         lng: Double,
-        isOnline: Bool
+        isOnline: Bool,
+        activeOrderTokens: [String] = []
     ) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
@@ -582,6 +728,15 @@ final class FirebaseSyncService {
             }
             if slot == .guard1 {
                 batch.setData(payload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
+            }
+            for token in activeOrderTokens where token.count >= 12 {
+                batch.setData([
+                    "guardLat": lat,
+                    "guardLng": lng,
+                    "guardName": guardName,
+                    "vehicleInfo": carPlate,
+                    "updatedAt": now
+                ], forDocument: db.collection("public_tracking").document(token), merge: true)
             }
             batch.commit(completion: nil)
         }

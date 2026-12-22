@@ -24,11 +24,11 @@ struct OrdersView: View {
     ]
 
     private var activeOrders: [BookingItem] {
-        store.orders.filter { !$0.isCompleted && !$0.isCancelled }
+        store.myOrders.filter { !$0.isCompleted && !$0.isCancelled }
     }
 
     private var pastOrders: [BookingItem] {
-        store.orders.filter { $0.isCompleted || $0.isCancelled }
+        store.myOrders.filter { $0.isCompleted || $0.isCancelled }
     }
 
     private var displayedOrders: [BookingItem] {

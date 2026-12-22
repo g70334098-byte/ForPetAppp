@@ -823,6 +823,10 @@ private struct KakaoPostcodeWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "baldongAddress")
+    }
+
     final class Coordinator: NSObject, WKScriptMessageHandler {
         let onAddressSelected: (String, String) -> Void
 
