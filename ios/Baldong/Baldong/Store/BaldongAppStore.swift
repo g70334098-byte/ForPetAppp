@@ -1,36 +1,85 @@
 import Foundation
 import Combine
 import SwiftUI
+import CoreLocation
 
-enum MainTab: Int, Hashable {
-    case home = 0
-    case hospitals = 1
-    case booking = 2
-    case orders = 3
-    case myPage = 4
-}
+final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelegate {
+    // MARK: - 화면 라우팅 & 권한
+    @Published var currentScreen: ScreenState = .onboarding
+    @Published var isAdminUser: Bool = false
+    @Published var currentAdminName: String = "최지훈 대표님"
+    @Published var loggedGuardProfile: GuardAccountProfile? = nil
 
-final class BaldongAppStore: ObservableObject {
+    // MARK: - 메인 4개 탭 상태 (홈 / 예약 / 내 반려동물 / 마이페이지)
+    @Published var selectedTab: MainTab = .home
+    @Published var isLargeFontMode: Bool = false
+    @Published var locationStatusText: String = "📍 부산광역시 실시간 케어 권역"
+
+    // MARK: - 데이터 저장소
     @Published var hospitals: [HospitalInfo] = []
     @Published var orders: [BookingItem] = []
     @Published var profile: GuardianProfile = GuardianProfile()
-    @Published var selectedTab: MainTab = .home
+    @Published var pets: [PetProfile] = []
+    @Published var activePetId: String = ""
+    @Published var reviews: [ReviewItem] = []
+    @Published var pointLogs: [PointLog] = []
+    @Published var medications: [MedicationItem] = []
+    @Published var vaccines: [VaccineScheduleItem] = []
+    @Published var expenses: [PetExpenseItem] = []
+
+    // MARK: - 공용 시트 / 프리필 상태
+    @Published var isBookingSheetPresented: Bool = false
     @Published var selectedHospitalForBooking: HospitalInfo? = nil
     @Published var selectedTrimForBooking: ServiceTrim = .reserved
+    @Published var quickBookingPrefill: QuickBookingPrefill? = nil
     @Published var selectedDistrictFilter: String = "전체"
-    @Published var isGuardModePresented: Bool = false
     @Published var isCloudConnected: Bool = false
     @Published var cloudStatusText: String = ""
+    @Published var toastMessage: String? = nil
 
-    private let ordersKey = "baldong_ios_orders_v1"
-    private let profileKey = "baldong_ios_profile_v1"
+    // MARK: - Admin 실시간 모니터링
+    @Published var liveGuards: [GuardLiveLocation] = []
+    @Published var sosAlerts: [GuardSosAlertItem] = []
 
-    init() {
+    private let locationManager = CLLocationManager()
+    private let geocoder = CLGeocoder()
+
+    // Persistence Keys
+    private let kOnboarded = "baldong_ios_is_onboarded_v2"
+    private let kTermsAgreed = "baldong_ios_is_terms_agreed_v2"
+    private let kLoggedIn = "baldong_ios_is_logged_in_v2"
+    private let kOrders = "baldong_ios_orders_v2"
+    private let kProfile = "baldong_ios_profile_v2"
+    private let kPets = "baldong_ios_pets_v2"
+    private let kActivePetId = "baldong_ios_active_pet_id_v2"
+    private let kReviews = "baldong_ios_reviews_v2"
+    private let kPointLogs = "baldong_ios_point_logs_v2"
+    private let kMedications = "baldong_ios_meds_v2"
+    private let kVaccines = "baldong_ios_vaccines_v2"
+    private let kExpenses = "baldong_ios_expenses_v2"
+
+    override init() {
+        super.init()
         FirebaseSyncService.shared.configureIfAvailable()
         hospitals = HospitalRepository.loadBundledHospitals()
         loadLocalState()
+        ensureDefaults()
         refreshCloudState()
         startCloudListeners()
+        resolveInitialScreen()
+        setupLocation()
+    }
+
+    // MARK: - Computed Helpers
+    var activePet: PetProfile {
+        if let found = pets.first(where: { $0.id == activePetId }) {
+            return found
+        }
+        return pets.first ?? PetProfile(name: "우리 아이", type: "반려동물")
+    }
+
+    var activeOrder: BookingItem? {
+        orders.first { !$0.isCompleted && !$0.isCancelled }
     }
 
     var allDistricts: [String] {
@@ -38,6 +87,119 @@ final class BaldongAppStore: ObservableObject {
         return ["전체"] + unique
     }
 
+    var accountDisplayLabel: String {
+        if !profile.userEmail.isEmpty { return profile.userEmail }
+        if !profile.userId.isEmpty { return profile.userId }
+        return profile.ownerName.isEmpty ? "발자국동행보호자" : profile.ownerName
+    }
+
+    // MARK: - Toast Notification
+    func showToast(_ message: String) {
+        DispatchQueue.main.async {
+            self.toastMessage = message
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.6) {
+                if self.toastMessage == message {
+                    self.toastMessage = nil
+                }
+            }
+        }
+    }
+
+    // MARK: - Screen Routing
+    private func resolveInitialScreen() {
+        let onboarded = UserDefaults.standard.bool(forKey: kOnboarded)
+        let termsAgreed = UserDefaults.standard.bool(forKey: kTermsAgreed)
+        let loggedIn = UserDefaults.standard.bool(forKey: kLoggedIn)
+
+        if !onboarded {
+            currentScreen = .onboarding
+        } else if !termsAgreed {
+            currentScreen = .terms
+        } else if loggedIn {
+            currentScreen = .main
+        } else {
+            currentScreen = .login
+        }
+    }
+
+    func completeOnboarding() {
+        UserDefaults.standard.set(true, forKey: kOnboarded)
+        currentScreen = .terms
+    }
+
+    func completeTermsAgreement() {
+        UserDefaults.standard.set(true, forKey: kTermsAgreed)
+        currentScreen = .login
+    }
+
+    func completeMemberLogin(
+        userId: String,
+        email: String,
+        ownerName: String,
+        phone: String,
+        address: String,
+        detailAddress: String,
+        provider: String,
+        points: Int? = nil
+    ) {
+        profile.userId = userId
+        profile.userEmail = email
+        if !ownerName.isEmpty { profile.ownerName = ownerName }
+        if !phone.isEmpty { profile.ownerPhone = phone }
+        if !address.isEmpty { profile.pickupAddress = address }
+        if !detailAddress.isEmpty { profile.detailAddress = detailAddress }
+        profile.provider = provider
+        if let p = points { profile.points = p }
+        if profile.referralCode.isEmpty {
+            profile.referralCode = generateReferralCode(seed: userId)
+        }
+        saveProfile(syncCloud: true)
+        UserDefaults.standard.set(true, forKey: kLoggedIn)
+        isAdminUser = false
+        selectedTab = .home
+        currentScreen = .main
+    }
+
+    func completeGuardLogin(guardProfile: GuardAccountProfile) {
+        loggedGuardProfile = guardProfile
+        isAdminUser = false
+        currentScreen = .driver
+    }
+
+    func completeAdminLogin(adminName: String) {
+        isAdminUser = true
+        currentAdminName = adminName
+        FirebaseSyncService.shared.listenToAllLiveGuards { [weak self] guards in
+            DispatchQueue.main.async { self?.liveGuards = guards }
+        }
+        FirebaseSyncService.shared.listenToSosAlerts { [weak self] alerts in
+            DispatchQueue.main.async { self?.sosAlerts = alerts }
+        }
+        currentScreen = .admin
+    }
+
+    func logout() {
+        UserDefaults.standard.set(false, forKey: kLoggedIn)
+        isAdminUser = false
+        loggedGuardProfile = nil
+        selectedTab = .home
+        currentScreen = .login
+    }
+
+    func deleteAccountAndReset() {
+        let uid = profile.userId
+        FirebaseSyncService.shared.deleteUserAccount(userId: uid) { _ in }
+        profile = GuardianProfile()
+        pets = []
+        orders = []
+        pointLogs = []
+        ensureDefaults()
+        saveAllLocal()
+        logout()
+        showToast("회원 탈퇴 및 로컬/클라우드 계정 정보가 초기화되었습니다.")
+    }
+
+    // MARK: - Cloud Listeners
     func refreshCloudState() {
         isCloudConnected = FirebaseSyncService.shared.isConfigured
         cloudStatusText = FirebaseSyncService.shared.statusDescription
@@ -51,22 +213,68 @@ final class BaldongAppStore: ObservableObject {
                 self.saveLocalOrders()
             }
         }
+        FirebaseSyncService.shared.fetchGuardAccountsOnce {}
     }
 
-    func startBooking(hospital: HospitalInfo? = nil, trim: ServiceTrim? = nil) {
-        if let h = hospital { selectedHospitalForBooking = h }
-        if let t = trim { selectedTrimForBooking = t }
-        selectedTab = .booking
+    // MARK: - Location (TopBar GPS)
+    private func setupLocation() {
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+        if locationManager.authorizationStatus == .notDetermined {
+            locationManager.requestWhenInUseAuthorization()
+        } else if locationManager.authorizationStatus == .authorizedWhenInUse || locationManager.authorizationStatus == .authorizedAlways {
+            locationManager.requestLocation()
+        }
     }
 
-    func browseDistrict(_ district: String) {
-        selectedDistrictFilter = district
-        selectedTab = .hospitals
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        if manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways {
+            manager.requestLocation()
+        }
     }
 
-    func submitOrder(_ order: BookingItem, completion: @escaping (Bool) -> Void) {
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let loc = locations.last else { return }
+        geocoder.reverseGeocodeLocation(loc, preferredLocale: Locale(identifier: "ko_KR")) { [weak self] placemarks, _ in
+            guard let self = self, let pm = placemarks?.first else { return }
+            let area = [pm.administrativeArea, pm.locality, pm.subLocality]
+                .compactMap { $0 }
+                .reduce(into: [String]()) { acc, part in
+                    if !acc.contains(part) { acc.append(part) }
+                }
+                .joined(separator: " ")
+            if !area.isEmpty {
+                DispatchQueue.main.async {
+                    self.locationStatusText = "📍 현재 위치: \(area)"
+                }
+            }
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+
+    // MARK: - Booking Actions
+    func openBooking(hospital: HospitalInfo? = nil, trim: ServiceTrim = .reserved, prefill: QuickBookingPrefill? = nil) {
+        selectedHospitalForBooking = hospital
+        selectedTrimForBooking = trim
+        quickBookingPrefill = prefill
+        isBookingSheetPresented = true
+    }
+
+    func submitOrder(_ order: BookingItem, usedPoints: Int = 0, completion: @escaping (Bool) -> Void) {
         orders.insert(order, at: 0)
         saveLocalOrders()
+
+        if usedPoints > 0 {
+            let newPts = max(0, profile.points - usedPoints)
+            updatePoints(
+                newPoints: newPts,
+                logTitle: "🏥 [예약 포인트 차감] \(order.petName) · \(order.hospitalName)",
+                delta: usedPoints,
+                isEarned: false
+            )
+        }
+
         FirebaseSyncService.shared.createOrder(order) { synced in
             DispatchQueue.main.async {
                 completion(synced)
@@ -74,14 +282,33 @@ final class BaldongAppStore: ObservableObject {
         }
     }
 
+    func editOrder(_ updated: BookingItem) {
+        if let idx = orders.firstIndex(where: { $0.id == updated.id }) {
+            orders[idx] = updated
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.updateOrderDetails(updated) { _ in }
+        showToast("✏️ 예약 정보가 수정되었습니다.")
+    }
+
     func cancelOrder(_ order: BookingItem, reason: String = "보호자 직접 무료 취소") {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
             orders[idx].status = "예약 취소 ❌"
             orders[idx].dispatchStatus = "CANCELLED"
+            orders[idx].cancelReason = reason
             orders[idx].isCompleted = true
             orders[idx].updatedAt = now
             saveLocalOrders()
+        }
+        if order.usedPoints > 0 {
+            let restored = profile.points + order.usedPoints
+            updatePoints(
+                newPoints: restored,
+                logTitle: "🔄 [예약 취소 환불] \(order.petName) 사용 포인트 전액 환원",
+                delta: order.usedPoints,
+                isEarned: true
+            )
         }
         FirebaseSyncService.shared.updateOrderStatus(
             order: order,
@@ -90,6 +317,7 @@ final class BaldongAppStore: ObservableObject {
             isCompleted: true,
             cancelReason: reason
         ) { _ in }
+        showToast("🗑️ [\(order.petName)] 예약이 취소되었습니다.")
     }
 
     func updateOrderAsGuard(
@@ -120,26 +348,332 @@ final class BaldongAppStore: ObservableObject {
         ) { _ in }
     }
 
-    func saveProfile() {
-        if let data = try? JSONEncoder().encode(profile) {
-            UserDefaults.standard.set(data, forKey: profileKey)
+    // MARK: - Multi-Pet Management
+    func selectActivePet(_ pet: PetProfile) {
+        activePetId = pet.id
+        UserDefaults.standard.set(pet.id, forKey: kActivePetId)
+    }
+
+    func savePet(_ pet: PetProfile) {
+        if let idx = pets.firstIndex(where: { $0.id == pet.id }) {
+            pets[idx] = pet
+        } else {
+            pets.append(pet)
         }
+        activePetId = pet.id
+        saveLocalPets()
+        FirebaseSyncService.shared.syncUserProfile(
+            profile: profile,
+            petSummary: "\(pet.name) (\(pet.type), \(pet.weight)kg)"
+        )
+    }
+
+    func addPet(name: String, species: String) -> PetProfile {
+        let newPet = PetProfile(
+            species: species,
+            name: name,
+            ownerRealName: profile.ownerName,
+            type: species == "강아지" ? "푸들" : "코리안 숏헤어",
+            gender: "남아",
+            neutered: true
+        )
+        pets.append(newPet)
+        activePetId = newPet.id
+        saveLocalPets()
+        return newPet
+    }
+
+    func deletePet(id: String) {
+        guard pets.count > 1 else { return }
+        pets.removeAll { $0.id == id }
+        if activePetId == id {
+            activePetId = pets.first?.id ?? ""
+        }
+        saveLocalPets()
+    }
+
+    // MARK: - Points & Rewards
+    func updatePoints(newPoints: Int, logTitle: String, delta: Int, isEarned: Bool) {
+        profile.points = max(0, newPoints)
+        let f = DateFormatter()
+        f.dateFormat = "yyyy.MM.dd"
+        let today = f.string(from: Date())
+        let expireDate = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+        let expireStr = f.string(from: expireDate)
+
+        let log = PointLog(
+            title: logTitle,
+            amount: delta,
+            dateText: today,
+            expireDateText: isEarned ? "\(expireStr) 소멸 예정" : "사용 완료",
+            isEarned: isEarned
+        )
+        pointLogs.insert(log, at: 0)
+        saveProfile(syncCloud: false)
+        saveLocalPointLogs()
+        FirebaseSyncService.shared.syncUserPoints(userId: profile.userId, newPoints: profile.points)
+    }
+
+    func recordRouletteWin(amount: Int, todayKey: String) {
+        profile.lastRouletteDate = todayKey
+        updatePoints(
+            newPoints: profile.points + amount,
+            logTitle: "🎯 매일 출석체크 룰렛 당첨 (+\(amount)P)",
+            delta: amount,
+            isEarned: true
+        )
+    }
+
+    // MARK: - Reviews
+    func addReview(authorName: String, petInfo: String, rating: Int, serviceType: String, content: String) {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy.MM.dd"
+        let item = ReviewItem(
+            authorName: authorName.isEmpty ? (profile.ownerName.isEmpty ? "발자국 보호자" : profile.ownerName) : authorName,
+            petInfo: petInfo.isEmpty ? "\(activePet.name) (\(activePet.type))" : petInfo,
+            rating: rating,
+            serviceType: serviceType,
+            content: content,
+            dateText: f.string(from: Date())
+        )
+        reviews.insert(item, at: 0)
+        saveLocalReviews()
+    }
+
+    func deleteReview(_ review: ReviewItem) {
+        reviews.removeAll { $0.id == review.id }
+        saveLocalReviews()
+    }
+
+    // MARK: - Health Care Helpers (Medication / Vaccine / Expense)
+    func toggleMedication(_ item: MedicationItem) {
+        if let idx = medications.firstIndex(where: { $0.id == item.id }) {
+            medications[idx].isTaken.toggle()
+            saveLocalHealth()
+        }
+    }
+
+    func addMedication(name: String, time: String, dosage: String, note: String) {
+        medications.insert(MedicationItem(name: name, time: time, dosage: dosage, note: note), at: 0)
+        saveLocalHealth()
+    }
+
+    func deleteMedication(id: String) {
+        medications.removeAll { $0.id == id }
+        saveLocalHealth()
+    }
+
+    func toggleVaccine(_ item: VaccineScheduleItem) {
+        if let idx = vaccines.firstIndex(where: { $0.id == item.id }) {
+            vaccines[idx].isCompleted.toggle()
+            saveLocalHealth()
+        }
+    }
+
+    func addExpense(title: String, category: String, amount: Int, hospitalOrStore: String, note: String) {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy.MM.dd"
+        expenses.insert(
+            PetExpenseItem(
+                title: title,
+                category: category,
+                amount: amount,
+                dateText: f.string(from: Date()),
+                hospitalOrStore: hospitalOrStore,
+                note: note
+            ),
+            at: 0
+        )
+        saveLocalHealth()
+    }
+
+    func deleteExpense(id: String) {
+        expenses.removeAll { $0.id == id }
+        saveLocalHealth()
+    }
+
+    // MARK: - Profile & Display Settings
+    func saveProfile(syncCloud: Bool = true) {
+        profile.isLargeFontMode = isLargeFontMode
+        if let data = try? JSONEncoder().encode(profile) {
+            UserDefaults.standard.set(data, forKey: kProfile)
+        }
+        if syncCloud {
+            FirebaseSyncService.shared.syncUserProfile(
+                profile: profile,
+                petSummary: "\(activePet.name) (\(activePet.type), \(activePet.weight)kg)",
+                syncPoints: false
+            )
+        }
+    }
+
+    func toggleLargeFontMode(_ enabled: Bool) {
+        isLargeFontMode = enabled
+        saveProfile(syncCloud: false)
+    }
+
+    // MARK: - Persistence Helpers
+    private func generateReferralCode(seed: String) -> String {
+        let chars = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        var hash = abs(seed.hashValue)
+        var code = ""
+        for _ in 0..<6 {
+            code.append(chars[hash % chars.count])
+            hash = (hash / 7) + 31
+        }
+        return code
+    }
+
+    private func ensureDefaults() {
+        if profile.referralCode.isEmpty {
+            profile.referralCode = generateReferralCode(seed: UUID().uuidString)
+        }
+        if pets.isEmpty {
+            let defaultPet = PetProfile(
+                species: "강아지",
+                name: "초코",
+                ownerRealName: profile.ownerName,
+                type: "말티즈",
+                gender: "남아",
+                neutered: true,
+                weight: "4.5",
+                hospital: "",
+                symptoms: ""
+            )
+            pets = [defaultPet]
+            activePetId = defaultPet.id
+        } else if activePetId.isEmpty {
+            activePetId = pets.first?.id ?? ""
+        }
+
+        if reviews.isEmpty {
+            reviews = [
+                ReviewItem(
+                    authorName: "김서연 보호자님",
+                    petInfo: "코코 (말티즈 · 4.2kg)",
+                    rating: 5,
+                    serviceType: "📅 예약 진료 동행",
+                    content: "직장 때문에 도저히 병원 갈 시간이 없었는데 가드님이 픽업부터 수의사 소견서, 영수증, 안전 귀가 사진까지 꼼꼼히 챙겨주셔서 너무 안심됐어요!",
+                    dateText: "2026.03.18"
+                ),
+                ReviewItem(
+                    authorName: "박준호 보호자님",
+                    petInfo: "몽이 (포메라니안 · 3.8kg)",
+                    rating: 5,
+                    serviceType: "🚨 긴급 출동",
+                    content: "갑자기 구토를 해서 당황했는데 운영시간 내 긴급출동으로 바로 와주셔서 부산 24시 병원으로 안전하게 이송해 주셨습니다. 실시간 위치 공유가 정말 좋았어요.",
+                    dateText: "2026.03.12"
+                ),
+                ReviewItem(
+                    authorName: "이하늘 보호자님",
+                    petInfo: "보리 (코리안 숏헤어 · 5.1kg)",
+                    rating: 5,
+                    serviceType: "🚗 당일 미예약 이동",
+                    content: "고양이라 이동 스트레스를 많이 걱정했는데 전용 안전 시트와 부드러운 운전 덕분에 병원 잘 다녀왔습니다. 다음 정기검진 때도 재예약할게요!",
+                    dateText: "2026.03.05"
+                )
+            ]
+        }
+
+        if pointLogs.isEmpty {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy.MM.dd"
+            let today = f.string(from: Date())
+            let exp = f.string(from: Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date())
+            pointLogs = [
+                PointLog(
+                    title: "🎁 발자국동행 신규 가입 웰컴 포인트",
+                    amount: 1000,
+                    dateText: today,
+                    expireDateText: "\(exp) 소멸 예정",
+                    isEarned: true
+                )
+            ]
+        }
+
+        if vaccines.isEmpty {
+            vaccines = [
+                VaccineScheduleItem(vaccineName: "심장사상충 예방약", targetDate: "매월 1일", cycle: "월 1회", dDay: 7, description: "모기 매개 심장사상충 정기 예방"),
+                VaccineScheduleItem(vaccineName: "종합백신 (DHPPL / CVRP)", targetDate: "연 1회 추가접종", cycle: "연 1회", dDay: 30, description: "기초 항체 유지 정기 접종"),
+                VaccineScheduleItem(vaccineName: "광견병 예방접종", targetDate: "연 1회 추가접종", cycle: "연 1회", dDay: 60, description: "법정 필수 예방접종")
+            ]
+        }
+    }
+
+    private func saveAllLocal() {
+        saveLocalOrders()
+        saveProfile(syncCloud: false)
+        saveLocalPets()
+        saveLocalReviews()
+        saveLocalPointLogs()
+        saveLocalHealth()
     }
 
     private func saveLocalOrders() {
         if let data = try? JSONEncoder().encode(orders) {
-            UserDefaults.standard.set(data, forKey: ordersKey)
+            UserDefaults.standard.set(data, forKey: kOrders)
         }
     }
 
+    private func saveLocalPets() {
+        if let data = try? JSONEncoder().encode(pets) {
+            UserDefaults.standard.set(data, forKey: kPets)
+        }
+        UserDefaults.standard.set(activePetId, forKey: kActivePetId)
+    }
+
+    private func saveLocalReviews() {
+        if let data = try? JSONEncoder().encode(reviews) {
+            UserDefaults.standard.set(data, forKey: kReviews)
+        }
+    }
+
+    private func saveLocalPointLogs() {
+        if let data = try? JSONEncoder().encode(pointLogs) {
+            UserDefaults.standard.set(data, forKey: kPointLogs)
+        }
+    }
+
+    private func saveLocalHealth() {
+        if let d1 = try? JSONEncoder().encode(medications) { UserDefaults.standard.set(d1, forKey: kMedications) }
+        if let d2 = try? JSONEncoder().encode(vaccines) { UserDefaults.standard.set(d2, forKey: kVaccines) }
+        if let d3 = try? JSONEncoder().encode(expenses) { UserDefaults.standard.set(d3, forKey: kExpenses) }
+    }
+
     private func loadLocalState() {
-        if let data = UserDefaults.standard.data(forKey: ordersKey),
+        if let data = UserDefaults.standard.data(forKey: kOrders),
            let decoded = try? JSONDecoder().decode([BookingItem].self, from: data) {
             orders = decoded
         }
-        if let data = UserDefaults.standard.data(forKey: profileKey),
+        if let data = UserDefaults.standard.data(forKey: kProfile),
            let decoded = try? JSONDecoder().decode(GuardianProfile.self, from: data) {
             profile = decoded
+            isLargeFontMode = decoded.isLargeFontMode
+        }
+        if let data = UserDefaults.standard.data(forKey: kPets),
+           let decoded = try? JSONDecoder().decode([PetProfile].self, from: data) {
+            pets = decoded
+        }
+        activePetId = UserDefaults.standard.string(forKey: kActivePetId) ?? ""
+        if let data = UserDefaults.standard.data(forKey: kReviews),
+           let decoded = try? JSONDecoder().decode([ReviewItem].self, from: data) {
+            reviews = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: kPointLogs),
+           let decoded = try? JSONDecoder().decode([PointLog].self, from: data) {
+            pointLogs = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: kMedications),
+           let decoded = try? JSONDecoder().decode([MedicationItem].self, from: data) {
+            medications = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: kVaccines),
+           let decoded = try? JSONDecoder().decode([VaccineScheduleItem].self, from: data) {
+            vaccines = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: kExpenses),
+           let decoded = try? JSONDecoder().decode([PetExpenseItem].self, from: data) {
+            expenses = decoded
         }
     }
 }

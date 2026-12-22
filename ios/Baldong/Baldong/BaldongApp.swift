@@ -6,51 +6,346 @@ struct BaldongApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootRouterView()
                 .environmentObject(store)
-                .tint(BaldongTheme.accentOrange)
+                .tint(BaldongTheme.accentSky)
+                .dynamicTypeSize(store.isLargeFontMode ? .xLarge : .medium)
         }
     }
 }
 
-struct ContentView: View {
+struct RootRouterView: View {
     @EnvironmentObject private var store: BaldongAppStore
 
     var body: some View {
-        TabView(selection: $store.selectedTab) {
-            HomeView()
-                .tabItem {
-                    Label("홈", systemImage: "house.fill")
+        ZStack(alignment: .bottom) {
+            Group {
+                switch store.currentScreen {
+                case .onboarding:
+                    OnboardingView()
+                case .terms:
+                    TermsAgreementView()
+                case .login:
+                    LoginView()
+                case .signUp:
+                    SignUpView()
+                case .main:
+                    MainShellView()
+                case .driver:
+                    GuardModeView()
+                case .admin:
+                    AdminDashboardView()
                 }
-                .tag(MainTab.home)
+            }
 
-            HospitalMapView()
-                .tabItem {
-                    Label("병원지도", systemImage: "map.fill")
-                }
-                .tag(MainTab.hospitals)
-
-            BookingView()
-                .tabItem {
-                    Label("예약하기", systemImage: "calendar.badge.plus")
-                }
-                .tag(MainTab.booking)
-
-            OrdersView()
-                .tabItem {
-                    Label("이용내역", systemImage: "list.bullet.rectangle.portrait.fill")
-                }
-                .tag(MainTab.orders)
-
-            MyPageView()
-                .tabItem {
-                    Label("마이페이지", systemImage: "person.crop.circle.fill")
-                }
-                .tag(MainTab.myPage)
+            if let toast = store.toastMessage {
+                Text(toast)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(BaldongTheme.textPrimary.opacity(0.92))
+                    .cornerRadius(20)
+                    .shadow(radius: 6)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 74)
+                    .transition(.opacity)
+            }
         }
-        .fullScreenCover(isPresented: $store.isGuardModePresented) {
-            GuardModeView()
+        .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
+    }
+}
+
+// MARK: - 메인 4탭 셸 (Android BaldongMainScreen.kt 100% 동일 레이아웃 & 웜 베이지 톤)
+struct MainShellView: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @State private var showDisplaySettings: Bool = false
+    @State private var showNotificationCenter: Bool = false
+
+    private var activeOrderCount: Int {
+        store.orders.filter { !$0.isCompleted && !$0.isCancelled }.count
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // 1. 상단 웜 베이지 TopAppBar (Android BaldongMainScreen TopAppBar 동일)
+            topHeaderBar
+
+            // 2. 진행 중 예약이 있으면 가드 직통 긴급 통화 배너 표시 (Android 동일)
+            if let active = store.activeOrder {
+                activeOrderDirectCallBanner(order: active)
+            }
+
+            // 3. 메인 컨텐츠 (선택된 탭)
+            ZStack {
+                BaldongTheme.background.ignoresSafeArea()
+                switch store.selectedTab {
+                case .home:
+                    HomeView()
+                case .orders:
+                    OrdersView()
+                case .myPet:
+                    MyPetView()
+                case .myPage:
+                    MyPageView()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            // 4. 하단 웜 베이지 4개 탭 바 (🏠 홈 / 📅 예약 / 🐾 내 반려동물 / 👤 마이페이지)
+            bottomNavigationBar
+        }
+        .background(BaldongTheme.background.ignoresSafeArea())
+        .sheet(isPresented: $store.isBookingSheetPresented) {
+            BookingView()
                 .environmentObject(store)
+        }
+        .sheet(isPresented: $showDisplaySettings) {
+            DisplaySettingsSheet()
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showNotificationCenter) {
+            NotificationCenterSheet()
+                .environmentObject(store)
+        }
+    }
+
+    private var topHeaderBar: some View {
+        HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                if store.selectedTab == .home {
+                    HStack(spacing: 8) {
+                        BaldongLogoView(size: 32)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text("발자국동행")
+                                .font(.system(size: 17, weight: .heavy))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Text("반려동물과 함께 걷는 따뜻한 길 🐾")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentOrange)
+                                .lineLimit(1)
+                        }
+                    }
+                } else {
+                    Text(store.selectedTab.headerTitle)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                }
+
+                Text(store.locationStatusText)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundColor(BaldongTheme.accentSky)
+                    .lineLimit(1)
+            }
+
+            Spacer(minLength: 4)
+
+            HStack(spacing: 4) {
+                Button(action: { showDisplaySettings = true }) {
+                    Text("🔤")
+                        .font(.system(size: 16))
+                        .padding(6)
+                }
+                Button(action: { showNotificationCenter = true }) {
+                    Text("🔔")
+                        .font(.system(size: 16))
+                        .padding(6)
+                }
+                Button(action: { store.logout() }) {
+                    Text("로그아웃")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.red)
+                        .padding(.horizontal, 4)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .background(BaldongTheme.background)
+    }
+
+    private func activeOrderDirectCallBanner(order: BookingItem) -> some View {
+        let guardProfile = AuthSecurityHelper.resolveGuardForBooking(
+            assignedGuardName: order.assignedGuardName,
+            vehicleInfo: order.vehicleInfo
+        )
+        return Button(action: {
+            PhoneDialHelper.dial(guardProfile.phone)
+        }) {
+            HStack(spacing: 8) {
+                Text("🚗").font(.system(size: 20))
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 6) {
+                        Text("아이 안심 이송 • 케어 진행 중")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentRedDark)
+                        Text(order.status)
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(BaldongTheme.accentRed)
+                            .cornerRadius(4)
+                            .lineLimit(1)
+                    }
+                    Text("\(order.petName) • \(guardProfile.name) 직통 전화 연결")
+                        .font(.system(size: 11))
+                        .foregroundColor(Color(hex: 0xB91C1C))
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                HStack(spacing: 3) {
+                    Text("📞").font(.system(size: 11))
+                    Text("가드 직통")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(BaldongTheme.accentRed)
+                .cornerRadius(8)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(BaldongTheme.softRedBg)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xEF4444), lineWidth: 1.2))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var bottomNavigationBar: some View {
+        VStack(spacing: 0) {
+            Divider().background(BaldongTheme.border)
+            HStack(spacing: 0) {
+                ForEach(MainTab.allCases, id: \.self) { tab in
+                    let isSelected = (store.selectedTab == tab)
+                    Button(action: { store.selectedTab = tab }) {
+                        VStack(spacing: 2) {
+                            ZStack(alignment: .topTrailing) {
+                                Text(tab.emoji)
+                                    .font(.system(size: 19))
+                                    .padding(.horizontal, 6)
+                                if tab == .orders && activeOrderCount > 0 {
+                                    Text(activeOrderCount > 9 ? "9+" : "\(activeOrderCount)")
+                                        .font(.system(size: 9, weight: .heavy))
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 4)
+                                        .padding(.vertical, 1)
+                                        .background(BaldongTheme.accentRed)
+                                        .clipShape(Capsule())
+                                        .offset(x: 4, y: -3)
+                                }
+                            }
+                            Text(tab.title)
+                                .font(.system(size: 11, weight: isSelected ? .bold : .regular))
+                                .foregroundColor(isSelected ? BaldongTheme.accentSky : BaldongTheme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .background(BaldongTheme.background)
+        }
+    }
+}
+
+// MARK: - 큰 글씨 모드 설정 시트 (Android DisplaySettingsDialog 동일)
+struct DisplaySettingsSheet: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("🔤 시니어 큰 글씨 모드")
+                        .font(.headline)
+                    Text("글씨가 작아서 보기 불편하실 때 켜시면 모든 화면의 텍스트가 크고 선명하게 표시됩니다.")
+                        .font(.caption)
+                        .foregroundColor(BaldongTheme.textSecondary)
+
+                    Toggle("큰 글씨 모드 사용", isOn: Binding(
+                        get: { store.isLargeFontMode },
+                        set: { store.toggleLargeFontMode($0) }
+                    ))
+                    .tint(BaldongTheme.accentSky)
+                }
+                .baldongCard()
+
+                Spacer()
+            }
+            .padding(16)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("화면 글씨 크기 설정")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("완료") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 알림 센터 시트 (Android NotificationCenterDialog 동일)
+struct NotificationCenterSheet: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("📢 운영시간 및 긴급출동 안내")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentRedDark)
+                        Text("발자국동행은 연중무휴 09:00 ~ 19:00 운영합니다. 긴급출동 역시 운영시간 내 최우선 배차됩니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textBody)
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softRedBorder)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("💰 현재 보유 포인트: \(BaldongTheme.formatPoints(store.profile.points))")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentAmber)
+                        Text("예약 결제 시 1P = 1원으로 즉시 차감 사용 가능합니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
+                    .baldongCard(borderColor: BaldongTheme.accentAmber)
+
+                    if let active = store.activeOrder {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("🚗 진행 중인 동행 알림")
+                                .font(.subheadline.bold())
+                                .foregroundColor(BaldongTheme.accentSky)
+                            Text("\(active.petName) → \(active.hospitalName) (\(active.status))")
+                                .font(.caption.bold())
+                            Text("예약 시각: \(active.time)")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                        .baldongCard(borderColor: BaldongTheme.accentSky)
+                    }
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("🔔 알림 센터")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
         }
     }
 }

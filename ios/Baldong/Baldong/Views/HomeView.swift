@@ -3,172 +3,983 @@ import SwiftUI
 struct HomeView: View {
     @EnvironmentObject private var store: BaldongAppStore
 
-    private var activeOrder: BookingItem? {
-        store.orders.first { !$0.isCompleted && !$0.isCancelled }
+    @State private var showNoticeSheet: Bool = false
+    @State private var showBookingNoticeSheet: Bool = false
+    @State private var showPricingDetailSheet: Bool = false
+    @State private var showHospitalListSheet: Bool = false
+    @State private var showFaqSheet: Bool = false
+    @State private var showReviewWriteSheet: Bool = false
+    @State private var showAllReviewsSheet: Bool = false
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                // 1. 📢 공지사항 한줄 카드 (맨 위 배치, 브라운 테두리 — Android 동일)
+                noticeCard
+
+                // 2. 🐾 우리 아이 선택 (다견·다묘 케어 — Android 동일)
+                petSelectorCard
+
+                // 3. 핵심 서비스 카드 2종 (병원 진료 동행 / 장례식장 패키지 — Android 동일)
+                serviceCardsRow
+
+                // 4. 🏷️ 서비스 표준 요금표 카드 (4개 요금 박스 — Android 동일)
+                standardPricingCard
+
+                // 5. 동물병원 리스트 & 자주 묻는 질문 2분할 카드 (Android 동일)
+                hospitalAndFaqRow
+
+                // 6. ⭐ 발자국동행 생생 이용 후기 섹션 (Android 동일)
+                reviewsSection
+
+                // 7. 메인 하단 사업자 푸터 (Android 동일)
+                homeFooterCard
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .background(BaldongTheme.background)
+        .sheet(isPresented: $showNoticeSheet) { NoticeDetailSheet() }
+        .sheet(isPresented: $showBookingNoticeSheet) {
+            BookingTrimSelectSheet { chosenTrim in
+                showBookingNoticeSheet = false
+                store.openBooking(trim: chosenTrim)
+            }
+        }
+        .sheet(isPresented: $showPricingDetailSheet) { PricingDetailSheet() }
+        .sheet(isPresented: $showHospitalListSheet) {
+            HospitalMapView(isPresentedAsSheet: true)
+                .environmentObject(store)
+        }
+        .sheet(isPresented: $showFaqSheet) { FaqGuideSheet() }
+        .sheet(isPresented: $showReviewWriteSheet) {
+            ReviewWriteSheet().environmentObject(store)
+        }
+        .sheet(isPresented: $showAllReviewsSheet) {
+            AllReviewsSheet(onOpenWrite: {
+                showAllReviewsSheet = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    showReviewWriteSheet = true
+                }
+            }).environmentObject(store)
+        }
     }
+
+    // MARK: - 1. 공지사항 한줄 카드
+    private var noticeCard: some View {
+        Button(action: { showNoticeSheet = true }) {
+            HStack(spacing: 8) {
+                Text("필독")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(BaldongTheme.accentRed)
+                    .cornerRadius(4)
+
+                Text("📢 발자국동행 운영시간 안내 (연중무휴 09:00~19:00 / 긴급출동 운영시간 내 지원)")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentRedDark)
+                    .lineLimit(1)
+
+                Spacer(minLength: 4)
+
+                Text("더보기 ➔")
+                    .font(.system(size: 11))
+                    .foregroundColor(.gray)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 11)
+            .background(Color.white)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.warmBrown, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 2. 우리 아이 선택 카드
+    private var petSelectorCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                HStack(spacing: 6) {
+                    Text("🐾").font(.system(size: 16))
+                    Text("우리 아이 선택")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                }
+                Spacer()
+                Text("대표: \(store.activePet.name) (\(store.activePet.type.isEmpty ? store.activePet.species : store.activePet.type))")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentGreenDark)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: 0xDCFCE7))
+                    .cornerRadius(4)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(store.pets) { pet in
+                        let isSelected = (pet.id == store.activePet.id)
+                        Button(action: {
+                            store.selectActivePet(pet)
+                            store.showToast("🐾 대표 반려동물이 [\(pet.name)] (으)로 변경되었습니다.")
+                        }) {
+                            HStack(spacing: 4) {
+                                Text(pet.emoji).font(.system(size: 13))
+                                Text("\(pet.name) (\(pet.type.isEmpty ? pet.species : pet.type))")
+                                    .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
+                                    .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
+                            }
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(isSelected ? BaldongTheme.accentSky : Color.white)
+                            .cornerRadius(20)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 20)
+                                    .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown, lineWidth: 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 14, padding: 12)
+    }
+
+    // MARK: - 3. 핵심 서비스 카드 2종 (Android DetailedServiceCard 100% 동일)
+    private var serviceCardsRow: some View {
+        HStack(spacing: 12) {
+            DetailedServiceCardView(
+                badgeText: "🏥 케어 서비스",
+                title: "병원 진료 동행",
+                features: [
+                    "• 병원 예약자 1:1 안심 케어",
+                    "• 펫 전용 안심 시트탑재",
+                    "• 실시간 바디캠 라이브 연동",
+                    "• 수의사 정밀 진료 리포트"
+                ],
+                buttonText: "예약하기 ➔",
+                cardBgColor: BaldongTheme.accentTeal,
+                badgeBgColor: BaldongTheme.accentTealLight.opacity(0.45),
+                buttonTextColor: BaldongTheme.accentTealDark,
+                enabled: true,
+                onButtonTap: { showBookingNoticeSheet = true }
+            )
+
+            DetailedServiceCardView(
+                badgeText: "⏳ 오픈 준비 중",
+                title: "반려동물 장례식장 패키지",
+                features: [
+                    "• 부산 전 지역/경남 장례식장 연계",
+                    "• 안심 전용 추모 운구 차량",
+                    "• 단독 개별 화장 & 스톤 연계"
+                ],
+                buttonText: "⏳ 오픈 예정",
+                cardBgColor: BaldongTheme.accentSlate,
+                badgeBgColor: Color(hex: 0x334155),
+                buttonTextColor: BaldongTheme.textSecondary,
+                enabled: false,
+                onButtonTap: {
+                    store.showToast("⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.")
+                }
+            )
+        }
+        .frame(height: 256)
+    }
+
+    // MARK: - 4. 서비스 표준 요금표 카드 (Android 동일)
+    private var standardPricingCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                HStack(spacing: 6) {
+                    Text("🏷️").font(.system(size: 16))
+                    Text("발자국동행 서비스 표준 요금표")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                }
+                Spacer()
+                Text("투명 정찰제")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Color(hex: 0xC2410C))
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(BaldongTheme.softOrangeBg)
+                    .cornerRadius(4)
+            }
+
+            VStack(spacing: 8) {
+                // 1) 예약 진료 동행 (33,000원)
+                pricingBoxButton(
+                    emoji: "📅",
+                    title: "예약 진료 동행 (터치 시 예약 ➔)",
+                    titleColor: BaldongTheme.accentSky,
+                    subtitle: "사전 지정 일시 1:1 수석가드 안심 케어",
+                    subtitleColor: .gray,
+                    price: "33,000원",
+                    priceColor: BaldongTheme.textPrimary,
+                    bg: BaldongTheme.softSkyBg,
+                    border: BaldongTheme.softSkyBorder
+                ) {
+                    store.openBooking(trim: .reserved)
+                }
+
+                // 2) 당일 미예약 이동 (38,500원)
+                pricingBoxButton(
+                    emoji: "🚗",
+                    title: "당일 미예약 이동 (터치 시 예약 ➔)",
+                    titleColor: BaldongTheme.accentAmber,
+                    subtitle: "당일 즉시 픽업 & 현장 수속 접수 동행",
+                    subtitleColor: .gray,
+                    price: "38,500원",
+                    priceColor: BaldongTheme.textPrimary,
+                    bg: BaldongTheme.softAmberBg,
+                    border: BaldongTheme.softAmberBorder
+                ) {
+                    store.openBooking(trim: .walkIn)
+                }
+
+                // 3) 긴급출동 (55,000원)
+                pricingBoxButton(
+                    emoji: "🚨",
+                    title: "긴급출동 (터치 시 즉시 출동 ➔)",
+                    titleColor: BaldongTheme.accentRed,
+                    subtitle: "09:00~19:00 운영 | 응급실 연계 최우선 배차",
+                    subtitleColor: Color(hex: 0x7F1D1D),
+                    price: "55,000원",
+                    priceColor: BaldongTheme.accentRed,
+                    bg: BaldongTheme.softRedBg,
+                    border: BaldongTheme.softRedBorder
+                ) {
+                    store.openBooking(trim: .emergency)
+                }
+
+                // 4) 대기시간 & 상세보기
+                Button(action: { showPricingDetailSheet = true }) {
+                    HStack(spacing: 8) {
+                        Text("⏱️").font(.system(size: 16))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("대기시간 30분당 7,000원 (10분당 2,800원)")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Text("📏 왕복 총 10km 무료 · 편도 약 5km (초과 1km당 400원)")
+                                .font(.system(size: 10))
+                                .foregroundColor(BaldongTheme.accentSky)
+                        }
+                        Spacer(minLength: 4)
+                        Text("상세보기 ➔")
+                            .font(.system(size: 10.5, weight: .heavy))
+                            .foregroundColor(BaldongTheme.textBody)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: 0xE2E8F0))
+                            .cornerRadius(6)
+                            .fixedSize()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 56)
+                    .background(BaldongTheme.softSlateBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 14, padding: 14)
+    }
+
+    private func pricingBoxButton(
+        emoji: String,
+        title: String,
+        titleColor: Color,
+        subtitle: String,
+        subtitleColor: Color,
+        price: String,
+        priceColor: Color,
+        bg: Color,
+        border: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(emoji).font(.system(size: 16))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(titleColor)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.system(size: 10))
+                        .foregroundColor(subtitleColor)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text(price)
+                    .font(.system(size: 14.5, weight: .heavy))
+                    .foregroundColor(priceColor)
+                    .fixedSize()
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 56)
+            .background(bg)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 5. 동물병원 리스트 & 자주 묻는 질문 2분할 카드
+    private var hospitalAndFaqRow: some View {
+        HStack(spacing: 12) {
+            Button(action: { showHospitalListSheet = true }) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text("🏥").font(.system(size: 24))
+                        Spacer()
+                        Text("\(store.hospitals.count)곳")
+                            .font(.system(size: 10.5, weight: .heavy))
+                            .foregroundColor(BaldongTheme.accentSky)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: 0xE0F2FE))
+                            .cornerRadius(6)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("동물병원 리스트")
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                            .lineLimit(1)
+                        Text("부산·양산 주차가능 병원 ➔")
+                            .font(.system(size: 11))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .frame(height: 114)
+                .background(Color.white)
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
+                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(.plain)
+
+            Button(action: { showFaqSheet = true }) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        Text("❓").font(.system(size: 24))
+                        Spacer()
+                        Text("이용 안내")
+                            .font(.system(size: 10.5, weight: .heavy))
+                            .foregroundColor(Color(hex: 0xB45309))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: 0xFEF3C7))
+                            .cornerRadius(6)
+                    }
+                    Spacer()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("자주 묻는 질문")
+                            .font(.system(size: 15, weight: .heavy))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                            .lineLimit(1)
+                        Text("이용 비용 & 바디캠 안내 ➔")
+                            .font(.system(size: 11))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity)
+                .frame(height: 114)
+                .background(Color.white)
+                .cornerRadius(16)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
+                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 6. 생생 이용 후기
+    private var reviewsSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                HStack(spacing: 5) {
+                    Text("⭐").font(.system(size: 17))
+                    Text("발자국동행 생생 이용 후기 (\(store.reviews.count))")
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                HStack(spacing: 8) {
+                    Button("✍️ 후기작성") { showReviewWriteSheet = true }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                    Button("전체보기 ➔") { showAllReviewsSheet = true }
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                }
+            }
+            .padding(.top, 4)
+
+            ForEach(store.reviews.prefix(3)) { review in
+                ReviewCardView(
+                    review: review,
+                    isAdmin: store.isAdminUser,
+                    onDelete: {
+                        store.deleteReview(review)
+                        store.showToast("🗑️ 관리자 권한으로 후기가 삭제되었습니다.")
+                    }
+                )
+            }
+
+            Button(action: { showAllReviewsSheet = true }) {
+                Text("⭐ 이용 후기 전체보기 (\(store.reviews.count)개) & 작성하기 ➔")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentSky)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Color.white.opacity(0.6))
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentSky, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // MARK: - 7. 메인 하단 푸터
+    private var homeFooterCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Text("발자국동행 안심 이동 케어 서비스")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
+                Spacer()
+                Text("대표: 최지훈, 이선하")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
+            }
+            Divider()
+            HStack {
+                Text("사업자등록번호: 등록 준비 중")
+                    .font(.system(size: 10))
+                    .foregroundColor(.gray)
+                Spacer()
+                Text("고객센터: 010-3786-5394")
+                    .font(.system(size: 10))
+                    .foregroundColor(.gray)
+            }
+            Text("Copyright © Baljaguk Corp. All rights reserved.")
+                .font(.system(size: 9))
+                .foregroundColor(.gray.opacity(0.75))
+        }
+        .padding(12)
+        .background(BaldongTheme.softSlateBg)
+        .cornerRadius(12)
+        .padding(.top, 6)
+    }
+}
+
+// MARK: - DetailedServiceCard (Android 100% 동일)
+struct DetailedServiceCardView: View {
+    let badgeText: String
+    let title: String
+    let features: [String]
+    let buttonText: String
+    let cardBgColor: Color
+    let badgeBgColor: Color
+    let buttonTextColor: Color
+    let enabled: Bool
+    let onButtonTap: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(badgeText)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(badgeBgColor)
+                    .cornerRadius(20)
+
+                Text(title)
+                    .font(.system(size: 16.5, weight: .bold))
+                    .foregroundColor(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(features, id: \.self) { f in
+                        Text(f)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.95))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.top, 2)
+            }
+
+            Spacer(minLength: 8)
+
+            Button(action: onButtonTap) {
+                Text(buttonText)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundColor(enabled ? buttonTextColor : .white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 40)
+                    .background(enabled ? Color.white : Color(hex: 0x64748B))
+                    .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(cardBgColor)
+        .cornerRadius(20)
+        .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
+    }
+}
+
+// MARK: - 후기 카드 컴포넌트
+struct ReviewCardView: View {
+    let review: ReviewItem
+    let isAdmin: Bool
+    let onDelete: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                HStack(spacing: 8) {
+                    ZStack {
+                        Circle().fill(Color(hex: 0xFEF3C7)).frame(width: 36, height: 36)
+                        Text("🐶").font(.system(size: 18))
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(review.authorName)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text(review.petInfo)
+                            .font(.system(size: 11))
+                            .foregroundColor(.gray)
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(String(repeating: "⭐", count: max(1, min(5, review.rating))))
+                        .font(.system(size: 10))
+                    Text(review.dateText)
+                        .font(.system(size: 10))
+                        .foregroundColor(.gray)
+                }
+            }
+
+            HStack {
+                Text(review.serviceType)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentSky)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(BaldongTheme.softSlateBg)
+                    .cornerRadius(6)
+                Spacer()
+                if isAdmin {
+                    Button("🗑️ 삭제 (관리자)", action: onDelete)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.red)
+                }
+            }
+
+            Text(review.content)
+                .font(.system(size: 12))
+                .foregroundColor(BaldongTheme.textBody)
+                .lineSpacing(3)
+        }
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 14)
+    }
+}
+
+// MARK: - 공지사항 / 트림선택 / 요금표 상세 / FAQ / 후기작성 / 전체후기 시트들
+struct NoticeDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    // 브랜드 히어로 카드
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("🐾 발자국동행")
-                                    .font(.title2.bold())
-                                    .foregroundColor(BaldongTheme.textPrimary)
-                                Text("부산·양산 반려동물 1:1 안심 병원 동행 케어")
-                                    .font(.subheadline)
-                                    .foregroundColor(BaldongTheme.textSecondary)
-                            }
-                            Spacer()
-                            Button(action: { store.isGuardModePresented = true }) {
-                                Text("🚘 가드모드")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 10)
-                                    .padding(.vertical, 6)
-                                    .background(BaldongTheme.textPrimary)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(10)
-                            }
-                        }
-
-                        // Cloud DB 상태 배지
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(store.isCloudConnected ? BaldongTheme.accentGreen : BaldongTheme.accentOrange)
-                                .frame(width: 8, height: 8)
-                            Text(store.cloudStatusText)
-                                .font(.caption2.bold())
-                                .foregroundColor(store.isCloudConnected ? BaldongTheme.accentGreen : BaldongTheme.accentOrange)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(store.isCloudConnected ? Color.green.opacity(0.08) : BaldongTheme.softOrangeBg)
-                        .cornerRadius(8)
-
-                        HStack(spacing: 6) {
-                            Image(systemName: "clock.fill")
-                                .foregroundColor(BaldongTheme.accentOrange)
-                            Text("운영시간: 연중무휴 09:00 ~ 19:00 (긴급출동 운영시간 내)")
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.textPrimary)
-                        }
-                    }
-                    .baldongCard(borderColor: BaldongTheme.warmBrown)
-
-                    // 진행 중인 실시간 동행 카드
-                    if let active = activeOrder {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("🚗 현재 진행 중인 안심 동행")
-                                    .font(.subheadline.bold())
-                                    .foregroundColor(BaldongTheme.accentSky)
-                                Spacer()
-                                Text(active.status)
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(BaldongTheme.softSkyBg)
-                                    .foregroundColor(BaldongTheme.accentSky)
-                                    .cornerRadius(8)
-                            }
-                            Text("\(active.petName) · \(active.hospitalName)")
-                                .font(.headline)
-                                .foregroundColor(BaldongTheme.textPrimary)
-                            Text("예약 시각: \(active.time) | 담당: \(active.assignedGuardName.isEmpty ? "배정 대기 중" : active.assignedGuardName)")
-                                .font(.caption)
-                                .foregroundColor(BaldongTheme.textSecondary)
-
-                            Button(action: { store.selectedTab = .orders }) {
-                                Text("실시간 진행 현황 · 안심톡 열기 →")
-                                    .font(.subheadline.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(BaldongTheme.accentSky)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(10)
-                            }
-                        }
-                        .baldongCard(borderColor: BaldongTheme.accentSky.opacity(0.5))
-                    }
-
-                    // 3가지 동행 트림 카드
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("원터치 병원 동행 예약")
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("📢 발자국동행 공식 운영시간 및 긴급출동 안내")
                             .font(.headline)
-                            .foregroundColor(BaldongTheme.textPrimary)
-
-                        ForEach(ServiceTrim.allCases) { trim in
-                            Button(action: { store.startBooking(trim: trim) }) {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(trim.rawValue)
-                                            .font(.subheadline.bold())
-                                            .foregroundColor(BaldongTheme.textPrimary)
-                                        Text(trim.subtitle)
-                                            .font(.caption)
-                                            .foregroundColor(BaldongTheme.textSecondary)
-                                    }
-                                    Spacer()
-                                    VStack(alignment: .trailing, spacing: 2) {
-                                        Text(BaldongTheme.formatWon(trim.basePrice))
-                                            .font(.headline.bold())
-                                            .foregroundColor(trim == .emergency ? BaldongTheme.accentRed : BaldongTheme.accentOrange)
-                                        Text("선택 →")
-                                            .font(.caption2.bold())
-                                            .foregroundColor(BaldongTheme.textSecondary)
-                                    }
-                                }
-                                .baldongCard(borderColor: trim == .emergency ? BaldongTheme.accentRed.opacity(0.4) : BaldongTheme.border)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-
-                    // 부산·양산 16개 구/시 186개 제휴 병원 빠른 탐색
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("🏥 지역별 주차가능 병원 (\(store.hospitals.count)곳)")
-                                .font(.headline)
-                                .foregroundColor(BaldongTheme.textPrimary)
-                            Spacer()
-                            Button("전체 지도 →") {
-                                store.browseDistrict("전체")
-                            }
+                            .foregroundColor(BaldongTheme.accentRedDark)
+                        Divider()
+                        Text("• 공식 운영시간: 월~일 연중무휴 09:00 ~ 19:00")
+                            .font(.subheadline.bold())
+                        Text("• 🚨 긴급출동 서비스 역시 운영시간(09:00~19:00) 내에서만 최우선 배차 및 출동이 지원됩니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textBody)
+                        Text("• 19:00 이후 심야 시간대에는 안전 관제 및 현장 출동이 불가하오니 이용에 참고 부탁드립니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textBody)
+                        Text("• 문의 및 긴급 상담: 010-3786-5394")
                             .font(.caption.bold())
                             .foregroundColor(BaldongTheme.accentSky)
-                        }
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softRedBorder)
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("📢 공지사항")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("확인") { dismiss() } }
+            }
+        }
+    }
+}
 
-                        let districts = store.allDistricts.filter { $0 != "전체" }
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                            ForEach(districts, id: \.self) { district in
-                                let count = store.hospitals.filter { $0.region == district }.count
-                                Button(action: { store.browseDistrict(district) }) {
-                                    VStack(spacing: 3) {
-                                        Text(district.replacingOccurrences(of: "부산 ", with: ""))
-                                            .font(.caption.bold())
-                                            .foregroundColor(BaldongTheme.textPrimary)
-                                        Text("\(count)곳")
-                                            .font(.caption2)
-                                            .foregroundColor(BaldongTheme.accentOrange)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 10)
-                                    .background(BaldongTheme.surface)
-                                    .cornerRadius(12)
-                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.border, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
-                            }
+struct BookingTrimSelectSheet: View {
+    let onSelect: (ServiceTrim) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Text("보호자님, 원하시는 서비스 유형(트림)을 선택해 주세요.")
+                    .font(.subheadline.bold())
+                    .foregroundColor(BaldongTheme.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                trimCard(
+                    emoji: "📅",
+                    title: "예약 진료 동행 (33,000원)",
+                    desc: "지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행",
+                    titleColor: BaldongTheme.accentSky,
+                    bg: BaldongTheme.softSkyBg,
+                    border: BaldongTheme.accentSky
+                ) { onSelect(.reserved) }
+
+                trimCard(
+                    emoji: "🚗",
+                    title: "당일 미예약 이동 (38,500원)",
+                    desc: "당일 현장 접수, 인근 추천 병원 동행 및 이동 케어",
+                    titleColor: BaldongTheme.accentAmber,
+                    bg: BaldongTheme.softAmberBg,
+                    border: Color(hex: 0xF59E0B)
+                ) { onSelect(.walkIn) }
+
+                trimCard(
+                    emoji: "🚨",
+                    title: "긴급출동 (55,000원 | 09:00~19:00)",
+                    desc: "운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)",
+                    titleColor: BaldongTheme.accentRed,
+                    bg: BaldongTheme.softRedBg,
+                    border: Color(hex: 0xEF4444)
+                ) { onSelect(.emergency) }
+
+                Spacer()
+            }
+            .padding(16)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("🐾 서비스 트림 선택")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("취소") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func trimCard(
+        emoji: String,
+        title: String,
+        desc: String,
+        titleColor: Color,
+        bg: Color,
+        border: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(emoji).font(.title3)
+                    Text(title).font(.subheadline.bold()).foregroundColor(titleColor)
+                }
+                Text(desc).font(.caption).foregroundColor(BaldongTheme.textBody)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(bg)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(border, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct PricingDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("⏱️ 병원 진료 대기시간 요금 규정")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentAmberDark)
+                        Divider()
+                        HStack {
+                            Text("• 표준 대기 요금:").font(.caption)
+                            Spacer()
+                            Text("30분당 7,000원 (10분당 2,800원)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentAmber)
                         }
+                        Text("※ 병원 도착 후 접수부터 진료/처방 수납 완료 시점까지의 실제 가드 대기시간을 기준으로 투명하게 정산됩니다.")
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.accentAmberDark)
+                    }
+                    .padding(12)
+                    .background(BaldongTheme.softAmberBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("🚗 기본 서비스 트림 운임").font(.subheadline.bold())
+                        Divider()
+                        priceRow("📅 예약 진료 (사전 예약)", "33,000원", BaldongTheme.accentSky)
+                        priceRow("🚗 당일 이동 (미예약 이동)", "38,500원", BaldongTheme.accentAmber)
+                        priceRow("🚨 긴급출동 (운영시간 내)", "55,000원", BaldongTheme.accentRed)
+                        Divider()
+                        Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentSky)
+                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 400원 추가")
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                        Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리").font(.caption)
+                        Text("⏱️ 대기시간 패키지: 2시간 28,000원 / 3시간 40,000원 (선결제)").font(.caption)
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softSlateBorder)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("⚖️ 반려동물 몸무게별 구간 추가 요금 규정")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentAmberDark)
+                        Divider()
+                        Text("• 5.0kg 이하: 기본 정찰 요금 포함 (+0원)").font(.caption)
+                        Text("• 5.1kg ~ 8.0kg: +3,000원 추가").font(.caption)
+                        Text("• 8.1kg ~ 12.0kg: +5,000원 추가").font(.caption)
+                        Text("• 12.1kg 이상: +10,000원 추가 (중·대형견 세이프티 가드 배차)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentAmber)
+                    }
+                    .padding(12)
+                    .background(BaldongTheme.softAmberBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("✨ 전 요금 기본 포함 안심 케어")
+                            .font(.subheadline.bold())
+                            .foregroundColor(Color(hex: 0x166534))
+                        Text("• 1:1 수석 가드 전담 안심 동행 (보호자 부재 케어 가능)").font(.caption)
+                        Text("• 실시간 안심 바디캠 모니터링 시청").font(.caption)
+                        Text("• 수의사 진료 소견 리포트 & 영수증/처방전 사진 전송").font(.caption)
+                    }
+                    .padding(12)
+                    .background(BaldongTheme.softGreenBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("🏷️ 발자국동행 투명 안심 요금표")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("확인 닫기") { dismiss() } }
+            }
+        }
+    }
+
+    private func priceRow(_ label: String, _ price: String, _ color: Color) -> some View {
+        HStack {
+            Text(label).font(.caption.bold()).foregroundColor(color)
+            Spacer()
+            Text(price).font(.subheadline.bold()).foregroundColor(BaldongTheme.textPrimary)
+        }
+    }
+}
+
+struct FaqGuideSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    private let faqs: [(String, String)] = [
+        ("Q. 발자국동행 운영시간과 긴급출동은 24시간 가능한가요?",
+         "아닙니다! 발자국동행의 공식 운영시간은 [연중무휴 09:00 ~ 19:00]입니다. 긴급출동 서비스 역시 운영시간(09:00~19:00) 내에서만 즉시 배차 및 현장 출동이 지원됩니다."),
+        ("Q1. 이용 요금은 언제 결제되나요?",
+         "예약 접수 시 선택하신 케어 서비스 트림 정찰 요금이 가결제되며, 진료 동행 완료 후 선택 옵션에 맞춰 투명하게 정산됩니다."),
+        ("Q2. 실시간 바디캠 라이브 스트리밍은 무료인가요?",
+         "네! 발자국동행의 모든 안심 이동 케어 및 진료 동행 서비스에는 아이의 안전을 위한 실시간 바디캠 모니터링이 기본(무료)으로 제공됩니다."),
+        ("Q3. 예약 취소 및 환불 규정이 궁금합니다.",
+         "담당 가드 배차 수락 및 출동 전 취소 시 100% 즉시 무료 환불되며 사용하신 포인트도 전액 자동 복원됩니다."),
+        ("Q4. 보호자가 동승하지 않아도 되나요?",
+         "네! 전문 케어 가드가 보호자 대신 아이를 동반하여 진료를 받고 상세 진료 리포트와 영수증/처방전을 전달해 드립니다.")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("💰 발자국동행 투명 정찰 요금 안내 (부산 전 지역 기준)")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                        Divider()
+                        Text("• 🚨 긴급출동 (운영시간 내): 55,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentRed)
+                        Text("• 🚗 미예약 당일 이동: 38,500원").font(.caption.bold()).foregroundColor(BaldongTheme.accentAmber)
+                        Text("• 📅 예약 진료 (예약 O): 33,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentSky)
+                        Text("• 📏 이동 거리: 왕복 총 10km 무료 (초과 1km당 400원)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                    }
+                    .padding(14)
+                    .background(BaldongTheme.softSkyBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+
+                    ForEach(faqs, id: \.0) { q, a in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(q).font(.subheadline.bold()).foregroundColor(BaldongTheme.textPrimary)
+                            Text(a).font(.caption).foregroundColor(BaldongTheme.textBody).lineSpacing(3)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .baldongCard()
                     }
                 }
                 .padding(16)
             }
-            .background(BaldongTheme.background)
-            .navigationBarHidden(true)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("❓ 자주 묻는 질문 & 요금 가이드")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) { Button("확인") { dismiss() } }
+            }
+        }
+    }
+}
+
+struct ReviewWriteSheet: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var rating: Int = 5
+    @State private var serviceType: String = "📅 예약 진료 동행"
+    @State private var content: String = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("만족도 별점").font(.subheadline.bold())
+                        HStack(spacing: 8) {
+                            ForEach(1...5, id: \.self) { star in
+                                Button(action: { rating = star }) {
+                                    Text(star <= rating ? "⭐" : "☆")
+                                        .font(.title2)
+                                }
+                            }
+                        }
+
+                        Text("이용 서비스").font(.subheadline.bold())
+                        Picker("서비스", selection: $serviceType) {
+                            Text("📅 예약 진료 동행").tag("📅 예약 진료 동행")
+                            Text("🚗 당일 미예약 이동").tag("🚗 당일 미예약 이동")
+                            Text("🚨 긴급 출동").tag("🚨 긴급 출동")
+                        }
+                        .pickerStyle(.segmented)
+
+                        Text("이용 후기 내용").font(.subheadline.bold())
+                        TextEditor(text: $content)
+                            .frame(minHeight: 120)
+                            .padding(6)
+                            .background(BaldongTheme.softCardBg)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                        Button(action: {
+                            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard !trimmed.isEmpty else { return }
+                            store.addReview(
+                                authorName: store.profile.ownerName.isEmpty ? "발자국 보호자님" : "\(store.profile.ownerName) 보호자님",
+                                petInfo: "\(store.activePet.name) (\(store.activePet.type))",
+                                rating: rating,
+                                serviceType: serviceType,
+                                content: trimmed
+                            )
+                            store.showToast("⭐ 소중한 이용 후기가 등록되었습니다!")
+                            dismiss()
+                        }) {
+                            Text("✍️ 후기 등록하기")
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 13)
+                                .background(content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : BaldongTheme.accentSky)
+                                .cornerRadius(12)
+                        }
+                        .disabled(content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                    .baldongCard()
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("✍️ 생생 이용 후기 작성")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("취소") { dismiss() } }
+            }
+        }
+    }
+}
+
+struct AllReviewsSheet: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    let onOpenWrite: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    ForEach(store.reviews) { review in
+                        ReviewCardView(
+                            review: review,
+                            isAdmin: store.isAdminUser,
+                            onDelete: { store.deleteReview(review) }
+                        )
+                    }
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("⭐ 전체 이용 후기 (\(store.reviews.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("닫기") { dismiss() } }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("✍️ 작성", action: onOpenWrite)
+                        .fontWeight(.bold)
+                }
+            }
         }
     }
 }

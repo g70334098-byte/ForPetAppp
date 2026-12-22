@@ -19,6 +19,9 @@
 		B10000102D00000100000001 /* OrdersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000102D00000100000001 /* OrdersView.swift */; };
 		B10000112D00000100000001 /* MyPageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000112D00000100000001 /* MyPageView.swift */; };
 		B10000122D00000100000001 /* GuardModeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000122D00000100000001 /* GuardModeView.swift */; };
+		B10000152D00000100000001 /* AuthViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000162D00000100000001 /* AuthViews.swift */; };
+		B10000162D00000100000001 /* MyPetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000172D00000100000001 /* MyPetView.swift */; };
+		B10000172D00000100000001 /* AdminDashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000182D00000100000001 /* AdminDashboardView.swift */; };
 		B10000132D00000100000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000132D00000100000001 /* Assets.xcassets */; };
 		B10000142D00000100000001 /* hospitals_busan.json in Resources */ = {isa = PBXBuildFile; fileRef = F10000142D00000100000001 /* hospitals_busan.json */; };
 		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000012D00000100000001 /* FirebaseCore */; };
@@ -40,6 +43,9 @@
 		F10000102D00000100000001 /* OrdersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrdersView.swift; sourceTree = "<group>"; };
 		F10000112D00000100000001 /* MyPageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyPageView.swift; sourceTree = "<group>"; };
 		F10000122D00000100000001 /* GuardModeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardModeView.swift; sourceTree = "<group>"; };
+		F10000162D00000100000001 /* AuthViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthViews.swift; sourceTree = "<group>"; };
+		F10000172D00000100000001 /* MyPetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyPetView.swift; sourceTree = "<group>"; };
+		F10000182D00000100000001 /* AdminDashboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdminDashboardView.swift; sourceTree = "<group>"; };
 		F10000132D00000100000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F10000142D00000100000001 /* hospitals_busan.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = hospitals_busan.json; sourceTree = "<group>"; };
 		F10000152D00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -133,6 +139,9 @@
 				F10000102D00000100000001 /* OrdersView.swift */,
 				F10000112D00000100000001 /* MyPageView.swift */,
 				F10000122D00000100000001 /* GuardModeView.swift */,
+				F10000162D00000100000001 /* AuthViews.swift */,
+				F10000172D00000100000001 /* MyPetView.swift */,
+				F10000182D00000100000001 /* AdminDashboardView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -236,6 +245,9 @@
 				B10000102D00000100000001 /* OrdersView.swift in Sources */,
 				B10000112D00000100000001 /* MyPageView.swift in Sources */,
 				B10000122D00000100000001 /* GuardModeView.swift in Sources */,
+				B10000152D00000100000001 /* AuthViews.swift in Sources */,
+				B10000162D00000100000001 /* MyPetView.swift in Sources */,
+				B10000172D00000100000001 /* AdminDashboardView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -1,192 +1,106 @@
 import SwiftUI
-import UIKit
 import MapKit
+import WebKit
 
-// MARK: - 186개 동물병원 Apple MapKit 뷰 (iOS 16+ 완벽 호환)
-final class HospitalPinAnnotation: NSObject, MKAnnotation {
-    let hospital: HospitalInfo
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: hospital.lat, longitude: hospital.lng)
-    }
-    var title: String? { hospital.name }
-    var subtitle: String? { "\(hospital.region) · \(hospital.type)" }
-
-    init(hospital: HospitalInfo) {
-        self.hospital = hospital
-    }
-}
-
-struct BusanHospitalMKMapView: UIViewRepresentable {
-    let hospitals: [HospitalInfo]
-    var onSelect: (HospitalInfo) -> Void
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onSelect: onSelect)
-    }
-
-    func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView()
-        map.delegate = context.coordinator
-        map.showsUserLocation = true
-        let busanCenter = CLLocationCoordinate2D(latitude: 35.1796, longitude: 129.0756)
-        let region = MKCoordinateRegion(
-            center: busanCenter,
-            span: MKCoordinateSpan(latitudeDelta: 0.22, longitudeDelta: 0.22)
-        )
-        map.setRegion(region, animated: false)
-        return map
-    }
-
-    func updateUIView(_ mapView: MKMapView, context: Context) {
-        context.coordinator.onSelect = onSelect
-        let existingIds = Set(mapView.annotations.compactMap { ($0 as? HospitalPinAnnotation)?.hospital.id })
-        let targetIds = Set(hospitals.map { $0.id })
-        guard existingIds != targetIds else { return }
-
-        let oldPins = mapView.annotations.filter { $0 is HospitalPinAnnotation }
-        mapView.removeAnnotations(oldPins)
-        let newPins = hospitals.map { HospitalPinAnnotation(hospital: $0) }
-        mapView.addAnnotations(newPins)
-
-        if hospitals.count > 0 && hospitals.count < 40 {
-            let avgLat = hospitals.map { $0.lat }.reduce(0, +) / Double(hospitals.count)
-            let avgLng = hospitals.map { $0.lng }.reduce(0, +) / Double(hospitals.count)
-            let region = MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: avgLat, longitude: avgLng),
-                span: MKCoordinateSpan(latitudeDelta: 0.08, longitudeDelta: 0.08)
-            )
-            mapView.setRegion(region, animated: true)
-        }
-    }
-
-    final class Coordinator: NSObject, MKMapViewDelegate {
-        var onSelect: (HospitalInfo) -> Void
-
-        init(onSelect: @escaping (HospitalInfo) -> Void) {
-            self.onSelect = onSelect
-        }
-
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let pin = annotation as? HospitalPinAnnotation else { return nil }
-            let id = "HospitalMarker"
-            let view = (mapView.dequeueReusableAnnotationView(withIdentifier: id) as? MKMarkerAnnotationView)
-                ?? MKMarkerAnnotationView(annotation: pin, reuseIdentifier: id)
-            view.annotation = pin
-            view.canShowCallout = true
-            view.markerTintColor = pin.hospital.is24Hour ? UIColor.systemRed : UIColor(red: 0.01, green: 0.52, blue: 0.78, alpha: 1.0)
-            view.glyphImage = UIImage(systemName: "cross.case.fill")
-            view.rightCalloutAccessoryView = UIButton(type: .detailDisclosure)
-            return view
-        }
-
-        func mapView(_ mapView: MKMapView, annotationView view: MKAnnotationView, calloutAccessoryControlTapped control: UIControl) {
-            if let pin = view.annotation as? HospitalPinAnnotation {
-                onSelect(pin.hospital)
-            }
-        }
-    }
-}
-
-// MARK: - 병원 지도 & 검색 메인 화면
+// MARK: - 부산·양산 186개 제휴 동물병원 검색 & 지도 화면 (Android HospitalListScreen 100% 동기화)
 struct HospitalMapView: View {
-    @EnvironmentObject private var store: BaldongAppStore
+    @EnvironmentObject var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var isPresentedAsSheet: Bool = false
+
     @State private var searchText: String = ""
-    @State private var only24Hour: Bool = false
-    @State private var showMapMode: Bool = false
+    @State private var only24Hours: Bool = false
+    @State private var viewMode: Int = 0 // 0: 리스트, 1: 지도
     @State private var selectedHospital: HospitalInfo? = nil
+    @State private var mapRegion = MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 35.1576, longitude: 129.0591),
+        span: MKCoordinateSpan(latitudeDelta: 0.14, longitudeDelta: 0.14)
+    )
 
     private var filteredHospitals: [HospitalInfo] {
         store.hospitals.filter { h in
-            if store.selectedDistrictFilter != "전체" && h.region != store.selectedDistrictFilter {
-                return false
-            }
-            if only24Hour && !h.is24Hour {
-                return false
-            }
+            let matchDistrict = store.selectedDistrictFilter == "전체" || h.region == store.selectedDistrictFilter
+            let match24 = !only24Hours || h.is24Hour
             let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-            if q.isEmpty { return true }
-            return h.name.localizedCaseInsensitiveContains(q)
-                || h.address.localizedCaseInsensitiveContains(q)
-                || h.region.localizedCaseInsensitiveContains(q)
-                || h.departments.joined(separator: " ").localizedCaseInsensitiveContains(q)
+            let matchQuery = q.isEmpty ||
+                h.name.localizedCaseInsensitiveContains(q) ||
+                h.address.localizedCaseInsensitiveContains(q) ||
+                h.region.localizedCaseInsensitiveContains(q) ||
+                h.departments.joined(separator: " ").localizedCaseInsensitiveContains(q)
+            return matchDistrict && match24 && matchQuery
         }
     }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // 검색바 & 지도/목록 토글
+                // 검색 & 필터 헤더
                 VStack(spacing: 10) {
                     HStack(spacing: 8) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundColor(BaldongTheme.textSecondary)
-                            TextField("병원명, 구/동, 진료과목 검색...", text: $searchText)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                            if !searchText.isEmpty {
-                                Button(action: { searchText = "" }) {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundColor(BaldongTheme.textSecondary)
-                                }
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(BaldongTheme.textSecondary)
+                        TextField("병원명, 구/군, 진료과목 검색 (186개)", text: $searchText)
+                            .font(.subheadline)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(BaldongTheme.textSecondary)
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 9)
-                        .background(BaldongTheme.surface)
-                        .cornerRadius(12)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.border, lineWidth: 1))
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.surface)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.warmBrown, lineWidth: 1))
 
-                        Button(action: { showMapMode.toggle() }) {
-                            Label(showMapMode ? "목록" : "지도", systemImage: showMapMode ? "list.bullet" : "map.fill")
-                                .font(.subheadline.bold())
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 10)
-                                .background(BaldongTheme.accentSky)
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
+                    HStack(spacing: 8) {
+                        Picker("보기", selection: $viewMode) {
+                            Text("📋 리스트 (\(filteredHospitals.count))").tag(0)
+                            Text("🗺️ 지도 보기").tag(1)
+                        }
+                        .pickerStyle(.segmented)
+
+                        Button {
+                            only24Hours.toggle()
+                        } label: {
+                            Text(only24Hours ? "🚨 24시 ON" : "🚨 24시만")
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(only24Hours ? BaldongTheme.accentRed : BaldongTheme.surface)
+                                .foregroundColor(only24Hours ? .white : BaldongTheme.accentRed)
+                                .cornerRadius(10)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentRed.opacity(0.6), lineWidth: 1))
                         }
                     }
 
-                    // 구/시 필터 칩 + 24시 응급 토글
+                    // 구/군 필터 가로 스크롤
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            Button(action: { only24Hour.toggle() }) {
-                                Text("🚨 24시 응급")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 7)
-                                    .background(only24Hour ? BaldongTheme.accentRed : BaldongTheme.surface)
-                                    .foregroundColor(only24Hour ? .white : BaldongTheme.accentRed)
-                                    .cornerRadius(18)
-                                    .overlay(RoundedRectangle(cornerRadius: 18).stroke(BaldongTheme.accentRed.opacity(0.4), lineWidth: 1))
-                            }
-
-                            ForEach(store.allDistricts, id: \.self) { district in
-                                let isSelected = store.selectedDistrictFilter == district
-                                Button(action: { store.selectedDistrictFilter = district }) {
-                                    Text(district.replacingOccurrences(of: "부산 ", with: ""))
+                        HStack(spacing: 6) {
+                            ForEach(store.allDistricts, id: \.self) { dist in
+                                let selected = store.selectedDistrictFilter == dist
+                                Button {
+                                    store.selectedDistrictFilter = dist
+                                    if let first = filteredHospitals.first, viewMode == 1 {
+                                        mapRegion.center = CLLocationCoordinate2D(latitude: first.lat, longitude: first.lng)
+                                    }
+                                } label: {
+                                    Text(dist)
                                         .font(.caption.bold())
                                         .padding(.horizontal, 11)
-                                        .padding(.vertical, 7)
-                                        .background(isSelected ? BaldongTheme.accentOrange : BaldongTheme.surface)
-                                        .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
-                                        .cornerRadius(18)
-                                        .overlay(RoundedRectangle(cornerRadius: 18).stroke(isSelected ? BaldongTheme.accentOrange : BaldongTheme.border, lineWidth: 1))
+                                        .padding(.vertical, 6)
+                                        .background(selected ? BaldongTheme.accentSky : BaldongTheme.surface)
+                                        .foregroundColor(selected ? .white : BaldongTheme.textPrimary)
+                                        .cornerRadius(14)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 14)
+                                                .stroke(selected ? BaldongTheme.accentSky : BaldongTheme.border, lineWidth: 1)
+                                        )
                                 }
                             }
-                        }
-                    }
-
-                    HStack {
-                        Text("검색 결과 \(filteredHospitals.count)곳 (전체 \(store.hospitals.count)곳)")
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.textSecondary)
-                        Spacer()
-                        if showMapMode {
-                            Text("핀 터치 후 (i) 버튼으로 상세 확인")
-                                .font(.caption2)
-                                .foregroundColor(BaldongTheme.textSecondary)
                         }
                     }
                 }
@@ -194,207 +108,605 @@ struct HospitalMapView: View {
                 .padding(.vertical, 10)
                 .background(BaldongTheme.background)
 
-                if showMapMode {
-                    BusanHospitalMKMapView(hospitals: filteredHospitals) { hospital in
-                        selectedHospital = hospital
+                Divider()
+
+                if viewMode == 0 {
+                    if filteredHospitals.isEmpty {
+                        VStack(spacing: 10) {
+                            Spacer()
+                            Text("🏥").font(.system(size: 42))
+                            Text("조건에 맞는 병원이 없습니다.")
+                                .font(.subheadline.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Text("검색어나 구/군 필터를 초기화해 보세요.")
+                                .font(.caption)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                            Spacer()
+                        }
+                        .frame(maxWidth: .infinity)
+                        .background(BaldongTheme.background)
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 10) {
+                                ForEach(filteredHospitals) { h in
+                                    HospitalListCard(
+                                        hospital: h,
+                                        onTapDetail: { selectedHospital = h },
+                                        onBook: {
+                                            if isPresentedAsSheet { dismiss() }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + (isPresentedAsSheet ? 0.25 : 0.0)) {
+                                                store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                            .padding(14)
+                        }
+                        .background(BaldongTheme.background)
                     }
-                    .ignoresSafeArea(edges: .bottom)
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 10) {
-                            ForEach(filteredHospitals) { hospital in
-                                HospitalCardRow(hospital: hospital) {
-                                    selectedHospital = hospital
-                                } onBook: {
-                                    store.startBooking(hospital: hospital)
+                    ZStack(alignment: .bottom) {
+                        Map(coordinateRegion: $mapRegion, annotationItems: filteredHospitals) { h in
+                            MapAnnotation(coordinate: CLLocationCoordinate2D(latitude: h.lat, longitude: h.lng)) {
+                                Button {
+                                    selectedHospital = h
+                                    withAnimation {
+                                        mapRegion.center = CLLocationCoordinate2D(latitude: h.lat, longitude: h.lng)
+                                    }
+                                } label: {
+                                    VStack(spacing: 2) {
+                                        Image(systemName: h.is24Hour ? "cross.circle.fill" : "pawprint.circle.fill")
+                                            .font(.title3)
+                                            .foregroundColor(h.is24Hour ? BaldongTheme.accentRed : BaldongTheme.accentSky)
+                                            .background(Circle().fill(Color.white).padding(2))
+                                        Text(h.name)
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(BaldongTheme.textPrimary)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(Color.white.opacity(0.95))
+                                            .cornerRadius(6)
+                                            .lineLimit(1)
+                                    }
                                 }
                             }
                         }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
+                        .ignoresSafeArea(edges: .bottom)
+
+                        if let h = selectedHospital {
+                            HospitalListCard(
+                                hospital: h,
+                                onTapDetail: {},
+                                onBook: {
+                                    if isPresentedAsSheet { dismiss() }
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + (isPresentedAsSheet ? 0.25 : 0.0)) {
+                                        store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
+                                    }
+                                }
+                            )
+                            .padding(14)
+                        }
                     }
-                    .background(BaldongTheme.background)
                 }
             }
-            .background(BaldongTheme.background)
-            .navigationTitle("🏥 부산·양산 병원 (\(store.hospitals.count))")
+            .navigationTitle("🏥 부산·양산 제휴 병원 (186)")
             .navigationBarTitleDisplayMode(.inline)
-            .sheet(item: $selectedHospital) { hospital in
-                HospitalDetailSheet(hospital: hospital) {
+            .toolbar {
+                if isPresentedAsSheet {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("닫기") { dismiss() }
+                    }
+                }
+            }
+            .sheet(item: $selectedHospital) { h in
+                HospitalDetailSheet(hospital: h) {
                     selectedHospital = nil
-                    store.startBooking(hospital: hospital)
+                    if isPresentedAsSheet { dismiss() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
+                    }
                 }
             }
         }
     }
 }
 
-struct HospitalCardRow: View {
+private struct HospitalListCard: View {
     let hospital: HospitalInfo
-    let onTap: () -> Void
+    let onTapDetail: () -> Void
     let onBook: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
+            HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(hospital.region)
-                            .font(.caption2.bold())
+                            .font(.system(size: 10, weight: .bold))
                             .padding(.horizontal, 7)
                             .padding(.vertical, 3)
                             .background(BaldongTheme.softSkyBg)
-                            .foregroundColor(BaldongTheme.accentSky)
+                            .foregroundColor(BaldongTheme.accentSkyDark)
                             .cornerRadius(6)
 
                         if hospital.is24Hour {
-                            Text("24시 응급")
-                                .font(.caption2.bold())
+                            Text("🚨 24시 응급")
+                                .font(.system(size: 10, weight: .bold))
                                 .padding(.horizontal, 7)
                                 .padding(.vertical, 3)
-                                .background(Color.red.opacity(0.12))
+                                .background(BaldongTheme.softRedBg)
                                 .foregroundColor(BaldongTheme.accentRed)
                                 .cornerRadius(6)
                         }
                     }
 
                     Text(hospital.name)
-                        .font(.headline)
+                        .font(.system(size: 15, weight: .heavy))
                         .foregroundColor(BaldongTheme.textPrimary)
                 }
+
                 Spacer()
-                Button(action: onBook) {
-                    Text("동행 예약")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(BaldongTheme.accentOrange)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
+
+                if hospital.telURL != nil {
+                    Button {
+                        PhoneDialHelper.dial(hospital.phone)
+                    } label: {
+                        Image(systemName: "phone.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.white)
+                            .padding(9)
+                            .background(BaldongTheme.accentGreen)
+                            .clipShape(Circle())
+                    }
                 }
             }
 
             Text("📍 \(hospital.address)")
                 .font(.caption)
-                .foregroundColor(BaldongTheme.textSecondary)
+                .foregroundColor(BaldongTheme.textBody)
+                .lineLimit(2)
 
-            HStack(spacing: 12) {
-                if !hospital.phone.isEmpty {
-                    Text("📞 \(hospital.phone)")
+            if !hospital.businessHours.isEmpty {
+                Text("🕒 \(hospital.businessHours)")
+                    .font(.caption2)
+                    .foregroundColor(BaldongTheme.textSecondary)
+                    .lineLimit(1)
+            }
+
+            HStack(spacing: 8) {
+                Button(action: onTapDetail) {
+                    Text("상세 정보")
                         .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.accentSky)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(BaldongTheme.softSlateBg)
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .cornerRadius(10)
                 }
-                if !hospital.parkingInfo.isEmpty {
-                    Text(hospital.parkingInfo)
-                        .font(.caption2)
-                        .foregroundColor(BaldongTheme.textSecondary)
-                        .lineLimit(1)
+
+                Button(action: onBook) {
+                    Text("🚘 이 병원으로 동행 예약")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(BaldongTheme.accentSky)
+                        .foregroundColor(.white)
+                        .cornerRadius(10)
                 }
             }
         }
         .baldongCard()
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
     }
 }
 
-struct HospitalDetailSheet: View {
+private struct HospitalDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
     let hospital: HospitalInfo
     let onBook: () -> Void
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack {
+                        HStack(spacing: 6) {
                             Text(hospital.region)
                                 .font(.caption.bold())
                                 .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, 3)
                                 .background(BaldongTheme.softSkyBg)
-                                .foregroundColor(BaldongTheme.accentSky)
-                                .cornerRadius(8)
-                            Text(hospital.type)
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.accentOrange)
+                                .foregroundColor(BaldongTheme.accentSkyDark)
+                                .cornerRadius(6)
+                            if hospital.is24Hour {
+                                Text("🚨 24시간 응급 진료")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(BaldongTheme.softRedBg)
+                                    .foregroundColor(BaldongTheme.accentRed)
+                                    .cornerRadius(6)
+                            }
                         }
-                        Text(hospital.name)
-                            .font(.title2.bold())
-                            .foregroundColor(BaldongTheme.textPrimary)
-                    }
 
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label(hospital.address, systemImage: "mappin.and.ellipse")
+                        Text(hospital.name)
+                            .font(.title3.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+
+                        Text(hospital.address)
                             .font(.subheadline)
-                        if !hospital.phone.isEmpty {
-                            Label(hospital.phone, systemImage: "phone.fill")
-                                .font(.subheadline.bold())
-                                .foregroundColor(BaldongTheme.accentSky)
-                        }
-                        if !hospital.businessHours.isEmpty {
-                            Divider()
-                            Text("진료 시간")
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.textSecondary)
-                            Text(hospital.businessHours)
-                                .font(.subheadline)
-                                .foregroundColor(BaldongTheme.textPrimary)
-                        }
-                        if !hospital.parkingInfo.isEmpty {
-                            Divider()
-                            Text("주차 안내")
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.textSecondary)
-                            Text(hospital.parkingInfo)
-                                .font(.subheadline)
-                                .foregroundColor(BaldongTheme.textPrimary)
-                        }
+                            .foregroundColor(BaldongTheme.textBody)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .baldongCard()
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        detailRow("📞 전화번호", hospital.phone.isEmpty ? "정보 없음" : hospital.phone)
+                        detailRow("🕒 진료시간", hospital.businessHours.isEmpty ? "병원 문의" : hospital.businessHours)
+                        detailRow("🅿️ 주차 안내", hospital.parkingInfo.isEmpty ? "방문 전 확인" : hospital.parkingInfo)
                         if !hospital.departments.isEmpty {
-                            Divider()
-                            Text("진료 과목")
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.textSecondary)
-                            Text(hospital.departments.joined(separator: " · "))
-                                .font(.subheadline)
-                                .foregroundColor(BaldongTheme.textPrimary)
+                            detailRow("🩺 진료 과목", hospital.departments.joined(separator: ", "))
+                        }
+                        if !hospital.targetSpecies.isEmpty {
+                            detailRow("🐾 진료 대상", hospital.targetSpecies.joined(separator: ", "))
                         }
                     }
                     .baldongCard()
 
                     HStack(spacing: 10) {
-                        if let telURL = hospital.telURL {
-                            Link(destination: telURL) {
-                                Label("전화 걸기", systemImage: "phone.fill")
-                                    .font(.headline)
+                        if hospital.telURL != nil {
+                            Button {
+                                PhoneDialHelper.dial(hospital.phone)
+                            } label: {
+                                Text("📞 전화 걸기")
+                                    .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(BaldongTheme.accentSky)
+                                    .padding(.vertical, 13)
+                                    .background(BaldongTheme.accentGreen)
                                     .foregroundColor(.white)
-                                    .cornerRadius(14)
+                                    .cornerRadius(12)
                             }
                         }
 
-                        Button(action: onBook) {
-                            Label("이 병원 동행 예약", systemImage: "car.fill")
-                                .font(.headline)
+                        Button {
+                            let coord = CLLocationCoordinate2D(latitude: hospital.lat, longitude: hospital.lng)
+                            let placemark = MKPlacemark(coordinate: coord)
+                            let item = MKMapItem(placemark: placemark)
+                            item.name = hospital.name
+                            item.openInMaps()
+                        } label: {
+                            Text("🗺️ 길찾기")
+                                .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(BaldongTheme.accentOrange)
-                                .foregroundColor(.white)
-                                .cornerRadius(14)
+                                .padding(.vertical, 13)
+                                .background(BaldongTheme.softSlateBg)
+                                .foregroundColor(BaldongTheme.textPrimary)
+                                .cornerRadius(12)
                         }
+                    }
+
+                    Button(action: onBook) {
+                        Text("🚘 이 병원으로 발자국동행 예약하기")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(BaldongTheme.accentSky)
+                            .foregroundColor(.white)
+                            .cornerRadius(14)
                     }
                 }
                 .padding(16)
             }
-            .background(BaldongTheme.background)
+            .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("병원 상세 정보")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func detailRow(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.caption.bold())
+                .foregroundColor(BaldongTheme.textSecondary)
+            Text(value)
+                .font(.subheadline)
+                .foregroundColor(BaldongTheme.textPrimary)
+        }
+    }
+}
+
+// MARK: - 동물병원 리스트 체크 선택 시트 (Android 내 반려동물 & 예약 병원 체크 선택 100% 동일)
+struct HospitalPickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let hospitals: [HospitalInfo]
+    let selectedHospitalName: String
+    let onSelect: (HospitalInfo) -> Void
+
+    @State private var searchText: String = ""
+    @State private var selectedDistrict: String = "전체"
+    @State private var only24Hours: Bool = false
+
+    private var districts: [String] {
+        ["전체"] + Array(Set(hospitals.map { $0.region })).sorted()
+    }
+
+    private var filtered: [HospitalInfo] {
+        hospitals.filter { h in
+            let matchDist = selectedDistrict == "전체" || h.region == selectedDistrict
+            let match24 = !only24Hours || h.is24Hour
+            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let matchQ = q.isEmpty ||
+                h.name.localizedCaseInsensitiveContains(q) ||
+                h.address.localizedCaseInsensitiveContains(q) ||
+                h.region.localizedCaseInsensitiveContains(q)
+            return matchDist && match24 && matchQ
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(BaldongTheme.textSecondary)
+                        TextField("병원명, 구/군, 주소로 검색...", text: $searchText)
+                            .font(.subheadline)
+                            .textInputAutocapitalization(.never)
+                            .disableAutocorrection(true)
+                        if !searchText.isEmpty {
+                            Button { searchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundColor(BaldongTheme.textSecondary)
+                            }
+                        }
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.surface)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.warmBrown, lineWidth: 1))
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            Button {
+                                only24Hours.toggle()
+                            } label: {
+                                Text("🚨 24시")
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(only24Hours ? BaldongTheme.accentRed : BaldongTheme.surface)
+                                    .foregroundColor(only24Hours ? .white : BaldongTheme.accentRed)
+                                    .cornerRadius(14)
+                                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.accentRed.opacity(0.6), lineWidth: 1))
+                            }
+
+                            ForEach(districts, id: \.self) { dist in
+                                let isSelected = selectedDistrict == dist
+                                Button {
+                                    selectedDistrict = dist
+                                } label: {
+                                    Text(dist)
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.surface)
+                                        .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
+                                        .cornerRadius(14)
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected ? BaldongTheme.accentSky : BaldongTheme.border, lineWidth: 1))
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(12)
+                .background(BaldongTheme.background)
+
+                Divider()
+
+                List(filtered) { h in
+                    let isChecked = !selectedHospitalName.isEmpty &&
+                        (h.name == selectedHospitalName || selectedHospitalName.contains(h.name))
+                    Button {
+                        onSelect(h)
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                                .font(.title3)
+                                .foregroundColor(isChecked ? BaldongTheme.accentSky : BaldongTheme.border)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(h.name)
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    if h.is24Hour {
+                                        Text("24시")
+                                            .font(.system(size: 10, weight: .bold))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(BaldongTheme.softRedBg)
+                                            .foregroundColor(BaldongTheme.accentRed)
+                                            .cornerRadius(4)
+                                    }
+                                }
+                                Text("\(h.region) · \(h.address)")
+                                    .font(.caption)
+                                    .foregroundColor(BaldongTheme.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .listStyle(.plain)
+            }
+            .navigationTitle("🏥 동물병원 선택 (\(filtered.count))")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 카카오 도로명 주소 검색 시트 (WKWebView + 직접 입력 폴백)
+struct KakaoAddressSearchSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let onSelect: (String, String) -> Void
+
+    @State private var mode: Int = 0 // 0: 카카오 우편번호 검색, 1: 직접 입력
+    @State private var manualRoad: String = "부산광역시 "
+    @State private var manualZip: String = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("입력 방식", selection: $mode) {
+                    Text("🔍 카카오 도로명 검색").tag(0)
+                    Text("✍️ 직접 입력").tag(1)
+                }
+                .pickerStyle(.segmented)
+                .padding(12)
+                .background(BaldongTheme.background)
+
+                if mode == 0 {
+                    KakaoPostcodeWebView { zip, road in
+                        onSelect(zip, road)
+                        dismiss()
+                    }
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("부산·양산 픽업 도로명 주소를 직접 입력해 주세요.")
+                                .font(.caption)
+                                .foregroundColor(BaldongTheme.textSecondary)
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("도로명 주소")
+                                    .font(.caption.bold())
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                TextField("예: 부산광역시 해운대구 센텀중앙로 78", text: $manualRoad)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("우편번호 (선택)")
+                                    .font(.caption.bold())
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                TextField("예: 48058", text: $manualZip)
+                                    .keyboardType(.numberPad)
+                                    .textFieldStyle(.roundedBorder)
+                            }
+
+                            Button {
+                                let clean = manualRoad.trimmingCharacters(in: .whitespacesAndNewlines)
+                                guard !clean.isEmpty else { return }
+                                onSelect(manualZip, clean)
+                                dismiss()
+                            } label: {
+                                Text("이 주소로 적용하기")
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 14)
+                                    .background(BaldongTheme.accentSky)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(12)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    .background(BaldongTheme.background.ignoresSafeArea())
+                }
+            }
+            .navigationTitle("📍 도로명 주소 검색")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct KakaoPostcodeWebView: UIViewRepresentable {
+    let onAddressSelected: (String, String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onAddressSelected: onAddressSelected)
+    }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(context.coordinator, name: "baldongAddress")
+        let webView = WKWebView(frame: .zero, configuration: config)
+        webView.backgroundColor = .white
+
+        let html = """
+        <!DOCTYPE html>
+        <html lang="ko">
+        <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no"/>
+        <style>html,body,#wrap{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#ffffff;}</style>
+        </head>
+        <body>
+        <div id="wrap"></div>
+        <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+        <script>
+        window.onload = function() {
+            if (typeof daum === 'undefined' || !daum.Postcode) {
+                document.getElementById('wrap').innerHTML = '<div style="padding:24px;font-family:sans-serif;color:#475569;text-align:center;">네트워크 연결을 확인하거나 상단의 [직접 입력] 탭을 이용해 주세요.</div>';
+                return;
+            }
+            new daum.Postcode({
+                oncomplete: function(data) {
+                    var road = data.roadAddress || data.jibunAddress || '';
+                    var bname = data.buildingName ? ' (' + data.buildingName + ')' : '';
+                    window.webkit.messageHandlers.baldongAddress.postMessage({
+                        zip: data.zonecode || '',
+                        road: road + bname
+                    });
+                },
+                width: '100%',
+                height: '100%'
+            }).embed(document.getElementById('wrap'));
+        };
+        </script>
+        </body>
+        </html>
+        """
+        webView.loadHTMLString(html, baseURL: URL(string: "https://baldong.com"))
+        return webView
+    }
+
+    func updateUIView(_ uiView: WKWebView, context: Context) {}
+
+    final class Coordinator: NSObject, WKScriptMessageHandler {
+        let onAddressSelected: (String, String) -> Void
+
+        init(onAddressSelected: @escaping (String, String) -> Void) {
+            self.onAddressSelected = onAddressSelected
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "baldongAddress",
+                  let dict = message.body as? [String: Any] else { return }
+            let zip = (dict["zip"] as? String) ?? ""
+            let road = (dict["road"] as? String) ?? ""
+            if !road.isEmpty {
+                DispatchQueue.main.async {
+                    self.onAddressSelected(zip, road)
                 }
             }
         }

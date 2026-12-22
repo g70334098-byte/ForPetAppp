@@ -1,4 +1,51 @@
 import Foundation
+import CryptoKit
+
+// MARK: - 화면 상태 머신 (Android ScreenState 100% 동일)
+enum ScreenState: String {
+    case onboarding
+    case terms
+    case login
+    case signUp
+    case main
+    case driver
+    case admin
+}
+
+// MARK: - 메인 하단 4개 탭 (Android BaldongMainScreen 100% 동일: 홈 / 예약 / 내 반려동물 / 마이페이지)
+enum MainTab: Int, Hashable, CaseIterable {
+    case home = 0
+    case orders = 1
+    case myPet = 2
+    case myPage = 3
+
+    var emoji: String {
+        switch self {
+        case .home: return "🏠"
+        case .orders: return "📅"
+        case .myPet: return "🐾"
+        case .myPage: return "👤"
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .home: return "홈"
+        case .orders: return "예약"
+        case .myPet: return "내 반려동물"
+        case .myPage: return "마이페이지"
+        }
+    }
+
+    var headerTitle: String {
+        switch self {
+        case .home: return "발자국동행"
+        case .orders: return "📅 예약 내역"
+        case .myPet: return "🐾 내 반려동물"
+        case .myPage: return "👤 마이페이지"
+        }
+    }
+}
 
 // MARK: - 186개 부산·양산 제휴/등록 동물병원 모델
 struct HospitalInfo: Identifiable, Codable, Hashable {
@@ -29,10 +76,10 @@ struct HospitalInfo: Identifiable, Codable, Hashable {
 }
 
 // MARK: - 동행 서비스 3가지 트림 (Android 100% 동일)
-enum ServiceTrim: String, CaseIterable, Identifiable {
+enum ServiceTrim: String, CaseIterable, Identifiable, Codable {
     case reserved = "📅 예약 진료 (예약 O)"
-    case walkIn = "🚗 당일 미예약 (예약 X)"
-    case emergency = "🚨 긴급 출동 (최우선)"
+    case walkIn = "🚗 당일 이동 (미예약)"
+    case emergency = "🚨 긴급 출동 (응급)"
 
     var id: String { rawValue }
 
@@ -46,9 +93,9 @@ enum ServiceTrim: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .reserved: return "병원 사전 예약 완료 시 · 기본 동행"
-        case .walkIn: return "현장 접수·대기 포함 당일 동행"
-        case .emergency: return "운영시간(09~19시) 내 최우선 긴급 배차"
+        case .reserved: return "사전 지정 일시 1:1 수석가드 안심 케어"
+        case .walkIn: return "당일 즉시 픽업 & 현장 수속 접수 동행"
+        case .emergency: return "09:00~19:00 운영 | 응급실 연계 최우선 배차"
         }
     }
 
@@ -58,6 +105,12 @@ enum ServiceTrim: String, CaseIterable, Identifiable {
         case .walkIn: return 38_500
         case .emergency: return 55_000
         }
+    }
+
+    static func from(raw: String) -> ServiceTrim {
+        if raw.contains("긴급") { return .emergency }
+        if raw.contains("미예약") || raw.contains("당일") { return .walkIn }
+        return .reserved
     }
 }
 
@@ -80,43 +133,101 @@ enum GuardSlot: String, CaseIterable, Identifiable {
     var defaultGuardName: String {
         switch self {
         case .guard1: return "박찬헌 가드"
-        case .guard2: return "2호차 전담 가드"
-        case .guard3: return "3호차 전담 가드"
+        case .guard2: return "김민수 가드"
+        case .guard3: return "이지은 가드"
         }
     }
 
     var defaultCarPlate: String {
         switch self {
         case .guard1: return "발동 케어카 1호 (부산 38가 5394)"
-        case .guard2: return "발동 케어카 2호 (부산)"
-        case .guard3: return "발동 케어카 3호 (부산)"
+        case .guard2: return "발동 케어카 2호 (부산 42나 7721)"
+        case .guard3: return "발동 케어카 3호 (부산 60수 8888)"
         }
     }
 }
 
-// MARK: - 예약 오더 모델 (Firestore orders 컬렉션 1:1 호환)
+// MARK: - 다중 반려동물 프로필 (Android PetProfile 100% 동일)
+struct PetProfile: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var species: String = "강아지" // "강아지" | "고양이"
+    var name: String = ""
+    var ownerRealName: String = ""
+    var type: String = ""
+    var gender: String = "남아"
+    var neutered: Bool = true
+    var weight: String = ""
+    var hospital: String = ""
+    var symptoms: String = ""
+    var birthMillis: Int64? = nil
+    var petTags: String = ""
+
+    var emoji: String {
+        species.contains("고양이") ? "🐱" : "🐶"
+    }
+
+    var weightDouble: Double {
+        let cleaned = weight.replacingOccurrences(of: "kg", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(cleaned) ?? 4.5
+    }
+
+    var birthDateDisplay: (dateText: String, ageText: String) {
+        guard let millis = birthMillis else {
+            return ("생년월일 미등록", "나이 미등록")
+        }
+        let date = Date(timeIntervalSince1970: Double(millis) / 1000.0)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        f.dateFormat = "yyyy년 MM월 dd일"
+        let cal = Calendar.current
+        let ageComponents = cal.dateComponents([.year], from: date, to: Date())
+        let age = max(0, ageComponents.year ?? 0)
+        return (f.string(from: date), "\(age)살")
+    }
+}
+
+// MARK: - 예약 오더 모델 (Firestore orders 컬렉션 & Android BookingItem 1:1 호환)
 struct BookingItem: Identifiable, Codable, Hashable {
     var id: String
     var userId: String = ""
     var userEmail: String = ""
     var serviceTrim: String = ServiceTrim.reserved.rawValue
     var serviceType: String = "병원 진료 동행"
-    var species: String = "🐶 강아지"
+    var species: String = "강아지"
     var petName: String
     var ownerName: String
     var ownerPhone: String
     var pickupAddress: String
     var hospitalName: String
     var time: String
-    var status: String = "1. 배차 대기 중"
+    var status: String = "예약 확정 (배차 대기)"
     var dispatchStatus: String = "배차 대기"
     var assignedGuardName: String = ""
+    var dispatchRejectReason: String = ""
     var vehicleInfo: String = "발동 케어카 (펫전용차)"
     var symptomNote: String = ""
     var estimatedPrice: String = "33,000원 (가결제)"
     var waitingPackageHours: Int = 0
     var isCompleted: Bool = false
+    var doctorNote: String = ""
+    var prescription: String = ""
+    var bodycamLiveUrl: String = ""
+    var usedPoints: Int = 0
+    var couponId: String = ""
+    var multiPetDiscountAmount: Int = 0
+    var selectedPetList: String = ""
+    var familyPhone: String = ""
+    var petTags: String = ""
+    var vetQuestions: String = ""
+    var vetAnswers: String = ""
     var trackingToken: String = ""
+    var estimatedRoundTripKm: Double = 0.0
+    var distanceSurcharge: Int = 0
+    var proxyConsentAgreed: Bool = false
+    var vetFeeApprovalLimit: String = ""
+    var pickupSafetyChecklist: String = ""
+    var pickupSafetyNote: String = ""
+    var cancelReason: String = ""
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -155,15 +266,107 @@ struct ChatMessage: Identifiable, Codable, Hashable {
     var photoUri: String = ""
 }
 
-// MARK: - 보호자 & 반려동물 로컬 프로필
+// MARK: - 생생 이용 후기 모델 (Android ReviewItem 동일)
+struct ReviewItem: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var authorName: String
+    var petInfo: String
+    var rating: Int
+    var serviceType: String
+    var content: String
+    var dateText: String
+}
+
+// MARK: - 포인트 적립/차감 내역 모델 (Android PointLog 동일)
+struct PointLog: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var title: String
+    var amount: Int
+    var dateText: String
+    var expireDateText: String
+    var isEarned: Bool
+}
+
+// MARK: - 투약 / 예방접종 / 의료 가계부 모델 (Android PetCareAndHospitalScreens 동일)
+struct MedicationItem: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var name: String
+    var time: String
+    var dosage: String
+    var note: String = ""
+    var isTaken: Bool = false
+}
+
+struct VaccineScheduleItem: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var vaccineName: String
+    var targetDate: String
+    var cycle: String
+    var dDay: Int
+    var description: String
+    var isCompleted: Bool = false
+}
+
+struct PetExpenseItem: Identifiable, Codable, Hashable {
+    var id: String = UUID().uuidString
+    var title: String
+    var category: String = "🏥 병원 진료비"
+    var amount: Int
+    var dateText: String
+    var hospitalOrStore: String
+    var note: String = ""
+}
+
+// MARK: - 1초 재예약 / 원터치 프리필 모델
+struct QuickBookingPrefill: Equatable {
+    var hospitalName: String = ""
+    var pickupAddress: String = ""
+    var pickupDetailAddress: String = ""
+    var symptomNote: String = ""
+    var trim: ServiceTrim = .reserved
+    var bannerMessage: String = ""
+}
+
+// MARK: - 보호자 & 계정 프로필 (Android PersistentStorageManager 호환)
 struct GuardianProfile: Codable {
+    var userId: String = ""
+    var userEmail: String = ""
+    var provider: String = "iOS"
     var ownerName: String = ""
     var ownerPhone: String = ""
-    var pickupAddress: String = "부산광역시 "
-    var petName: String = ""
-    var species: String = "🐶 강아지"
-    var petWeightKg: Double = 4.5
-    var userEmail: String = ""
+    var pickupAddress: String = ""
+    var detailAddress: String = ""
+    var points: Int = 1000
+    var referralCode: String = ""
+    var pushEnabled: Bool = true
+    var isLargeFontMode: Bool = false
+    var lastRouletteDate: String = ""
+    var referralRedeemed: Bool = false
+    var storeReviewClaimed: Bool = false
+}
+
+// MARK: - 가드 SOS 알림 모델 (Admin Dashboard 연동)
+struct GuardSosAlertItem: Identifiable, Hashable {
+    let id: String
+    let guardName: String
+    let carPlate: String
+    let reason: String
+    let lat: Double
+    let lng: Double
+    let status: String
+    let createdAt: Int64
+}
+
+// MARK: - 가드 실시간 위치 모델
+struct GuardLiveLocation: Identifiable, Hashable {
+    let id: String
+    let guardName: String
+    let carPlate: String
+    let lat: Double
+    let lng: Double
+    let isOnline: Bool
+    let status: String
+    let updatedAt: Int64
 }
 
 // MARK: - 요금 계산 엔진 (Android BookingPricingEngine.kt 100% 동일)
@@ -172,7 +375,14 @@ struct PriceBreakdown {
     let multiPetAddOn: Int
     let waitingPackagePrice: Int
     let weightSurcharge: Int
+    let distanceSurcharge: Int
+    let couponDiscount: Int
+    let appliedPoints: Int
     let finalPayableAmount: Int
+
+    var grossTotal: Int {
+        basePrice + multiPetAddOn + waitingPackagePrice + weightSurcharge + distanceSurcharge
+    }
 }
 
 enum BookingPricingEngine {
@@ -190,7 +400,7 @@ enum BookingPricingEngine {
         case ...5.0: return "5.0kg 이하 (+0원)"
         case ...8.0: return "5.1~8.0kg (+3,000원)"
         case ...12.0: return "8.1~12.0kg (+5,000원)"
-        default: return "12.1kg 이상 (+10,000원)"
+        default: return "12.1kg 이상 (+10,000원 중·대형견)"
         }
     }
 
@@ -198,7 +408,11 @@ enum BookingPricingEngine {
         trim: ServiceTrim,
         petCount: Int,
         waitingPackageHours: Int,
-        petWeightKg: Double
+        petWeightKg: Double,
+        distanceSurcharge: Int = 0,
+        couponDiscount: Int = 0,
+        requestedPoints: Int = 0,
+        availablePoints: Int = 0
     ) -> PriceBreakdown {
         let base = trim.basePrice
         let extraPets = max(0, petCount - 1)
@@ -211,12 +425,23 @@ enum BookingPricingEngine {
         default: waiting = 0
         }
         let weight = weightSurcharge(for: petWeightKg)
+        let safeDist = max(0, distanceSurcharge)
+        let gross = base + multiPet + waiting + weight + safeDist
+        let safeCoupon = min(max(0, couponDiscount), gross)
+        let afterCoupon = max(0, gross - safeCoupon)
+        let maxUsable = min(max(0, availablePoints), afterCoupon)
+        let safePoints = min(max(0, requestedPoints), maxUsable)
+        let finalPayable = max(0, afterCoupon - safePoints)
+
         return PriceBreakdown(
             basePrice: base,
             multiPetAddOn: multiPet,
             waitingPackagePrice: waiting,
             weightSurcharge: weight,
-            finalPayableAmount: base + multiPet + waiting + weight
+            distanceSurcharge: safeDist,
+            couponDiscount: safeCoupon,
+            appliedPoints: safePoints,
+            finalPayableAmount: finalPayable
         )
     }
 
@@ -229,6 +454,142 @@ enum BookingPricingEngine {
         let started = ["출발", "픽업", "도착", "진료", "이동", "귀가", "수락", "배차 확정"]
         if started.contains(where: { order.status.contains($0) }) { return false }
         return order.status.contains("대기") || order.status.contains("접수") || order.status == "예약 확정 (배차 완료)"
+    }
+}
+
+// MARK: - 관리자 / 가드 Salted SHA-256 인증 헬퍼 (Android AuthSecurityHelper.kt 100% 동일)
+struct GuardAccountProfile: Identifiable, Hashable {
+    var id: String
+    var loginIds: [String]
+    var name: String
+    var title: String
+    var phone: String
+    var plateNumber: String
+    var vehicleLabel: String
+    var passwordHash: String = ""
+    var customPinPlain: String = ""
+    var isDeleted: Bool = false
+}
+
+enum AuthSecurityHelper {
+    static let officialSupportPhone = "010-3786-5394"
+    static let officialSupportHours = "연중무휴 09:00 ~ 19:00"
+    private static let authSalt = "BaldongAuthSalt#2026!"
+
+    private static let adminAccounts: [(id: String, name: String, hash: String)] = [
+        ("k7turbo", "최지훈 대표님", "0377f16aa9957625571631b4d985d5d55aee1ff5c88e72b62919e21c5952a0f7"),
+        ("seonha2525", "이선하 대표님", "68d1c21af0e9fff5ecc1482d35e95a79563000493346681556984bafa7137b9b")
+    ]
+
+    private static let guardCommonHash = "9c737949e0aaadf077b21f76be89408f24804bbb99893b4dff9533c4614c7642"
+
+    static var guardDirectory: [GuardAccountProfile] = [
+        GuardAccountProfile(
+            id: "guard1",
+            loginIds: ["driver", "guard1"],
+            name: "박찬헌 가드",
+            title: "발자국동행 전담 케어 가드 1호",
+            phone: officialSupportPhone,
+            plateNumber: "부산 38가 5394",
+            vehicleLabel: "발동 케어카 1호 (부산 38가 5394)"
+        ),
+        GuardAccountProfile(
+            id: "guard2",
+            loginIds: ["guard2"],
+            name: "김민수 가드",
+            title: "발자국동행 전담 케어 가드 2호",
+            phone: officialSupportPhone,
+            plateNumber: "부산 42나 7721",
+            vehicleLabel: "발동 케어카 2호 (부산 42나 7721)"
+        ),
+        GuardAccountProfile(
+            id: "guard3",
+            loginIds: ["guard3"],
+            name: "이지은 가드",
+            title: "발자국동행 전담 케어 가드 3호",
+            phone: officialSupportPhone,
+            plateNumber: "부산 60수 8888",
+            vehicleLabel: "발동 케어카 3호 (부산 60수 8888)"
+        )
+    ]
+
+    static func sha256Salted(keyId: String, password: String) -> String {
+        let raw = "\(authSalt)|\(keyId)|\(password)"
+        let digest = SHA256.hash(data: Data(raw.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func verifyAdmin(id: String, password: String) -> String? {
+        let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPw = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let account = adminAccounts.first(where: { $0.id == cleanId }) else { return nil }
+        return sha256Salted(keyId: cleanId, password: cleanPw) == account.hash ? account.name : nil
+    }
+
+    static func verifyGuard(id: String, password: String) -> GuardAccountProfile? {
+        let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPw = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanId.isEmpty, !cleanPw.isEmpty else { return nil }
+
+        guard let profile = guardDirectory.first(where: { g in
+            g.id.caseInsensitiveCompare(cleanId) == .orderedSame ||
+            g.loginIds.contains(where: { $0.caseInsensitiveCompare(cleanId) == .orderedSame })
+        }) else { return nil }
+
+        if !profile.passwordHash.isEmpty {
+            let perGuard = sha256Salted(keyId: cleanId.lowercased(), password: cleanPw)
+            let common = sha256Salted(keyId: "guard_common", password: cleanPw)
+            if profile.passwordHash == perGuard || profile.passwordHash == common {
+                return profile
+            }
+        }
+        if !profile.customPinPlain.isEmpty && profile.customPinPlain == cleanPw {
+            return profile
+        }
+        if sha256Salted(keyId: "guard_common", password: cleanPw) == guardCommonHash {
+            return profile
+        }
+        return nil
+    }
+
+    static func resolveGuardForBooking(assignedGuardName: String, vehicleInfo: String) -> GuardAccountProfile {
+        let cleanName = assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanName.isEmpty {
+            let shortClean = cleanName.replacingOccurrences(of: "가드", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if let found = guardDirectory.first(where: { g in
+                let gShort = g.name.replacingOccurrences(of: "가드", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+                return g.name == cleanName || (!gShort.isEmpty && (cleanName.contains(gShort) || gShort.contains(shortClean)))
+            }) {
+                return found
+            }
+        }
+        return guardDirectory.first!
+    }
+
+    static func mergeCloudGuards(_ cloudGuards: [GuardAccountProfile]) {
+        guard !cloudGuards.isEmpty else { return }
+        var merged = guardDirectory
+        for cloud in cloudGuards {
+            if cloud.isDeleted {
+                merged.removeAll { $0.id.caseInsensitiveCompare(cloud.id) == .orderedSame }
+                continue
+            }
+            if let idx = merged.firstIndex(where: { $0.id.caseInsensitiveCompare(cloud.id) == .orderedSame }) {
+                var base = merged[idx]
+                if !cloud.name.isEmpty { base.name = cloud.name }
+                if !cloud.phone.isEmpty { base.phone = cloud.phone }
+                if !cloud.plateNumber.isEmpty {
+                    base.plateNumber = cloud.plateNumber
+                    base.vehicleLabel = "발동 케어카 (\(cloud.plateNumber))"
+                }
+                if !cloud.passwordHash.isEmpty { base.passwordHash = cloud.passwordHash }
+                if !cloud.customPinPlain.isEmpty { base.customPinPlain = cloud.customPinPlain }
+                merged[idx] = base
+            } else if !cloud.name.isEmpty {
+                merged.append(cloud)
+            }
+        }
+        guardDirectory = merged
     }
 }
 

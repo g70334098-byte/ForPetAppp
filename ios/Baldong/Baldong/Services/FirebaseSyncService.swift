@@ -10,10 +10,7 @@ import FirebaseAuth
 import FirebaseFirestore
 #endif
 
-/// Firebase(forpetapp-c603e) 실시간 연동 서비스
-/// - GoogleService-Info.plist가 번들에 포함되면 자동으로 Firebase가 활성화되어
-///   안드로이드 앱 · gate96 관리자 페이지 · track.html과 100% 실시간 동기화됩니다.
-/// - GoogleService-Info.plist 추가 전에도 크래시 없이 로컬 미리보기 모드로 안전하게 동작합니다.
+/// Firebase(forpetapp-c603e) 실시간 연동 서비스 (Android FirebaseSyncManager.kt 1:1 호환)
 final class FirebaseSyncService {
     static let shared = FirebaseSyncService()
 
@@ -23,6 +20,9 @@ final class FirebaseSyncService {
     #if canImport(FirebaseFirestore)
     private var ordersListener: ListenerRegistration?
     private var chatListener: ListenerRegistration?
+    private var guardLiveListener: ListenerRegistration?
+    private var allGuardsListener: ListenerRegistration?
+    private var sosListener: ListenerRegistration?
     #endif
 
     private init() {}
@@ -64,6 +64,24 @@ final class FirebaseSyncService {
         #endif
     }
 
+    func signInStaffEmail(_ email: String, password: String, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseAuth)
+        guard isConfigured else {
+            completion(true)
+            return
+        }
+        Auth.auth().signIn(withEmail: email, password: password) { result, _ in
+            if result != nil {
+                completion(true)
+            } else {
+                self.ensureAnonymousSession { _ in completion(true) }
+            }
+        }
+        #else
+        completion(true)
+        #endif
+    }
+
     // MARK: - 1. 오더 실시간 수신 (orders)
     func listenToOrders(onUpdate: @escaping ([BookingItem]) -> Void) {
         #if canImport(FirebaseFirestore)
@@ -89,22 +107,41 @@ final class FirebaseSyncService {
                             userEmail: (d["userEmail"] as? String) ?? "",
                             serviceTrim: (d["serviceTrim"] as? String) ?? ServiceTrim.reserved.rawValue,
                             serviceType: (d["serviceType"] as? String) ?? "병원 진료 동행",
-                            species: (d["species"] as? String) ?? "🐶 강아지",
+                            species: (d["species"] as? String) ?? "강아지",
                             petName: petName,
                             ownerName: (d["ownerName"] as? String) ?? "보호자님",
                             ownerPhone: (d["ownerPhone"] as? String) ?? "",
                             pickupAddress: (d["pickupAddress"] as? String) ?? "",
                             hospitalName: hospitalName,
                             time: (d["time"] as? String) ?? "시간 미정",
-                            status: (d["status"] as? String) ?? "1. 배차 대기 중",
+                            status: (d["status"] as? String) ?? "예약 확정 (배차 대기)",
                             dispatchStatus: (d["dispatchStatus"] as? String) ?? "배차 대기",
                             assignedGuardName: (d["assignedGuardName"] as? String) ?? "",
+                            dispatchRejectReason: (d["dispatchRejectReason"] as? String) ?? "",
                             vehicleInfo: (d["vehicleInfo"] as? String) ?? "발동 케어카 (펫전용차)",
                             symptomNote: (d["symptomNote"] as? String) ?? "",
-                            estimatedPrice: (d["estimatedPrice"] as? String) ?? "33,000원",
+                            estimatedPrice: (d["estimatedPrice"] as? String) ?? "33,000원 (가결제)",
                             waitingPackageHours: (d["waitingPackageHours"] as? Int) ?? 0,
                             isCompleted: (d["isCompleted"] as? Bool) ?? false,
+                            doctorNote: (d["doctorNote"] as? String) ?? "",
+                            prescription: (d["prescription"] as? String) ?? "",
+                            bodycamLiveUrl: (d["bodycamLiveUrl"] as? String) ?? "",
+                            usedPoints: (d["usedPoints"] as? Int) ?? 0,
+                            couponId: (d["couponId"] as? String) ?? "",
+                            multiPetDiscountAmount: (d["multiPetDiscountAmount"] as? Int) ?? 0,
+                            selectedPetList: (d["selectedPetList"] as? String) ?? "",
+                            familyPhone: (d["familyPhone"] as? String) ?? "",
+                            petTags: (d["petTags"] as? String) ?? "",
+                            vetQuestions: (d["vetQuestions"] as? String) ?? "",
+                            vetAnswers: (d["vetAnswers"] as? String) ?? "",
                             trackingToken: (d["trackingToken"] as? String) ?? "",
+                            estimatedRoundTripKm: (d["estimatedRoundTripKm"] as? Double) ?? 0.0,
+                            distanceSurcharge: (d["distanceSurcharge"] as? Int) ?? 0,
+                            proxyConsentAgreed: (d["proxyConsentAgreed"] as? Bool) ?? false,
+                            vetFeeApprovalLimit: (d["vetFeeApprovalLimit"] as? String) ?? "",
+                            pickupSafetyChecklist: (d["pickupSafetyChecklist"] as? String) ?? "",
+                            pickupSafetyNote: (d["pickupSafetyNote"] as? String) ?? "",
+                            cancelReason: (d["cancelReason"] as? String) ?? "",
                             createdAt: createdAt,
                             updatedAt: updatedAt
                         )
@@ -148,6 +185,12 @@ final class FirebaseSyncService {
                 "estimatedPrice": order.estimatedPrice,
                 "waitingPackageHours": order.waitingPackageHours,
                 "isCompleted": order.isCompleted,
+                "usedPoints": order.usedPoints,
+                "selectedPetList": order.selectedPetList,
+                "petTags": order.petTags,
+                "vetQuestions": order.vetQuestions,
+                "proxyConsentAgreed": order.proxyConsentAgreed,
+                "vetFeeApprovalLimit": order.vetFeeApprovalLimit,
                 "trackingToken": token,
                 "createdAt": order.createdAt > 0 ? order.createdAt : now,
                 "updatedAt": now
@@ -181,7 +224,7 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 3. 오더 상태 / 배차 수락 / 취소 업데이트 (orders + public_tracking 동시 반영)
+    // MARK: - 3. 오더 상태 / 배차 수락 / 예약 수정 / 취소 업데이트
     func updateOrderStatus(
         order: BookingItem,
         newStatus: String,
@@ -245,7 +288,178 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 4. 1:1 안심톡 채팅 실시간 송수신 (orders/{orderId}/chats)
+    func updateOrderDetails(_ order: BookingItem, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let patch: [String: Any] = [
+                "hospitalName": order.hospitalName,
+                "time": order.time,
+                "pickupAddress": order.pickupAddress,
+                "symptomNote": order.symptomNote,
+                "updatedAt": now
+            ]
+            Firestore.firestore().collection("orders").document(order.id).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    // MARK: - 4. 회원 프로필 / 포인트 Cloud Firestore users 동기화 (Android 100% 동일)
+    func checkUserExists(userId: String, completion: @escaping (Bool, [String: Any]?) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, !userId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            completion(false, nil)
+            return
+        }
+        ensureAnonymousSession { _ in
+            Firestore.firestore().collection("users").document(userId.trimmingCharacters(in: .whitespacesAndNewlines))
+                .getDocument { snap, _ in
+                    if let snap = snap, snap.exists, let data = snap.data() {
+                        completion(true, data)
+                    } else {
+                        completion(false, nil)
+                    }
+                }
+        }
+        #else
+        completion(false, nil)
+        #endif
+    }
+
+    func syncUserProfile(
+        profile: GuardianProfile,
+        petSummary: String = "",
+        syncPoints: Bool = false,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion?(false)
+            return
+        }
+        let targetId = (!profile.userId.isEmpty ? profile.userId : (!profile.userEmail.isEmpty ? profile.userEmail : profile.ownerPhone))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !targetId.isEmpty else {
+            completion?(false)
+            return
+        }
+        ensureAnonymousSession { uid in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            var data: [String: Any] = [
+                "userId": targetId,
+                "role": "USER",
+                "authUid": uid ?? "",
+                "ownerAuthUid": uid ?? "",
+                "provider": profile.provider.isEmpty ? "iOS" : profile.provider,
+                "lastLoginAt": now,
+                "updatedAt": now
+            ]
+            if !profile.ownerName.isEmpty {
+                data["name"] = profile.ownerName
+                data["ownerRealName"] = profile.ownerName
+            }
+            if !profile.ownerPhone.isEmpty { data["phone"] = profile.ownerPhone }
+            if !profile.userEmail.isEmpty { data["email"] = profile.userEmail }
+            if !profile.referralCode.isEmpty { data["referralCode"] = profile.referralCode }
+            data["address"] = profile.pickupAddress
+            data["detailAddress"] = profile.detailAddress
+            data["fullAddress"] = "\(profile.pickupAddress) \(profile.detailAddress)".trimmingCharacters(in: .whitespacesAndNewlines)
+            if !petSummary.isEmpty {
+                data["pet"] = petSummary
+                data["petSummary"] = petSummary
+            }
+            if syncPoints {
+                data["points"] = profile.points
+                data["points_ts"] = now
+            }
+            Firestore.firestore().collection("users").document(targetId)
+                .setData(data, merge: true) { err in
+                    completion?(err == nil)
+                }
+        }
+        #else
+        completion?(false)
+        #endif
+    }
+
+    func syncUserPoints(userId: String, newPoints: Int) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, !userId.isEmpty else { return }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            Firestore.firestore().collection("users").document(userId).setData([
+                "points": newPoints,
+                "points_ts": now,
+                "updatedAt": now
+            ], merge: true)
+        }
+        #endif
+    }
+
+    func deleteUserAccount(userId: String, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, !userId.isEmpty else {
+            completion(true)
+            return
+        }
+        ensureAnonymousSession { _ in
+            Firestore.firestore().collection("users").document(userId).delete { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(true)
+        #endif
+    }
+
+    // MARK: - 5. 가드 계정 목록 동기화 (guard_accounts)
+    func fetchGuardAccountsOnce(completion: @escaping () -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion()
+            return
+        }
+        ensureAnonymousSession { _ in
+            Firestore.firestore().collection("guard_accounts").getDocuments { snap, _ in
+                if let docs = snap?.documents {
+                    let parsed: [GuardAccountProfile] = docs.map { doc in
+                        let d = doc.data()
+                        let name = (d["name"] as? String) ?? ""
+                        let plate = (d["plateNumber"] as? String) ?? (d["carPlate"] as? String) ?? ""
+                        let phone = (d["phone"] as? String) ?? AuthSecurityHelper.officialSupportPhone
+                        let accountId = (d["accountId"] as? String) ?? doc.documentID
+                        return GuardAccountProfile(
+                            id: doc.documentID,
+                            loginIds: [doc.documentID, accountId].filter { !$0.isEmpty },
+                            name: name,
+                            title: (d["title"] as? String) ?? "발자국동행 전담 케어 가드",
+                            phone: phone,
+                            plateNumber: plate,
+                            vehicleLabel: plate.isEmpty ? "발동 케어카" : "발동 케어카 (\(plate))",
+                            passwordHash: (d["passwordHash"] as? String) ?? "",
+                            customPinPlain: (d["customPinPlain"] as? String) ?? (d["pin"] as? String) ?? "",
+                            isDeleted: (d["isDeleted"] as? Bool) ?? false
+                        )
+                    }
+                    AuthSecurityHelper.mergeCloudGuards(parsed)
+                }
+                completion()
+            }
+        }
+        #else
+        completion()
+        #endif
+    }
+
+    // MARK: - 6. 1:1 안심톡 채팅 실시간 송수신 (orders/{orderId}/chats)
     func listenToChats(orderId: String, onUpdate: @escaping ([ChatMessage]) -> Void) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
@@ -312,7 +526,7 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 5. 다중 가드(1·2·3호차) 실시간 GPS 송출 (guard_live — Android v1.0.286 100% 동일 계약)
+    // MARK: - 7. 다중 가드 실시간 GPS 송출 & 수신 (guard_live)
     func publishGuardGps(
         slot: GuardSlot,
         guardName: String,
@@ -337,15 +551,12 @@ final class FirebaseSyncService {
                 "updatedAt": now
             ]
             let batch = db.batch()
-            // 1) 슬롯 문서 (guard1 / guard2 / guard3) -> gate96 다중 가드 핀 독립 이동
             batch.setData(payload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
-            // 2) 이름 기반 문서 (guard_{name}) -> track.html 가족 추적 페이지 연동
             let sanitized = guardName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: " ", with: "_")
             if !sanitized.isEmpty {
                 batch.setData(payload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
             }
-            // 3) 1호차만 레거시 ray_care_car 미러링 (2·3호차 덮어쓰기 방지)
             if slot == .guard1 {
                 batch.setData(payload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
             }
@@ -354,7 +565,70 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 6. 현장 응급 SOS 발신 (guard_sos_alerts -> gate96 경고음 & 배너 즉시 수신)
+    func listenToGuardGps(guardName: String, onUpdate: @escaping (GuardLiveLocation) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.guardLiveListener?.remove()
+            let clean = guardName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "_")
+            let docId = clean.isEmpty ? "ray_care_car" : "guard_\(clean)"
+            self.guardLiveListener = Firestore.firestore().collection("guard_live").document(docId)
+                .addSnapshotListener { snap, _ in
+                    if let d = snap?.data() {
+                        onUpdate(GuardLiveLocation(
+                            id: docId,
+                            guardName: (d["guardName"] as? String) ?? (guardName.isEmpty ? "박찬헌 가드" : guardName),
+                            carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
+                            lat: (d["lat"] as? Double) ?? 35.1576,
+                            lng: (d["lng"] as? Double) ?? 129.0591,
+                            isOnline: (d["isOnline"] as? Bool) ?? true,
+                            status: (d["status"] as? String) ?? "🟢 LIVE 운행",
+                            updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
+                        ))
+                    }
+                }
+        }
+        #endif
+    }
+
+    func detachGuardGpsListener() {
+        #if canImport(FirebaseFirestore)
+        guardLiveListener?.remove()
+        guardLiveListener = nil
+        #endif
+    }
+
+    func listenToAllLiveGuards(onUpdate: @escaping ([GuardLiveLocation]) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.allGuardsListener?.remove()
+            self.allGuardsListener = Firestore.firestore().collection("guard_live")
+                .addSnapshotListener { snap, _ in
+                    guard let docs = snap?.documents else { return }
+                    let list: [GuardLiveLocation] = docs.compactMap { doc in
+                        if doc.documentID == "ray_care_car" { return nil }
+                        let d = doc.data()
+                        return GuardLiveLocation(
+                            id: doc.documentID,
+                            guardName: (d["guardName"] as? String) ?? doc.documentID,
+                            carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
+                            lat: (d["lat"] as? Double) ?? 35.1576,
+                            lng: (d["lng"] as? Double) ?? 129.0591,
+                            isOnline: (d["isOnline"] as? Bool) ?? false,
+                            status: (d["status"] as? String) ?? "대기",
+                            updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
+                        )
+                    }
+                    onUpdate(list)
+                }
+        }
+        #endif
+    }
+
+    // MARK: - 8. 현장 응급 SOS 발신 & 수신 (guard_sos_alerts)
     func sendGuardSosAlert(
         guardName: String,
         carPlate: String,
@@ -387,6 +661,34 @@ final class FirebaseSyncService {
         }
         #else
         completion(false)
+        #endif
+    }
+
+    func listenToSosAlerts(onUpdate: @escaping ([GuardSosAlertItem]) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.sosListener?.remove()
+            self.sosListener = Firestore.firestore().collection("guard_sos_alerts")
+                .addSnapshotListener { snap, _ in
+                    guard let docs = snap?.documents else { return }
+                    let list: [GuardSosAlertItem] = docs.map { doc in
+                        let d = doc.data()
+                        return GuardSosAlertItem(
+                            id: (d["id"] as? String) ?? doc.documentID,
+                            guardName: (d["guardName"] as? String) ?? "전담 가드",
+                            carPlate: (d["carPlate"] as? String) ?? "",
+                            reason: (d["reason"] as? String) ?? "현장 SOS 호출",
+                            lat: (d["lat"] as? Double) ?? 0,
+                            lng: (d["lng"] as? Double) ?? 0,
+                            status: (d["status"] as? String) ?? "긴급 접수",
+                            createdAt: (d["createdAt"] as? Int64) ?? Int64((d["createdAt"] as? Double) ?? 0)
+                        )
+                    }.sorted { $0.createdAt > $1.createdAt }
+                    onUpdate(list)
+                }
+        }
         #endif
     }
 }
