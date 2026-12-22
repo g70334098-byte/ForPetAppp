@@ -185,7 +185,23 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         provider: String,
         points: Int? = nil
     ) {
-        profile.userId = userId
+        let previousUserId = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let incomingUserId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !previousUserId.isEmpty && previousUserId.caseInsensitiveCompare(incomingUserId) != .orderedSame {
+            // 다른 계정으로 전환 시 이전 계정의 로컬 개인정보·반려동물·포인트 내역이 새 계정에 혼입되지 않도록 완전 초기화
+            profile = GuardianProfile()
+            pets = []
+            pointLogs = []
+            medications = []
+            vaccines = []
+            expenses = []
+            favoriteHospitals = []
+            favoriteAddresses = []
+            ensureDefaults()
+            saveAllLocal()
+        }
+
+        profile.userId = incomingUserId
         profile.userEmail = email
         if !ownerName.isEmpty { profile.ownerName = ownerName }
         if !phone.isEmpty { profile.ownerPhone = phone }
@@ -194,7 +210,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         profile.provider = provider
         if let p = points { profile.points = p }
         if profile.referralCode.isEmpty {
-            profile.referralCode = generateReferralCode(seed: userId)
+            profile.referralCode = generateReferralCode(seed: incomingUserId)
         }
         saveProfile(syncCloud: true, syncPoints: points != nil)
         UserDefaults.standard.set(true, forKey: kLoggedIn)
@@ -226,6 +242,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         isAdminUser = false
         loggedGuardProfile = nil
         selectedTab = .home
+        FirebaseSyncService.shared.signOutAuth()
         currentScreen = .login
     }
 

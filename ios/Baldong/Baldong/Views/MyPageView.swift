@@ -46,10 +46,16 @@ struct MyPageView: View {
         }
         .background(BaldongTheme.background)
         .onAppear {
-            ownerName = store.profile.ownerName
-            ownerPhone = store.profile.ownerPhone
-            pickupAddress = store.profile.pickupAddress
-            detailAddress = store.profile.detailAddress
+            syncProfileFields()
+        }
+        .onChange(of: store.profile.userId) { _ in
+            syncProfileFields()
+        }
+        .onChange(of: store.profile.ownerName) { _ in
+            syncProfileFields()
+        }
+        .onChange(of: store.profile.pickupAddress) { _ in
+            syncProfileFields()
         }
         .sheet(isPresented: $showAddressSearch) {
             KakaoAddressSearchSheet { zip, road in
@@ -75,6 +81,13 @@ struct MyPageView: View {
         } message: {
             Text("보유 포인트(\(BaldongTheme.formatPoints(store.profile.points)))와 계정·예약·반려동물 데이터가 모두 영구 파기되며 복구할 수 없습니다.")
         }
+    }
+
+    private func syncProfileFields() {
+        ownerName = store.profile.ownerName
+        ownerPhone = store.profile.ownerPhone
+        pickupAddress = store.profile.pickupAddress
+        detailAddress = store.profile.detailAddress
     }
 
     // MARK: - Card 1: 👤 프로필 및 회원 정보 설정 (Android 1:1)

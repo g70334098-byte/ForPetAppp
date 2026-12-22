@@ -69,6 +69,7 @@ struct BookingView: View {
     @State private var showExpandedRouteMap: Bool = false
     @State private var showPaymentGatewaySheet: Bool = false
     @State private var errorAlert: String? = nil
+    @State private var didPrefill: Bool = false
 
     private let geocoder = CLGeocoder()
 
@@ -1214,6 +1215,9 @@ struct BookingView: View {
                 detailBullet("• 보호자 정보: \(ownerName) (\(ownerPhone))", color: BaldongTheme.accentSlate)
                 detailBullet("• 방문 병원: \(finalHospital) \(reservationTag)", color: BaldongTheme.textPrimary, bold: true)
                 detailBullet("• 픽업 일시: \(formattedBookingDateTime)", color: BaldongTheme.accentSky, bold: true)
+                if selectedTrim == .reserved {
+                    detailBullet("• 병원 진료 예약 시각: \(selectedHospitalSlot)", color: BaldongTheme.accentTealDark, bold: true)
+                }
                 detailBullet("• 픽업 위치: \(fullAddr.isEmpty ? "보호자 자택" : fullAddr)", color: BaldongTheme.accentSlate)
                 detailBullet("• 자택 출입: \(resolvedEntrySummary)", color: BaldongTheme.accentSky)
                 detailBullet("• 목적/과목: \(purposeStr) | \(selectedDepartment) (\(symptomStr))", color: BaldongTheme.textBody)
@@ -1773,6 +1777,8 @@ struct BookingView: View {
     }
 
     private func prefillFromStore() {
+        guard !didPrefill else { return }
+        didPrefill = true
         selectedTrim = store.selectedTrimForBooking
         let active = store.activePet
         selectedPetIds = [active.id]
@@ -1838,6 +1844,10 @@ struct BookingView: View {
             errorAlert = "📞 보호자 연락처를 입력해 주세요."
             return
         }
+        if homeEntryType.contains("도어락") && doorlockPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            errorAlert = "🔐 비대면 도어락 출입을 선택하셨습니다. 일회용 비밀번호를 입력해 주세요."
+            return
+        }
         withAnimation { bookingStep = 2 }
     }
 
@@ -1874,7 +1884,8 @@ struct BookingView: View {
         let modeTag = pgResult.isSandbox ? "미결제테스트(0원)" : "실결제승인"
         let detailSuffix = pgResult.detailLabel.isEmpty ? "" : " (\(pgResult.detailLabel))"
         let pgNote = " | 💳 [PG결제:\(pgResult.providerDisplayName)\(detailSuffix) · \(modeTag) | 주문번호:\(pgResult.orderId) | 결제키:\(pgResult.paymentKey)]"
-        let combinedNote = "📍 주소: \(fullAddr) | 목적: \(resolvedPurposeSummary) | 과목: \(selectedDepartment) (\(symptomStr)) | \(resolvedEntrySummary)"
+        let hospitalSlotNote = selectedTrim == .reserved ? " | 🏥 병원 예약시각: \(selectedHospitalSlot)" : ""
+        let combinedNote = "📍 주소: \(fullAddr)\(hospitalSlotNote) | 목적: \(resolvedPurposeSummary) | 과목: \(selectedDepartment) (\(symptomStr)) | \(resolvedEntrySummary)"
             + (customSymptomNote.isEmpty ? "" : " | 메모: \(customSymptomNote)")
             + insuranceNote
             + distNote
@@ -1886,6 +1897,13 @@ struct BookingView: View {
             ? "[\(selectedPaymentMethod) · 미결제] \(BaldongTheme.formatWon(breakdown.finalPayableAmount))"
             : "[\(selectedPaymentMethod)] \(BaldongTheme.formatWon(breakdown.finalPayableAmount))"
 
+        let cleanPetName = String(petName.trimmingCharacters(in: .whitespaces).prefix(58))
+        let cleanOwnerRaw = "\(ownerName.trimmingCharacters(in: .whitespaces)) (\(ownerPhone.trimmingCharacters(in: .whitespaces)))"
+        let cleanOwnerName = String(cleanOwnerRaw.prefix(58))
+        let cleanOwnerPhone = String(ownerPhone.trimmingCharacters(in: .whitespaces).prefix(28))
+        let cleanPickupAddr = String(fullAddr.prefix(235))
+        let cleanHospitalName = String(hospital.name.prefix(118))
+
         let newOrder = BookingItem(
             id: orderId,
             userId: store.profile.userId,
@@ -1893,11 +1911,11 @@ struct BookingView: View {
             serviceTrim: selectedTrim.rawValue,
             serviceType: selectedTrim == .emergency ? "🚨 긴급 응급 출동" : (selectedTrim == .walkIn ? "🚗 당일 미예약 이동" : "📅 병원 예약 진료 동행"),
             species: species,
-            petName: petName.trimmingCharacters(in: .whitespaces),
-            ownerName: "\(ownerName.trimmingCharacters(in: .whitespaces)) (\(ownerPhone.trimmingCharacters(in: .whitespaces)))",
-            ownerPhone: ownerPhone.trimmingCharacters(in: .whitespaces),
-            pickupAddress: fullAddr,
-            hospitalName: hospital.name,
+            petName: cleanPetName,
+            ownerName: cleanOwnerName,
+            ownerPhone: cleanOwnerPhone,
+            pickupAddress: cleanPickupAddr,
+            hospitalName: cleanHospitalName,
             time: formattedBookingDateTime,
             status: "접수 대기 (배차 대기)",
             dispatchStatus: "배차 대기",
@@ -1969,7 +1987,7 @@ private struct SignaturePadCanvas: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(
+        .highPriorityGesture(
             DragGesture(minimumDistance: 0)
                 .onChanged { value in
                     currentStroke.append(value.location)

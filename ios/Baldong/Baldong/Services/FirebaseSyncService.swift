@@ -25,6 +25,9 @@ final class FirebaseSyncService {
     private var sosListener: ListenerRegistration?
     #endif
 
+    private var isSigningInAnonymously: Bool = false
+    private var pendingAnonCompletions: [(String?) -> Void] = []
+
     private init() {}
 
     func configureIfAvailable() {
@@ -52,15 +55,33 @@ final class FirebaseSyncService {
             completion(nil)
             return
         }
-        if let uid = Auth.auth().currentUser?.uid {
-            completion(uid)
-            return
-        }
-        Auth.auth().signInAnonymously { result, _ in
-            completion(result?.user.uid)
+        DispatchQueue.main.async {
+            if let uid = Auth.auth().currentUser?.uid, !uid.isEmpty {
+                completion(uid)
+                return
+            }
+            self.pendingAnonCompletions.append(completion)
+            guard !self.isSigningInAnonymously else { return }
+            self.isSigningInAnonymously = true
+            Auth.auth().signInAnonymously { result, _ in
+                DispatchQueue.main.async {
+                    let uid = result?.user.uid
+                    let callbacks = self.pendingAnonCompletions
+                    self.pendingAnonCompletions.removeAll()
+                    self.isSigningInAnonymously = false
+                    callbacks.forEach { $0(uid) }
+                }
+            }
         }
         #else
         completion(nil)
+        #endif
+    }
+
+    func signOutAuth() {
+        #if canImport(FirebaseAuth)
+        guard isConfigured else { return }
+        try? Auth.auth().signOut()
         #endif
     }
 
@@ -187,6 +208,15 @@ final class FirebaseSyncService {
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let token = order.resolvedTrackingToken
 
+            let safePetName = String(order.petName.prefix(60))
+            let safeOwnerName = String(order.ownerName.prefix(60))
+            let safeOwnerPhone = String(order.ownerPhone.prefix(30))
+            let safePickupAddress = String(order.pickupAddress.prefix(240))
+            let safeHospitalName = String(order.hospitalName.prefix(120))
+            let safeStatus = String(order.status.prefix(80))
+            let safeDispatchStatus = String(order.dispatchStatus.prefix(40))
+            let safeSymptomNote = String(order.symptomNote.prefix(1000))
+
             let orderData: [String: Any] = [
                 "id": order.id,
                 "userId": order.userId.isEmpty ? (uid ?? "") : order.userId,
@@ -194,17 +224,17 @@ final class FirebaseSyncService {
                 "serviceTrim": order.serviceTrim,
                 "serviceType": order.serviceType,
                 "species": order.species,
-                "petName": order.petName,
-                "ownerName": order.ownerName,
-                "ownerPhone": order.ownerPhone,
-                "pickupAddress": order.pickupAddress,
-                "hospitalName": order.hospitalName,
+                "petName": safePetName,
+                "ownerName": safeOwnerName,
+                "ownerPhone": safeOwnerPhone,
+                "pickupAddress": safePickupAddress,
+                "hospitalName": safeHospitalName,
                 "time": order.time,
-                "status": order.status,
-                "dispatchStatus": order.dispatchStatus,
+                "status": safeStatus,
+                "dispatchStatus": safeDispatchStatus,
                 "assignedGuardName": order.assignedGuardName,
                 "vehicleInfo": order.vehicleInfo,
-                "symptomNote": order.symptomNote,
+                "symptomNote": safeSymptomNote,
                 "estimatedPrice": order.estimatedPrice,
                 "waitingPackageHours": order.waitingPackageHours,
                 "isCompleted": order.isCompleted,
@@ -226,19 +256,21 @@ final class FirebaseSyncService {
                 "updatedAt": now
             ]
 
-            let trackingData: [String: Any] = [
+            var trackingData: [String: Any] = [
                 "orderId": order.id,
-                "petName": order.petName,
+                "petName": safePetName,
                 "species": order.species,
-                "hospitalName": order.hospitalName,
-                "status": order.status,
-                "dispatchStatus": order.dispatchStatus,
+                "hospitalName": safeHospitalName,
+                "status": safeStatus,
+                "dispatchStatus": safeDispatchStatus,
                 "vehicleInfo": order.vehicleInfo,
                 "guardName": order.assignedGuardName.isEmpty ? "배정 대기 중" : order.assignedGuardName,
                 "isCompleted": order.isCompleted,
-                "ownerAuthUid": uid ?? "",
                 "updatedAt": now
             ]
+            if let uid = uid, !uid.isEmpty {
+                trackingData["ownerAuthUid"] = uid
+            }
 
             let batch = db.batch()
             batch.setData(orderData, forDocument: db.collection("orders").document(order.id), merge: true)
@@ -325,15 +357,28 @@ final class FirebaseSyncService {
             return
         }
         ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
             let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeHospital = String(order.hospitalName.prefix(120))
+            let safePickup = String(order.pickupAddress.prefix(240))
+            let safeNote = String(order.symptomNote.prefix(1000))
             let patch: [String: Any] = [
-                "hospitalName": order.hospitalName,
+                "hospitalName": safeHospital,
                 "time": order.time,
-                "pickupAddress": order.pickupAddress,
-                "symptomNote": order.symptomNote,
+                "pickupAddress": safePickup,
+                "symptomNote": safeNote,
                 "updatedAt": now
             ]
-            Firestore.firestore().collection("orders").document(order.id).setData(patch, merge: true) { err in
+            let token = order.resolvedTrackingToken
+            let batch = db.batch()
+            batch.setData(patch, forDocument: db.collection("orders").document(order.id), merge: true)
+            if token.count >= 12 {
+                batch.setData([
+                    "hospitalName": safeHospital,
+                    "updatedAt": now
+                ], forDocument: db.collection("public_tracking").document(token), merge: true)
+            }
+            batch.commit { err in
                 completion(err == nil)
             }
         }
@@ -491,28 +536,35 @@ final class FirebaseSyncService {
             var data: [String: Any] = [
                 "userId": targetId,
                 "role": "USER",
-                "authUid": uid ?? "",
-                "ownerAuthUid": uid ?? "",
                 "provider": profile.provider.isEmpty ? "iOS" : profile.provider,
                 "lastLoginAt": now,
                 "updatedAt": now
             ]
-            if !profile.ownerName.isEmpty {
-                data["name"] = profile.ownerName
-                data["ownerRealName"] = profile.ownerName
+            if let uid = uid, !uid.isEmpty {
+                data["authUid"] = uid
+                data["ownerAuthUid"] = uid
             }
-            if !profile.ownerPhone.isEmpty { data["phone"] = profile.ownerPhone }
-            if !profile.userEmail.isEmpty { data["email"] = profile.userEmail }
-            if !profile.referralCode.isEmpty { data["referralCode"] = profile.referralCode }
-            data["address"] = profile.pickupAddress
-            data["detailAddress"] = profile.detailAddress
-            data["fullAddress"] = "\(profile.pickupAddress) \(profile.detailAddress)".trimmingCharacters(in: .whitespacesAndNewlines)
+            if !profile.ownerName.isEmpty {
+                let safeName = String(profile.ownerName.prefix(60))
+                data["name"] = safeName
+                data["ownerRealName"] = safeName
+            }
+            if !profile.ownerPhone.isEmpty { data["phone"] = String(profile.ownerPhone.prefix(30)) }
+            if !profile.userEmail.isEmpty { data["email"] = String(profile.userEmail.prefix(120)) }
+            if !profile.referralCode.isEmpty { data["referralCode"] = String(profile.referralCode.prefix(30)) }
+            let safeAddr = String(profile.pickupAddress.prefix(200))
+            let safeDetail = String(profile.detailAddress.prefix(120))
+            let safeFullAddr = String("\(safeAddr) \(safeDetail)".trimmingCharacters(in: .whitespacesAndNewlines).prefix(320))
+            data["address"] = safeAddr
+            data["detailAddress"] = safeDetail
+            data["fullAddress"] = safeFullAddr
             if !petSummary.isEmpty {
-                data["pet"] = petSummary
-                data["petSummary"] = petSummary
+                let safePet = String(petSummary.prefix(120))
+                data["pet"] = safePet
+                data["petSummary"] = safePet
             }
             if syncPoints {
-                data["points"] = profile.points
+                data["points"] = max(0, profile.points)
                 data["points_ts"] = now
             }
             Firestore.firestore().collection("users").document(targetId)
@@ -655,10 +707,10 @@ final class FirebaseSyncService {
         ensureAnonymousSession { uid in
             let data: [String: Any] = [
                 "id": message.id,
-                "senderName": message.senderName,
+                "senderName": String(message.senderName.prefix(60)),
                 "senderUid": uid ?? "",
                 "isDriver": message.isDriver,
-                "messageText": message.messageText,
+                "messageText": String(message.messageText.prefix(1000)),
                 "photoUri": message.photoUri,
                 "timestamp": message.timestamp,
                 "createdAt": message.createdAt

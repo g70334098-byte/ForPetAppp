@@ -2327,15 +2327,19 @@
             }
 
             // 2. 동물병원 마커 표시/숨김 (예약된 목적지 병원 우선 단독 노출)
-            for (var key in markers) {
-                if (key !== 'car' && key !== 'userHome' && markers[key]) {
-                    if (mode === 'all' || mode === 'hosp') {
-                        if (bookedHospitalName) {
-                            showOnlyBookedHospital(bookedHospitalName);
-                        } else {
+            if (mode === 'all' || mode === 'hosp') {
+                if (bookedHospitalName) {
+                    showOnlyBookedHospital(bookedHospitalName);
+                } else {
+                    for (var key in markers) {
+                        if (key !== 'car' && key !== 'userHome' && markers[key]) {
                             if (!map.hasLayer(markers[key])) map.addLayer(markers[key]);
                         }
-                    } else {
+                    }
+                }
+            } else {
+                for (var key in markers) {
+                    if (key !== 'car' && key !== 'userHome' && markers[key]) {
                         if (map.hasLayer(markers[key])) map.removeLayer(markers[key]);
                     }
                 }

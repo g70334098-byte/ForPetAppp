@@ -215,14 +215,15 @@ struct AdminDashboardView: View {
     }
 
     private var liveGuardsSection: some View {
-        VStack(spacing: 10) {
+        let primaryGuard = store.liveGuards.first(where: { $0.isOnline }) ?? store.liveGuards.first
+        return VStack(spacing: 10) {
             // 실시간 한국어 Leaflet 관제 지도 (Android Admin 동일)
             BaldongLeafletMapView(
                 bookedHospitalName: store.activeOrder?.hospitalName,
-                guardLat: store.liveGuards.first?.lat ?? 35.1576,
-                guardLng: store.liveGuards.first?.lng ?? 129.0591,
-                centerLat: store.liveGuards.first?.lat ?? 35.1576,
-                centerLng: store.liveGuards.first?.lng ?? 129.0591,
+                guardLat: primaryGuard?.lat ?? 35.1576,
+                guardLng: primaryGuard?.lng ?? 129.0591,
+                centerLat: primaryGuard?.lat ?? 35.1576,
+                centerLng: primaryGuard?.lng ?? 129.0591,
                 zoomLevel: 12,
                 filterMode: .all,
                 showFilterBar: true

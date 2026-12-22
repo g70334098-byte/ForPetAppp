@@ -9,6 +9,7 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
     @Published var lastLat: Double = 35.1576
     @Published var lastLng: Double = 129.0591
     @Published var lastUpdatedText: String = "미송출"
+    @Published var authorizationWarning: String? = nil
 
     private let manager = CLLocationManager()
     private var currentSlot: GuardSlot = .guard1
@@ -29,12 +30,36 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
         self.activeTokens = tokens
     }
 
+    func switchSlot(_ slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String]) {
+        let wasBroadcasting = isBroadcasting
+        if wasBroadcasting && currentSlot != slot {
+            publishNow(lat: lastLat, lng: lastLng, isOnline: false)
+        }
+        self.currentSlot = slot
+        self.guardName = guardName
+        self.carPlate = carPlate
+        self.activeTokens = activeTokens
+        if wasBroadcasting && authorizationWarning == nil {
+            lastPublishDate = Date()
+            publishNow(lat: lastLat, lng: lastLng, isOnline: true)
+        }
+    }
+
     func start(slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String] = []) {
         self.currentSlot = slot
         self.guardName = guardName
         self.carPlate = carPlate
         self.activeTokens = activeTokens
-        if manager.authorizationStatus == .notDetermined {
+
+        let status = manager.authorizationStatus
+        if status == .denied || status == .restricted {
+            authorizationWarning = "위치 권한이 거부되어 실시간 GPS를 송출할 수 없습니다. 아이폰 [설정 > 개인정보 보호 > 위치 서비스]에서 허용해 주세요."
+            isBroadcasting = false
+            lastUpdatedText = "위치 권한 필요"
+            return
+        }
+        authorizationWarning = nil
+        if status == .notDetermined {
             manager.requestWhenInUseAuthorization()
         }
         manager.startUpdatingLocation()
@@ -66,8 +91,18 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         DispatchQueue.main.async {
-            if self.isBroadcasting && (manager.authorizationStatus == .authorizedWhenInUse || manager.authorizationStatus == .authorizedAlways) {
-                manager.startUpdatingLocation()
+            let status = manager.authorizationStatus
+            if status == .denied || status == .restricted {
+                self.authorizationWarning = "위치 권한이 거부되어 실시간 GPS를 송출할 수 없습니다. 아이폰 설정에서 위치 권한을 허용해 주세요."
+                if self.isBroadcasting {
+                    self.stop()
+                }
+                self.lastUpdatedText = "위치 권한 필요"
+            } else if status == .authorizedWhenInUse || status == .authorizedAlways {
+                self.authorizationWarning = nil
+                if self.isBroadcasting {
+                    manager.startUpdatingLocation()
+                }
             }
         }
     }
@@ -323,7 +358,7 @@ struct GuardModeView: View {
                     )
                 }
             }
-            .onChange(of: store.orders.count) { _ in
+            .onChange(of: store.orders) { _ in
                 broadcaster.updateActiveTokens(myActiveTrackingTokens)
             }
             .onDisappear {
@@ -625,6 +660,7 @@ struct GuardModeView: View {
                             guardName = slot.defaultGuardName
                             carPlate = slot.defaultCarPlate
                         }
+                        broadcaster.switchSlot(slot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                     } label: {
                         Text(slot.rawValue.uppercased())
                             .font(.caption.bold())
@@ -636,6 +672,30 @@ struct GuardModeView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            }
+
+            if let warn = broadcaster.authorizationWarning {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("⚠️ \(warn)")
+                        .font(.caption2.bold())
+                        .foregroundColor(BaldongTheme.accentRedDark)
+                    Button("아이폰 위치 설정 열기") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(BaldongTheme.accentRed)
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                }
+                .padding(9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BaldongTheme.softRedBg)
+                .cornerRadius(9)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
             }
 
             Text("GPS 상태: \(broadcaster.lastUpdatedText) (\(String(format: "%.4f", broadcaster.lastLat)), \(String(format: "%.4f", broadcaster.lastLng)))")

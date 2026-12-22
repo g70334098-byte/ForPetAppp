@@ -201,12 +201,20 @@ struct BaldongLeafletMapView: UIViewRepresentable {
                 if UIApplication.shared.canOpenURL(url) {
                     UIApplication.shared.open(url)
                 } else {
-                    let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                        .queryItems?
-                        .first(where: { $0.name == "name" || $0.name == "q" })?
-                        .value ?? "부산 동물병원"
+                    let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                    let latVal = items.first(where: { $0.name == "goaly" || $0.name == "dlat" })?.value
+                    let lngVal = items.first(where: { $0.name == "goalx" || $0.name == "dlng" })?.value
+                    let query = items.first(where: {
+                        $0.name == "goalname" || $0.name == "dname" || $0.name == "name" || $0.name == "q"
+                    })?.value ?? "부산 동물병원"
                     let enc = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-                    if let appleMaps = URL(string: "https://maps.apple.com/?q=\(enc)") {
+                    let fallbackStr: String
+                    if let lat = latVal, let lng = lngVal, !lat.isEmpty, !lng.isEmpty {
+                        fallbackStr = "https://maps.apple.com/?daddr=\(lat),\(lng)&q=\(enc)&dirflg=d"
+                    } else {
+                        fallbackStr = "https://maps.apple.com/?q=\(enc)"
+                    }
+                    if let appleMaps = URL(string: fallbackStr) {
                         UIApplication.shared.open(appleMaps)
                     }
                 }

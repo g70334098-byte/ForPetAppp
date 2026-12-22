@@ -259,7 +259,8 @@ struct HospitalMapView: View {
                 HospitalDetailSheet(hospital: h, distanceKm: distanceKm(to: h)) {
                     selectedHospital = nil
                     if isPresentedAsSheet { dismiss() }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let delay = isPresentedAsSheet ? 0.45 : 0.35
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                         store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
                     }
                 }

@@ -43,7 +43,9 @@ struct HomeView: View {
         .sheet(isPresented: $showBookingNoticeSheet) {
             BookingTrimSelectSheet { chosenTrim in
                 showBookingNoticeSheet = false
-                store.openBooking(trim: chosenTrim)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    store.openBooking(trim: chosenTrim)
+                }
             }
         }
         .sheet(isPresented: $showPricingDetailSheet) { PricingDetailSheet() }

@@ -341,7 +341,25 @@ struct PaymentGatewaySheet: View {
     let onPaymentFail: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var orderId: String = ""
+    @State private var orderId: String
+
+    init(
+        orderName: String,
+        amount: Int,
+        customerName: String,
+        selectedMethod: String,
+        onPaymentSuccess: @escaping (BaldongPaymentResult) -> Void,
+        onPaymentFail: @escaping (String) -> Void
+    ) {
+        self.orderName = orderName
+        self.amount = amount
+        self.customerName = customerName
+        self.selectedMethod = selectedMethod
+        self.onPaymentSuccess = onPaymentSuccess
+        self.onPaymentFail = onPaymentFail
+        let initialProvider = PaymentGatewayProvider.fromSelectedMethod(selectedMethod)
+        self._orderId = State(initialValue: TossPaymentsConfig.generateOrderId(for: initialProvider))
+    }
 
     private var provider: PaymentGatewayProvider {
         PaymentGatewayProvider.fromSelectedMethod(selectedMethod)

@@ -550,20 +550,31 @@ struct LiveGuardGpsMapSheet: View {
     @Environment(\.dismiss) private var dismiss
     let order: BookingItem
 
-    @State private var guardLoc = GuardLiveLocation(
-        id: "ray_care_car",
-        guardName: "박찬헌 가드",
-        carPlate: "발동 케어카 1호",
-        lat: 35.1576,
-        lng: 129.0591,
-        isOnline: true,
-        status: "🟢 LIVE 운행",
-        updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
-    )
+    @State private var guardLoc: GuardLiveLocation
     @State private var centerLat: Double = 35.1576
     @State private var centerLng: Double = 129.0591
     @State private var zoomLevel: Int = 14
     @State private var shareText: String? = nil
+
+    init(order: BookingItem) {
+        self.order = order
+        let initialName = order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "전담 케어 가드 (배정 대기)"
+            : order.assignedGuardName
+        let initialPlate = order.vehicleInfo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "발동 케어카"
+            : order.vehicleInfo
+        self._guardLoc = State(initialValue: GuardLiveLocation(
+            id: "ray_care_car",
+            guardName: initialName,
+            carPlate: initialPlate,
+            lat: 35.1576,
+            lng: 129.0591,
+            isOnline: false,
+            status: "⏳ 실시간 GPS 위치 수신 중...",
+            updatedAt: Int64(Date().timeIntervalSince1970 * 1000)
+        ))
+    }
 
     var body: some View {
         NavigationStack {
@@ -575,11 +586,11 @@ struct LiveGuardGpsMapSheet: View {
                             Text("👨‍✈️ 지정 배차: \(guardLoc.guardName)")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
-                            Text("🟢 LIVE")
+                            Text(guardLoc.isOnline ? "🟢 LIVE" : "⏳ 대기")
                                 .font(.system(size: 10, weight: .heavy))
                                 .padding(.horizontal, 6)
                                 .padding(.vertical, 2)
-                                .background(BaldongTheme.accentGreen)
+                                .background(guardLoc.isOnline ? BaldongTheme.accentGreen : BaldongTheme.accentSlate)
                                 .foregroundColor(.white)
                                 .cornerRadius(6)
                         }
@@ -617,8 +628,8 @@ struct LiveGuardGpsMapSheet: View {
                             .font(.caption.bold())
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
-                            .background(BaldongTheme.softGreenBg)
-                            .foregroundColor(BaldongTheme.accentGreenDark)
+                            .background(guardLoc.isOnline ? BaldongTheme.softGreenBg : BaldongTheme.softSlateBg)
+                            .foregroundColor(guardLoc.isOnline ? BaldongTheme.accentGreenDark : BaldongTheme.textSecondary)
                             .cornerRadius(8)
                         Spacer()
                         Button("📍 가드 위치 중심") {

@@ -545,13 +545,13 @@ struct LoginView: View {
                             userId: cleanId.isEmpty ? "\(provider.lowercased())_\(Int(Date().timeIntervalSince1970))" : cleanId,
                             email: cleanEmail,
                             ownerName: resolvedName,
-                            phone: self.store.profile.ownerPhone,
-                            address: self.store.profile.pickupAddress,
-                            detailAddress: self.store.profile.detailAddress,
+                            phone: "",
+                            address: "",
+                            detailAddress: "",
                             provider: provider,
-                            points: max(self.store.profile.points, 1000)
+                            points: 1000
                         )
-                        self.store.showToast("🎉 [\(providerLabel)] \(resolvedName) 보호자님, 환영합니다!")
+                        self.store.showToast("🎉 [\(providerLabel)] \(resolvedName) 보호자님, 환영합니다! (+1,000P)")
                     }
                 }
             }
@@ -622,6 +622,7 @@ private struct KakaoLoginSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var kakaoEmail: String = ""
     @State private var kakaoNickname: String = ""
+    @State private var validationError: String = ""
 
     var body: some View {
         NavigationStack {
@@ -661,9 +662,20 @@ private struct KakaoLoginSheet: View {
                         .cornerRadius(10)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
 
+                    if !validationError.isEmpty {
+                        Text(validationError)
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentRed)
+                    }
+
                     Button {
                         let email = kakaoEmail.trimmingCharacters(in: .whitespacesAndNewlines)
                         let name = kakaoNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard email.contains("@"), email.contains(".") else {
+                            validationError = "정확한 카카오 이메일 주소를 입력해 주세요. (예: hong@kakao.com)"
+                            return
+                        }
+                        validationError = ""
                         dismiss()
                         onSubmit(email, name)
                     } label: {
@@ -721,6 +733,7 @@ private struct AppleFallbackAuthSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var appleEmail: String = ""
     @State private var appleName: String = ""
+    @State private var validationError: String = ""
 
     var body: some View {
         NavigationStack {
@@ -761,9 +774,20 @@ private struct AppleFallbackAuthSheet: View {
                         .cornerRadius(10)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
 
+                    if !validationError.isEmpty {
+                        Text(validationError)
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentRed)
+                    }
+
                     Button {
                         let email = appleEmail.trimmingCharacters(in: .whitespacesAndNewlines)
                         let name = appleName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard email.contains("@"), email.contains(".") else {
+                            validationError = "정확한 Apple ID 이메일을 입력해 주세요. (예: hong@icloud.com)"
+                            return
+                        }
+                        validationError = ""
                         dismiss()
                         onSubmit(email, name)
                     } label: {
@@ -1034,24 +1058,57 @@ struct SignUpView: View {
         let cleanName = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPhone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAddr = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanDetail = detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else { errorMsg = "보호자 실명을 입력해 주세요."; return }
-        guard !cleanEmail.isEmpty else { errorMsg = "이메일 계정을 입력해 주세요."; return }
+        guard !cleanEmail.isEmpty, cleanEmail.contains("@"), cleanEmail.contains(".") else {
+            errorMsg = "올바른 이메일 계정을 입력해 주세요."
+            return
+        }
         guard !cleanPhone.isEmpty else { errorMsg = "휴대폰 번호를 입력해 주세요."; return }
+        errorMsg = ""
 
         let finalUid = socialUserId.isEmpty ? cleanEmail : socialUserId
-        store.pendingSocialSignUp = nil
-        store.completeMemberLogin(
-            userId: finalUid,
-            email: cleanEmail,
-            ownerName: cleanName,
-            phone: cleanPhone,
-            address: address.trimmingCharacters(in: .whitespacesAndNewlines),
-            detailAddress: detailAddress.trimmingCharacters(in: .whitespacesAndNewlines),
-            provider: selectedProvider,
-            points: 1000
-        )
         let providerLabel = selectedProvider == "Apple" ? "Apple" : "카카오"
-        store.showToast("🎉 [\(providerLabel)] 회원가입 및 웰컴 1,000P 적립 완료!")
+        let providerValue = selectedProvider
+
+        if store.isCloudConnected {
+            FirebaseSyncService.shared.checkUserExists(userId: finalUid) { exists, data in
+                DispatchQueue.main.async {
+                    let existingPoints = (data?["points"] as? Int) ?? (data?["points"] as? NSNumber)?.intValue
+                    let resolvedPoints = exists ? existingPoints : 1000
+                    self.store.pendingSocialSignUp = nil
+                    self.store.completeMemberLogin(
+                        userId: finalUid,
+                        email: cleanEmail,
+                        ownerName: cleanName,
+                        phone: cleanPhone,
+                        address: cleanAddr,
+                        detailAddress: cleanDetail,
+                        provider: providerValue,
+                        points: resolvedPoints
+                    )
+                    self.store.showToast(
+                        exists
+                            ? "🎉 [\(providerLabel)] 기존 회원 정보와 포인트가 안전하게 연동되었습니다!"
+                            : "🎉 [\(providerLabel)] 회원가입 및 웰컴 1,000P 적립 완료!"
+                    )
+                }
+            }
+        } else {
+            store.pendingSocialSignUp = nil
+            store.completeMemberLogin(
+                userId: finalUid,
+                email: cleanEmail,
+                ownerName: cleanName,
+                phone: cleanPhone,
+                address: cleanAddr,
+                detailAddress: cleanDetail,
+                provider: providerValue,
+                points: 1000
+            )
+            store.showToast("🎉 [\(providerLabel)] 회원가입 및 웰컴 1,000P 적립 완료!")
+        }
     }
 }
 
