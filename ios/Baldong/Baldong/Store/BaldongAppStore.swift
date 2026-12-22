@@ -29,6 +29,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var medications: [MedicationItem] = []
     @Published var vaccines: [VaccineScheduleItem] = []
     @Published var expenses: [PetExpenseItem] = []
+    @Published var favoriteHospitals: [String] = []
+    @Published var favoriteAddresses: [String] = []
 
     // MARK: - 공용 시트 / 프리필 상태
     @Published var isBookingSheetPresented: Bool = false
@@ -60,6 +62,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     private let kMedications = "baldong_ios_meds_v2"
     private let kVaccines = "baldong_ios_vaccines_v2"
     private let kExpenses = "baldong_ios_expenses_v2"
+    private let kFavoriteHospitals = "baldong_ios_fav_hospitals_v2"
+    private let kFavoriteAddresses = "baldong_ios_fav_addresses_v2"
 
     override init() {
         super.init()
@@ -649,6 +653,33 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
+    // MARK: - 단골 병원 / 단골 픽업 주소 즐겨찾기 (Android 100% 동일)
+    func toggleFavoriteHospital(_ name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let idx = favoriteHospitals.firstIndex(of: trimmed) {
+            favoriteHospitals.remove(at: idx)
+            showToast("단골 병원에서 해제되었습니다.")
+        } else {
+            favoriteHospitals.insert(trimmed, at: 0)
+            showToast("⭐ [\(trimmed)] 단골 병원에 등록되었습니다!")
+        }
+        UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
+    }
+
+    func toggleFavoriteAddress(_ road: String) {
+        let trimmed = road.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let idx = favoriteAddresses.firstIndex(of: trimmed) {
+            favoriteAddresses.remove(at: idx)
+            showToast("단골 픽업 주소에서 해제되었습니다.")
+        } else {
+            favoriteAddresses.insert(trimmed, at: 0)
+            showToast("⭐ 단골 픽업 주소로 저장되었습니다!")
+        }
+        UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
+    }
+
     private func saveLocalHealth() {
         if let d1 = try? JSONEncoder().encode(medications) { UserDefaults.standard.set(d1, forKey: kMedications) }
         if let d2 = try? JSONEncoder().encode(vaccines) { UserDefaults.standard.set(d2, forKey: kVaccines) }
@@ -689,6 +720,12 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if let data = UserDefaults.standard.data(forKey: kExpenses),
            let decoded = try? JSONDecoder().decode([PetExpenseItem].self, from: data) {
             expenses = decoded
+        }
+        if let favH = UserDefaults.standard.stringArray(forKey: kFavoriteHospitals) {
+            favoriteHospitals = favH
+        }
+        if let favA = UserDefaults.standard.stringArray(forKey: kFavoriteAddresses) {
+            favoriteAddresses = favA
         }
     }
 }

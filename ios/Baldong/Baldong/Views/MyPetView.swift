@@ -18,22 +18,19 @@ struct MyPetView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                // 1. 다중 반려동물 스위처
+            VStack(spacing: 12) {
+                // 0. 다중 반려동물 프로필 스위처 (Android MyPetDetailScreen Card 1 1:1)
                 petSwitcherCard
 
-                // 2. 우리 아이 요약 히어로 카드
-                petHeroCard
-
-                // 3. 건강 관리 빠른 도구 (투약/예방접종 · 병원비 가계부 · 24시 응급 콜)
-                healthCareToolsCard
-
-                // 4. 우리 아이 상세 정보 편집 폼 (주 이용 병원 체크 리스트 선택 포함)
+                // 1. 내 반려동물 상세 프로필 편집 카드 (Android MyPetDetailScreen Card 2 1:1)
                 petEditFormCard
+
+                // 2. 건강 관리 빠른 도구 (투약/예방접종 · 병원비 가계부 · 24시 응급 콜)
+                healthCareToolsCard
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 26)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 28)
         }
         .background(BaldongTheme.background)
         .onAppear {
@@ -76,7 +73,7 @@ struct MyPetView: View {
                         editingPet.birthMillis = Int64(birthDateDraft.timeIntervalSince1970 * 1000)
                         showBirthDateSheet = false
                     } label: {
-                        Text("생년월일 적용하기")
+                        Text("확인")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -92,7 +89,7 @@ struct MyPetView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("닫기") { showBirthDateSheet = false }
+                        Button("취소") { showBirthDateSheet = false }
                     }
                 }
             }
@@ -114,7 +111,7 @@ struct MyPetView: View {
             Button("삭제", role: .destructive) {
                 store.deletePet(id: editingPet.id)
                 loadActivePetIntoForm()
-                store.showToast("프로필이 삭제되었습니다.")
+                store.showToast("🗑️ 프로필이 삭제되었습니다.")
             }
         } message: {
             Text("[\(editingPet.name)] 프로필을 삭제하시겠습니까?")
@@ -130,24 +127,35 @@ struct MyPetView: View {
         }
     }
 
-    // MARK: - 1. 다중 반려동물 스위처
+    // MARK: - Card 1: 🐾 내 반려동물 프로필 (N마리) — Android 1:1
     private var petSwitcherCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("🐾 등록된 우리 아이 (\(store.pets.count))")
-                    .font(.caption.bold())
+                Text("🐾 내 반려동물 프로필 (\(store.pets.count)마리)")
+                    .font(.system(size: 14, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
-                Button {
-                    showAddPetSheet = true
-                } label: {
-                    Text("+ 아이 추가")
-                        .font(.caption.bold())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(BaldongTheme.accentSky)
-                        .foregroundColor(.white)
-                        .cornerRadius(12)
+                HStack(spacing: 8) {
+                    if store.pets.count > 1 {
+                        Button {
+                            showDeleteConfirm = true
+                        } label: {
+                            Text("🗑️ 삭제")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(.red)
+                        }
+                    }
+                    Button {
+                        showAddPetSheet = true
+                    } label: {
+                        Text("➕ 아이 추가")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(BaldongTheme.accentSky)
+                            .foregroundColor(.white)
+                            .cornerRadius(20)
+                    }
                 }
             }
 
@@ -158,70 +166,225 @@ struct MyPetView: View {
                         Button {
                             store.selectActivePet(pet)
                         } label: {
-                            HStack(spacing: 5) {
-                                Text(pet.emoji)
-                                Text(pet.name.isEmpty ? "이름없음" : pet.name)
-                                    .font(.caption.bold())
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(isSelected ? BaldongTheme.accentTeal : BaldongTheme.softCardBg)
-                            .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
-                            .cornerRadius(16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(isSelected ? BaldongTheme.accentTeal : BaldongTheme.border, lineWidth: 1)
-                            )
+                            Text("\(pet.emoji) \(pet.name.isEmpty ? "이름없음" : pet.name)")
+                                .font(.system(size: 12, weight: .bold))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
+                                .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
+                                .cornerRadius(16)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1)
+                                )
                         }
+                        .buttonStyle(.plain)
                     }
                 }
             }
         }
-        .baldongCard()
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 14)
     }
 
-    // MARK: - 2. 아이 요약 히어로 카드
-    private var petHeroCard: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(BaldongTheme.softOrangeBg)
-                    .frame(width: 64, height: 64)
-                    .overlay(Circle().stroke(BaldongTheme.accentOrange, lineWidth: 1.5))
-                Text(editingPet.emoji)
-                    .font(.system(size: 32))
+    // MARK: - Card 2: 🐾 내 반려동물 상세 프로필 (Android MyPetDetailScreen 1:1)
+    private var petEditFormCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("🐾 내 반려동물 상세 프로필")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Text("진료 동행 및 응급 출동 시 의료진에게 전달될 정보입니다.")
+                    .font(.system(size: 11))
+                    .foregroundColor(.gray)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(editingPet.name.isEmpty ? "우리 아이" : editingPet.name)
-                        .font(.title3.bold())
-                        .foregroundColor(BaldongTheme.textPrimary)
-                    Text("\(editingPet.gender) · \(editingPet.neutered ? "중성화 O" : "중성화 X")")
-                        .font(.system(size: 11, weight: .bold))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(BaldongTheme.softSkyBg)
-                        .foregroundColor(BaldongTheme.accentSkyDark)
-                        .cornerRadius(8)
+            // 반려동물 구분 (FilterChip 2개)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("반려동물 구분")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.gray)
+                HStack(spacing: 8) {
+                    ForEach(["강아지", "고양이"], id: \.self) { sp in
+                        let sel = editingPet.species == sp
+                        Button {
+                            editingPet.species = sp
+                            if sp == "강아지" && editingPet.type == "코리안 숏헤어" {
+                                editingPet.type = "말티즈"
+                            } else if sp == "고양이" && editingPet.type == "말티즈" {
+                                editingPet.type = "코리안 숏헤어"
+                            }
+                        } label: {
+                            Text(sp == "강아지" ? "🐶 강아지" : "🐱 고양이")
+                                .font(.system(size: 13, weight: .bold))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(sel ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
+                                .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
+                                .cornerRadius(10)
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-
-                let birth = editingPet.birthDateDisplay
-                Text("\(editingPet.type.isEmpty ? editingPet.species : editingPet.type) · \(birth.ageText) · \(editingPet.weight.isEmpty ? "체중 미입력" : "\(editingPet.weight)kg")")
-                    .font(.caption)
-                    .foregroundColor(BaldongTheme.textSecondary)
-
-                Text(editingPet.hospital.isEmpty ? "🏥 주 이용 병원을 아래에서 선택해 주세요" : "🏥 주 이용 병원: \(editingPet.hospital)")
-                    .font(.caption.bold())
-                    .foregroundColor(editingPet.hospital.isEmpty ? BaldongTheme.accentOrange : BaldongTheme.accentTealDark)
-                    .lineLimit(1)
             }
-            Spacer()
+
+            formTextField("반려동물 이름", placeholder: "예: 초코", text: $editingPet.name)
+            formTextField(
+                "품종 (\(editingPet.species) 세부 종류)",
+                placeholder: editingPet.species == "강아지" ? "예: 말티즈, 포메라니안" : "예: 코리안 숏헤어, 페르시안",
+                text: $editingPet.type
+            )
+
+            // 성별 및 중성화 여부 (Android: 좌측 드롭다운 버튼 + 우측 체크박스)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("성별 및 중성화 여부")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.gray)
+                HStack(spacing: 12) {
+                    Menu {
+                        Button("남아") { editingPet.gender = "남아" }
+                        Button("여아") { editingPet.gender = "여아" }
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("\(editingPet.gender) ▼")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                        }
+                        .padding(.vertical, 10)
+                        .background(Color.white)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Button {
+                        editingPet.neutered.toggle()
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: editingPet.neutered ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 18))
+                                .foregroundColor(editingPet.neutered ? BaldongTheme.accentSky : .gray)
+                            Text("중성화")
+                                .font(.system(size: 13.5, weight: .medium))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                        }
+                        .padding(.horizontal, 6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // 생년월일 및 나이 (Android 1:1)
+            HStack {
+                let birth = editingPet.birthDateDisplay
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("생년월일 및 나이")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.gray)
+                    Text("\(birth.dateText) (\(birth.ageText))")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                }
+                Spacer()
+                Button {
+                    showBirthDateSheet = true
+                } label: {
+                    Text("날짜 선택")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.accentSky, lineWidth: 1))
+                }
+            }
+
+            // 몸무게 (kg)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("몸무게 (kg)")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.gray)
+                TextField("예: 4.5", text: $editingPet.weight)
+                    .font(.system(size: 14))
+                    .keyboardType(.decimalPad)
+                    .padding(11)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            }
+
+            // 주 이용 병원 (Android: 탭하면 병원 선택 ▾)
+            VStack(alignment: .leading, spacing: 5) {
+                Text("주 이용 병원")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.gray)
+
+                Button {
+                    showHospitalPicker = true
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("🏥").font(.system(size: 16))
+                        Text(editingPet.hospital.isEmpty ? "눌러서 동물병원을 선택해 주세요" : editingPet.hospital)
+                            .font(.system(size: 14, weight: editingPet.hospital.isEmpty ? .regular : .semibold))
+                            .foregroundColor(editingPet.hospital.isEmpty ? Color(hex: 0x94A3B8) : BaldongTheme.textPrimary)
+                            .lineLimit(1)
+                        Spacer()
+                        Text("병원 선택 ▾")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentSky)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(Color(hex: 0xE0F2FE))
+                            .cornerRadius(6)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 13)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(editingPet.hospital.isEmpty ? BaldongTheme.softSlateBorder : BaldongTheme.accentSky, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 특이사항 및 기저질환
+            VStack(alignment: .leading, spacing: 5) {
+                Text("특이사항 및 기저질환")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(.gray)
+                TextEditor(text: $editingPet.symptoms)
+                    .font(.system(size: 13.5))
+                    .frame(minHeight: 74)
+                    .padding(6)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            }
+
+            // 프로필 저장하기 버튼 (Android: #0284C7 48pt RoundedCorner 12)
+            Button {
+                if editingPet.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    store.showToast("반려동물 이름을 입력해 주세요.")
+                    return
+                }
+                store.savePet(editingPet)
+                store.showToast("💾 반려동물('\(editingPet.name)') 프로필이 저장되었습니다!")
+            } label: {
+                Text("프로필 저장하기")
+                    .font(.system(size: 14.5, weight: .bold))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 48)
+                    .background(BaldongTheme.accentSky)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
+            }
         }
-        .baldongCard(borderColor: BaldongTheme.accentOrange)
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 16)
     }
 
-    // MARK: - 3. 건강 케어 유틸 3종
+    // MARK: - 건강 케어 유틸 3종 (하단 보조 도구)
     private var healthCareToolsCard: some View {
         HStack(spacing: 8) {
             quickCareTile(
@@ -271,218 +434,20 @@ struct MyPetView: View {
             .cornerRadius(14)
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.warmBrown, lineWidth: 1))
         }
-    }
-
-    // MARK: - 4. 상세 정보 편집 폼
-    private var petEditFormCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("📝 우리 아이 상세 프로필")
-                    .font(.headline)
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Spacer()
-                if store.pets.count > 1 {
-                    Button {
-                        showDeleteConfirm = true
-                    } label: {
-                        Text("삭제")
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentRed)
-                    }
-                }
-            }
-
-            // 종 선택 (강아지 / 고양이)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("반려동물 종류")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.textSecondary)
-                HStack(spacing: 10) {
-                    ForEach(["강아지", "고양이"], id: \.self) { sp in
-                        let sel = editingPet.species == sp
-                        Button {
-                            editingPet.species = sp
-                        } label: {
-                            Text(sp == "강아지" ? "🐶 강아지" : "🐱 고양이")
-                                .font(.subheadline.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .background(sel ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
-                                .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
-                                .cornerRadius(10)
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentSky : BaldongTheme.border, lineWidth: 1))
-                        }
-                    }
-                }
-            }
-
-            formTextField("아이 이름", placeholder: "예: 초코", text: $editingPet.name)
-            formTextField("품종", placeholder: "예: 말티즈, 포메라니안, 코리안 숏헤어", text: $editingPet.type)
-            formTextField("보호자 성함", placeholder: "예: 홍길동", text: $editingPet.ownerRealName)
-
-            // 성별 & 중성화
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("성별")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
-                    HStack(spacing: 6) {
-                        ForEach(["남아", "여아"], id: \.self) { g in
-                            let sel = editingPet.gender == g
-                            Button {
-                                editingPet.gender = g
-                            } label: {
-                                Text(g)
-                                    .font(.caption.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 9)
-                                    .background(sel ? BaldongTheme.accentTeal : BaldongTheme.softCardBg)
-                                    .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
-                                    .cornerRadius(8)
-                            }
-                        }
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("중성화 여부")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
-                    HStack(spacing: 6) {
-                        Button { editingPet.neutered = true } label: {
-                            Text("완료")
-                                .font(.caption.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(editingPet.neutered ? BaldongTheme.accentGreen : BaldongTheme.softCardBg)
-                                .foregroundColor(editingPet.neutered ? .white : BaldongTheme.textPrimary)
-                                .cornerRadius(8)
-                        }
-                        Button { editingPet.neutered = false } label: {
-                            Text("미완료")
-                                .font(.caption.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 9)
-                                .background(!editingPet.neutered ? BaldongTheme.accentOrange : BaldongTheme.softCardBg)
-                                .foregroundColor(!editingPet.neutered ? .white : BaldongTheme.textPrimary)
-                                .cornerRadius(8)
-                        }
-                    }
-                }
-            }
-
-            // 생년월일 & 몸무게
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("생년월일")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
-                    Button {
-                        showBirthDateSheet = true
-                    } label: {
-                        let birth = editingPet.birthDateDisplay
-                        HStack {
-                            Text(birth.dateText)
-                                .font(.caption.bold())
-                                .foregroundColor(BaldongTheme.textPrimary)
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: "calendar")
-                                .foregroundColor(BaldongTheme.accentSky)
-                        }
-                        .padding(10)
-                        .background(BaldongTheme.softCardBg)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("몸무게 (kg)")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
-                    TextField("예: 4.5", text: $editingPet.weight)
-                        .keyboardType(.decimalPad)
-                        .padding(10)
-                        .background(BaldongTheme.softCardBg)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
-                }
-                .frame(width: 115)
-            }
-
-            // ✅ 주 이용 병원: 직접 입력이 아닌 탭하면 186개 동물병원 리스트 나와서 체크 선택! (사용자 요청 #1 100% 반영)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("주 이용 동물병원 (터치하여 리스트에서 체크 선택)")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.accentSkyDark)
-
-                Button {
-                    showHospitalPicker = true
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: editingPet.hospital.isEmpty ? "building.2" : "checkmark.circle.fill")
-                            .foregroundColor(editingPet.hospital.isEmpty ? BaldongTheme.textSecondary : BaldongTheme.accentSky)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(editingPet.hospital.isEmpty ? "동물병원 리스트에서 선택하기" : editingPet.hospital)
-                                .font(.subheadline.bold())
-                                .foregroundColor(editingPet.hospital.isEmpty ? BaldongTheme.textSecondary : BaldongTheme.textPrimary)
-                            Text("부산·양산 186개 동물병원 목록에서 체크 선택")
-                                .font(.caption2)
-                                .foregroundColor(BaldongTheme.textSecondary)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.textSecondary)
-                    }
-                    .padding(12)
-                    .background(BaldongTheme.softSkyBg)
-                    .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentSky.opacity(0.6), lineWidth: 1))
-                }
-            }
-
-            // 특이사항 / 알레르기 / 주의사항
-            VStack(alignment: .leading, spacing: 6) {
-                Text("특이사항 / 알레르기 / 성격 주의사항")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.textSecondary)
-                TextEditor(text: $editingPet.symptoms)
-                    .frame(minHeight: 74)
-                    .padding(6)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
-            }
-
-            // 저장 버튼
-            Button {
-                store.savePet(editingPet)
-                store.showToast("💾 \(editingPet.name.isEmpty ? "우리 아이" : editingPet.name) 정보가 저장되었습니다!")
-            } label: {
-                Text("💾 우리 아이 정보 저장하기")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .background(BaldongTheme.accentTeal)
-                    .foregroundColor(.white)
-                    .cornerRadius(14)
-            }
-        }
-        .baldongCard()
+        .buttonStyle(.plain)
     }
 
     private func formTextField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(label)
-                .font(.caption.bold())
-                .foregroundColor(BaldongTheme.textSecondary)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(.gray)
             TextField(placeholder, text: text)
-                .padding(10)
+                .font(.system(size: 14))
+                .padding(11)
                 .background(BaldongTheme.softCardBg)
                 .cornerRadius(10)
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
         }
     }
 }

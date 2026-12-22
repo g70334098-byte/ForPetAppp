@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - 탭 3: 마이페이지 (Android MyPageScreen 100% 동일)
+// MARK: - 탭 3: 마이페이지 (Android MyPageAndRewardScreens.kt MyPageScreen 1:1 완전 일치)
 struct MyPageView: View {
     @EnvironmentObject var store: BaldongAppStore
 
@@ -14,33 +14,35 @@ struct MyPageView: View {
     @State private var showPointHistory: Bool = false
     @State private var showEventRewards: Bool = false
     @State private var showTermsInfo: Bool = false
-    @State private var showLogoutConfirm: Bool = false
     @State private var showDeleteConfirm: Bool = false
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
-                // 1. 👤 프로필 및 회원 정보 설정 (Android MyPageScreen 1:1 순서)
+            VStack(alignment: .leading, spacing: 14) {
+                // 1. 👤 프로필 및 회원 정보 설정 (Android Card 1 1:1)
                 profileAndAddressCard
 
-                // 2. 💳 안심 결제 수단 및 가결제 안내 (🔒 보안 준수)
+                // 2. 💳 안심 결제 수단 안내 (🔒 보안 준수 — Android Card 2 1:1)
                 paymentPolicyCard
 
-                // 3. 💰 내 계정 적립 포인트 & 출석 룰렛 · 이벤트 카드
+                // 3. 💰 내 계정 적립 포인트 (골드 배너 + 1년 소멸 고지 — Android Card 3 1:1)
                 pointsWalletCard
 
-                // 4. 고객센터 & 실시간 문의
+                // 4. 🎧 발자국동행 고객센터 (Android Card 4 1:1)
                 customerServiceCard
 
-                // 5. 서비스 설정 / 약관 / Firebase 연동 / 계정 관리
+                // 5. ⚙️ 서비스 설정 및 안내 (Android Card 5 1:1)
                 settingsAndAccountCard
 
-                // 6. AES-256 보안 안내 & 사업자 푸터
-                securityAndFooterCard
+                // 6. 🔒 AES-256 금융급 데이터베이스 암호화 적용 중 (Android Card 6 1:1)
+                aesSecurityCard
+
+                // 7. 사업자 법적 고지 푸터 (웜 베이지 배경 위 투명 배치 — Android 1:1)
+                transparentLegalFooter
             }
-            .padding(.horizontal, 14)
-            .padding(.top, 10)
-            .padding(.bottom, 28)
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 32)
         }
         .background(BaldongTheme.background)
         .onAppear {
@@ -50,8 +52,8 @@ struct MyPageView: View {
             detailAddress = store.profile.detailAddress
         }
         .sheet(isPresented: $showAddressSearch) {
-            KakaoAddressSearchSheet { _, road in
-                pickupAddress = road
+            KakaoAddressSearchSheet { zip, road in
+                pickupAddress = zip.isEmpty ? road : "[\(zip)] \(road)"
             }
         }
         .sheet(isPresented: $showPointHistory) {
@@ -65,215 +67,274 @@ struct MyPageView: View {
         .sheet(isPresented: $showTermsInfo) {
             TermsInfoSheet()
         }
-        .alert("로그아웃", isPresented: $showLogoutConfirm) {
-            Button("취소", role: .cancel) {}
-            Button("로그아웃", role: .destructive) {
-                store.logout()
-            }
-        } message: {
-            Text("로그아웃하고 로그인 화면으로 이동하시겠습니까?")
-        }
         .alert("회원 탈퇴", isPresented: $showDeleteConfirm) {
             Button("취소", role: .cancel) {}
-            Button("탈퇴하기", role: .destructive) {
+            Button("영구 탈퇴", role: .destructive) {
                 store.deleteAccountAndReset()
             }
         } message: {
-            Text("보유 포인트(\(BaldongTheme.formatPoints(store.profile.points)))와 계정 정보가 모두 삭제되며 복구할 수 없습니다.")
+            Text("보유 포인트(\(BaldongTheme.formatPoints(store.profile.points)))와 계정·예약·반려동물 데이터가 모두 영구 파기되며 복구할 수 없습니다.")
         }
     }
 
-    // MARK: - 1. 보호자 프로필 & 주소 카드
+    // MARK: - Card 1: 👤 프로필 및 회원 정보 설정 (Android 1:1)
     private var profileAndAddressCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                BaldongLogoView(size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(store.profile.ownerName.isEmpty ? "발자국 보호자님" : "\(store.profile.ownerName) 보호자님")
-                        .font(.headline)
-                        .foregroundColor(BaldongTheme.textPrimary)
-                    Text(store.accountDisplayLabel)
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
-                }
-                Spacer()
-                Text(store.profile.provider)
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(BaldongTheme.softSkyBg)
-                    .foregroundColor(BaldongTheme.accentSkyDark)
-                    .cornerRadius(8)
+        VStack(alignment: .leading, spacing: 11) {
+            Text("👤 프로필 및 회원 정보 설정")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundColor(BaldongTheme.textPrimary)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("보호자 실명")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
+                TextField("보호자 실명 입력", text: $ownerName)
+                    .font(.system(size: 14))
+                    .padding(11)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
             }
 
-            Divider()
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("보호자 성함")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.textSecondary)
-                TextField("성함 입력", text: $ownerName)
-                    .padding(10)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
-
-                Text("연락처")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.textSecondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("보호자 휴대폰 번호")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
                 TextField("010-0000-0000", text: $ownerPhone)
+                    .font(.system(size: 14))
                     .keyboardType(.phonePad)
-                    .padding(10)
+                    .padding(11)
                     .background(BaldongTheme.softCardBg)
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            }
 
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("기본 픽업 도로명 주소")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
+                    Text("📍 보호자 자택 주소 (도로명)")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
                     Spacer()
                     Button {
                         showAddressSearch = true
                     } label: {
                         Text("🔍 우편번호 · 주소 검색")
-                            .font(.caption.bold())
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
+                            .font(.system(size: 11, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
                             .background(BaldongTheme.accentSky)
                             .foregroundColor(.white)
-                            .cornerRadius(7)
+                            .cornerRadius(8)
                     }
                 }
 
-                TextField("부산광역시 ... (검색 또는 직접 입력)", text: $pickupAddress)
-                    .padding(10)
+                TextField("도로명 주소를 검색하거나 직접 입력하세요", text: $pickupAddress)
+                    .font(.system(size: 13.5))
+                    .padding(11)
                     .background(BaldongTheme.softCardBg)
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            }
 
-                TextField("상세 주소 (동/호수/공동현관 안내)", text: $detailAddress)
-                    .padding(10)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("🏢 자택 상세 주소 (동/호수)")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
+                TextField("예: 101동 1203호", text: $detailAddress)
+                    .font(.system(size: 13.5))
+                    .padding(11)
                     .background(BaldongTheme.softCardBg)
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            }
 
+            // 우측 정렬 파란 저장 버튼 (Android 1:1)
+            HStack {
+                Spacer()
                 Button {
                     store.profile.ownerName = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.profile.ownerPhone = ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.profile.pickupAddress = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.profile.detailAddress = detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
                     store.saveProfile(syncCloud: true)
-                    store.showToast("💾 보호자 정보와 픽업 주소가 저장되었습니다.")
+                    store.showToast("💾 프로필 정보가 안전하게 저장되었습니다.")
                 } label: {
-                    Text("💾 내 정보 저장하기")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
+                    Text("프로필 정보 변경 저장")
+                        .font(.system(size: 13, weight: .bold))
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
                         .background(BaldongTheme.accentSky)
                         .foregroundColor(.white)
-                        .cornerRadius(12)
+                        .cornerRadius(10)
                 }
             }
+            .padding(.top, 2)
         }
-        .baldongCard()
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 16)
     }
 
-    // MARK: - 2. 포인트 지갑 & 이벤트 룰렛 카드
-    private var pointsWalletCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    // MARK: - Card 2: 💳 안심 결제 수단 안내 (Android 1:1)
+    private var paymentPolicyCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("💰 보유 발자국 포인트")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.accentAmberDark)
-                    Text(BaldongTheme.formatPoints(store.profile.points))
-                        .font(.title2.bold())
-                        .foregroundColor(BaldongTheme.textPrimary)
-                }
+                Text("💳 안심 결제 수단 안내")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
-                Text("1P = 1원 즉시 할인")
-                    .font(.caption2.bold())
+                Text("🔒 보안 준수")
+                    .font(.system(size: 10.5, weight: .bold))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(BaldongTheme.softAmberBg)
-                    .foregroundColor(BaldongTheme.accentAmberDark)
-                    .cornerRadius(8)
+                    .background(Color(hex: 0xDCFCE7))
+                    .foregroundColor(BaldongTheme.accentGreenDark)
+                    .cornerRadius(6)
             }
 
+            Text("• 본 앱은 전자금융거래법 및 보안 규정을 준수하여 카드 번호·유효기간·CVC 등 민감 결제 정보를 기기 내에 보관하지 않습니다.")
+                .font(.system(size: 11.5))
+                .foregroundColor(BaldongTheme.textBody)
+                .lineSpacing(3)
+
+            Text("• 예약 시 네이버페이·카카오페이·토스페이·신용/체크카드 공식 보안 결제 모듈을 통해 사전 가승인으로 안전하게 처리됩니다.")
+                .font(.system(size: 11.5))
+                .foregroundColor(BaldongTheme.textBody)
+                .lineSpacing(3)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .baldongCard(borderColor: Color(hex: 0xE2E8F0), cornerRadius: 16, padding: 16)
+    }
+
+    // MARK: - Card 3: 💰 내 계정 적립 포인트 (1.5pt #D97706 앰버 보더 + 골드 배너 + 1년 소멸 안내 — Android 1:1)
+    private var pointsWalletCard: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            HStack {
+                Text("💰 내 계정 적립 포인트")
+                    .font(.system(size: 15.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Spacer()
+                Text("계정: \(store.accountDisplayLabel)")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentSky)
+                    .lineLimit(1)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: 0xE0F2FE))
+                    .cornerRadius(6)
+            }
+
+            // 시그니처 골드 포인트 배너 (#FEF3C7 bg, #F59E0B border)
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("현재 보유 포인트")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentAmberDark)
+                    Text("1P = 1원 예약 시 즉시 차감")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Color(hex: 0xB45309))
+                }
+                Spacer()
+                Text("\(BaldongTheme.formatNumber(store.profile.points)) P")
+                    .font(.system(size: 22, weight: .heavy))
+                    .foregroundColor(BaldongTheme.accentAmber)
+            }
+            .padding(14)
+            .background(Color(hex: 0xFEF3C7))
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xF59E0B), lineWidth: 1))
+
+            // 1년 유효기간 자동 소멸 안내 박스 (#FFFBEB bg, #FDE68A border)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("⚠️ 미사용 포인트 자동 소멸 안내 (유효기간 1년)")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentAmberDark)
+                Text("• 적립된 포인트는 적립일로부터 1년(365일) 경과 시 자정에 자동 소멸됩니다.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(Color(hex: 0x78350F))
+                Text("• 동행 예약 시 보유 포인트를 1P 단위로 즉시 차감 할인받으실 수 있습니다.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(Color(hex: 0x78350F))
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BaldongTheme.softAmberBg)
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+
+            // 하단 2분할 버튼 (Android: Outlined sky + Solid amber #D97706)
             HStack(spacing: 8) {
                 Button {
                     showPointHistory = true
                 } label: {
-                    Text("📋 적립·사용 내역")
-                        .font(.caption.bold())
+                    Text("📋 적립/차감/소멸 내역")
+                        .font(.system(size: 12, weight: .bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.softSlateBg)
-                        .foregroundColor(BaldongTheme.textPrimary)
+                        .padding(.vertical, 11)
+                        .background(Color.white)
+                        .foregroundColor(BaldongTheme.accentSky)
                         .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentSky, lineWidth: 1))
                 }
 
                 Button {
                     showEventRewards = true
                 } label: {
-                    Text("🎯 출석 룰렛 · 이벤트")
-                        .font(.caption.bold())
+                    Text("🎁 이벤트 탭 열기")
+                        .font(.system(size: 12, weight: .bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.accentOrange)
+                        .padding(.vertical, 11)
+                        .background(BaldongTheme.accentAmber)
                         .foregroundColor(.white)
                         .cornerRadius(10)
                 }
             }
         }
-        .baldongCard(borderColor: BaldongTheme.accentAmber)
+        .padding(16)
+        .background(Color.white)
+        .cornerRadius(16)
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.accentAmber, lineWidth: 1.5))
+        .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
     }
 
-    // MARK: - 2. 안심 결제 수단 / 환불 정책 안내
-    private var paymentPolicyCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text("💳 안심 결제 수단 안내")
-                    .font(.subheadline.bold())
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Spacer()
-                Text("🔒 보안 준수")
-                    .font(.caption2.bold())
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(BaldongTheme.softGreenBg)
-                    .foregroundColor(BaldongTheme.accentGreenDark)
-                    .cornerRadius(6)
-            }
-            Text("• 예약 접수 시에는 예상 금액 기준 가승인(가결제)으로 진행되며, 가드 배차 확정 전까지는 언제든 100% 무료 취소 및 포인트 전액 환원이 가능합니다.\n• 병원 진료비는 병원 영수증 실비 그대로 보호자님 직접 수납(계좌이체/결제링크) 원칙으로 투명하게 정산됩니다.")
-                .font(.caption)
-                .foregroundColor(BaldongTheme.textBody)
-                .lineSpacing(3)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .baldongCard()
-    }
-
-    // MARK: - 4. 고객센터
+    // MARK: - Card 4: 🎧 발자국동행 고객센터 (Android 1:1)
     private var customerServiceCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("📞 고객센터 & 안심 관제실")
-                .font(.subheadline.bold())
+        VStack(alignment: .leading, spacing: 11) {
+            Text("🎧 발자국동행 고객센터")
+                .font(.system(size: 15.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
-            Text("운영시간: \(AuthSecurityHelper.officialSupportHours)\n긴급 배차·이용 문의·제휴 상담 모두 빠르게 도와드립니다.")
-                .font(.caption)
-                .foregroundColor(BaldongTheme.textSecondary)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("📞 대표 전화번호")
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                    Spacer()
+                    Text(AuthSecurityHelper.officialSupportPhone)
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                }
+                Divider()
+                Text("• 운영시간: 연중무휴 09:00 ~ 19:00")
+                    .font(.system(size: 11.5))
+                    .foregroundColor(BaldongTheme.accentSlate)
+                Text("• 🚨 긴급출동: 운영시간(09:00~19:00) 내 최우선 배차 (19시 이후 심야 출동 불가)")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentRed)
+                    .lineSpacing(2)
+            }
+            .padding(12)
+            .background(BaldongTheme.softCardBg)
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xE2E8F0), lineWidth: 1))
 
             HStack(spacing: 8) {
                 Button {
                     PhoneDialHelper.dial(AuthSecurityHelper.officialSupportPhone)
                 } label: {
-                    Text("📞 전화 상담")
-                        .font(.caption.bold())
+                    Text("📞 고객센터 전화걸기")
+                        .font(.system(size: 12, weight: .bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.accentGreen)
+                        .padding(.vertical, 11)
+                        .background(BaldongTheme.accentSky)
                         .foregroundColor(.white)
                         .cornerRadius(10)
                 }
@@ -281,28 +342,29 @@ struct MyPageView: View {
                 Button {
                     PhoneDialHelper.openMail(
                         to: "k7turbo@naver.com",
-                        subject: "[발자국동행 iOS 문의] \(store.profile.ownerName)",
-                        body: "안녕하세요, 발자국동행 이용 문의드립니다.\n\n- 연락처: \(store.profile.ownerPhone)\n- 문의 내용:\n"
+                        subject: "[발자국동행 대표 1:1 문의] \(store.profile.ownerName)",
+                        body: "안녕하세요, 발자국동행 대표 1:1 문의드립니다.\n\n- 연락처: \(store.profile.ownerPhone)\n- 문의 내용:\n"
                     )
                 } label: {
-                    Text("✉️ 이메일 문의")
-                        .font(.caption.bold())
+                    Text("✉️ 대표 1:1 문의")
+                        .font(.system(size: 12, weight: .bold))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.softSkyBg)
-                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .padding(.vertical, 11)
+                        .background(Color.white)
+                        .foregroundColor(BaldongTheme.accentSky)
                         .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentSky, lineWidth: 1))
                 }
             }
         }
-        .baldongCard()
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 16)
     }
 
-    // MARK: - 5. 서비스 설정 & 계정 관리
+    // MARK: - Card 5: ⚙️ 서비스 설정 및 안내 (Android 1:1)
     private var settingsAndAccountCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("⚙️ 앱 설정 및 계정 관리")
-                .font(.subheadline.bold())
+            Text("⚙️ 서비스 설정 및 안내")
+                .font(.system(size: 15.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
             Toggle(isOn: Binding(
@@ -312,106 +374,107 @@ struct MyPageView: View {
                     store.saveProfile(syncCloud: false)
                 }
             )) {
-                Text("🔔 실시간 배차·진료 알림 수신")
-                    .font(.subheadline)
+                Text("응급 출동 및 상태 알림 수신")
+                    .font(.system(size: 13.5, weight: .medium))
                     .foregroundColor(BaldongTheme.textPrimary)
             }
             .tint(BaldongTheme.accentSky)
 
-            Toggle(isOn: Binding(
-                get: { store.isLargeFontMode },
-                set: { store.toggleLargeFontMode($0) }
-            )) {
-                Text("🔤 큰 글씨 모드 (효도/시니어 최적화)")
-                    .font(.subheadline)
-                    .foregroundColor(BaldongTheme.textPrimary)
-            }
-            .tint(BaldongTheme.accentTeal)
-
             Divider()
 
-            // Firebase 클라우드 연동 상태
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(store.isCloudConnected ? BaldongTheme.accentGreen : BaldongTheme.accentOrange)
-                    .frame(width: 9, height: 9)
-                Text(store.cloudStatusText)
-                    .font(.caption)
-                    .foregroundColor(BaldongTheme.textSecondary)
-                Spacer()
+            Button {
+                showEventRewards = true
+            } label: {
+                HStack {
+                    Text("⭐ 앱 평가 및 리뷰 작성 (+3,000P)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentAmber)
+                    Spacer()
+                    Text("➔")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentAmber)
+                }
+                .padding(.vertical, 5)
             }
+            .buttonStyle(.plain)
+
+            Divider()
 
             Button {
                 showTermsInfo = true
             } label: {
                 HStack {
-                    Text("📜 이용약관 · 개인정보처리방침 · 위치정보약관")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textPrimary)
+                    Text("서비스 이용약관 및 개인정보 처리방침")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(BaldongTheme.accentSlate)
                     Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
+                    Text("➔")
+                        .font(.system(size: 13))
+                        .foregroundColor(BaldongTheme.accentSlate)
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
             }
+            .buttonStyle(.plain)
 
-            HStack(spacing: 8) {
-                Button {
-                    showLogoutConfirm = true
-                } label: {
-                    Text("🚪 로그아웃")
-                        .font(.caption.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.softSlateBg)
-                        .foregroundColor(BaldongTheme.textPrimary)
-                        .cornerRadius(10)
-                }
+            Divider()
 
-                Button {
-                    showDeleteConfirm = true
-                } label: {
-                    Text("회원 탈퇴")
-                        .font(.caption.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.softRedBg)
-                        .foregroundColor(BaldongTheme.accentRed)
-                        .cornerRadius(10)
+            Button {
+                showDeleteConfirm = true
+            } label: {
+                HStack {
+                    Text("회원 탈퇴 (계정 및 데이터 영구 파기)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(Color(hex: 0xEF4444))
+                    Spacer()
+                    Text("➔")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(Color(hex: 0xEF4444))
                 }
+                .padding(.vertical, 5)
             }
+            .buttonStyle(.plain)
         }
-        .baldongCard()
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 16)
     }
 
-    // MARK: - 6. AES-256 보안 카드 & 사업자 푸터
-    private var securityAndFooterCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "lock.shield.fill")
-                    .foregroundColor(BaldongTheme.accentTeal)
-                Text("AES-256 & Salted SHA-256 개인정보 안심 보호")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.accentTealDark)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(BaldongTheme.softGreenBg)
-            .cornerRadius(10)
-
+    // MARK: - Card 6: 🔒 AES-256 금융급 데이터베이스 암호화 적용 중 (Android 1:1)
+    private var aesSecurityCard: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Text("🔒").font(.system(size: 26))
             VStack(alignment: .leading, spacing: 3) {
-                Text("(주)위드파우 · 발자국동행")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Text("대표자: 최지훈, 이선하 | 고객센터: \(AuthSecurityHelper.officialSupportPhone)")
-                Text("이메일: k7turbo@naver.com | 서비스 지역: 부산광역시 · 양산시 전 지역")
-                Text("앱 버전: iOS 1.0 (Android v1.0.287 완전 동기화 에디션)")
+                Text("AES-256 금융급 데이터베이스 암호화 적용 중")
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentGreenDark)
+                Text("보호자 개인정보 및 자택 도어락 출입 정보는 시한부 암호화 처리되며 이송 완료 즉시 시스템에서 영구 파기됩니다.")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: 0x166534))
+                    .lineSpacing(2)
             }
-            .font(.system(size: 11))
-            .foregroundColor(BaldongTheme.textSecondary)
         }
-        .baldongCard()
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(BaldongTheme.softGreenBg)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+    }
+
+    // MARK: - 사업자 법적 고지 투명 푸터 (Android #EFE5D5 웜 베이지 배경 위 직접 배치 1:1)
+    private var transparentLegalFooter: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("(주)위드파우 | 대표자: 최지훈, 이선하")
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundColor(BaldongTheme.accentSlate)
+            Text("사업자등록번호: 등록 준비 중 | 통신판매업신고: 준비 중")
+            Text("고객센터: \(AuthSecurityHelper.officialSupportPhone) (연중무휴 09:00 ~ 19:00)")
+            Text("이메일: k7turbo@naver.com | 서비스 지역: 부산광역시 · 양산시 전 지역")
+            Text("개인정보보호책임자: 최지훈 | 클라우드 연동: \(store.cloudStatusText)")
+            Text("Copyright © (주)위드파우 발자국동행. All rights reserved.")
+                .padding(.top, 2)
+        }
+        .font(.system(size: 10.5))
+        .foregroundColor(BaldongTheme.textSecondary)
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
     }
 }
 

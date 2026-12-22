@@ -234,8 +234,8 @@ struct LoginView: View {
                                 ProgressView().tint(.white)
                                 Text("회원 정보 확인 중...")
                             } else {
-                                Text("🔵")
-                                Text("회원 계정으로 로그인")
+                                Text("🔴")
+                                Text("Google / 회원 이메일로 로그인")
                             }
                         }
                         .font(.system(size: 14, weight: .bold))
@@ -249,8 +249,8 @@ struct LoginView: View {
 
                     Button(action: handleQuickStart) {
                         HStack(spacing: 8) {
-                            Text("🐾")
-                            Text("보호자 바로 시작하기 (체험 / iOS 간편 로그인)")
+                            Text("💬")
+                            Text("카카오 / 보호자 간편 바로 시작하기")
                         }
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(Color(hex: 0x191919))

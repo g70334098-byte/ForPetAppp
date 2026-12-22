@@ -51,30 +51,42 @@ struct OrdersView: View {
             .background(BaldongTheme.background)
 
             if displayedOrders.isEmpty {
-                VStack(spacing: 12) {
+                VStack {
                     Spacer()
-                    Text(selectedFilter == 0 ? "🚘" : "📋")
-                        .font(.system(size: 46))
-                    Text(selectedFilter == 0 ? "진행 중인 동행 예약이 없습니다." : "이전 예약 및 진료 리포트 내역이 없습니다.")
-                        .font(.subheadline.bold())
-                        .foregroundColor(BaldongTheme.textPrimary)
-                    Text("부산·양산 186개 제휴 동물병원 어디든\n발자국동행 수석가드가 1:1 안심 동행해 드립니다.")
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
-                        .multilineTextAlignment(.center)
+                    VStack(spacing: 12) {
+                        Text(selectedFilter == 0 ? "📅" : "📋")
+                            .font(.system(size: 48))
+                        Text(selectedFilter == 0 ? "진행 중인 예약 내역이 없습니다." : "이전 예약 및 진료 리포트 내역이 없습니다.")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text(selectedFilter == 0
+                             ? "홈 화면에서 '병원 진료 동행' 또는 '긴급 출동'을 신청하시면 이곳에서 픽업 드라이버 정보와 실시간 이동 위치를 확인하실 수 있습니다."
+                             : "완료된 진료 동행의 수의사 소견서, 영수증, 안전 귀가 리포트가 이곳에 보관됩니다.")
+                            .font(.system(size: 12))
+                            .foregroundColor(.gray)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(3)
 
-                    Button {
-                        store.openBooking(trim: .reserved)
-                    } label: {
-                        Text("📅 새 동행 예약하기")
-                            .font(.subheadline.bold())
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .background(BaldongTheme.accentSky)
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
+                        Button {
+                            store.selectedTab = .home
+                            store.openBooking(trim: .reserved)
+                        } label: {
+                            Text("🏥 진료 동행 예약하러 가기")
+                                .font(.system(size: 13, weight: .bold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 11)
+                                .background(BaldongTheme.accentSky)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                        .padding(.top, 4)
                     }
-                    .padding(.top, 4)
+                    .padding(24)
+                    .frame(maxWidth: .infinity)
+                    .background(Color.white)
+                    .cornerRadius(16)
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1))
+                    .padding(.horizontal, 16)
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
@@ -86,7 +98,7 @@ struct OrdersView: View {
                             orderCard(order)
                         }
                     }
-                    .padding(.horizontal, 14)
+                    .padding(.horizontal, 16)
                     .padding(.bottom, 24)
                 }
                 .background(BaldongTheme.background)
@@ -198,15 +210,17 @@ struct OrdersView: View {
     private func filterChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.caption.bold())
+                .font(.system(size: 12, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.surface)
                 .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
-                .cornerRadius(12)
+                .cornerRadius(10)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(isSelected ? BaldongTheme.accentSky : BaldongTheme.warmBrown, lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown, lineWidth: 1)
                 )
         }
     }
@@ -214,75 +228,91 @@ struct OrdersView: View {
     // MARK: - 예약 오더 카드 (Android BookingHistoryScreen 카드 1:1 매칭 + 한국어 Leaflet 지도 내장)
     private func orderCard(_ order: BookingItem) -> some View {
         let isFreeCancelable = BookingPricingEngine.isFreeCancellationAllowed(order: order)
-        let badgeColor: Color = order.isCancelled
-            ? BaldongTheme.accentRed
-            : (order.isCompleted ? BaldongTheme.accentGreen : BaldongTheme.accentSky)
+        let isEmergency = order.serviceType.contains("응급") || order.serviceTrim.contains("긴급")
         let matchedHospital = store.findHospital(named: order.hospitalName)
         let mapCenterLat = matchedHospital?.lat ?? store.currentUserLat
         let mapCenterLng = matchedHospital?.lng ?? store.currentUserLng
         let isAccepted = order.dispatchStatus.uppercased() == "ACCEPTED" || order.dispatchStatus.contains("수락")
 
         return VStack(alignment: .leading, spacing: 10) {
-            // 상태 헤더
+            // 1. 상단 배지 헤더 (Android: 좌측 serviceType 배지 + 우측 초록 status)
             HStack {
-                Text(order.status)
-                    .font(.caption.bold())
-                    .padding(.horizontal, 9)
+                Text(order.serviceType)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(isEmergency ? Color(hex: 0xE11D48) : BaldongTheme.accentSky)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(badgeColor.opacity(0.14))
-                    .foregroundColor(badgeColor)
-                    .cornerRadius(8)
+                    .background(isEmergency ? Color(hex: 0xFFE4E6) : Color(hex: 0xE0F2FE))
+                    .cornerRadius(6)
 
                 Spacer()
 
-                Text("#\(order.id.suffix(6))")
-                    .font(.caption2.monospaced())
-                    .foregroundColor(BaldongTheme.textSecondary)
+                Text(order.status)
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(order.isCancelled ? BaldongTheme.accentRed : BaldongTheme.accentGreen)
+                    .lineLimit(1)
             }
 
-            // 병원 & 아이 정보
+            Divider()
+
+            // 2. 아이 + 보호자 + 방문병원 헤더 (Android 1:1)
+            HStack(alignment: .center, spacing: 8) {
+                Text(order.species.contains("고양이") ? "🐱" : "🐶")
+                    .font(.system(size: 22))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(order.petName) (보호자: \(order.ownerName))")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .lineLimit(1)
+                    Text("방문병원: \(order.hospitalName)")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(BaldongTheme.textBody)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+
+            // 3. 상세 예약 정보 박스 (#F8FAFC — Android 1:1)
             VStack(alignment: .leading, spacing: 4) {
-                Text("🏥 \(order.hospitalName)")
-                    .font(.system(size: 16, weight: .heavy))
-                    .foregroundColor(BaldongTheme.textPrimary)
-
-                Text("\(order.species.contains("고양이") ? "🐱" : "🐶") \(order.petName) · \(order.serviceTrim)")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.accentSkyDark)
-
-                Text("🕒 \(order.time)")
-                    .font(.caption)
-                    .foregroundColor(BaldongTheme.textBody)
-
-                Text("📍 \(order.pickupAddress)")
-                    .font(.caption)
-                    .foregroundColor(BaldongTheme.textSecondary)
-                    .lineLimit(2)
-
+                Text("⏰ 예약 시간: \(order.time)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(BaldongTheme.accentSlate)
+                Text("🚙 배차 차량: \(order.vehicleInfo)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(BaldongTheme.accentSky)
+                if !order.pickupAddress.isEmpty {
+                    Text("📍 픽업 주소: \(order.pickupAddress)")
+                        .font(.system(size: 12))
+                        .foregroundColor(BaldongTheme.accentSlate)
+                        .lineLimit(2)
+                }
                 if order.estimatedRoundTripKm > 0 {
                     Text("🛣️ 왕복 예상 거리: 약 \(String(format: "%.1f", order.estimatedRoundTripKm))km")
-                        .font(.caption2.bold())
-                        .foregroundColor(BaldongTheme.accentSky)
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSkyDark)
                 }
-
-                if !order.assignedGuardName.isEmpty {
-                    Text("🚘 담당 가드: \(order.assignedGuardName) · \(order.vehicleInfo)")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.accentTealDark)
-                        .padding(.top, 2)
-                }
-
                 HStack {
-                    Text("예상 결제 금액")
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
+                    Text("💳 결제 금액")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSlate)
                     Spacer()
                     Text(order.estimatedPrice)
-                        .font(.subheadline.bold())
-                        .foregroundColor(BaldongTheme.textPrimary)
+                        .font(.system(size: 12.5, weight: .heavy))
+                        .foregroundColor(BaldongTheme.accentAmber)
                 }
-                .padding(.top, 4)
+                if !order.symptomNote.isEmpty {
+                    Text("📋 전달 사항: \(order.symptomNote)")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(.gray)
+                        .lineLimit(3)
+                }
             }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BaldongTheme.softCardBg)
+            .cornerRadius(8)
+
+            Divider()
 
             // 배차 승낙 / 대기 / 거절 상태 배너 (Android 1:1)
             if !order.isCompleted && !order.isCancelled {
