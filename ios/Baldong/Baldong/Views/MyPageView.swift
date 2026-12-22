@@ -675,12 +675,12 @@ struct EventRewardsSheet: View {
                     }
                     .baldongCard()
 
-                    // 3. 스토어 리뷰 응원 보너스
+                    // 3. 스토어 리뷰 응원 보너스 (+3,000P Android 동일)
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("⭐ 앱 리뷰 응원 1,000P 보너스")
+                        Text("⭐ 앱 평가 및 리뷰 작성 (+3,000P)")
                             .font(.headline)
                             .foregroundColor(BaldongTheme.textPrimary)
-                        Text("발자국동행 응원 후기를 남겨주시면 감사 포인트 1,000P를 드립니다.")
+                        Text("발자국동행 응원 후기를 남겨주시면 감사 포인트 3,000P를 즉시 적립해 드립니다.")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
 
@@ -688,14 +688,14 @@ struct EventRewardsSheet: View {
                             guard !store.profile.storeReviewClaimed else { return }
                             store.profile.storeReviewClaimed = true
                             store.updatePoints(
-                                newPoints: store.profile.points + 1000,
-                                logTitle: "⭐ 발자국동행 응원 리뷰 감사 포인트",
-                                delta: 1000,
+                                newPoints: store.profile.points + 3000,
+                                logTitle: "⭐ 발자국동행 앱 평가 및 리뷰 감사 포인트",
+                                delta: 3000,
                                 isEarned: true
                             )
-                            store.showToast("⭐ 감사 포인트 1,000P가 적립되었습니다!")
+                            store.showToast("⭐ 감사 포인트 3,000P가 적립되었습니다!")
                         } label: {
-                            Text(store.profile.storeReviewClaimed ? "✅ 리뷰 보너스 수령 완료" : "🎁 1,000P 응원 보너스 받기")
+                            Text(store.profile.storeReviewClaimed ? "✅ 리뷰 보너스 수령 완료" : "🎁 3,000P 리뷰 보너스 받기")
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)

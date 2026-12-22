@@ -28,6 +28,21 @@
 		<string>kakaomap</string>
 		<string>nmap</string>
 		<string>tel</string>
+		<string>supertoss</string>
+		<string>kakaotalk</string>
+		<string>kakaopay</string>
+		<string>naversearchapp</string>
+		<string>nidlogin</string>
+		<string>ispmobile</string>
+		<string>kftc-bankpay</string>
+		<string>shinhan-sr-ansimclick</string>
+		<string>hdcardappcardansimclick</string>
+		<string>kb-acp</string>
+		<string>mpocket.online.ansimclick</string>
+		<string>lotteappcard</string>
+		<string>nhallonepayansimclick</string>
+		<string>cloudpay</string>
+		<string>com.wooricard.wcard</string>
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>

@@ -62,6 +62,8 @@ struct MainShellView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @State private var showDisplaySettings: Bool = false
     @State private var showNotificationCenter: Bool = false
+    @State private var headerLogoTapCount: Int = 0
+    @State private var showStaffLoginSheet: Bool = false
 
     private var activeOrderCount: Int {
         store.orders.filter { !$0.isCompleted && !$0.isCancelled }.count
@@ -109,24 +111,40 @@ struct MainShellView: View {
             NotificationCenterSheet()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showStaffLoginSheet) {
+            StaffQuickLoginSheet()
+                .environmentObject(store)
+        }
     }
 
     private var topHeaderBar: some View {
         HStack(alignment: .center, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 if store.selectedTab == .home {
-                    HStack(spacing: 8) {
-                        BaldongLogoView(size: 32)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("발자국동행")
-                                .font(.system(size: 17, weight: .heavy))
-                                .foregroundColor(BaldongTheme.textPrimary)
-                            Text("반려동물과 함께 걷는 따뜻한 길 🐾")
-                                .font(.system(size: 10.5, weight: .bold))
-                                .foregroundColor(BaldongTheme.accentOrange)
-                                .lineLimit(1)
+                    Button(action: {
+                        headerLogoTapCount += 1
+                        if headerLogoTapCount >= 5 {
+                            headerLogoTapCount = 0
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            showStaffLoginSheet = true
+                            store.showToast("👨‍✈️ [업무 모드 활성화] 가드 및 관리자 로그인 창이 열렸습니다.")
                         }
+                    }) {
+                        HStack(spacing: 8) {
+                            BaldongLogoView(size: 32)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("발자국동행")
+                                    .font(.system(size: 17, weight: .heavy))
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                Text("반려동물과 함께 걷는 따뜻한 길 🐾")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundColor(BaldongTheme.accentOrange)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 } else {
                     Text(store.selectedTab.headerTitle)
                         .font(.system(size: 18, weight: .bold))

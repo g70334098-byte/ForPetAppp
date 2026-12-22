@@ -67,6 +67,7 @@ struct BookingView: View {
     @State private var showPickupTimeSheet: Bool = false
     @State private var showHospitalTimeSheet: Bool = false
     @State private var showExpandedRouteMap: Bool = false
+    @State private var showPaymentGatewaySheet: Bool = false
     @State private var errorAlert: String? = nil
 
     private let geocoder = CLGeocoder()
@@ -313,6 +314,20 @@ struct BookingView: View {
                         }
                     }
                 }
+            }
+            .sheet(isPresented: $showPaymentGatewaySheet) {
+                PaymentGatewaySheet(
+                    orderName: "\(selectedTrim.rawValue) (\(petName.isEmpty ? "반려동물" : petName) · \(selectedHospital?.name ?? "동물병원"))",
+                    amount: breakdown.finalPayableAmount,
+                    customerName: ownerName,
+                    selectedMethod: selectedPaymentMethod,
+                    onPaymentSuccess: { pgResult in
+                        finalizeOrderWithPayment(pgResult)
+                    },
+                    onPaymentFail: { errMsg in
+                        errorAlert = "결제가 취소/실패되었습니다: \(errMsg)"
+                    }
+                )
             }
             .alert("확인 필요", isPresented: Binding(get: { errorAlert != nil }, set: { if !$0 { errorAlert = nil } })) {
                 Button("확인", role: .cancel) {}
@@ -1469,15 +1484,21 @@ struct BookingView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
                 }
 
-                Button(action: confirmAndSubmitOrder) {
-                    Text("\(paymentBrandIcon) \(selectedPaymentMethod) \(BaldongTheme.formatWon(breakdown.finalPayableAmount)) 결제 확정 🔒")
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundColor(paymentBrandFgColor)
+                let activeProvider = PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod)
+                let isActiveSandbox = TossPaymentsConfig.isProviderSandbox(activeProvider)
+                let payBtnTitle = isActiveSandbox
+                    ? "\(activeProvider.icon) \(activeProvider.displayName) 미결제 진행 (\(BaldongTheme.formatWon(breakdown.finalPayableAmount)) · 0원)"
+                    : "\(activeProvider.icon) \(activeProvider.displayName) \(BaldongTheme.formatWon(breakdown.finalPayableAmount)) 결제 확정 🔒"
+
+                Button(action: openPaymentGateway) {
+                    Text(payBtnTitle)
+                        .font(.system(size: 12.5, weight: .heavy))
+                        .foregroundColor(activeProvider.onBrandColor)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.76)
                         .frame(maxWidth: .infinity)
                         .frame(height: 46)
-                        .background(paymentBrandBgColor)
+                        .background(activeProvider.brandColor)
                         .cornerRadius(12)
                 }
             }
@@ -1820,8 +1841,8 @@ struct BookingView: View {
         withAnimation { bookingStep = 2 }
     }
 
-    private func confirmAndSubmitOrder() {
-        guard let hospital = selectedHospital else { return }
+    private func openPaymentGateway() {
+        guard selectedHospital != nil else { return }
         guard proxyConsentAgreed else {
             errorAlert = "📋 동물병원 대리 수속·진료 동행 위임에 체크 동의해 주세요!"
             return
@@ -1830,6 +1851,11 @@ struct BookingView: View {
             errorAlert = "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!"
             return
         }
+        showPaymentGatewaySheet = true
+    }
+
+    private func finalizeOrderWithPayment(_ pgResult: BaldongPaymentResult) {
+        guard let hospital = selectedHospital else { return }
 
         let orderId = BookingItem.generateOrderId()
         let fullAddr = "\(pickupAddress) \(detailAddress)".trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1845,12 +1871,20 @@ struct BookingView: View {
         let pointNote = breakdown.appliedPoints > 0
             ? " | 💰 포인트 \(BaldongTheme.formatNumber(breakdown.appliedPoints))P 차감 적용"
             : ""
+        let modeTag = pgResult.isSandbox ? "미결제테스트(0원)" : "실결제승인"
+        let detailSuffix = pgResult.detailLabel.isEmpty ? "" : " (\(pgResult.detailLabel))"
+        let pgNote = " | 💳 [PG결제:\(pgResult.providerDisplayName)\(detailSuffix) · \(modeTag) | 주문번호:\(pgResult.orderId) | 결제키:\(pgResult.paymentKey)]"
         let combinedNote = "📍 주소: \(fullAddr) | 목적: \(resolvedPurposeSummary) | 과목: \(selectedDepartment) (\(symptomStr)) | \(resolvedEntrySummary)"
             + (customSymptomNote.isEmpty ? "" : " | 메모: \(customSymptomNote)")
             + insuranceNote
             + distNote
             + " | 📋 대리위임서명완료(\(vetFeeApprovalLimit))"
             + pointNote
+            + pgNote
+
+        let priceLabel = pgResult.isSandbox
+            ? "[\(selectedPaymentMethod) · 미결제] \(BaldongTheme.formatWon(breakdown.finalPayableAmount))"
+            : "[\(selectedPaymentMethod)] \(BaldongTheme.formatWon(breakdown.finalPayableAmount))"
 
         let newOrder = BookingItem(
             id: orderId,
@@ -1870,7 +1904,7 @@ struct BookingView: View {
             assignedGuardName: "",
             vehicleInfo: "발동 케어카 (펫전용차)",
             symptomNote: String(combinedNote.prefix(980)),
-            estimatedPrice: "[\(selectedPaymentMethod)] \(BaldongTheme.formatWon(breakdown.finalPayableAmount))",
+            estimatedPrice: priceLabel,
             waitingPackageHours: waitingHours,
             isCompleted: false,
             usedPoints: breakdown.appliedPoints,
@@ -1893,12 +1927,15 @@ struct BookingView: View {
         store.saveProfile(syncCloud: true)
         store.quickBookingPrefill = nil
 
+        let pgToastLabel = pgResult.isSandbox
+            ? "\(pgResult.providerDisplayName) 미결제(0원) 승인"
+            : "\(pgResult.providerDisplayName) 결제 승인"
         store.submitOrder(newOrder, usedPoints: breakdown.appliedPoints) { synced in
             store.selectedTab = .orders
             store.showToast(
                 synced
-                    ? "✅ [\(species)] '\(newOrder.petName)' 예약 접수 완료! 실시간 지도와 예약 내역에 연동되었습니다."
-                    : "✅ [\(species)] '\(newOrder.petName)' 예약이 접수되었습니다! 가드 승낙 전까지 무료 취소 가능합니다."
+                    ? "✅ [\(pgToastLabel)] '\(newOrder.petName)' 예약 접수 완료! 실시간 지도·예약 내역에 연동되었습니다."
+                    : "✅ [\(pgToastLabel)] '\(newOrder.petName)' 예약 접수 완료! 가드 승낙 전까지 무료 취소 가능합니다."
             )
             dismiss()
         }

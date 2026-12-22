@@ -167,24 +167,37 @@ struct LoginView: View {
     @State private var staffError: String = ""
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Spacer(minLength: 36)
+        ScrollViewReader { scrollProxy in
+            ScrollView {
+                VStack(spacing: 16) {
+                    Spacer(minLength: 36)
 
-                // 대표 원형 로고 (5회 연속 터치 시 가드/관리자 업무 로그인 활성화)
-                BaldongLogoView(size: 90)
-                    .onTapGesture {
+                    // 대표 원형 로고 (5회 연속 터치 시 가드/관리자 업무 로그인 활성화 — Android LoginScreen 1:1)
+                    Button(action: {
                         logoTapCount += 1
                         if logoTapCount >= 5 {
-                            withAnimation { isStaffModeUnlocked.toggle() }
                             logoTapCount = 0
+                            let nextUnlocked = !isStaffModeUnlocked
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            withAnimation { isStaffModeUnlocked = nextUnlocked }
                             store.showToast(
-                                isStaffModeUnlocked
+                                nextUnlocked
                                     ? "👨‍✈️ [업무 모드 활성화] 가드 및 관리자 로그인 메뉴가 열렸습니다."
                                     : "🔒 가드 및 관리자 로그인 메뉴가 숨김 처리되었습니다."
                             )
+                            if nextUnlocked {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                    withAnimation {
+                                        scrollProxy.scrollTo("staffLoginSection", anchor: .bottom)
+                                    }
+                                }
+                            }
                         }
+                    }) {
+                        BaldongLogoView(size: 90)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
 
                 VStack(spacing: 4) {
                     Text("발자국동행")
@@ -291,7 +304,7 @@ struct LoginView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("🔐 가드 / 관리자 계정 인증")
+                            Text("🔐 가드 계정 인증")
                                 .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -316,7 +329,7 @@ struct LoginView: View {
                             }
 
                             Button(action: handleStaffLogin) {
-                                Text("가드 / 관리자 로그인")
+                                Text("가드 로그인")
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundColor(.white)
                                     .frame(maxWidth: .infinity)
@@ -330,11 +343,13 @@ struct LoginView: View {
                         .cornerRadius(16)
                     }
                     .padding(.top, 6)
+                    .id("staffLoginSection")
                 }
 
                 Spacer(minLength: 24)
             }
             .padding(.horizontal, 24)
+        }
         }
         .background(BaldongTheme.background.ignoresSafeArea())
         .onAppear {
@@ -586,5 +601,126 @@ struct SignUpView: View {
             points: 1000
         )
         store.showToast("🎉 회원가입 및 웰컴 1,000P 적립 완료!")
+    }
+}
+
+// MARK: - 5. 홈 상단 발동 로고 5회 터치 시 즉시 열리는 가드/관리자 전환 시트
+struct StaffQuickLoginSheet: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var staffId: String = ""
+    @State private var staffPw: String = ""
+    @State private var staffError: String = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    BaldongLogoView(size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("👨‍✈️ 현장 가드 / 총괄 관리자 전용")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentSky)
+                        Text("가드 또는 관리자 계정으로 인증하면 즉시 업무 모드로 전환됩니다.")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("🔐 가드 계정 인증")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+
+                    TextField("아이디 (예: guard1 / driver / k7turbo)", text: $staffId)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .padding(11)
+                        .background(Color.white)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                    SecureField("비밀번호", text: $staffPw)
+                        .padding(11)
+                        .background(Color.white)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                    if !staffError.isEmpty {
+                        Text(staffError)
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentRed)
+                    }
+
+                    Button(action: handleStaffLogin) {
+                        Text("가드 로그인")
+                            .font(.system(size: 14.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(BaldongTheme.textPrimary)
+                            .cornerRadius(10)
+                    }
+                }
+                .padding(16)
+                .background(BaldongTheme.softSlateBg)
+                .cornerRadius(16)
+
+                Spacer()
+            }
+            .padding(18)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("가드 / 관리자 모드")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .onAppear {
+                FirebaseSyncService.shared.fetchGuardAccountsOnce {}
+            }
+        }
+    }
+
+    private func handleStaffLogin() {
+        let trimmedId = staffId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPw = staffPw.trimmingCharacters(in: .whitespacesAndNewlines)
+        staffError = ""
+
+        if let adminName = AuthSecurityHelper.verifyAdmin(id: trimmedId, password: trimmedPw) {
+            FirebaseSyncService.shared.signInStaffEmail("\(trimmedId)@baldong.com", password: trimmedPw) { _ in
+                DispatchQueue.main.async {
+                    self.dismiss()
+                    self.store.completeAdminLogin(adminName: adminName)
+                    self.store.showToast("👑 총괄 대표 관리자 (\(adminName)) 로그인 완료!")
+                }
+            }
+            return
+        }
+
+        if let guardProf = AuthSecurityHelper.verifyGuard(id: trimmedId, password: trimmedPw) {
+            FirebaseSyncService.shared.signInStaffEmail("\(trimmedId)@baldong.com", password: trimmedPw) { _ in
+                DispatchQueue.main.async {
+                    self.dismiss()
+                    self.store.completeGuardLogin(guardProfile: guardProf)
+                    self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                }
+            }
+            return
+        }
+
+        FirebaseSyncService.shared.fetchGuardAccountsOnce {
+            DispatchQueue.main.async {
+                if let guardProf = AuthSecurityHelper.verifyGuard(id: trimmedId, password: trimmedPw) {
+                    self.dismiss()
+                    self.store.completeGuardLogin(guardProfile: guardProf)
+                    self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                } else {
+                    self.staffError = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
+                }
+            }
+        }
     }
 }

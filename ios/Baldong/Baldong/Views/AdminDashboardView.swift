@@ -46,13 +46,12 @@ struct AdminDashboardView: View {
                     }
                     .baldongCard(borderColor: BaldongTheme.accentSky)
 
-                    // 2. 탭 선택기
-                    Picker("관제 메뉴", selection: $selectedTab) {
-                        Text("📋 오더 (\(store.orders.count))").tag(0)
-                        Text("🚘 가드 (\(store.liveGuards.count))").tag(1)
-                        Text("🚨 SOS (\(store.sosAlerts.count))").tag(2)
+                    // 2. 탭 선택기 (Android 스타일 3탭 버튼)
+                    HStack(spacing: 6) {
+                        adminTabBtn(0, "📋 오더 (\(store.orders.count))")
+                        adminTabBtn(1, "🚘 가드 (\(store.liveGuards.count))")
+                        adminTabBtn(2, "🚨 SOS (\(store.sosAlerts.count))")
                     }
-                    .pickerStyle(.segmented)
 
                     if selectedTab == 0 {
                         ordersSection
@@ -84,6 +83,23 @@ struct AdminDashboardView: View {
                 Text("관리자 관제실에서 로그아웃하시겠습니까?")
             }
         }
+    }
+
+    private func adminTabBtn(_ idx: Int, _ title: String) -> some View {
+        let sel = (selectedTab == idx)
+        return Button {
+            withAnimation { selectedTab = idx }
+        } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 9)
+                .background(sel ? BaldongTheme.accentSky : Color.white)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func kpiBox(_ title: String, _ value: String, _ color: Color) -> some View {
