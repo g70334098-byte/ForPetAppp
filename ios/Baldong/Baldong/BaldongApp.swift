@@ -9,6 +9,7 @@ struct BaldongApp: App {
             RootRouterView()
                 .environmentObject(store)
                 .tint(BaldongTheme.accentSky)
+                .preferredColorScheme(.light)
                 .dynamicTypeSize(store.isLargeFontMode ? .xLarge : .medium)
         }
     }
@@ -140,6 +141,7 @@ struct MainShellView: View {
                                     .font(.system(size: 10.5, weight: .bold))
                                     .foregroundColor(BaldongTheme.accentOrange)
                                     .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                             }
                         }
                         .contentShape(Rectangle())
@@ -174,6 +176,8 @@ struct MainShellView: View {
                     Text("로그아웃")
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundColor(.red)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 4)
                 }
             }

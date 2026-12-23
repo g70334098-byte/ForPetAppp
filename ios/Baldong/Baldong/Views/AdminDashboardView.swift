@@ -6,6 +6,7 @@ struct AdminDashboardView: View {
 
     @State private var selectedTab: Int = 0 // 0: 전체 오더, 1: 실시간 가드, 2: SOS 경보
     @State private var showLogoutConfirm: Bool = false
+    @State private var cancelOrderTarget: BookingItem? = nil
 
     private var activeOrdersCount: Int {
         store.orders.filter { !$0.isCompleted && !$0.isCancelled }.count
@@ -82,6 +83,22 @@ struct AdminDashboardView: View {
             } message: {
                 Text("관리자 관제실에서 로그아웃하시겠습니까?")
             }
+            .alert("예약 취소 확인", isPresented: Binding(
+                get: { cancelOrderTarget != nil },
+                set: { if !$0 { cancelOrderTarget = nil } }
+            )) {
+                Button("닫기", role: .cancel) { cancelOrderTarget = nil }
+                Button("취소 확정", role: .destructive) {
+                    if let target = cancelOrderTarget {
+                        store.cancelOrder(target, reason: "관제실 취소 처리")
+                    }
+                    cancelOrderTarget = nil
+                }
+            } message: {
+                if let target = cancelOrderTarget {
+                    Text("[\(target.petName) · \(target.hospitalName)] 주문을 취소하시겠습니까?\(target.usedPoints > 0 ? " 사용된 \(BaldongTheme.formatPoints(target.usedPoints))도 고객 계정으로 환원됩니다." : "")")
+                }
+            }
         }
     }
 
@@ -145,7 +162,15 @@ struct AdminDashboardView: View {
                         Text("🏥 \(order.hospitalName) · \(order.petName)")
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.textPrimary)
-                        Text("보호자: \(order.ownerName) (\(order.ownerPhone))")
+                        let ownerDisplay: String = {
+                            let cleanName = order.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let cleanPhone = order.ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if cleanPhone.isEmpty || cleanName.contains(cleanPhone) {
+                                return cleanName
+                            }
+                            return "\(cleanName) (\(cleanPhone))"
+                        }()
+                        Text("보호자: \(ownerDisplay)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textBody)
                         Text("📍 \(order.pickupAddress) · 🕒 \(order.time)")
@@ -153,17 +178,18 @@ struct AdminDashboardView: View {
                             .foregroundColor(BaldongTheme.textSecondary)
 
                         if !order.isCompleted && !order.isCancelled {
+                            let primaryGuard = AuthSecurityHelper.primaryDispatchGuard
                             HStack(spacing: 6) {
                                 Button {
                                     store.updateOrderAsGuard(
                                         order: order,
                                         newStatus: "배차 확정 (관제실 직배차)",
                                         dispatchStatus: "ACCEPTED",
-                                        guardName: "박찬헌 가드",
-                                        vehicleInfo: "발동 케어카 1호 (부산 38가 5394)",
+                                        guardName: primaryGuard.name,
+                                        vehicleInfo: primaryGuard.vehicleLabel,
                                         isCompleted: false
                                     )
-                                    store.showToast("1호차 배차가 확정되었습니다.")
+                                    store.showToast("\(primaryGuard.name) 배차가 확정되었습니다.")
                                 } label: {
                                     Text("1호차 배차")
                                         .font(.caption.bold())
@@ -179,8 +205,8 @@ struct AdminDashboardView: View {
                                         order: order,
                                         newStatus: "안전 귀가 완료 ✅",
                                         dispatchStatus: "COMPLETED",
-                                        guardName: order.assignedGuardName.isEmpty ? "박찬헌 가드" : order.assignedGuardName,
-                                        vehicleInfo: order.vehicleInfo,
+                                        guardName: order.assignedGuardName.isEmpty ? primaryGuard.name : order.assignedGuardName,
+                                        vehicleInfo: order.vehicleInfo.isEmpty ? primaryGuard.vehicleLabel : order.vehicleInfo,
                                         isCompleted: true
                                     )
                                     store.showToast("오더를 완료 처리했습니다.")
@@ -195,7 +221,7 @@ struct AdminDashboardView: View {
                                 }
 
                                 Button {
-                                    store.cancelOrder(order, reason: "관제실 취소 처리")
+                                    cancelOrderTarget = order
                                 } label: {
                                     Text("취소")
                                         .font(.caption.bold())

@@ -8,12 +8,14 @@ struct HospitalMapView: View {
     @Environment(\.dismiss) private var dismiss
 
     var isPresentedAsSheet: Bool = false
+    var onSelectForBooking: ((HospitalInfo, ServiceTrim) -> Void)? = nil
 
     @State private var searchText: String = ""
     @State private var primaryFilter: String = "전체" // "전체" | "부산" | "양산" | "24시"
     @State private var subRegionFilter: String = "전체"
     @State private var viewMode: Int = 0 // 0: 리스트, 1: 한국어 Leaflet 지도
     @State private var selectedHospital: HospitalInfo? = nil
+    @State private var pendingDetailBooking: (HospitalInfo, ServiceTrim)? = nil
     @State private var mapCenterLat: Double = 35.1576
     @State private var mapCenterLng: Double = 129.0591
     @State private var mapZoomLevel: Int = 12
@@ -176,9 +178,14 @@ struct HospitalMapView: View {
                                             viewMode = 1
                                         },
                                         onBook: {
-                                            if isPresentedAsSheet { dismiss() }
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + (isPresentedAsSheet ? 0.25 : 0.0)) {
-                                                store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
+                                            let trim: ServiceTrim = h.is24Hour ? .emergency : .reserved
+                                            if let onSelectForBooking = onSelectForBooking {
+                                                onSelectForBooking(h, trim)
+                                            } else if isPresentedAsSheet {
+                                                dismiss()
+                                                store.openBooking(hospital: h, trim: trim)
+                                            } else {
+                                                store.openBooking(hospital: h, trim: trim)
                                             }
                                         }
                                     )
@@ -223,9 +230,14 @@ struct HospitalMapView: View {
 
                             if let first = filteredHospitals.first {
                                 Button {
-                                    if isPresentedAsSheet { dismiss() }
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + (isPresentedAsSheet ? 0.25 : 0.0)) {
-                                        store.openBooking(hospital: first, trim: first.is24Hour ? .emergency : .reserved)
+                                    let trim: ServiceTrim = first.is24Hour ? .emergency : .reserved
+                                    if let onSelectForBooking = onSelectForBooking {
+                                        onSelectForBooking(first, trim)
+                                    } else if isPresentedAsSheet {
+                                        dismiss()
+                                        store.openBooking(hospital: first, trim: trim)
+                                    } else {
+                                        store.openBooking(hospital: first, trim: trim)
                                     }
                                 } label: {
                                     Text("🚘 가장 가까운 병원 바로 예약")
@@ -255,14 +267,22 @@ struct HospitalMapView: View {
                 mapCenterLat = store.currentUserLat
                 mapCenterLng = store.currentUserLng
             }
-            .sheet(item: $selectedHospital) { h in
-                HospitalDetailSheet(hospital: h, distanceKm: distanceKm(to: h)) {
-                    selectedHospital = nil
-                    if isPresentedAsSheet { dismiss() }
-                    let delay = isPresentedAsSheet ? 0.45 : 0.35
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                        store.openBooking(hospital: h, trim: h.is24Hour ? .emergency : .reserved)
+            .sheet(item: $selectedHospital, onDismiss: {
+                if let pending = pendingDetailBooking {
+                    pendingDetailBooking = nil
+                    if let onSelectForBooking = onSelectForBooking {
+                        onSelectForBooking(pending.0, pending.1)
+                    } else if isPresentedAsSheet {
+                        dismiss()
+                        store.openBooking(hospital: pending.0, trim: pending.1)
+                    } else {
+                        store.openBooking(hospital: pending.0, trim: pending.1)
                     }
+                }
+            }) { h in
+                HospitalDetailSheet(hospital: h, distanceKm: distanceKm(to: h)) {
+                    pendingDetailBooking = (h, h.is24Hour ? .emergency : .reserved)
+                    selectedHospital = nil
                 }
             }
         }
@@ -757,6 +777,8 @@ struct KakaoAddressSearchSheet: View {
                         }
                         .padding(16)
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    .baldongKeyboardDoneToolbar()
                     .background(BaldongTheme.background.ignoresSafeArea())
                 }
             }

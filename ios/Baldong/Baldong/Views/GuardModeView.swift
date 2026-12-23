@@ -18,12 +18,21 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
     private var activeTokens: [String] = []
     private var lastPublishDate: Date = .distantPast
 
+    private var supportsBackgroundLocation: Bool {
+        let modes = Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String] ?? []
+        return modes.contains("location")
+    }
+
     override init() {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.distanceFilter = 15
         manager.pausesLocationUpdatesAutomatically = false
+        if supportsBackgroundLocation {
+            manager.allowsBackgroundLocationUpdates = true
+            manager.showsBackgroundLocationIndicator = true
+        }
     }
 
     func updateActiveTokens(_ tokens: [String]) {
@@ -45,7 +54,8 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
         }
     }
 
-    func start(slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String] = []) {
+    @discardableResult
+    func start(slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String] = []) -> Bool {
         self.currentSlot = slot
         self.guardName = guardName
         self.carPlate = carPlate
@@ -56,16 +66,23 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
             authorizationWarning = "위치 권한이 거부되어 실시간 GPS를 송출할 수 없습니다. 아이폰 [설정 > 개인정보 보호 > 위치 서비스]에서 허용해 주세요."
             isBroadcasting = false
             lastUpdatedText = "위치 권한 필요"
-            return
+            return false
         }
         authorizationWarning = nil
+        if supportsBackgroundLocation {
+            manager.allowsBackgroundLocationUpdates = true
+            manager.showsBackgroundLocationIndicator = true
+        }
         if status == .notDetermined {
             manager.requestWhenInUseAuthorization()
+        } else if status == .authorizedWhenInUse && supportsBackgroundLocation {
+            manager.requestAlwaysAuthorization()
         }
         manager.startUpdatingLocation()
         isBroadcasting = true
         lastPublishDate = Date()
         publishNow(lat: lastLat, lng: lastLng, isOnline: true)
+        return true
     }
 
     func stop() {
@@ -140,6 +157,7 @@ struct GuardModeView: View {
     @State private var quickNotifyOrder: BookingItem? = nil
     @State private var reportOrder: BookingItem? = nil
     @State private var rejectOrderTarget: BookingItem? = nil
+    @State private var completeOrderTarget: BookingItem? = nil
     @State private var showEarningsSheet: Bool = false
     @State private var showBodycamBroadcaster: Bool = false
     @State private var showCompletedHistory: Bool = false
@@ -171,10 +189,21 @@ struct GuardModeView: View {
         store.orders.filter { !$0.isCompleted && !$0.isCancelled }
     }
 
+    private func isAssignedToOtherGuard(_ order: BookingItem) -> Bool {
+        let assigned = order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !assigned.isEmpty else { return false }
+        return !isAssignedToMe(order)
+    }
+
+    private func isWaitingOrder(_ order: BookingItem) -> Bool {
+        order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            order.dispatchStatus.uppercased() != "ACCEPTED"
+    }
+
     private var filteredActiveOrders: [BookingItem] {
         switch orderFilter {
         case 1:
-            return activeOrders.filter { $0.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.dispatchStatus.uppercased() != "ACCEPTED" }
+            return activeOrders.filter { isWaitingOrder($0) }
         case 2:
             return activeOrders.filter { isAssignedToMe($0) }
         default:
@@ -183,8 +212,9 @@ struct GuardModeView: View {
     }
 
     private var myActiveTrackingTokens: [String] {
+        // 본인이 실제로 배차 수락/담당한 진행 오더에만 GPS를 송출 (미배정/타 가드 오더 덮어쓰기 차단)
         activeOrders
-            .filter { isAssignedToMe($0) || $0.assignedGuardName.isEmpty }
+            .filter { isAssignedToMe($0) }
             .map { $0.resolvedTrackingToken }
     }
 
@@ -198,8 +228,8 @@ struct GuardModeView: View {
 
     private var totalGrossWon: Int {
         completedOrders.reduce(0) { acc, item in
-            let digits = item.estimatedPrice.filter { $0.isNumber }
-            return acc + (Int(digits) ?? 33000)
+            let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+            return acc + paidWon + max(0, item.usedPoints)
         }
     }
 
@@ -249,7 +279,7 @@ struct GuardModeView: View {
                                 // 오더 필터 칩 (전체 / 대기 콜 / 내 배차)
                                 HStack(spacing: 6) {
                                     orderFilterChip(0, "전체 (\(activeOrders.count))")
-                                    orderFilterChip(1, "대기 콜 (\(activeOrders.filter { $0.dispatchStatus.uppercased() != "ACCEPTED" }.count))")
+                                    orderFilterChip(1, "대기 콜 (\(activeOrders.filter { isWaitingOrder($0) }.count))")
                                     orderFilterChip(2, "내 배차 (\(activeOrders.filter { isAssignedToMe($0) }.count))")
                                 }
 
@@ -455,11 +485,38 @@ struct GuardModeView: View {
                         lat: broadcaster.lastLat,
                         lng: broadcaster.lastLng
                     ) { ok in
-                        store.showToast(ok ? "🚨 대표자 관제실로 SOS 긴급 경보가 전송되었습니다!" : "로컬 SOS 기록됨 (네트워크 확인)")
+                        DispatchQueue.main.async {
+                            store.showToast(ok ? "🚨 대표자 관제실로 SOS 긴급 경보가 전송되었습니다!" : "로컬 SOS 기록됨 (네트워크 확인)")
+                        }
                     }
                 }
             } message: {
                 Text("대표자 관제실(Admin)과 gate96으로 현재 위치와 함께 SOS 긴급 경보를 발신합니다.")
+            }
+            .alert("동행 완료 처리 확인", isPresented: Binding(
+                get: { completeOrderTarget != nil },
+                set: { if !$0 { completeOrderTarget = nil } }
+            )) {
+                Button("취소", role: .cancel) { completeOrderTarget = nil }
+                Button("동행 완료 확정", role: .none) {
+                    if let target = completeOrderTarget {
+                        store.updateOrderAsGuard(
+                            order: target,
+                            newStatus: "안전 귀가 완료 ✅",
+                            dispatchStatus: "COMPLETED",
+                            guardName: guardName,
+                            vehicleInfo: carPlate,
+                            isCompleted: true
+                        )
+                        broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                        store.showToast("[\(target.petName)] → 안전 귀가 완료 ✅")
+                    }
+                    completeOrderTarget = nil
+                }
+            } message: {
+                if let target = completeOrderTarget {
+                    Text("[\(target.petName) · \(target.hospitalName)] 동행을 완료 처리하시겠습니까? 완료 후 진행 목록에서 종료 이력으로 이동합니다.")
+                }
             }
             .alert("가드 모드 로그아웃", isPresented: $showLogoutConfirm) {
                 Button("취소", role: .cancel) {}
@@ -521,13 +578,21 @@ struct GuardModeView: View {
                 }
                 Spacer()
                 Button {
-                    isOnDuty.toggle()
-                    if isOnDuty && !broadcaster.isBroadcasting {
-                        broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
-                    } else if !isOnDuty && broadcaster.isBroadcasting {
-                        broadcaster.stop()
+                    if isOnDuty {
+                        isOnDuty = false
+                        if broadcaster.isBroadcasting {
+                            broadcaster.stop()
+                        }
+                        store.showToast("⚪ 퇴근(휴식) 상태로 전환되었습니다.")
+                    } else {
+                        let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        isOnDuty = started
+                        store.showToast(
+                            started
+                                ? "🟢 출근 처리 및 GPS 관제가 시작되었습니다."
+                                : "⚠️ 위치 권한이 없어 GPS 관제를 시작할 수 없습니다."
+                        )
                     }
-                    store.showToast(isOnDuty ? "🟢 출근 처리 및 GPS 관제가 시작되었습니다." : "⚪ 퇴근(휴식) 상태로 전환되었습니다.")
                 } label: {
                     Text(isOnDuty ? "🟢 출근 중" : "⚪ 퇴근")
                         .font(.caption.bold())
@@ -749,10 +814,17 @@ struct GuardModeView: View {
             Button {
                 if broadcaster.isBroadcasting {
                     broadcaster.stop()
-                    store.showToast("⏸️ GPS 위치 송출이 종료되었습니다.")
+                    isOnDuty = false
+                    store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                 } else {
-                    broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
-                    store.showToast("🟢 실시간 가드 GPS 송출을 시작했습니다.")
+                    let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                    if started {
+                        isOnDuty = true
+                        store.showToast("🟢 실시간 가드 GPS 송출을 시작했습니다.")
+                    } else {
+                        isOnDuty = false
+                        store.showToast("⚠️ 위치 권한을 허용해야 GPS 송출을 시작할 수 있습니다.")
+                    }
                 }
             } label: {
                 Text(broadcaster.isBroadcasting ? "⏸️ 실시간 GPS 송출 중지" : "📡 실시간 GPS 위치 송출 시작")
@@ -928,16 +1000,35 @@ struct GuardModeView: View {
             }
 
             // 6단계 운행 상태 전환 버튼 그리드
+            let lockedByOther = isAssignedToOtherGuard(order)
+            if lockedByOther {
+                Text("🔒 \(order.assignedGuardName)님이 배차 진행 중인 오더입니다.")
+                    .font(.caption2.bold())
+                    .foregroundColor(BaldongTheme.accentAmberDark)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(BaldongTheme.softAmberBg)
+                    .cornerRadius(8)
+            }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
                 ForEach(progressionSteps, id: \.label) { step in
                     Button {
+                        if lockedByOther {
+                            store.showToast("⚠️ 이미 \(order.assignedGuardName)님이 배차한 오더입니다.")
+                            return
+                        }
+                        if step.done {
+                            completeOrderTarget = order
+                            return
+                        }
                         store.updateOrderAsGuard(
                             order: order,
                             newStatus: step.status,
                             dispatchStatus: step.dispatch,
                             guardName: guardName,
                             vehicleInfo: carPlate,
-                            isCompleted: step.done
+                            isCompleted: false
                         )
                         broadcaster.updateActiveTokens(myActiveTrackingTokens)
                         store.showToast("[\(order.petName)] → \(step.status)")
@@ -946,10 +1037,11 @@ struct GuardModeView: View {
                             .font(.system(size: 11, weight: .bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
-                            .background(step.done ? BaldongTheme.accentTeal : BaldongTheme.softSlateBg)
-                            .foregroundColor(step.done ? .white : BaldongTheme.textPrimary)
+                            .background(lockedByOther ? Color.gray.opacity(0.25) : (step.done ? BaldongTheme.accentTeal : BaldongTheme.softSlateBg))
+                            .foregroundColor(lockedByOther ? BaldongTheme.textSecondary : (step.done ? .white : BaldongTheme.textPrimary))
                             .cornerRadius(8)
                     }
+                    .disabled(lockedByOther)
                 }
             }
         }
@@ -1304,7 +1396,8 @@ private struct GuardEarningsSheet: View {
                                 .padding(.vertical, 12)
                         } else {
                             ForEach(completedOrders) { item in
-                                let gross = Int(item.estimatedPrice.filter { $0.isNumber }) ?? 33000
+                                let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+                                let gross = paidWon + max(0, item.usedPoints)
                                 let fee = Int(Double(gross) * 0.2)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {

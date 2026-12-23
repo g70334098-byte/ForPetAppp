@@ -305,6 +305,32 @@ struct VaccineScheduleItem: Identifiable, Codable, Hashable {
     var dDay: Int
     var description: String
     var isCompleted: Bool = false
+
+    /// 날짜 형식(yyyy.MM.dd / yyyy-MM-dd)이 있으면 오늘 기준으로 동적 D-Day 계산, 음수 시 D+N 표기
+    var resolvedDDay: Int {
+        let trimmed = targetDate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let formats = ["yyyy-MM-dd", "yyyy.MM.dd", "yyyy/MM/dd"]
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "ko_KR")
+        for fmt in formats {
+            f.dateFormat = fmt
+            if let date = f.date(from: trimmed) {
+                let cal = Calendar.current
+                let startToday = cal.startOfDay(for: Date())
+                let startTarget = cal.startOfDay(for: date)
+                return cal.dateComponents([.day], from: startToday, to: startTarget).day ?? dDay
+            }
+        }
+        return dDay
+    }
+
+    var dDayBadgeText: String {
+        if isCompleted { return "완료" }
+        let days = resolvedDDay
+        if days == 0 { return "D-Day" }
+        if days < 0 { return "D+\(abs(days))" }
+        return "D-\(days)"
+    }
 }
 
 struct PetExpenseItem: Identifiable, Codable, Hashable {
@@ -455,6 +481,31 @@ enum BookingPricingEngine {
         if started.contains(where: { order.status.contains($0) }) { return false }
         return order.status.contains("대기") || order.status.contains("접수") || order.status == "예약 확정 (배차 완료)"
     }
+
+    /// estimatedPrice 문자열에서 실제 원화 금액만 정확히 추출 (예: "[토스페이 · 미결제] 33,000원" -> 33000)
+    static func parseWonAmount(from estimatedPrice: String, fallback: Int = 33_000) -> Int {
+        let trimmed = estimatedPrice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return fallback }
+        if let regex = try? NSRegularExpression(pattern: #"([0-9][0-9,]*)\s*원"#),
+           let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+           let range = Range(match.range(at: 1), in: trimmed) {
+            let digits = trimmed[range].filter { $0.isNumber }
+            if let value = Int(digits) {
+                return value
+            }
+        }
+        // "원" 표기가 없는 레거시 문자열 폴백: 대괄호 태그 제거 후 마지막 숫자 토큰만 사용
+        let withoutBrackets = trimmed.replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
+        if let regex = try? NSRegularExpression(pattern: #"[0-9][0-9,]*"#),
+           let match = regex.matches(in: withoutBrackets, range: NSRange(withoutBrackets.startIndex..., in: withoutBrackets)).last,
+           let range = Range(match.range, in: withoutBrackets) {
+            let digits = withoutBrackets[range].filter { $0.isNumber }
+            if let value = Int(digits) {
+                return value
+            }
+        }
+        return fallback
+    }
 }
 
 // MARK: - 관리자 / 가드 Salted SHA-256 인증 헬퍼 (Android AuthSecurityHelper.kt 100% 동일)
@@ -528,26 +579,66 @@ enum AuthSecurityHelper {
         return sha256Salted(keyId: cleanId, password: cleanPw) == account.hash ? account.name : nil
     }
 
+    static let fallbackGuardProfile = GuardAccountProfile(
+        id: "guard1",
+        loginIds: ["guard1", "driver"],
+        name: "박찬헌 가드",
+        title: "발자국동행 대표 수석 케어 가드 1호",
+        phone: officialSupportPhone,
+        plateNumber: "부산 38가 5394",
+        vehicleLabel: "발동 케어카 1호 (부산 38가 5394)"
+    )
+
+    static var primaryDispatchGuard: GuardAccountProfile {
+        guardDirectory.first(where: { !$0.isDeleted && ($0.id.caseInsensitiveCompare("guard1") == .orderedSame) })
+            ?? guardDirectory.first(where: { !$0.isDeleted })
+            ?? fallbackGuardProfile
+    }
+
+    static func isSafeFirestoreDocumentId(_ raw: String) -> Bool {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, clean.count <= 256 else { return false }
+        if clean == "." || clean == ".." { return false }
+        if clean.contains("/") { return false }
+        if clean.hasPrefix("__") && clean.hasSuffix("__") { return false }
+        return true
+    }
+
+    static func isValidEmail(_ raw: String) -> Bool {
+        let clean = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isSafeFirestoreDocumentId(clean) else { return false }
+        let pattern = #"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$"#
+        return clean.range(of: pattern, options: .regularExpression) != nil
+    }
+
     static func verifyGuard(id: String, password: String) -> GuardAccountProfile? {
         let cleanId = id.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanPw = password.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanId.isEmpty, !cleanPw.isEmpty else { return nil }
 
         guard let profile = guardDirectory.first(where: { g in
-            g.id.caseInsensitiveCompare(cleanId) == .orderedSame ||
-            g.loginIds.contains(where: { $0.caseInsensitiveCompare(cleanId) == .orderedSame })
+            !g.isDeleted && (
+                g.id.caseInsensitiveCompare(cleanId) == .orderedSame ||
+                g.loginIds.contains(where: { $0.caseInsensitiveCompare(cleanId) == .orderedSame })
+            )
         }) else { return nil }
 
-        if !profile.passwordHash.isEmpty {
-            let perGuard = sha256Salted(keyId: cleanId.lowercased(), password: cleanPw)
-            let common = sha256Salted(keyId: "guard_common", password: cleanPw)
-            if profile.passwordHash == perGuard || profile.passwordHash == common {
+        let hasCustomAuth = !profile.passwordHash.isEmpty || !profile.customPinPlain.isEmpty
+        if hasCustomAuth {
+            if !profile.passwordHash.isEmpty {
+                let byCanonicalId = sha256Salted(keyId: profile.id.lowercased(), password: cleanPw)
+                let byInputId = sha256Salted(keyId: cleanId.lowercased(), password: cleanPw)
+                let common = sha256Salted(keyId: "guard_common", password: cleanPw)
+                if profile.passwordHash == byCanonicalId || profile.passwordHash == byInputId || profile.passwordHash == common {
+                    return profile
+                }
+            }
+            if !profile.customPinPlain.isEmpty && profile.customPinPlain == cleanPw {
                 return profile
             }
+            return nil
         }
-        if !profile.customPinPlain.isEmpty && profile.customPinPlain == cleanPw {
-            return profile
-        }
+
         if sha256Salted(keyId: "guard_common", password: cleanPw) == guardCommonHash {
             return profile
         }
@@ -565,7 +656,7 @@ enum AuthSecurityHelper {
                 return found
             }
         }
-        return guardDirectory.first!
+        return guardDirectory.first ?? fallbackGuardProfile
     }
 
     static func mergeCloudGuards(_ cloudGuards: [GuardAccountProfile]) {
@@ -593,7 +684,7 @@ enum AuthSecurityHelper {
                 merged.append(cloud)
             }
         }
-        guardDirectory = merged
+        guardDirectory = merged.isEmpty ? [fallbackGuardProfile] : merged
     }
 }
 

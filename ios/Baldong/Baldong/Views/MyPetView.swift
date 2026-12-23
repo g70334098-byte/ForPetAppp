@@ -15,6 +15,8 @@ struct MyPetView: View {
     @State private var showMedicationSheet: Bool = false
     @State private var showExpenseSheet: Bool = false
     @State private var showEmergencySheet: Bool = false
+    @State private var pendingEmergencyHospital: HospitalInfo? = nil
+    @State private var shouldOpenEmergencyBooking: Bool = false
 
     var body: some View {
         ScrollView {
@@ -32,6 +34,8 @@ struct MyPetView: View {
             .padding(.top, 12)
             .padding(.bottom, 28)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .baldongKeyboardDoneToolbar()
         .background(BaldongTheme.background)
         .onAppear {
             loadActivePetIntoForm()
@@ -58,32 +62,35 @@ struct MyPetView: View {
         }
         .sheet(isPresented: $showBirthDateSheet) {
             NavigationStack {
-                VStack(spacing: 16) {
-                    DatePicker(
-                        "생년월일 선택",
-                        selection: $birthDateDraft,
-                        in: ...Date(),
-                        displayedComponents: .date
-                    )
-                    .datePickerStyle(.graphical)
-                    .environment(\.locale, Locale(identifier: "ko_KR"))
-                    .padding()
+                ScrollView {
+                    VStack(spacing: 16) {
+                        DatePicker(
+                            "생년월일 선택",
+                            selection: $birthDateDraft,
+                            in: ...Date(),
+                            displayedComponents: .date
+                        )
+                        .datePickerStyle(.graphical)
+                        .environment(\.locale, Locale(identifier: "ko_KR"))
+                        .padding()
 
-                    Button {
-                        editingPet.birthMillis = Int64(birthDateDraft.timeIntervalSince1970 * 1000)
-                        showBirthDateSheet = false
-                    } label: {
-                        Text("확인")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(BaldongTheme.accentSky)
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
+                        Button {
+                            editingPet.birthMillis = Int64(birthDateDraft.timeIntervalSince1970 * 1000)
+                            store.savePet(editingPet)
+                            store.showToast("🎂 생년월일이 저장되었습니다.")
+                            showBirthDateSheet = false
+                        } label: {
+                            Text("확인")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(BaldongTheme.accentSky)
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 20)
                     }
-                    .padding(.horizontal, 16)
-
-                    Spacer()
                 }
                 .navigationTitle("🎂 생년월일 선택")
                 .navigationBarTitleDisplayMode(.inline)
@@ -102,9 +109,20 @@ struct MyPetView: View {
             MedicalExpenseSheet()
                 .environmentObject(store)
         }
-        .sheet(isPresented: $showEmergencySheet) {
-            EmergencyHotlineSheet()
-                .environmentObject(store)
+        .sheet(isPresented: $showEmergencySheet, onDismiss: {
+            if shouldOpenEmergencyBooking {
+                let targetHospital = pendingEmergencyHospital
+                shouldOpenEmergencyBooking = false
+                pendingEmergencyHospital = nil
+                store.openBooking(hospital: targetHospital, trim: .emergency)
+            }
+        }) {
+            EmergencyHotlineSheet { hospital in
+                pendingEmergencyHospital = hospital
+                shouldOpenEmergencyBooking = true
+                showEmergencySheet = false
+            }
+            .environmentObject(store)
         }
         .alert("반려동물 프로필 삭제", isPresented: $showDeleteConfirm) {
             Button("취소", role: .cancel) {}
@@ -631,12 +649,12 @@ struct MedicationVaccineSheet: View {
                                             .foregroundColor(BaldongTheme.textSecondary)
                                     }
                                     Spacer()
-                                    Text(vac.isCompleted ? "완료" : "D-\(vac.dDay)")
+                                    Text(vac.dDayBadgeText)
                                         .font(.caption.bold())
                                         .padding(.horizontal, 8)
                                         .padding(.vertical, 4)
-                                        .background(vac.isCompleted ? BaldongTheme.softGreenBg : BaldongTheme.softAmberBg)
-                                        .foregroundColor(vac.isCompleted ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmberDark)
+                                        .background(vac.isCompleted ? BaldongTheme.softGreenBg : (vac.resolvedDDay < 0 ? BaldongTheme.softRedBg : BaldongTheme.softAmberBg))
+                                        .foregroundColor(vac.isCompleted ? BaldongTheme.accentGreenDark : (vac.resolvedDDay < 0 ? BaldongTheme.accentRedDark : BaldongTheme.accentAmberDark))
                                         .cornerRadius(8)
                                 }
                                 .baldongCard()
@@ -766,6 +784,8 @@ struct MedicalExpenseSheet: View {
                 }
                 .padding(14)
             }
+            .scrollDismissesKeyboard(.interactively)
+            .baldongKeyboardDoneToolbar()
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("🧾 병원비 가계부")
             .navigationBarTitleDisplayMode(.inline)
@@ -782,6 +802,7 @@ struct MedicalExpenseSheet: View {
 struct EmergencyHotlineSheet: View {
     @EnvironmentObject var store: BaldongAppStore
     @Environment(\.dismiss) private var dismiss
+    var onRequestEmergencyBooking: ((HospitalInfo?) -> Void)? = nil
 
     private var emergencyHospitals: [HospitalInfo] {
         store.hospitals.filter { $0.is24Hour }
@@ -811,8 +832,10 @@ struct EmergencyHotlineSheet: View {
                                     .cornerRadius(10)
                             }
                             Button {
-                                dismiss()
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                if let onRequestEmergencyBooking = onRequestEmergencyBooking {
+                                    onRequestEmergencyBooking(emergencyHospitals.first)
+                                } else {
+                                    dismiss()
                                     store.openBooking(hospital: emergencyHospitals.first, trim: .emergency)
                                 }
                             } label: {

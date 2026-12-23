@@ -3,8 +3,9 @@ import AVFoundation
 import VideoToolbox
 import Combine
 import UIKit
-#if canImport(HaishinKit)
+#if canImport(HaishinKit) && canImport(RTMPHaishinKit)
 import HaishinKit
+import RTMPHaishinKit
 #endif
 
 // MARK: - 송출 화질 프리셋
@@ -26,7 +27,7 @@ enum IOSBroadcastState: Equatable {
     case error
 }
 
-// MARK: - HaishinKit 1.9.x RTMPS 직접 송출 컨트롤러
+// MARK: - HaishinKit 2.3.x (RTMPHaishinKit) RTMPS 직접 송출 컨트롤러
 final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     @Published var state: IOSBroadcastState = .idle
     @Published var statusMessage: String = "대기 중 · 카메라 준비됨"
@@ -37,13 +38,17 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     @Published var permissionsGranted: Bool = false
 
     private var timer: Timer?
-    private var pendingStreamKey: String = ""
     private var onLiveStateChanged: ((Bool) -> Void)?
 
-    #if canImport(HaishinKit)
-    let rtmpConnection = RTMPConnection()
-    lazy var rtmpStream = RTMPStream(connection: rtmpConnection)
+    #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+    private let mediaMixer = MediaMixer()
+    private let rtmpConnection = RTMPConnection()
+    private lazy var rtmpStream = RTMPStream(connection: rtmpConnection)
     private weak var attachedView: MTHKView?
+    private var isOutputLinked: Bool = false
+    private var captureSetupTask: Task<Void, Never>?
+    private var broadcastTask: Task<Void, Never>?
+    private var connectionStatusTask: Task<Void, Never>?
     #endif
 
     override init() {
@@ -52,7 +57,23 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     }
 
     deinit {
-        teardown()
+        timer?.invalidate()
+        timer = nil
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        captureSetupTask?.cancel()
+        broadcastTask?.cancel()
+        connectionStatusTask?.cancel()
+        let mixer = mediaMixer
+        let conn = rtmpConnection
+        let stream = rtmpStream
+        Task {
+            _ = try? await stream.close()
+            try? await conn.close()
+            try? await mixer.attachVideo(nil, track: 0)
+            try? await mixer.attachAudio(nil, track: 0)
+            await mixer.stopRunning()
+        }
+        #endif
     }
 
     func checkExistingPermissions() {
@@ -79,30 +100,59 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
         }
     }
 
-    #if canImport(HaishinKit)
+    #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
     func attachPreview(_ view: MTHKView, quality: IOSBroadcastQuality) {
         attachedView = view
         view.videoGravity = .resizeAspectFill
-        view.attachStream(rtmpStream)
-        if permissionsGranted {
-            configureCaptureSession(quality: quality)
+        Task { [weak self, weak view] in
+            guard let self = self, let view = view else { return }
+            if !self.isOutputLinked {
+                await self.mediaMixer.addOutput(self.rtmpStream)
+                self.isOutputLinked = true
+            }
+            await self.rtmpStream.addOutput(view)
+            if self.permissionsGranted {
+                await self.configureCaptureSessionAsync(quality: quality)
+            }
         }
     }
     #endif
 
     func configureCaptureSession(quality: IOSBroadcastQuality) {
-        #if canImport(HaishinKit)
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        captureSetupTask?.cancel()
+        captureSetupTask = Task { [weak self] in
+            await self?.configureCaptureSessionAsync(quality: quality)
+        }
+        #else
+        DispatchQueue.main.async {
+            self.statusMessage = "Xcode에서 HaishinKit 패키지가 리졸브되면 카메라 미리보기가 활성화됩니다."
+        }
+        #endif
+    }
+
+    #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+    private func configureCaptureSessionAsync(quality: IOSBroadcastQuality) async {
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
         } catch {
-            statusMessage = "오디오 세션 설정 오류: \(error.localizedDescription)"
+            await MainActor.run {
+                self.statusMessage = "오디오 세션 설정 오류: \(error.localizedDescription)"
+            }
         }
 
-        rtmpStream.frameRate = 30
-        rtmpStream.sessionPreset = quality.sessionPreset
-        rtmpStream.videoSettings = VideoCodecSettings(
+        if !isOutputLinked {
+            await mediaMixer.addOutput(rtmpStream)
+            isOutputLinked = true
+        }
+
+        await mediaMixer.setSessionPreset(quality.sessionPreset)
+        try? await mediaMixer.setFrameRate(30)
+        await mediaMixer.setAudioMixerSettings(AudioMixerSettings(isMuted: isMuted))
+
+        let videoSettings = VideoCodecSettings(
             videoSize: CGSize(width: quality.width, height: quality.height),
             bitRate: quality.bitRate,
             profileLevel: kVTProfileLevel_H264_High_AutoLevel as String,
@@ -110,43 +160,41 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
             bitRateMode: .average,
             maxKeyFrameIntervalDuration: 2,
             allowFrameReordering: nil,
-            isHardwareEncoderEnabled: true
+            isHardwareAcceleratedEnabled: true
         )
-        rtmpStream.audioSettings = AudioCodecSettings(bitRate: 128 * 1000)
-        rtmpStream.audioMixerSettings.isMuted = isMuted
+        try? await rtmpStream.setVideoSettings(videoSettings)
+        try? await rtmpStream.setAudioSettings(AudioCodecSettings(bitRate: 128 * 1000))
 
         if let audioDevice = AVCaptureDevice.default(for: .audio) {
-            rtmpStream.attachAudio(audioDevice, track: 0) { [weak self] _, error in
-                if let error = error {
-                    DispatchQueue.main.async {
-                        self?.statusMessage = "마이크 연결 오류: \(error.localizedDescription)"
-                    }
+            do {
+                try await mediaMixer.attachAudio(audioDevice, track: 0)
+            } catch {
+                await MainActor.run {
+                    self.statusMessage = "마이크 연결 오류: \(error.localizedDescription)"
                 }
             }
         }
 
-        attachSelectedCamera()
-        #else
-        statusMessage = "Xcode에서 HaishinKit 패키지가 리졸브되면 카메라 미리보기가 활성화됩니다."
-        #endif
+        await attachSelectedCameraAsync()
+        await mediaMixer.startRunning()
     }
 
-    private func attachSelectedCamera() {
-        #if canImport(HaishinKit)
+    private func attachSelectedCameraAsync() async {
+        let isFront = (cameraPosition == .front)
         let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: cameraPosition)
             ?? AVCaptureDevice.default(for: .video)
-        rtmpStream.attachCamera(device, track: 0) { [weak self] videoUnit, error in
-            if let error = error {
-                DispatchQueue.main.async {
-                    self?.statusMessage = "카메라 연결 오류: \(error.localizedDescription)"
-                }
-                return
+        do {
+            try await mediaMixer.attachVideo(device, track: 0) { unit in
+                unit.isVideoMirrored = isFront
+                unit.preferredVideoStabilizationMode = .standard
             }
-            videoUnit?.isVideoMirrored = (self?.cameraPosition == .front)
-            videoUnit?.preferredVideoStabilizationMode = .standard
+        } catch {
+            await MainActor.run {
+                self.statusMessage = "카메라 연결 오류: \(error.localizedDescription)"
+            }
         }
-        #endif
     }
+    #endif
 
     func startBroadcast(
         serverUrl: String,
@@ -155,21 +203,76 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
         onLiveChanged: @escaping (Bool) -> Void
     ) {
         self.onLiveStateChanged = onLiveChanged
-        #if canImport(HaishinKit)
-        configureCaptureSession(quality: quality)
-        pendingStreamKey = streamKey
-
-        rtmpConnection.removeEventListener(.rtmpStatus, selector: #selector(rtmpStatusHandler), observer: self)
-        rtmpConnection.removeEventListener(.ioError, selector: #selector(rtmpErrorHandler), observer: self)
-        rtmpConnection.addEventListener(.rtmpStatus, selector: #selector(rtmpStatusHandler), observer: self)
-        rtmpConnection.addEventListener(.ioError, selector: #selector(rtmpErrorHandler), observer: self)
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        broadcastTask?.cancel()
+        connectionStatusTask?.cancel()
 
         DispatchQueue.main.async {
             self.state = .connecting
             self.statusMessage = "YouTube RTMPS 서버 연결 중..."
             UIApplication.shared.isIdleTimerDisabled = true
         }
-        rtmpConnection.connect(serverUrl)
+
+        broadcastTask = Task { [weak self] in
+            guard let self = self else { return }
+            self.captureSetupTask?.cancel()
+            await self.configureCaptureSessionAsync(quality: quality)
+            guard !Task.isCancelled else { return }
+
+            self.connectionStatusTask = Task { [weak self] in
+                guard let self = self else { return }
+                let statuses = await self.rtmpConnection.status
+                for await status in statuses {
+                    guard !Task.isCancelled else { break }
+                    if status.code == RTMPConnection.Code.connectClosed.rawValue {
+                        await MainActor.run {
+                            let wasLive = (self.state == .live)
+                            self.stopTimer()
+                            UIApplication.shared.isIdleTimerDisabled = false
+                            self.state = .idle
+                            self.statusMessage = "송출 연결 종료됨"
+                            if wasLive {
+                                self.onLiveStateChanged?(false)
+                            }
+                        }
+                    } else if status.code == RTMPConnection.Code.connectFailed.rawValue ||
+                              status.code == RTMPConnection.Code.connectRejected.rawValue {
+                        await MainActor.run {
+                            self.stopTimer()
+                            UIApplication.shared.isIdleTimerDisabled = false
+                            self.state = .error
+                            self.statusMessage = "YouTube 연결 실패(\(status.code)) · 스트림 키와 24시간 활성화를 확인해 주세요."
+                            self.onLiveStateChanged?(false)
+                        }
+                    }
+                }
+            }
+
+            do {
+                _ = try await self.rtmpConnection.connect(serverUrl)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    self.statusMessage = "YouTube 인증 완료 · 영상 송출 시작 중..."
+                }
+                _ = try await self.rtmpStream.publish(streamKey)
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    self.state = .live
+                    self.statusMessage = "🔴 YouTube 실시간 바디캠 송출 중!"
+                    self.startTimer()
+                    self.onLiveStateChanged?(true)
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    self.stopTimer()
+                    UIApplication.shared.isIdleTimerDisabled = false
+                    self.state = .error
+                    self.statusMessage = "YouTube 송출 연결 오류: \(error.localizedDescription)"
+                    self.onLiveStateChanged?(false)
+                }
+            }
+        }
         #else
         DispatchQueue.main.async {
             self.state = .error
@@ -181,11 +284,17 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     func stopBroadcast(userInitiated: Bool = true) {
         stopTimer()
         let wasLiveOrConnecting = (state == .live || state == .connecting)
-        #if canImport(HaishinKit)
-        rtmpStream.close()
-        rtmpConnection.close()
-        rtmpConnection.removeEventListener(.rtmpStatus, selector: #selector(rtmpStatusHandler), observer: self)
-        rtmpConnection.removeEventListener(.ioError, selector: #selector(rtmpErrorHandler), observer: self)
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        broadcastTask?.cancel()
+        broadcastTask = nil
+        connectionStatusTask?.cancel()
+        connectionStatusTask = nil
+        let conn = rtmpConnection
+        let stream = rtmpStream
+        Task {
+            _ = try? await stream.close()
+            try? await conn.close()
+        }
         #endif
         setTorch(enabled: false)
         DispatchQueue.main.async {
@@ -203,15 +312,22 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
 
     func toggleMute() {
         isMuted.toggle()
-        #if canImport(HaishinKit)
-        rtmpStream.audioMixerSettings.isMuted = isMuted
+        let muted = isMuted
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        Task { [weak self] in
+            await self?.mediaMixer.setAudioMixerSettings(AudioMixerSettings(isMuted: muted))
+        }
         #endif
     }
 
     func switchCamera() {
         setTorch(enabled: false)
         cameraPosition = (cameraPosition == .back) ? .front : .back
-        attachSelectedCamera()
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        Task { [weak self] in
+            await self?.attachSelectedCameraAsync()
+        }
+        #endif
     }
 
     func toggleTorch() {
@@ -237,10 +353,22 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
 
     func teardown() {
         stopBroadcast(userInitiated: false)
-        #if canImport(HaishinKit)
-        rtmpStream.attachCamera(nil, track: 0)
-        rtmpStream.attachAudio(nil, track: 0)
-        attachedView?.attachStream(nil)
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
+        captureSetupTask?.cancel()
+        captureSetupTask = nil
+        let mixer = mediaMixer
+        let stream = rtmpStream
+        let view = attachedView
+        isOutputLinked = false
+        Task {
+            try? await mixer.attachVideo(nil, track: 0)
+            try? await mixer.attachAudio(nil, track: 0)
+            await mixer.stopRunning()
+            await mixer.removeOutput(stream)
+            if let view = view {
+                await stream.removeOutput(view)
+            }
+        }
         #endif
     }
 
@@ -258,56 +386,6 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
         timer?.invalidate()
         timer = nil
     }
-
-    #if canImport(HaishinKit)
-    @objc private func rtmpStatusHandler(_ notification: Notification) {
-        let e = Event.from(notification)
-        guard let data = e.data as? ASObject,
-              let code = data["code"] as? String else {
-            return
-        }
-        DispatchQueue.main.async {
-            switch code {
-            case RTMPConnection.Code.connectSuccess.rawValue:
-                self.statusMessage = "YouTube 인증 완료 · 영상 송출 시작 중..."
-                self.rtmpStream.publish(self.pendingStreamKey)
-            case RTMPStream.Code.publishStart.rawValue:
-                self.state = .live
-                self.statusMessage = "🔴 YouTube 실시간 바디캠 송출 중!"
-                self.startTimer()
-                self.onLiveStateChanged?(true)
-            case RTMPConnection.Code.connectFailed.rawValue,
-                 RTMPConnection.Code.connectRejected.rawValue:
-                self.stopTimer()
-                UIApplication.shared.isIdleTimerDisabled = false
-                self.state = .error
-                self.statusMessage = "YouTube 연결 실패(\(code)) · 스트림 키와 24시간 활성화를 확인해 주세요."
-                self.onLiveStateChanged?(false)
-            case RTMPConnection.Code.connectClosed.rawValue:
-                let wasLive = (self.state == .live)
-                self.stopTimer()
-                UIApplication.shared.isIdleTimerDisabled = false
-                self.state = .idle
-                self.statusMessage = "송출 연결 종료됨"
-                if wasLive {
-                    self.onLiveStateChanged?(false)
-                }
-            default:
-                break
-            }
-        }
-    }
-
-    @objc private func rtmpErrorHandler(_ notification: Notification) {
-        DispatchQueue.main.async {
-            self.stopTimer()
-            UIApplication.shared.isIdleTimerDisabled = false
-            self.state = .error
-            self.statusMessage = "네트워크 전송 오류가 발생했습니다. 통신 상태를 확인 후 재시도해 주세요."
-            self.onLiveStateChanged?(false)
-        }
-    }
-    #endif
 }
 
 // MARK: - SwiftUI Metal 카메라 프리뷰 래퍼
@@ -316,7 +394,7 @@ private struct HaishinPreviewRepresentable: UIViewRepresentable {
     let quality: IOSBroadcastQuality
 
     func makeUIView(context: Context) -> UIView {
-        #if canImport(HaishinKit)
+        #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
         let view = MTHKView(frame: .zero)
         view.backgroundColor = .black
         controller.attachPreview(view, quality: quality)

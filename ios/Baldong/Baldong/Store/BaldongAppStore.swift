@@ -93,25 +93,32 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         return pets.first ?? PetProfile(name: "우리 아이", type: "반려동물")
     }
 
-    /// 현재 로그인한 보호자 본인의 예약만 안전하게 필터링 (타 회원 개인정보/예약 노출 차단)
-    var myOrders: [BookingItem] {
+    /// 주문이 현재 로그인한 보호자 본인의 것인지 판별 (myOrders / cancelOrder 공통 기준)
+    func isOrderOwnedByCurrentUser(_ item: BookingItem) -> Bool {
         let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let phoneDigits = profile.ownerPhone.filter { $0.isNumber }
         if uid.isEmpty && email.isEmpty && phoneDigits.count < 8 {
-            return orders
+            return true
         }
-        return orders.filter { item in
-            let oUid = item.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let oEmail = item.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let oPhone = item.ownerPhone.filter { $0.isNumber }
-            if !uid.isEmpty && !oUid.isEmpty && oUid == uid { return true }
-            if !email.isEmpty && (!oEmail.isEmpty && oEmail == email || !oUid.isEmpty && oUid == email) { return true }
-            if !uid.isEmpty && !oEmail.isEmpty && oEmail == uid { return true }
-            if phoneDigits.count >= 8 && oPhone == phoneDigits { return true }
-            if !isCloudConnected && oUid.isEmpty && oEmail.isEmpty { return true }
-            return false
-        }
+        let oUid = item.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let oEmail = item.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let oPhone = item.ownerPhone.filter { $0.isNumber }
+        if !uid.isEmpty && !oUid.isEmpty && oUid == uid { return true }
+        if !email.isEmpty && (!oEmail.isEmpty && oEmail == email || !oUid.isEmpty && oUid == email) { return true }
+        if !uid.isEmpty && !oEmail.isEmpty && oEmail == uid { return true }
+        if phoneDigits.count >= 8 && oPhone == phoneDigits { return true }
+        if !isCloudConnected && oUid.isEmpty && oEmail.isEmpty { return true }
+        return false
+    }
+
+    /// 현재 로그인한 보호자 본인의 예약만 안전하게 필터링 (타 회원 개인정보/예약 노출 차단)
+    var myOrders: [BookingItem] {
+        orders.filter { isOrderOwnedByCurrentUser($0) }
+    }
+
+    func liveOrder(for id: String) -> BookingItem? {
+        orders.first(where: { $0.id == id })
     }
 
     var activeOrder: BookingItem? {
@@ -183,7 +190,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         address: String,
         detailAddress: String,
         provider: String,
-        points: Int? = nil
+        points: Int? = nil,
+        lastRouletteDate: String? = nil,
+        referralRedeemed: Bool? = nil,
+        storeReviewClaimed: Bool? = nil
     ) {
         let previousUserId = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines)
         let incomingUserId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -209,6 +219,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if !detailAddress.isEmpty { profile.detailAddress = detailAddress }
         profile.provider = provider
         if let p = points { profile.points = p }
+        if let roulette = lastRouletteDate, !roulette.isEmpty { profile.lastRouletteDate = roulette }
+        if let redeemed = referralRedeemed, redeemed { profile.referralRedeemed = true }
+        if let reviewed = storeReviewClaimed, reviewed { profile.storeReviewClaimed = true }
         if profile.referralCode.isEmpty {
             profile.referralCode = generateReferralCode(seed: incomingUserId)
         }
@@ -244,6 +257,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         UserDefaults.standard.set(false, forKey: kLoggedIn)
         isAdminUser = false
         loggedGuardProfile = nil
+        orders = []
+        UserDefaults.standard.removeObject(forKey: kOrders)
         liveGuards = []
         sosAlerts = []
         selectedTab = .home
@@ -253,21 +268,33 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func deleteAccountAndReset() {
-        let uid = profile.userId
-        FirebaseSyncService.shared.deleteUserAccount(userId: uid) { _ in }
-        profile = GuardianProfile()
-        pets = []
-        orders = []
-        pointLogs = []
-        medications = []
-        vaccines = []
-        expenses = []
-        favoriteHospitals = []
-        favoriteAddresses = []
-        ensureDefaults()
-        saveAllLocal()
-        logout()
-        showToast("회원 탈퇴 및 로컬/클라우드 계정 정보가 초기화되었습니다.")
+        let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalizeLocalReset: (Bool) -> Void = { [weak self] cloudDeleted in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.profile = GuardianProfile()
+                self.pets = []
+                self.orders = []
+                self.pointLogs = []
+                self.medications = []
+                self.vaccines = []
+                self.expenses = []
+                self.favoriteHospitals = []
+                self.favoriteAddresses = []
+                self.ensureDefaults()
+                self.saveAllLocal()
+                self.logout()
+                self.showToast(
+                    cloudDeleted
+                        ? "회원 탈퇴 및 로컬/클라우드 계정 정보가 완전히 삭제되었습니다."
+                        : "로컬 계정 정보가 초기화되었습니다. (클라우드 삭제는 네트워크 확인 후 재시도해 주세요.)"
+                )
+            }
+        }
+        // 반드시 인증 세션이 살아있는 상태에서 Firestore 계정 문서 삭제 완료 후 로그아웃 진행
+        FirebaseSyncService.shared.deleteUserAccount(userId: uid) { deleted in
+            finalizeLocalReset(deleted)
+        }
     }
 
     // MARK: - Cloud Listeners
@@ -349,6 +376,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 delta: usedPoints,
                 isEarned: false
             )
+        } else {
+            saveProfile(syncCloud: true, syncPoints: false)
         }
 
         FirebaseSyncService.shared.createOrder(order) { synced in
@@ -358,19 +387,31 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
-    func editOrder(_ updated: BookingItem) {
+    @discardableResult
+    func editOrder(_ updated: BookingItem) -> Bool {
         if let idx = orders.firstIndex(where: { $0.id == updated.id }) {
+            guard BookingPricingEngine.isFreeCancellationAllowed(order: orders[idx]) else {
+                showToast("⚠️ 이미 가드가 배차를 수락하여 예약을 수정할 수 없습니다.")
+                return false
+            }
             orders[idx] = updated
             saveLocalOrders()
         }
         FirebaseSyncService.shared.updateOrderDetails(updated) { _ in }
         showToast("✏️ 예약 정보가 수정되었습니다.")
+        return true
     }
 
     func cancelOrder(_ order: BookingItem, reason: String = "보호자 직접 무료 취소") {
-        guard !order.isCancelled else { return }
+        let liveIdx = orders.firstIndex(where: { $0.id == order.id })
+        let liveOrder = liveIdx.map { orders[$0] } ?? order
+        guard !liveOrder.isCancelled else { return }
+        if !isAdminUser && !BookingPricingEngine.isFreeCancellationAllowed(order: liveOrder) {
+            showToast("⚠️ 이미 가드가 배차를 수락하여 직접 취소할 수 없습니다. 고객센터로 문의해 주세요.")
+            return
+        }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+        if let idx = liveIdx {
             orders[idx].status = "예약 취소 ❌"
             orders[idx].dispatchStatus = "CANCELLED"
             orders[idx].cancelReason = reason
@@ -378,25 +419,29 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             orders[idx].updatedAt = now
             saveLocalOrders()
         }
-        let isOwnOrder = order.userId.isEmpty ||
-            order.userId.caseInsensitiveCompare(profile.userId) == .orderedSame
-        if order.usedPoints > 0 && !isAdminUser && isOwnOrder {
-            let restored = profile.points + order.usedPoints
-            updatePoints(
-                newPoints: restored,
-                logTitle: "🔄 [예약 취소 환불] \(order.petName) 사용 포인트 전액 환원",
-                delta: order.usedPoints,
-                isEarned: true
-            )
+        let isOwnOrder = isOrderOwnedByCurrentUser(liveOrder)
+        if liveOrder.usedPoints > 0 {
+            if !isAdminUser && isOwnOrder {
+                let restored = profile.points + liveOrder.usedPoints
+                updatePoints(
+                    newPoints: restored,
+                    logTitle: "🔄 [예약 취소 환불] \(liveOrder.petName) 사용 포인트 전액 환원",
+                    delta: liveOrder.usedPoints,
+                    isEarned: true
+                )
+            } else if isAdminUser {
+                let targetUid = !liveOrder.userId.isEmpty ? liveOrder.userId : liveOrder.userEmail
+                FirebaseSyncService.shared.refundUserPoints(userId: targetUid, refundDelta: liveOrder.usedPoints)
+            }
         }
         FirebaseSyncService.shared.updateOrderStatus(
-            order: order,
+            order: liveOrder,
             newStatus: "예약 취소 ❌",
             dispatchStatus: "CANCELLED",
             isCompleted: true,
             cancelReason: reason
         ) { _ in }
-        showToast("🗑️ [\(order.petName)] 예약이 취소되었습니다.")
+        showToast("🗑️ [\(liveOrder.petName)] 예약이 취소되었습니다.")
     }
 
     func updateOrderAsGuard(
@@ -522,9 +567,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             isEarned: isEarned
         )
         pointLogs.insert(log, at: 0)
-        saveProfile(syncCloud: false)
+        saveProfile(syncCloud: true, syncPoints: true)
         saveLocalPointLogs()
-        FirebaseSyncService.shared.syncUserPoints(userId: profile.userId, newPoints: profile.points)
     }
 
     func recordRouletteWin(amount: Int, todayKey: String) {

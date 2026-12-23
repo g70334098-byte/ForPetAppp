@@ -135,3 +135,25 @@ enum PhoneDialHelper {
         }
     }
 }
+
+/// 전 기종 키보드 닫기 헬퍼 (특히 Return 키가 없는 phonePad / numberPad / decimalPad 대응)
+enum BaldongKeyboardHelper {
+    static func dismiss() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+
+extension View {
+    func baldongKeyboardDoneToolbar() -> some View {
+        self.toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("완료") {
+                    BaldongKeyboardHelper.dismiss()
+                }
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(BaldongTheme.accentSky)
+            }
+        }
+    }
+}

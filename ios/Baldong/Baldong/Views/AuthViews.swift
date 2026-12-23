@@ -390,6 +390,7 @@ struct LoginView: View {
                 }
                 .padding(.horizontal, 24)
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .background(BaldongTheme.background.ignoresSafeArea())
         .onAppear {
@@ -526,6 +527,9 @@ struct LoginView: View {
                         let addr = (d["address"] as? String) ?? self.store.profile.pickupAddress
                         let detail = (d["detailAddress"] as? String) ?? self.store.profile.detailAddress
                         let pts = (d["points"] as? Int) ?? (d["points"] as? NSNumber)?.intValue
+                        let lastRoulette = d["lastRouletteDate"] as? String
+                        let referralRedeemed = d["referralRedeemed"] as? Bool
+                        let storeReviewClaimed = d["storeReviewClaimed"] as? Bool
                         self.store.completeMemberLogin(
                             userId: cleanId,
                             email: cleanEmail.isEmpty ? cleanId : cleanEmail,
@@ -534,7 +538,10 @@ struct LoginView: View {
                             address: addr,
                             detailAddress: detail,
                             provider: provider,
-                            points: pts
+                            points: pts,
+                            lastRouletteDate: lastRoulette,
+                            referralRedeemed: referralRedeemed,
+                            storeReviewClaimed: storeReviewClaimed
                         )
                         self.store.showToast("🎉 [\(providerLabel)] \(name) 보호자님, 환영합니다!")
                     } else {
@@ -602,8 +609,12 @@ struct LoginView: View {
         FirebaseSyncService.shared.fetchGuardAccountsOnce {
             DispatchQueue.main.async {
                 if let guardProf = AuthSecurityHelper.verifyGuard(id: trimmedId, password: trimmedPw) {
-                    self.store.completeGuardLogin(guardProfile: guardProf)
-                    self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                    FirebaseSyncService.shared.signInStaffEmail("\(guardProf.id)@baldong.com", password: trimmedPw) { _ in
+                        DispatchQueue.main.async {
+                            self.store.completeGuardLogin(guardProfile: guardProf)
+                            self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                        }
+                    }
                 } else {
                     self.staffError = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
                 }
@@ -626,87 +637,88 @@ private struct KakaoLoginSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                VStack(spacing: 6) {
-                    Text("💬")
-                        .font(.system(size: 40))
-                    Text("카카오톡으로 간편 로그인")
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundColor(Color(hex: 0x191919))
-                    Text("안드로이드에서 가입한 카카오 이메일을 입력하면 포인트·예약 내역이 100% 연동됩니다.")
-                        .font(.system(size: 12))
-                        .foregroundColor(BaldongTheme.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 8)
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("카카오 계정 이메일")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textBody)
-                    TextField("예: example@kakao.com", text: $kakaoEmail)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    Text("보호자 성함 / 닉네임 (선택)")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textBody)
-                    TextField("예: 홍길동", text: $kakaoNickname)
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    if !validationError.isEmpty {
-                        Text(validationError)
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentRed)
-                    }
-
-                    Button {
-                        let email = kakaoEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name = kakaoNickname.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard email.contains("@"), email.contains(".") else {
-                            validationError = "정확한 카카오 이메일 주소를 입력해 주세요. (예: hong@kakao.com)"
-                            return
-                        }
-                        validationError = ""
-                        dismiss()
-                        onSubmit(email, name)
-                    } label: {
-                        Text("💬 카카오 계정으로 로그인")
-                            .font(.system(size: 15, weight: .bold))
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 6) {
+                        Text("💬")
+                            .font(.system(size: 40))
+                        Text("카카오톡으로 간편 로그인")
+                            .font(.system(size: 18, weight: .heavy))
                             .foregroundColor(Color(hex: 0x191919))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Color(hex: 0xFEE500))
-                            .cornerRadius(12)
+                        Text("안드로이드에서 가입한 카카오 이메일을 입력하면 포인트·예약 내역이 100% 연동됩니다.")
+                            .font(.system(size: 12))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .multilineTextAlignment(.center)
                     }
-                    .padding(.top, 4)
+                    .padding(.top, 8)
 
-                    Button {
-                        let email = kakaoEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name = kakaoNickname.trimmingCharacters(in: .whitespacesAndNewlines)
-                        dismiss()
-                        onGoSignUp(email, name)
-                    } label: {
-                        Text("처음 이용하시나요? 카카오로 신규 회원가입 (+1,000P)")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentSky)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("카카오 계정 이메일")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textBody)
+                        TextField("예: example@kakao.com", text: $kakaoEmail)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                        Text("보호자 성함 / 닉네임 (선택)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textBody)
+                        TextField("예: 홍길동", text: $kakaoNickname)
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                        if !validationError.isEmpty {
+                            Text(validationError)
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentRed)
+                        }
+
+                        Button {
+                            let email = kakaoEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = kakaoNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard AuthSecurityHelper.isValidEmail(email) else {
+                                validationError = "정확한 카카오 이메일 주소를 입력해 주세요. (예: hong@kakao.com)"
+                                return
+                            }
+                            validationError = ""
+                            dismiss()
+                            onSubmit(email, name)
+                        } label: {
+                            Text("💬 카카오 계정으로 로그인")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(Color(hex: 0x191919))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 48)
+                                .background(Color(hex: 0xFEE500))
+                                .cornerRadius(12)
+                        }
+                        .padding(.top, 4)
+
+                        Button {
+                            let email = kakaoEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = kakaoNickname.trimmingCharacters(in: .whitespacesAndNewlines)
+                            dismiss()
+                            onGoSignUp(email, name)
+                        } label: {
+                            Text("처음 이용하시나요? 카카오로 신규 회원가입 (+1,000P)")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentSky)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
                     }
+                    .baldongCard()
                 }
-                .baldongCard()
-
-                Spacer()
+                .padding(18)
             }
-            .padding(18)
+            .scrollDismissesKeyboard(.interactively)
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("카카오 로그인")
             .navigationBarTitleDisplayMode(.inline)
@@ -737,91 +749,92 @@ private struct AppleFallbackAuthSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
-                VStack(spacing: 6) {
-                    Image(systemName: "apple.logo")
-                        .font(.system(size: 36))
-                        .foregroundColor(.black)
-                    Text("Apple ID로 로그인")
-                        .font(.system(size: 18, weight: .heavy))
-                        .foregroundColor(BaldongTheme.textPrimary)
-                    Text("유료 Apple Developer 계정의 'Sign in with Apple' 권한이 없는 테스트 빌드에서도 Apple 계정으로 바로 로그인할 수 있습니다.")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(BaldongTheme.textSecondary)
-                        .multilineTextAlignment(.center)
-                }
-                .padding(.top, 8)
+            ScrollView {
+                VStack(spacing: 16) {
+                    VStack(spacing: 6) {
+                        Image(systemName: "apple.logo")
+                            .font(.system(size: 36))
+                            .foregroundColor(.black)
+                        Text("Apple ID로 로그인")
+                            .font(.system(size: 18, weight: .heavy))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text("유료 Apple Developer 계정의 'Sign in with Apple' 권한이 없는 테스트 빌드에서도 Apple 계정으로 바로 로그인할 수 있습니다.")
+                            .font(.system(size: 11.5))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.top, 8)
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Apple ID 이메일")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textBody)
-                    TextField("예: example@icloud.com", text: $appleEmail)
-                        .keyboardType(.emailAddress)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    Text("보호자 성함")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textBody)
-                    TextField("예: 홍길동", text: $appleName)
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    if !validationError.isEmpty {
-                        Text(validationError)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Apple ID 이메일")
                             .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentRed)
-                    }
+                            .foregroundColor(BaldongTheme.textBody)
+                        TextField("예: example@icloud.com", text: $appleEmail)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
 
-                    Button {
-                        let email = appleEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name = appleName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard email.contains("@"), email.contains(".") else {
-                            validationError = "정확한 Apple ID 이메일을 입력해 주세요. (예: hong@icloud.com)"
-                            return
-                        }
-                        validationError = ""
-                        dismiss()
-                        onSubmit(email, name)
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "apple.logo")
-                            Text("Apple 계정으로 계속하기")
-                        }
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundColor(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Color.black)
-                        .cornerRadius(12)
-                    }
-                    .padding(.top, 4)
+                        Text("보호자 성함")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textBody)
+                        TextField("예: 홍길동", text: $appleName)
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
 
-                    Button {
-                        let email = appleEmail.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name = appleName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        dismiss()
-                        onGoSignUp(email, name)
-                    } label: {
-                        Text("Apple 계정으로 신규 회원가입 (+1,000P)")
-                            .font(.system(size: 12.5, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentSky)
+                        if !validationError.isEmpty {
+                            Text(validationError)
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentRed)
+                        }
+
+                        Button {
+                            let email = appleEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = appleName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard AuthSecurityHelper.isValidEmail(email) else {
+                                validationError = "정확한 Apple ID 이메일을 입력해 주세요. (예: hong@icloud.com)"
+                                return
+                            }
+                            validationError = ""
+                            dismiss()
+                            onSubmit(email, name)
+                        } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "apple.logo")
+                                Text("Apple 계정으로 계속하기")
+                            }
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                    }
-                }
-                .baldongCard()
+                            .frame(height: 48)
+                            .background(Color.black)
+                            .cornerRadius(12)
+                        }
+                        .padding(.top, 4)
 
-                Spacer()
+                        Button {
+                            let email = appleEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = appleName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            dismiss()
+                            onGoSignUp(email, name)
+                        } label: {
+                            Text("Apple 계정으로 신규 회원가입 (+1,000P)")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentSky)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
+                    }
+                    .baldongCard()
+                }
+                .padding(18)
             }
-            .padding(18)
+            .scrollDismissesKeyboard(.interactively)
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("Apple 로그인")
             .navigationBarTitleDisplayMode(.inline)
@@ -982,6 +995,7 @@ struct SignUpView: View {
                 }
                 .padding(16)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("회원가입")
             .navigationBarTitleDisplayMode(.inline)
@@ -993,6 +1007,7 @@ struct SignUpView: View {
                     }
                 }
             }
+            .baldongKeyboardDoneToolbar()
             .onAppear {
                 if let pre = store.pendingSocialSignUp {
                     selectedProvider = pre.provider
@@ -1061,7 +1076,7 @@ struct SignUpView: View {
         let cleanAddr = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDetail = detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanName.isEmpty else { errorMsg = "보호자 실명을 입력해 주세요."; return }
-        guard !cleanEmail.isEmpty, cleanEmail.contains("@"), cleanEmail.contains(".") else {
+        guard AuthSecurityHelper.isValidEmail(cleanEmail) else {
             errorMsg = "올바른 이메일 계정을 입력해 주세요."
             return
         }
@@ -1077,6 +1092,9 @@ struct SignUpView: View {
                 DispatchQueue.main.async {
                     let existingPoints = (data?["points"] as? Int) ?? (data?["points"] as? NSNumber)?.intValue
                     let resolvedPoints = exists ? existingPoints : 1000
+                    let lastRoulette = data?["lastRouletteDate"] as? String
+                    let referralRedeemed = data?["referralRedeemed"] as? Bool
+                    let storeReviewClaimed = data?["storeReviewClaimed"] as? Bool
                     self.store.pendingSocialSignUp = nil
                     self.store.completeMemberLogin(
                         userId: finalUid,
@@ -1086,7 +1104,10 @@ struct SignUpView: View {
                         address: cleanAddr,
                         detailAddress: cleanDetail,
                         provider: providerValue,
-                        points: resolvedPoints
+                        points: resolvedPoints,
+                        lastRouletteDate: lastRoulette,
+                        referralRedeemed: referralRedeemed,
+                        storeReviewClaimed: storeReviewClaimed
                     )
                     self.store.showToast(
                         exists
@@ -1123,61 +1144,62 @@ struct StaffQuickLoginSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    BaldongLogoView(size: 48)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("👨‍✈️ 현장 가드 / 총괄 관리자 전용")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentSky)
-                        Text("가드 또는 관리자 계정으로 인증하면 즉시 업무 모드로 전환됩니다.")
-                            .font(.system(size: 11.5))
-                            .foregroundColor(BaldongTheme.textSecondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 10) {
+                        BaldongLogoView(size: 48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("👨‍✈️ 현장 가드 / 총괄 관리자 전용")
+                                .font(.system(size: 15, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentSky)
+                            Text("가드 또는 관리자 계정으로 인증하면 즉시 업무 모드로 전환됩니다.")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
                     }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("🔐 가드 계정 인증")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+
+                        TextField("아이디 (예: guard1 / driver / k7turbo)", text: $staffId)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                        SecureField("비밀번호", text: $staffPw)
+                            .padding(11)
+                            .background(Color.white)
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                        if !staffError.isEmpty {
+                            Text(staffError)
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentRed)
+                        }
+
+                        Button(action: handleStaffLogin) {
+                            Text("가드 로그인")
+                                .font(.system(size: 14.5, weight: .bold))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(BaldongTheme.textPrimary)
+                                .cornerRadius(10)
+                        }
+                    }
+                    .padding(16)
+                    .background(BaldongTheme.softSlateBg)
+                    .cornerRadius(16)
                 }
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("🔐 가드 계정 인증")
-                        .font(.system(size: 13.5, weight: .bold))
-                        .foregroundColor(BaldongTheme.textPrimary)
-
-                    TextField("아이디 (예: guard1 / driver / k7turbo)", text: $staffId)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(9)
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    SecureField("비밀번호", text: $staffPw)
-                        .padding(11)
-                        .background(Color.white)
-                        .cornerRadius(9)
-                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-
-                    if !staffError.isEmpty {
-                        Text(staffError)
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentRed)
-                    }
-
-                    Button(action: handleStaffLogin) {
-                        Text("가드 로그인")
-                            .font(.system(size: 14.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 46)
-                            .background(BaldongTheme.textPrimary)
-                            .cornerRadius(10)
-                    }
-                }
-                .padding(16)
-                .background(BaldongTheme.softSlateBg)
-                .cornerRadius(16)
-
-                Spacer()
+                .padding(18)
             }
-            .padding(18)
+            .scrollDismissesKeyboard(.interactively)
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("가드 / 관리자 모드")
             .navigationBarTitleDisplayMode(.inline)
@@ -1222,9 +1244,13 @@ struct StaffQuickLoginSheet: View {
         FirebaseSyncService.shared.fetchGuardAccountsOnce {
             DispatchQueue.main.async {
                 if let guardProf = AuthSecurityHelper.verifyGuard(id: trimmedId, password: trimmedPw) {
-                    self.dismiss()
-                    self.store.completeGuardLogin(guardProfile: guardProf)
-                    self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                    FirebaseSyncService.shared.signInStaffEmail("\(guardProf.id)@baldong.com", password: trimmedPw) { _ in
+                        DispatchQueue.main.async {
+                            self.dismiss()
+                            self.store.completeGuardLogin(guardProfile: guardProf)
+                            self.store.showToast("👨‍✈️ 담당 가드(\(guardProf.name)) 인증 완료!")
+                        }
+                    }
                 } else {
                     self.staffError = "❌ 아이디 또는 비밀번호가 일치하지 않습니다."
                 }

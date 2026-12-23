@@ -215,7 +215,7 @@ final class FirebaseSyncService {
     // MARK: - 2. 신규 오더 생성 + 가족용 public_tracking 동시 기록
     func createOrder(_ order: BookingItem, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else {
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
             completion(false)
             return
         }
@@ -290,7 +290,7 @@ final class FirebaseSyncService {
 
             let batch = db.batch()
             batch.setData(orderData, forDocument: db.collection("orders").document(order.id), merge: true)
-            if token.count >= 12 {
+            if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
                 batch.setData(trackingData, forDocument: db.collection("public_tracking").document(token), merge: true)
             }
             batch.commit { err in
@@ -314,7 +314,7 @@ final class FirebaseSyncService {
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else {
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
             completion(false)
             return
         }
@@ -357,7 +357,7 @@ final class FirebaseSyncService {
 
             let batch = db.batch()
             batch.setData(orderPatch, forDocument: db.collection("orders").document(order.id), merge: true)
-            if token.count >= 12 {
+            if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
                 batch.setData(trackPatch, forDocument: db.collection("public_tracking").document(token), merge: true)
             }
             batch.commit { err in
@@ -371,7 +371,7 @@ final class FirebaseSyncService {
 
     func updateOrderDetails(_ order: BookingItem, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else {
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
             completion(false)
             return
         }
@@ -391,7 +391,7 @@ final class FirebaseSyncService {
             let token = order.resolvedTrackingToken
             let batch = db.batch()
             batch.setData(patch, forDocument: db.collection("orders").document(order.id), merge: true)
-            if token.count >= 12 {
+            if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
                 batch.setData([
                     "hospitalName": safeHospital,
                     "updatedAt": now
@@ -415,7 +415,7 @@ final class FirebaseSyncService {
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, !orderId.isEmpty else {
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
             completion(false)
             return
         }
@@ -443,7 +443,7 @@ final class FirebaseSyncService {
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else {
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
             completion(false)
             return
         }
@@ -464,7 +464,7 @@ final class FirebaseSyncService {
             ]
             let batch = db.batch()
             batch.setData(orderPatch, forDocument: db.collection("orders").document(order.id), merge: true)
-            if token.count >= 12 {
+            if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
                 batch.setData(trackPatch, forDocument: db.collection("public_tracking").document(token), merge: true)
             }
             batch.commit { err in
@@ -514,12 +514,13 @@ final class FirebaseSyncService {
     // MARK: - 4. 회원 프로필 / 포인트 Cloud Firestore users 동기화 (Android 100% 동일)
     func checkUserExists(userId: String, completion: @escaping (Bool, [String: Any]?) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, !userId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else {
             completion(false, nil)
             return
         }
         ensureAnonymousSession { _ in
-            Firestore.firestore().collection("users").document(userId.trimmingCharacters(in: .whitespacesAndNewlines))
+            Firestore.firestore().collection("users").document(cleanId)
                 .getDocument { snap, _ in
                     if let snap = snap, snap.exists, let data = snap.data() {
                         completion(true, data)
@@ -546,7 +547,7 @@ final class FirebaseSyncService {
         }
         let targetId = (!profile.userId.isEmpty ? profile.userId : (!profile.userEmail.isEmpty ? profile.userEmail : profile.ownerPhone))
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !targetId.isEmpty else {
+        guard AuthSecurityHelper.isSafeFirestoreDocumentId(targetId) else {
             completion?(false)
             return
         }
@@ -557,7 +558,10 @@ final class FirebaseSyncService {
                 "role": "USER",
                 "provider": profile.provider.isEmpty ? "iOS" : profile.provider,
                 "lastLoginAt": now,
-                "updatedAt": now
+                "updatedAt": now,
+                "lastRouletteDate": String(profile.lastRouletteDate.prefix(20)),
+                "referralRedeemed": profile.referralRedeemed,
+                "storeReviewClaimed": profile.storeReviewClaimed
             ]
             if let uid = uid, !uid.isEmpty {
                 data["authUid"] = uid
@@ -598,11 +602,12 @@ final class FirebaseSyncService {
 
     func syncUserPoints(userId: String, newPoints: Int) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, !userId.isEmpty else { return }
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else { return }
         ensureAnonymousSession { _ in
             let now = Int64(Date().timeIntervalSince1970 * 1000)
-            Firestore.firestore().collection("users").document(userId).setData([
-                "points": newPoints,
+            Firestore.firestore().collection("users").document(cleanId).setData([
+                "points": max(0, newPoints),
                 "points_ts": now,
                 "updatedAt": now
             ], merge: true)
@@ -610,14 +615,46 @@ final class FirebaseSyncService {
         #endif
     }
 
+    /// 관리자 주문 취소 시 고객 계정의 사용 포인트를 안전하게 환원 (users/{userId})
+    func refundUserPoints(userId: String, refundDelta: Int, completion: ((Bool) -> Void)? = nil) {
+        #if canImport(FirebaseFirestore)
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, refundDelta > 0, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else {
+            completion?(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let ref = Firestore.firestore().collection("users").document(cleanId)
+            ref.getDocument { snap, _ in
+                guard let snap = snap, snap.exists, let d = snap.data() else {
+                    completion?(false)
+                    return
+                }
+                let currentPts = (d["points"] as? Int) ?? (d["points"] as? NSNumber)?.intValue ?? 0
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                ref.setData([
+                    "points": max(0, currentPts + refundDelta),
+                    "points_ts": now,
+                    "updatedAt": now
+                ], merge: true) { err in
+                    completion?(err == nil)
+                }
+            }
+        }
+        #else
+        completion?(false)
+        #endif
+    }
+
     func deleteUserAccount(userId: String, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, !userId.isEmpty else {
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else {
             completion(true)
             return
         }
         ensureAnonymousSession { _ in
-            Firestore.firestore().collection("users").document(userId).delete { err in
+            Firestore.firestore().collection("users").document(cleanId).delete { err in
                 completion(err == nil)
             }
         }
@@ -682,7 +719,7 @@ final class FirebaseSyncService {
     // MARK: - 6. 1:1 안심톡 채팅 실시간 송수신 (orders/{orderId}/chats)
     func listenToChats(orderId: String, onUpdate: @escaping ([ChatMessage]) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else { return }
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else { return }
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
             self.chatListener?.remove()
@@ -719,7 +756,9 @@ final class FirebaseSyncService {
 
     func sendChatMessage(orderId: String, message: ChatMessage, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else {
+        guard isConfigured,
+              AuthSecurityHelper.isSafeFirestoreDocumentId(orderId),
+              AuthSecurityHelper.isSafeFirestoreDocumentId(message.id) else {
             completion(false)
             return
         }
@@ -796,8 +835,9 @@ final class FirebaseSyncService {
             let guardBatch = db.batch()
             guardBatch.setData(payload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
             let sanitized = safeGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: " ", with: "_")
-            if !sanitized.isEmpty {
+            if !sanitized.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId("guard_\(sanitized)") {
                 guardBatch.setData(payload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
             }
             if slot == .guard1 {
@@ -805,7 +845,7 @@ final class FirebaseSyncService {
             }
             guardBatch.commit(completion: nil)
 
-            for token in activeOrderTokens where token.count >= 12 {
+            for token in activeOrderTokens where token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
                 db.collection("public_tracking").document(token).setData([
                     "guardLat": lat,
                     "guardLng": lng,
@@ -843,7 +883,7 @@ final class FirebaseSyncService {
             let safeGuardName = String(guardName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
             let safeCarPlate = String(carPlate.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
 
-            let uniqueOrderIds = Array(Set(orderIds.filter { !$0.isEmpty }))
+            let uniqueOrderIds = Array(Set(orderIds.filter { AuthSecurityHelper.isSafeFirestoreDocumentId($0) }))
             for oid in uniqueOrderIds {
                 var orderPatch: [String: Any] = [
                     "bodycamLiveActive": isLive,
@@ -872,9 +912,12 @@ final class FirebaseSyncService {
 
             let guardBatch = db.batch()
             guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
-            let sanitized = safeGuardName.replacingOccurrences(of: " ", with: "_")
-            if !sanitized.isEmpty {
-                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
+            let sanitized = safeGuardName
+                .replacingOccurrences(of: " ", with: "_")
+                .replacingOccurrences(of: "/", with: "_")
+            let guardDocId = "guard_\(sanitized)"
+            if !sanitized.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId(guardDocId) {
+                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(guardDocId), merge: true)
             }
             if slot == .guard1 {
                 guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
@@ -903,8 +946,11 @@ final class FirebaseSyncService {
         guard isConfigured else { return }
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
-            let clean = guardName.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: " ", with: "_")
-            let primaryDocId = clean.isEmpty ? "ray_care_car" : "guard_\(clean)"
+            let clean = guardName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: " ", with: "_")
+            let candidate = clean.isEmpty ? "ray_care_car" : "guard_\(clean)"
+            let primaryDocId = AuthSecurityHelper.isSafeFirestoreDocumentId(candidate) ? candidate : "ray_care_car"
             let fallbackName = guardName.isEmpty ? "박찬헌 가드" : guardName
             self.attachGuardGpsListener(
                 docId: primaryDocId,

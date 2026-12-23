@@ -180,6 +180,28 @@ enum TossPaymentsConfig {
         return nil
     }
 
+    private static func escapeHTML(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
+    }
+
+    private static func escapeJSString(_ raw: String) -> String {
+        raw
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "'", with: "\\'")
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\u{2028}", with: " ")
+            .replacingOccurrences(of: "\u{2029}", with: " ")
+            .replacingOccurrences(of: "<", with: "\\u003C")
+            .replacingOccurrences(of: ">", with: "\\u003E")
+    }
+
     static func buildCheckoutHtml(
         orderId: String,
         orderName: String,
@@ -187,18 +209,27 @@ enum TossPaymentsConfig {
         customerName: String,
         selectedMethod: String
     ) -> String {
-        let safeOrderName = String(
+        let trimmedOrderName = String(
             orderName
-                .replacingOccurrences(of: "\"", with: "'")
                 .replacingOccurrences(of: "\n", with: " ")
+                .replacingOccurrences(of: "\r", with: " ")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
                 .prefix(60)
         )
         let rawCustomer = customerName
-            .replacingOccurrences(of: "\"", with: "'")
             .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\r", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        let safeCustomerName = rawCustomer.isEmpty ? "발자국동행 보호자" : String(rawCustomer.prefix(30))
-        let formattedWon = BaldongTheme.formatNumber(amount)
+        let trimmedCustomerName = rawCustomer.isEmpty ? "발자국동행 보호자" : String(rawCustomer.prefix(30))
+        let htmlOrderName = escapeHTML(trimmedOrderName)
+        let htmlCustomerName = escapeHTML(trimmedCustomerName)
+        let htmlSelectedMethod = escapeHTML(selectedMethod)
+        let htmlOrderId = escapeHTML(orderId)
+        let jsOrderName = escapeJSString(trimmedOrderName)
+        let jsCustomerName = escapeJSString(trimmedCustomerName)
+        let jsOrderId = escapeJSString(orderId)
+        let safeAmount = max(1, amount)
+        let formattedWon = BaldongTheme.formatNumber(max(0, amount))
 
         let cardOptionsJs: String
         if let easyPay = mapEasyPayProvider(selectedMethod) {
@@ -292,10 +323,10 @@ enum TossPaymentsConfig {
         <body>
           <div class="card">
             <div class="badge">🧪 토스페이 미결제 테스트(Sandbox) · 실제 결제 0원</div>
-            <h2>\(safeOrderName)</h2>
-            <div class="row"><span>선택 결제수단</span><strong>\(selectedMethod)</strong></div>
-            <div class="row"><span>주문번호</span><strong>\(orderId)</strong></div>
-            <div class="row"><span>보호자명</span><strong>\(safeCustomerName)</strong></div>
+            <h2>\(htmlOrderName)</h2>
+            <div class="row"><span>선택 결제수단</span><strong>\(htmlSelectedMethod)</strong></div>
+            <div class="row"><span>주문번호</span><strong>\(htmlOrderId)</strong></div>
+            <div class="row"><span>보호자명</span><strong>\(htmlCustomerName)</strong></div>
             <div class="price">\(formattedWon)원</div>
             <button id="pay-btn" onclick="openTossCheckout()">💙 토스페이 테스트 결제창 열기</button>
             <div id="status">토스페이 결제 모듈을 불러오는 중입니다... (하단 미결제 예약 승인 버튼으로 즉시 진행 가능)</div>
@@ -306,15 +337,15 @@ enum TossPaymentsConfig {
               try {
                 statusEl.textContent = "토스페이 결제 모듈에 연결 중...";
                 const tossPayments = TossPayments("\(clientKey)");
-                const payment = tossPayments.payment({ customerKey: "BALDONG_CUST_\(orderId)" });
+                const payment = tossPayments.payment({ customerKey: "BALDONG_CUST_\(jsOrderId)" });
                 await payment.requestPayment({
                   method: "CARD",
-                  amount: { currency: "KRW", value: \(amount) },
-                  orderId: "\(orderId)",
-                  orderName: "\(safeOrderName)",
+                  amount: { currency: "KRW", value: \(safeAmount) },
+                  orderId: "\(jsOrderId)",
+                  orderName: "\(jsOrderName)",
                   successUrl: "\(successRedirectUrl)",
                   failUrl: "\(failRedirectUrl)",
-                  customerName: "\(safeCustomerName)",
+                  customerName: "\(jsCustomerName)",
                   \(cardOptionsJs)
                 });
               } catch (err) {
@@ -342,6 +373,21 @@ struct PaymentGatewaySheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var orderId: String
+    @State private var hasSubmitted: Bool = false
+
+    private func completeOnceSuccess(_ result: BaldongPaymentResult) {
+        guard !hasSubmitted else { return }
+        hasSubmitted = true
+        onPaymentSuccess(result)
+        dismiss()
+    }
+
+    private func completeOnceFail(_ message: String) {
+        guard !hasSubmitted else { return }
+        hasSubmitted = true
+        onPaymentFail(message)
+        dismiss()
+    }
 
     init(
         orderName: String,
@@ -435,8 +481,7 @@ struct PaymentGatewaySheet: View {
                             providerDisplayName: "네이버페이",
                             detailLabel: subMethod
                         )
-                        dismiss()
-                        onPaymentSuccess(res)
+                        completeOnceSuccess(res)
                     },
                     onCancel: { dismiss() }
                 )
@@ -460,8 +505,7 @@ struct PaymentGatewaySheet: View {
                             providerDisplayName: "카카오페이",
                             detailLabel: subMethod
                         )
-                        dismiss()
-                        onPaymentSuccess(res)
+                        completeOnceSuccess(res)
                     },
                     onCancel: { dismiss() }
                 )
@@ -485,8 +529,7 @@ struct PaymentGatewaySheet: View {
                             providerDisplayName: "신용/체크카드",
                             detailLabel: "\(cardCompany) · \(installment)"
                         )
-                        dismiss()
-                        onPaymentSuccess(res)
+                        completeOnceSuccess(res)
                     },
                     onCancel: { dismiss() }
                 )
@@ -500,12 +543,10 @@ struct PaymentGatewaySheet: View {
                     customerName: customerName,
                     selectedMethod: selectedMethod,
                     onPaymentSuccess: { res in
-                        dismiss()
-                        onPaymentSuccess(res)
+                        completeOnceSuccess(res)
                     },
                     onPaymentFail: { errMsg in
-                        dismiss()
-                        onPaymentFail(errMsg)
+                        completeOnceFail(errMsg)
                     }
                 )
             }
@@ -1058,6 +1099,10 @@ private struct TossPayWKWebView: UIViewRepresentable {
             }
 
             let scheme = (url.scheme ?? "").lowercased()
+            if scheme == "javascript" || scheme == "data" || scheme == "file" || scheme == "vbscript" {
+                decisionHandler(.cancel)
+                return
+            }
             if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" {
                 UIApplication.shared.open(url, options: [:]) { opened in
                     if !opened {

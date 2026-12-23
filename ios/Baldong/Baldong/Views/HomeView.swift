@@ -5,11 +5,14 @@ struct HomeView: View {
 
     @State private var showNoticeSheet: Bool = false
     @State private var showBookingNoticeSheet: Bool = false
+    @State private var pendingBookingTrim: ServiceTrim? = nil
     @State private var showPricingDetailSheet: Bool = false
     @State private var showHospitalListSheet: Bool = false
+    @State private var pendingHospitalBooking: (HospitalInfo, ServiceTrim)? = nil
     @State private var showFaqSheet: Bool = false
     @State private var showReviewWriteSheet: Bool = false
     @State private var showAllReviewsSheet: Bool = false
+    @State private var pendingOpenReviewWrite: Bool = false
 
     var body: some View {
         ScrollView {
@@ -40,29 +43,46 @@ struct HomeView: View {
         }
         .background(BaldongTheme.background)
         .sheet(isPresented: $showNoticeSheet) { NoticeDetailSheet() }
-        .sheet(isPresented: $showBookingNoticeSheet) {
+        .sheet(isPresented: $showBookingNoticeSheet, onDismiss: {
+            if let trim = pendingBookingTrim {
+                pendingBookingTrim = nil
+                store.openBooking(trim: trim)
+            }
+        }) {
             BookingTrimSelectSheet { chosenTrim in
+                pendingBookingTrim = chosenTrim
                 showBookingNoticeSheet = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    store.openBooking(trim: chosenTrim)
-                }
             }
         }
         .sheet(isPresented: $showPricingDetailSheet) { PricingDetailSheet() }
-        .sheet(isPresented: $showHospitalListSheet) {
-            HospitalMapView(isPresentedAsSheet: true)
-                .environmentObject(store)
+        .sheet(isPresented: $showHospitalListSheet, onDismiss: {
+            if let pending = pendingHospitalBooking {
+                pendingHospitalBooking = nil
+                store.openBooking(hospital: pending.0, trim: pending.1)
+            }
+        }) {
+            HospitalMapView(
+                isPresentedAsSheet: true,
+                onSelectForBooking: { hospital, trim in
+                    pendingHospitalBooking = (hospital, trim)
+                    showHospitalListSheet = false
+                }
+            )
+            .environmentObject(store)
         }
         .sheet(isPresented: $showFaqSheet) { FaqGuideSheet() }
         .sheet(isPresented: $showReviewWriteSheet) {
             ReviewWriteSheet().environmentObject(store)
         }
-        .sheet(isPresented: $showAllReviewsSheet) {
+        .sheet(isPresented: $showAllReviewsSheet, onDismiss: {
+            if pendingOpenReviewWrite {
+                pendingOpenReviewWrite = false
+                showReviewWriteSheet = true
+            }
+        }) {
             AllReviewsSheet(onOpenWrite: {
+                pendingOpenReviewWrite = true
                 showAllReviewsSheet = false
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    showReviewWriteSheet = true
-                }
             }).environmentObject(store)
         }
     }
@@ -189,7 +209,7 @@ struct HomeView: View {
                 }
             )
         }
-        .frame(height: 256)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - 4. 서비스 표준 요금표 카드 (Android 동일)
@@ -355,15 +375,17 @@ struct HomeView: View {
                             .font(.system(size: 15, weight: .heavy))
                             .foregroundColor(BaldongTheme.textPrimary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Text("부산·양산 주차가능 병원 ➔")
                             .font(.system(size: 11))
                             .foregroundColor(BaldongTheme.textSecondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity)
-                .frame(height: 114)
+                .frame(minHeight: 114)
                 .background(Color.white)
                 .cornerRadius(16)
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
@@ -390,15 +412,17 @@ struct HomeView: View {
                             .font(.system(size: 15, weight: .heavy))
                             .foregroundColor(BaldongTheme.textPrimary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Text("이용 비용 & 바디캠 안내 ➔")
                             .font(.system(size: 11))
                             .foregroundColor(BaldongTheme.textSecondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.82)
                     }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity)
-                .frame(height: 114)
+                .frame(minHeight: 114)
                 .background(Color.white)
                 .cornerRadius(16)
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
@@ -542,7 +566,7 @@ struct DetailedServiceCardView: View {
             .buttonStyle(.plain)
         }
         .padding(14)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 256, maxHeight: .infinity, alignment: .topLeading)
         .background(cardBgColor)
         .cornerRadius(20)
         .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
@@ -652,42 +676,42 @@ struct BookingTrimSelectSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                Text("보호자님, 원하시는 서비스 유형(트림)을 선택해 주세요.")
-                    .font(.subheadline.bold())
-                    .foregroundColor(BaldongTheme.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView {
+                VStack(spacing: 12) {
+                    Text("보호자님, 원하시는 서비스 유형(트림)을 선택해 주세요.")
+                        .font(.subheadline.bold())
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
 
-                trimCard(
-                    emoji: "📅",
-                    title: "예약 진료 동행 (33,000원)",
-                    desc: "지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행",
-                    titleColor: BaldongTheme.accentSky,
-                    bg: BaldongTheme.softSkyBg,
-                    border: BaldongTheme.accentSky
-                ) { onSelect(.reserved) }
+                    trimCard(
+                        emoji: "📅",
+                        title: "예약 진료 동행 (33,000원)",
+                        desc: "지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행",
+                        titleColor: BaldongTheme.accentSky,
+                        bg: BaldongTheme.softSkyBg,
+                        border: BaldongTheme.accentSky
+                    ) { onSelect(.reserved) }
 
-                trimCard(
-                    emoji: "🚗",
-                    title: "당일 미예약 이동 (38,500원)",
-                    desc: "당일 현장 접수, 인근 추천 병원 동행 및 이동 케어",
-                    titleColor: BaldongTheme.accentAmber,
-                    bg: BaldongTheme.softAmberBg,
-                    border: Color(hex: 0xF59E0B)
-                ) { onSelect(.walkIn) }
+                    trimCard(
+                        emoji: "🚗",
+                        title: "당일 미예약 이동 (38,500원)",
+                        desc: "당일 현장 접수, 인근 추천 병원 동행 및 이동 케어",
+                        titleColor: BaldongTheme.accentAmber,
+                        bg: BaldongTheme.softAmberBg,
+                        border: Color(hex: 0xF59E0B)
+                    ) { onSelect(.walkIn) }
 
-                trimCard(
-                    emoji: "🚨",
-                    title: "긴급출동 (55,000원 | 09:00~19:00)",
-                    desc: "운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)",
-                    titleColor: BaldongTheme.accentRed,
-                    bg: BaldongTheme.softRedBg,
-                    border: Color(hex: 0xEF4444)
-                ) { onSelect(.emergency) }
-
-                Spacer()
+                    trimCard(
+                        emoji: "🚨",
+                        title: "긴급출동 (55,000원 | 09:00~19:00)",
+                        desc: "운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)",
+                        titleColor: BaldongTheme.accentRed,
+                        bg: BaldongTheme.softRedBg,
+                        border: Color(hex: 0xEF4444)
+                    ) { onSelect(.emergency) }
+                }
+                .padding(16)
             }
-            .padding(16)
             .background(BaldongTheme.background.ignoresSafeArea())
             .navigationTitle("🐾 서비스 트림 선택")
             .navigationBarTitleDisplayMode(.inline)
@@ -695,7 +719,8 @@ struct BookingTrimSelectSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) { Button("취소") { dismiss() } }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 
     private func trimCard(

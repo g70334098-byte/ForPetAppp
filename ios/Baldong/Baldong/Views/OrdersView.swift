@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import WebKit
+import CoreLocation
 
 // MARK: - 탭 1: 예약 내역 / 실시간 한국어 지도 추적 / 리포트 (Android BookingHistoryScreen 100% 동일)
 struct OrdersView: View {
@@ -342,8 +343,8 @@ struct OrdersView: View {
                 ZStack(alignment: .bottomTrailing) {
                     BaldongLeafletMapView(
                         bookedHospitalName: order.hospitalName,
-                        homeLat: store.currentUserLat,
-                        homeLng: store.currentUserLng,
+                        homeLat: nil,
+                        homeLng: nil,
                         homeAddress: order.pickupAddress,
                         centerLat: mapCenterLat,
                         centerLng: mapCenterLng,
@@ -552,10 +553,14 @@ struct LiveGuardGpsMapSheet: View {
     let order: BookingItem
 
     @State private var guardLoc: GuardLiveLocation
+    @State private var pickupLat: Double? = nil
+    @State private var pickupLng: Double? = nil
     @State private var centerLat: Double = 35.1576
     @State private var centerLng: Double = 129.0591
     @State private var zoomLevel: Int = 14
+    @State private var hasAppliedInitialGuardFocus: Bool = false
     @State private var shareText: String? = nil
+    private let pickupGeocoder = CLGeocoder()
 
     init(order: BookingItem) {
         self.order = order
@@ -609,8 +614,8 @@ struct LiveGuardGpsMapSheet: View {
                 // ✅ Android guard_map.html 그대로 로드한 한국어 Leaflet 실시간 지도
                 BaldongLeafletMapView(
                     bookedHospitalName: order.hospitalName,
-                    homeLat: store.currentUserLat,
-                    homeLng: store.currentUserLng,
+                    homeLat: pickupLat,
+                    homeLng: pickupLng,
                     homeAddress: order.pickupAddress,
                     guardLat: guardLoc.lat,
                     guardLng: guardLoc.lng,
@@ -705,11 +710,28 @@ struct LiveGuardGpsMapSheet: View {
                     centerLat = store.currentUserLat
                     centerLng = store.currentUserLng
                 }
+                let cleanedPickup = order.pickupAddress
+                    .replacingOccurrences(of: #"\[[^\]]+\]"#, with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !cleanedPickup.isEmpty {
+                    pickupGeocoder.geocodeAddressString(cleanedPickup) { placemarks, _ in
+                        if let coord = placemarks?.first?.location?.coordinate {
+                            DispatchQueue.main.async {
+                                self.pickupLat = coord.latitude
+                                self.pickupLng = coord.longitude
+                            }
+                        }
+                    }
+                }
                 FirebaseSyncService.shared.listenToGuardGps(guardName: order.assignedGuardName) { loc in
                     DispatchQueue.main.async {
                         self.guardLoc = loc
-                        self.centerLat = loc.lat
-                        self.centerLng = loc.lng
+                        // 최초 가드 GPS 수신 시 1회만 카메라 자동 이동 (이후 4초 주기 패닝 초기화 방지)
+                        if !self.hasAppliedInitialGuardFocus {
+                            self.hasAppliedInitialGuardFocus = true
+                            self.centerLat = loc.lat
+                            self.centerLng = loc.lng
+                        }
                     }
                 }
             }
@@ -880,17 +902,27 @@ struct OrderChatSheet: View {
     }
 
     private func sendText(_ text: String) {
+        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+        guard !trimmed.isEmpty else { return }
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
         let msg = ChatMessage(
             id: "\(Int64(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(4))",
             senderName: senderName,
             isDriver: isDriver,
-            messageText: text,
+            messageText: trimmed,
             timestamp: f.string(from: Date())
         )
         messages.append(msg)
-        FirebaseSyncService.shared.sendChatMessage(orderId: order.id, message: msg) { _ in }
+        FirebaseSyncService.shared.sendChatMessage(orderId: order.id, message: msg) { ok in
+            if !ok {
+                DispatchQueue.main.async {
+                    if let idx = self.messages.firstIndex(where: { $0.id == msg.id }) {
+                        self.messages[idx].messageText = "⚠️ [전송 실패] \(trimmed)"
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -969,14 +1001,21 @@ struct EditBookingSheet: View {
                     }
 
                     Button {
-                        let cleanHospital = hospitalName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let cleanTime = timeText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let cleanPickup = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-                        var updated = order
-                        updated.hospitalName = cleanHospital.isEmpty ? order.hospitalName : cleanHospital
-                        updated.time = cleanTime.isEmpty ? order.time : cleanTime
-                        updated.pickupAddress = cleanPickup.isEmpty ? order.pickupAddress : cleanPickup
-                        updated.symptomNote = symptomNote.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let live = store.liveOrder(for: order.id) ?? order
+                        guard BookingPricingEngine.isFreeCancellationAllowed(order: live) else {
+                            store.showToast("⚠️ 이미 가드가 배차를 수락하여 예약을 수정할 수 없습니다.")
+                            dismiss()
+                            return
+                        }
+                        let cleanHospital = String(hospitalName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+                        let cleanTime = String(timeText.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+                        let cleanPickup = String(pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).prefix(240))
+                        let cleanNote = String(symptomNote.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+                        var updated = live
+                        updated.hospitalName = cleanHospital.isEmpty ? live.hospitalName : cleanHospital
+                        updated.time = cleanTime.isEmpty ? live.time : cleanTime
+                        updated.pickupAddress = cleanPickup.isEmpty ? live.pickupAddress : cleanPickup
+                        updated.symptomNote = cleanNote
                         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
                         onSave(updated)
                         dismiss()
@@ -1225,7 +1264,10 @@ private struct BodycamInfoSheet: View {
                     )
 
                     // 2. 유튜브 앱/사파리 크게 보기 버튼
-                    if !resolved.externalWatchUrl.isEmpty, let url = URL(string: resolved.externalWatchUrl) {
+                    if !resolved.externalWatchUrl.isEmpty,
+                       let url = URL(string: resolved.externalWatchUrl),
+                       let scheme = url.scheme?.lowercased(),
+                       (scheme == "https" || scheme == "http") {
                         Button {
                             UIApplication.shared.open(url)
                         } label: {
@@ -1293,7 +1335,17 @@ struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        let controller = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let popover = controller.popoverPresentationController {
+            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+            let rootView = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController?.view
+            popover.sourceView = rootView
+            if let bounds = rootView?.bounds {
+                popover.sourceRect = CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
+            }
+            popover.permittedArrowDirections = []
+        }
+        return controller
     }
 
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

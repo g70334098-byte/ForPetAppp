@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // MARK: - 탭 3: 마이페이지 (Android MyPageAndRewardScreens.kt MyPageScreen 1:1 완전 일치)
 struct MyPageView: View {
@@ -44,6 +45,8 @@ struct MyPageView: View {
             .padding(.top, 12)
             .padding(.bottom, 32)
         }
+        .scrollDismissesKeyboard(.interactively)
+        .baldongKeyboardDoneToolbar()
         .background(BaldongTheme.background)
         .onAppear {
             syncProfileFields()
@@ -383,8 +386,40 @@ struct MyPageView: View {
             Toggle(isOn: Binding(
                 get: { store.profile.pushEnabled },
                 set: { val in
-                    store.profile.pushEnabled = val
-                    store.saveProfile(syncCloud: false)
+                    if val {
+                        UNUserNotificationCenter.current().getNotificationSettings { settings in
+                            DispatchQueue.main.async {
+                                switch settings.authorizationStatus {
+                                case .authorized, .provisional, .ephemeral:
+                                    store.profile.pushEnabled = true
+                                    store.saveProfile(syncCloud: false)
+                                case .notDetermined:
+                                    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
+                                        DispatchQueue.main.async {
+                                            store.profile.pushEnabled = granted
+                                            store.saveProfile(syncCloud: false)
+                                            if !granted {
+                                                store.showToast("알림 권한이 거부되었습니다. 아이폰 설정에서 허용해 주세요.")
+                                            }
+                                        }
+                                    }
+                                case .denied:
+                                    store.profile.pushEnabled = false
+                                    store.saveProfile(syncCloud: false)
+                                    store.showToast("아이폰 [설정 > 알림 > 발자국동행]에서 알림을 허용해 주세요.")
+                                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                                        UIApplication.shared.open(url)
+                                    }
+                                @unknown default:
+                                    store.profile.pushEnabled = true
+                                    store.saveProfile(syncCloud: false)
+                                }
+                            }
+                        }
+                    } else {
+                        store.profile.pushEnabled = false
+                        store.saveProfile(syncCloud: false)
+                    }
                 }
             )) {
                 Text("응급 출동 및 상태 알림 수신")
@@ -602,7 +637,10 @@ struct EventRewardsSheet: View {
 
                         Button {
                             guard !alreadySpunToday && !isSpinning else { return }
+                            // 회전 애니메이션(0.9초) 중 시트 닫기/재오픈 중복 적립 원천 차단
                             isSpinning = true
+                            store.profile.lastRouletteDate = todayKey
+                            store.saveProfile(syncCloud: false)
                             let prizes = [100, 200, 300, 500, 1000, 2000]
                             let win = prizes.randomElement() ?? 300
                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.9) {
@@ -658,8 +696,10 @@ struct EventRewardsSheet: View {
                                     .textFieldStyle(.roundedBorder)
                                 Button {
                                     let code = friendCodeInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-                                    guard code.count >= 4, code != store.profile.referralCode else {
-                                        store.showToast("올바른 친구 초대 코드를 입력해 주세요.")
+                                    let myCode = store.profile.referralCode.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+                                    let isValidFormat = code.range(of: #"^[A-Z0-9]{6}$"#, options: .regularExpression) != nil
+                                    guard isValidFormat, code != myCode else {
+                                        store.showToast("본인 코드가 아닌 6자리 영문/숫자 친구 초대 코드를 입력해 주세요.")
                                         return
                                     }
                                     store.profile.referralRedeemed = true
