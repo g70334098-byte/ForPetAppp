@@ -522,7 +522,7 @@ private struct PostalCodeWebView: UIViewRepresentable {
         </body>
         </html>
         """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://postcode.map.daum.net"))
+        webView.loadHTMLString(html, baseURL: URL(string: "https://postcode.map.kakao.com/"))
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate {

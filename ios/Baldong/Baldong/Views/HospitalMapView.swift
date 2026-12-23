@@ -816,14 +816,17 @@ private struct KakaoPostcodeWebView: UIViewRepresentable {
         </head>
         <body>
         <div id="wrap"></div>
-        <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+        <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
         <script>
         window.onload = function() {
-            if (typeof daum === 'undefined' || !daum.Postcode) {
+            var PostcodeCtor = (window.kakao && window.kakao.Postcode)
+                ? window.kakao.Postcode
+                : ((window.daum && window.daum.Postcode) ? window.daum.Postcode : null);
+            if (!PostcodeCtor) {
                 document.getElementById('wrap').innerHTML = '<div style="padding:24px;font-family:sans-serif;color:#475569;text-align:center;">네트워크 연결을 확인하거나 상단의 [직접 입력] 탭을 이용해 주세요.</div>';
                 return;
             }
-            new daum.Postcode({
+            new PostcodeCtor({
                 oncomplete: function(data) {
                     var road = data.roadAddress || data.jibunAddress || '';
                     var bname = data.buildingName ? ' (' + data.buildingName + ')' : '';
@@ -840,7 +843,7 @@ private struct KakaoPostcodeWebView: UIViewRepresentable {
         </body>
         </html>
         """
-        webView.loadHTMLString(html, baseURL: URL(string: "https://baldong.com"))
+        webView.loadHTMLString(html, baseURL: URL(string: "https://postcode.map.kakao.com/"))
         return webView
     }
 
