@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 #if canImport(FirebaseCore)
 import FirebaseCore
@@ -22,7 +23,10 @@ final class FirebaseSyncService {
     private var chatListener: ListenerRegistration?
     private var guardLiveListener: ListenerRegistration?
     private var allGuardsListener: ListenerRegistration?
+    private var allGuardAccountsListener: ListenerRegistration?
     private var sosListener: ListenerRegistration?
+    private var adminUsersListener: ListenerRegistration?
+    private var settlementRequestsListener: ListenerRegistration?
     #endif
 
     private var isSigningInAnonymously: Bool = false
@@ -96,8 +100,14 @@ final class FirebaseSyncService {
         guardLiveListener = nil
         allGuardsListener?.remove()
         allGuardsListener = nil
+        allGuardAccountsListener?.remove()
+        allGuardAccountsListener = nil
         sosListener?.remove()
         sosListener = nil
+        adminUsersListener?.remove()
+        adminUsersListener = nil
+        settlementRequestsListener?.remove()
+        settlementRequestsListener = nil
         #endif
     }
 
@@ -1096,11 +1106,49 @@ final class FirebaseSyncService {
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
             self.allGuardsListener?.remove()
-            self.allGuardsListener = Firestore.firestore().collection("guard_live")
+            self.allGuardAccountsListener?.remove()
+
+            var mergedByName: [String: GuardLiveLocation] = [:]
+            let emit: () -> Void = {
+                let list = mergedByName.values.sorted { lhs, rhs in
+                    if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
+                    if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
+                    return lhs.id < rhs.id
+                }
+                onUpdate(list)
+            }
+
+            let db = Firestore.firestore()
+            self.allGuardAccountsListener = db.collection("guard_accounts")
                 .addSnapshotListener { snap, _ in
                     guard let docs = snap?.documents else { return }
-                    // guard1 + guard_<이름> 중복 문서 병합 (최신 updatedAt 우선, 동률 시 정규 슬롯 문서 우선)
-                    var dedupByName: [String: GuardLiveLocation] = [:]
+                    for doc in docs {
+                        let d = doc.data()
+                        let gName = ((d["guardName"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !gName.isEmpty else { continue }
+                        let key = gName.lowercased()
+                        let prev = mergedByName[key]
+                        let acctLat = (d["lat"] as? Double) ?? 0.0
+                        let acctLng = (d["lng"] as? Double) ?? 0.0
+                        let isOn = (d["isOnline"] as? Bool) ?? (prev?.isOnline ?? false)
+                        let docTs = Self.parseInt64(d["updatedAt"])
+                        mergedByName[key] = GuardLiveLocation(
+                            id: prev?.id ?? doc.documentID,
+                            guardName: gName,
+                            carPlate: (d["carPlate"] as? String) ?? (prev?.carPlate ?? "발동 케어카"),
+                            lat: (prev?.lat ?? 0.0) > 1.0 ? (prev?.lat ?? 35.1576) : (acctLat > 1.0 ? acctLat : 35.1576),
+                            lng: (prev?.lng ?? 0.0) > 1.0 ? (prev?.lng ?? 129.0591) : (acctLng > 1.0 ? acctLng : 129.0591),
+                            isOnline: isOn,
+                            status: isOn ? "🟢 LIVE 운행" : "퇴근",
+                            updatedAt: max(docTs, prev?.updatedAt ?? 0)
+                        )
+                    }
+                    emit()
+                }
+
+            self.allGuardsListener = db.collection("guard_live")
+                .addSnapshotListener { snap, _ in
+                    guard let docs = snap?.documents else { return }
                     for doc in docs {
                         if doc.documentID == "ray_care_car" { continue }
                         let d = doc.data()
@@ -1112,33 +1160,28 @@ final class FirebaseSyncService {
                             lng: (d["lng"] as? Double) ?? 129.0591,
                             isOnline: (d["isOnline"] as? Bool) ?? false,
                             status: (d["status"] as? String) ?? "대기",
-                            updatedAt: (d["updatedAt"] as? Int64) ?? Int64((d["updatedAt"] as? Double) ?? 0)
+                            updatedAt: Self.parseInt64(d["updatedAt"])
                         )
                         let key = item.guardName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                         let normalizedKey = key.isEmpty ? doc.documentID : key
-                        if let existing = dedupByName[normalizedKey] {
+                        if let existing = mergedByName[normalizedKey] {
                             let isNewer = item.updatedAt > existing.updatedAt
                             let isSameTimePreferCanonical = item.updatedAt == existing.updatedAt &&
                                 !item.id.hasPrefix("guard_") && existing.id.hasPrefix("guard_")
-                            if isNewer || isSameTimePreferCanonical {
-                                dedupByName[normalizedKey] = item
+                            if isNewer || isSameTimePreferCanonical || (existing.lat <= 1.0 && item.lat > 1.0) {
+                                mergedByName[normalizedKey] = item
                             }
                         } else {
-                            dedupByName[normalizedKey] = item
+                            mergedByName[normalizedKey] = item
                         }
                     }
-                    let list = dedupByName.values.sorted { lhs, rhs in
-                        if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
-                        if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
-                        return lhs.id < rhs.id
-                    }
-                    onUpdate(list)
+                    emit()
                 }
         }
         #endif
     }
 
-    // MARK: - 8. 현장 응급 SOS 발신 & 수신 (guard_sos_alerts)
+    // MARK: - 8. 현장 응급 SOS 발신 · 수신 · 해제 (guard_sos_alerts)
     func sendGuardSosAlert(
         guardName: String,
         carPlate: String,
@@ -1186,19 +1229,469 @@ final class FirebaseSyncService {
                     let list: [GuardSosAlertItem] = docs.map { doc in
                         let d = doc.data()
                         return GuardSosAlertItem(
-                            id: (d["id"] as? String) ?? doc.documentID,
+                            id: doc.documentID,
                             guardName: (d["guardName"] as? String) ?? "전담 가드",
                             carPlate: (d["carPlate"] as? String) ?? "",
                             reason: (d["reason"] as? String) ?? "현장 SOS 호출",
                             lat: (d["lat"] as? Double) ?? 0,
                             lng: (d["lng"] as? Double) ?? 0,
                             status: (d["status"] as? String) ?? "긴급 접수",
-                            createdAt: (d["createdAt"] as? Int64) ?? Int64((d["createdAt"] as? Double) ?? 0)
+                            createdAt: Self.parseInt64(d["createdAt"]),
+                            resolvedAt: Self.parseInt64(d["resolvedAt"]),
+                            resolvedBy: (d["resolvedBy"] as? String) ?? ""
                         )
-                    }.sorted { $0.createdAt > $1.createdAt }
+                    }.sorted { lhs, rhs in
+                        if lhs.isActive != rhs.isActive { return lhs.isActive && !rhs.isActive }
+                        return lhs.createdAt > rhs.createdAt
+                    }
                     onUpdate(list)
                 }
         }
         #endif
+    }
+
+    func resolveGuardSosAlert(
+        alertId: String,
+        resolverName: String = "총괄 관리자",
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(alertId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let updates: [String: Any] = [
+                "status": "처리 완료",
+                "resolvedAt": now,
+                "resolvedBy": String(resolverName.prefix(60))
+            ]
+            Firestore.firestore().collection("guard_sos_alerts").document(alertId)
+                .setData(updates, merge: true) { err in
+                    completion(err == nil)
+                }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    // MARK: - 9. 총괄 관리자 관제 API (Android AdminDashboardScreen / AdminOpsSyncManager 1:1)
+
+    /// 👥 전체 가입 회원 DB 실시간 수신 (관리자 전용)
+    func listenToCloudUsersDetailed(
+        onUpdate: @escaping ([AdminCloudUser]) -> Void,
+        onError: ((String) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.adminUsersListener?.remove()
+            self.adminUsersListener = Firestore.firestore().collection("users")
+                .addSnapshotListener { snap, err in
+                    if let err = err {
+                        onError?(err.localizedDescription)
+                        return
+                    }
+                    guard let docs = snap?.documents else { return }
+                    let list: [AdminCloudUser] = docs.map { doc in
+                        let d = doc.data()
+                        let rawName = ((d["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawPhone = ((d["phone"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawProvider = ((d["provider"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawPet = ((d["pet"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawPetSummary = ((d["petSummary"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let resolvedPet = !rawPet.isEmpty ? rawPet : (!rawPetSummary.isEmpty ? rawPetSummary : "미등록")
+                        return AdminCloudUser(
+                            docId: doc.documentID,
+                            name: rawName.isEmpty ? "발자국보호자" : rawName,
+                            phone: rawPhone.isEmpty ? "연락처 미등록" : rawPhone,
+                            email: (d["email"] as? String) ?? "",
+                            provider: rawProvider.isEmpty ? "일반" : rawProvider,
+                            petSummary: resolvedPet,
+                            points: Self.parseInt(d["points"])
+                        )
+                    }.sorted { $0.points > $1.points }
+                    onUpdate(list)
+                }
+        }
+        #endif
+    }
+
+    /// 💰 관리자 회원 포인트 직접 지급/차감 + point_logs_json 이력 기록 (Android 1:1)
+    func adminAdjustUserPointsInCloud(
+        targetDocId: String,
+        deltaPoints: Int,
+        reasonTitle: String,
+        completion: @escaping (Bool, Int) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        let cleanDocId = targetDocId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanDocId) else {
+            completion(false, 0)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let docRef = Firestore.firestore().collection("users").document(cleanDocId)
+            docRef.getDocument { snap, err in
+                guard err == nil, let snap = snap, snap.exists, let d = snap.data() else {
+                    completion(false, 0)
+                    return
+                }
+                let currentPts = Self.parseInt(d["points"])
+                let newPts = max(0, currentPts + deltaPoints)
+
+                var existingLogs: [[String: Any]] = []
+                if let logsJson = d["point_logs_json"] as? String,
+                   let data = logsJson.data(using: .utf8),
+                   let parsed = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] {
+                    existingLogs = parsed
+                }
+
+                let now = Date()
+                let nowMs = Int64(now.timeIntervalSince1970 * 1000)
+                let dfNow = DateFormatter()
+                dfNow.locale = Locale(identifier: "ko_KR")
+                dfNow.dateFormat = "yyyy.MM.dd HH:mm"
+
+                let dfExpire = DateFormatter()
+                dfExpire.locale = Locale(identifier: "ko_KR")
+                dfExpire.dateFormat = "yyyy.MM.dd"
+                let oneYearLater = Calendar.current.date(byAdding: .year, value: 1, to: now) ?? now
+                let isEarned = deltaPoints >= 0
+                let expireText = isEarned
+                    ? "\(dfExpire.string(from: oneYearLater)) 소멸 예정 (적립 1년 후 자동 소멸)"
+                    : "관리자 차감 완료 (잔여: \(newPts)P)"
+
+                let newLog: [String: Any] = [
+                    "id": "pt_\(nowMs)",
+                    "title": reasonTitle,
+                    "amount": deltaPoints,
+                    "dateText": dfNow.string(from: now),
+                    "expireDateText": expireText,
+                    "isEarned": isEarned
+                ]
+                var updatedLogs = [newLog]
+                updatedLogs.append(contentsOf: existingLogs)
+
+                var updatedJsonString = "[]"
+                if let jsonData = try? JSONSerialization.data(withJSONObject: updatedLogs),
+                   let str = String(data: jsonData, encoding: .utf8) {
+                    updatedJsonString = str
+                }
+
+                let updateData: [String: Any] = [
+                    "points": newPts,
+                    "points_ts": nowMs,
+                    "point_logs_json": updatedJsonString,
+                    "point_logs_json_ts": nowMs,
+                    "updatedAt": nowMs
+                ]
+                docRef.setData(updateData, merge: true) { writeErr in
+                    completion(writeErr == nil, newPts)
+                }
+            }
+        }
+        #else
+        completion(false, 0)
+        #endif
+    }
+
+    /// 💸 전체 가드 주간 정산 입금 신청 실시간 수신 (settlement_requests)
+    func listenToAllSettlementRequests(onUpdate: @escaping ([GuardSettlementRequestItem]) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.settlementRequestsListener?.remove()
+            self.settlementRequestsListener = Firestore.firestore().collection("settlement_requests")
+                .addSnapshotListener { snap, _ in
+                    guard let docs = snap?.documents else { return }
+                    let list: [GuardSettlementRequestItem] = docs.map { doc in
+                        let d = doc.data()
+                        let net = Self.parseInt(d["netAmount"])
+                        let grossRaw = Self.parseInt(d["grossAmount"])
+                        let reqAt = Self.parseInt64(d["requestedAt"])
+                        let createdAt = Self.parseInt64(d["createdAt"])
+                        return GuardSettlementRequestItem(
+                            id: doc.documentID,
+                            guardName: (d["guardName"] as? String) ?? "담당 가드",
+                            carPlate: (d["carPlate"] as? String) ?? "",
+                            bankAccount: (d["bankAccount"] as? String) ?? "",
+                            grossAmount: grossRaw > 0 ? grossRaw : net,
+                            netAmount: net,
+                            orderCount: Self.parseInt(d["orderCount"]),
+                            status: (d["status"] as? String) ?? "입금 대기",
+                            requestedAt: reqAt > 0 ? reqAt : createdAt
+                        )
+                    }.sorted { lhs, rhs in
+                        if lhs.isPending != rhs.isPending { return lhs.isPending && !rhs.isPending }
+                        return lhs.requestedAt > rhs.requestedAt
+                    }
+                    onUpdate(list)
+                }
+        }
+        #endif
+    }
+
+    /// 💸 관리자 주간 정산 승인("입금 완료") / 반려("반려") 처리 (Android AdminOpsSyncManager 1:1)
+    func updateSettlementRequestStatus(
+        requestId: String,
+        newStatus: String,
+        adminName: String = "총괄 관리자",
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(requestId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let reqRef = db.collection("settlement_requests").document(requestId)
+            reqRef.getDocument { snap, err in
+                guard err == nil, let snap = snap, snap.exists else {
+                    completion(false)
+                    return
+                }
+                let d = snap.data() ?? [:]
+                let currentStatus = (d["status"] as? String) ?? ""
+                if !currentStatus.isEmpty && currentStatus != "입금 대기" {
+                    completion(false)
+                    return
+                }
+
+                let rawOrderIds = (d["orderIds"] as? [String]) ?? []
+                let orderIds = Array(Set(rawOrderIds.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }))
+                let guardName = ((d["guardName"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let netAmount = Self.parseInt(d["netAmount"])
+
+                let batch = db.batch()
+                batch.setData([
+                    "status": newStatus,
+                    "processedBy": String(adminName.prefix(60)),
+                    "processedAt": now
+                ], forDocument: reqRef, merge: true)
+
+                if newStatus == "반려" && !orderIds.isEmpty {
+                    for oid in orderIds where AuthSecurityHelper.isSafeFirestoreDocumentId(oid) {
+                        let orderRef = db.collection("orders").document(oid)
+                        batch.setData([
+                            "isSettled": false,
+                            "settledRequestId": FieldValue.delete(),
+                            "updatedAt": now
+                        ], forDocument: orderRef, merge: true)
+                    }
+                }
+
+                batch.commit { commitErr in
+                    guard commitErr == nil else {
+                        completion(false)
+                        return
+                    }
+                    if newStatus == "입금 완료" && !guardName.isEmpty && netAmount > 0 {
+                        db.collection("guard_accounts")
+                            .whereField("guardName", isEqualTo: guardName)
+                            .limit(to: 3)
+                            .getDocuments { gSnap, _ in
+                                if let gDoc = gSnap?.documents.first {
+                                    let curNet = Self.parseInt(gDoc.data()["netEarnings"])
+                                    if curNet > 0 {
+                                        let nextNet = max(0, curNet - netAmount)
+                                        gDoc.reference.setData([
+                                            "netEarnings": nextNet,
+                                            "updatedAt": now
+                                        ], merge: true)
+                                    }
+                                }
+                            }
+                    }
+                    completion(true)
+                }
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 🗑️ 관리자 전용 오더 DB 영구 삭제 (orders/{orderId})
+    func deleteOrderFromCloud(orderId: String, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            Firestore.firestore().collection("orders").document(orderId).delete { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 💳 관리자 전용 예약 정산 완료 / 100% 환불 취소 실반영 + 사용 포인트 자동 환원 (Android 1:1)
+    func adminSettleOrRefundOrder(
+        order: BookingItem,
+        isRefund: Bool,
+        completion: @escaping (Bool, String) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
+            completion(false, "Firebase 연결 상태를 확인해 주세요.")
+            return
+        }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            let db = Firestore.firestore()
+            let docRef = db.collection("orders").document(order.id)
+            docRef.getDocument { snap, err in
+                if let err = err {
+                    completion(false, "주문 상태 확인 실패: \(err.localizedDescription)")
+                    return
+                }
+                let d = snap?.data() ?? [:]
+                let existingDispatch = (d["dispatchStatus"] as? String) ?? order.dispatchStatus
+                let existingStatus = (d["status"] as? String) ?? order.status
+                let alreadyPointsRefunded = (d["pointsRefunded"] as? Bool) == true
+                let alreadyRefundedOrCancelled =
+                    existingDispatch.caseInsensitiveCompare("REFUNDED") == .orderedSame ||
+                    existingDispatch.caseInsensitiveCompare("CANCELLED") == .orderedSame ||
+                    existingStatus.contains("환불") ||
+                    existingStatus.contains("취소") ||
+                    alreadyPointsRefunded
+
+                if isRefund && alreadyRefundedOrCancelled {
+                    completion(false, "이미 환불 또는 취소 처리된 주문입니다. (중복 포인트 환원 차단)")
+                    return
+                }
+
+                let newStatus = isRefund ? "💳 관리자 환불/가결제 취소 완료" : "✅ 관리자 최종 정산 완료"
+                let newDispatch = isRefund ? "REFUNDED" : "SETTLED"
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+                var updateMap: [String: Any] = [
+                    "status": newStatus,
+                    "isCompleted": true,
+                    "dispatchStatus": newDispatch,
+                    "updatedAt": now
+                ]
+                if isRefund {
+                    updateMap["pointsRefunded"] = true
+                }
+
+                let token = order.resolvedTrackingToken
+                let batch = db.batch()
+                batch.setData(updateMap, forDocument: docRef, merge: true)
+                if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
+                    batch.setData([
+                        "status": newStatus,
+                        "dispatchStatus": newDispatch,
+                        "isCompleted": true,
+                        "updatedAt": now
+                    ], forDocument: db.collection("public_tracking").document(token), merge: true)
+                }
+
+                batch.commit { commitErr in
+                    if let commitErr = commitErr {
+                        completion(false, "서버 반영 실패: \(commitErr.localizedDescription)")
+                        return
+                    }
+
+                    let refundPts = isRefund
+                        ? BookingPricingEngine.calculateRefundPoints(usedPoints: order.usedPoints, symptomNote: order.symptomNote)
+                        : 0
+                    let targetUserDoc = order.userId.isEmpty ? order.userEmail : order.userId
+
+                    if isRefund && refundPts > 0 && !targetUserDoc.isEmpty {
+                        self.adminAdjustUserPointsInCloud(
+                            targetDocId: targetUserDoc,
+                            deltaPoints: refundPts,
+                            reasonTitle: "🔄 [관리자 환불 취소] \(order.petName) 예약 사용 포인트 환원"
+                        ) { ptOk, newPts in
+                            let msg = ptOk
+                                ? "💳 환불 완료 + 사용 포인트 \(refundPts)P 자동 환원 (회원 보유: \(newPts)P)"
+                                : "💳 주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
+                            completion(true, msg)
+                        }
+                    } else {
+                        completion(
+                            true,
+                            isRefund
+                                ? "💳 가결제 환불 취소 처리가 서버에 반영되었습니다."
+                                : "✅ 최종 정산 완료 처리가 서버에 반영되었습니다."
+                        )
+                    }
+                }
+            }
+        }
+        #else
+        completion(false, "Firebase SDK가 활성화되지 않았습니다.")
+        #endif
+    }
+
+    /// 📢 전체 회원 공지 & 푸시 알림 브로드캐스트 전송 (fcm_broadcasts 컬렉션 — Android 1:1)
+    func sendFcmBroadcastNotification(
+        title: String,
+        body: String,
+        targetAudience: String = "전체 가입 회원",
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let data: [String: Any] = [
+                "title": String(title.prefix(120)),
+                "body": String(body.prefix(1000)),
+                "targetAudience": String(targetAudience.prefix(80)),
+                "sentAt": now,
+                "status": "전송 완료 (100%)"
+            ]
+            Firestore.firestore().collection("fcm_broadcasts").addDocument(data: data) { err in
+                if err == nil {
+                    let content = UNMutableNotificationContent()
+                    content.title = title
+                    content.body = body
+                    content.sound = .default
+                    let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+                    let req = UNNotificationRequest(identifier: "baldong_broadcast_\(now)", content: content, trigger: trigger)
+                    UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+                    completion(true)
+                } else {
+                    completion(false)
+                }
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    // MARK: - 숫자 파싱 헬퍼
+    private static func parseInt(_ raw: Any?) -> Int {
+        if let v = raw as? Int { return v }
+        if let v = raw as? Int64 { return Int(v) }
+        if let v = raw as? Double { return Int(v) }
+        if let v = raw as? NSNumber { return v.intValue }
+        if let s = raw as? String, let parsed = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) { return parsed }
+        return 0
+    }
+
+    private static func parseInt64(_ raw: Any?) -> Int64 {
+        if let v = raw as? Int64 { return v }
+        if let v = raw as? Int { return Int64(v) }
+        if let v = raw as? Double { return Int64(v) }
+        if let v = raw as? NSNumber { return v.int64Value }
+        if let s = raw as? String, let parsed = Int64(s.trimmingCharacters(in: .whitespacesAndNewlines)) { return parsed }
+        return 0
     }
 }

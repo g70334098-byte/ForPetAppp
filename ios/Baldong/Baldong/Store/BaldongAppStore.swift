@@ -53,6 +53,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Admin 실시간 모니터링
     @Published var liveGuards: [GuardLiveLocation] = []
     @Published var sosAlerts: [GuardSosAlertItem] = []
+    @Published var adminMembers: [AdminCloudUser] = []
+    @Published var adminMembersSyncError: String? = nil
+    @Published var settlementRequests: [GuardSettlementRequestItem] = []
 
     private let locationManager = CLLocationManager()
     private let geocoder = CLGeocoder()
@@ -244,12 +247,29 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     func completeAdminLogin(adminName: String) {
         isAdminUser = true
         currentAdminName = adminName
+        adminMembersSyncError = nil
         startCloudListeners()
+        FirebaseSyncService.shared.listenToCloudUsersDetailed(
+            onUpdate: { [weak self] users in
+                DispatchQueue.main.async {
+                    self?.adminMembersSyncError = nil
+                    self?.adminMembers = users
+                }
+            },
+            onError: { [weak self] errMsg in
+                DispatchQueue.main.async {
+                    self?.adminMembersSyncError = "회원 DB 동기화 오류: \(errMsg) (관리자 재로그인 후 다시 시도해 주세요)"
+                }
+            }
+        )
         FirebaseSyncService.shared.listenToAllLiveGuards { [weak self] guards in
             DispatchQueue.main.async { self?.liveGuards = guards }
         }
         FirebaseSyncService.shared.listenToSosAlerts { [weak self] alerts in
             DispatchQueue.main.async { self?.sosAlerts = alerts }
+        }
+        FirebaseSyncService.shared.listenToAllSettlementRequests { [weak self] reqs in
+            DispatchQueue.main.async { self?.settlementRequests = reqs }
         }
         currentScreen = .admin
     }
@@ -262,6 +282,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         UserDefaults.standard.removeObject(forKey: kOrders)
         liveGuards = []
         sosAlerts = []
+        adminMembers = []
+        adminMembersSyncError = nil
+        settlementRequests = []
         selectedTab = .home
         FirebaseSyncService.shared.detachAllListeners()
         FirebaseSyncService.shared.signOutAuth()
@@ -471,6 +494,20 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             vehicleInfo: vehicleInfo,
             isCompleted: isCompleted
         ) { _ in }
+    }
+
+    func adminDeleteOrder(_ order: BookingItem) {
+        orders.removeAll { $0.id == order.id }
+        saveLocalOrders()
+        FirebaseSyncService.shared.deleteOrderFromCloud(orderId: order.id) { [weak self] ok in
+            DispatchQueue.main.async {
+                if ok {
+                    self?.showToast("🗑️ [\(order.petName)] 예약이 서버 DB에서 영구 삭제되었습니다.")
+                } else {
+                    self?.showToast("⚠️ 로컬 목록에서 제거되었으나 서버 DB 삭제 권한을 확인해 주세요.")
+                }
+            }
+        }
     }
 
     func updateOrderReportAsGuard(

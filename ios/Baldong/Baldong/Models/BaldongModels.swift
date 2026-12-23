@@ -378,7 +378,7 @@ struct GuardianProfile: Encodable {
     var isIdentityVerified: Bool = false
 }
 
-// MARK: - 가드 SOS 알림 모델 (Admin Dashboard 연동)
+// MARK: - 가드 SOS 알림 모델 (Admin Dashboard 연동 — Android AdminOpsSyncManager 1:1)
 struct GuardSosAlertItem: Identifiable, Hashable {
     let id: String
     let guardName: String
@@ -388,6 +388,46 @@ struct GuardSosAlertItem: Identifiable, Hashable {
     let lng: Double
     let status: String
     let createdAt: Int64
+    var resolvedAt: Int64 = 0
+    var resolvedBy: String = ""
+
+    var isActive: Bool {
+        let up = status.uppercased()
+        return !status.contains("완료") && !status.contains("해제") && up != "RESOLVED"
+    }
+}
+
+// MARK: - 관리자 전용 구조화 회원 모델 (Android AdminCloudUser 1:1)
+struct AdminCloudUser: Identifiable, Hashable {
+    var id: String { docId }
+    let docId: String
+    let name: String
+    let phone: String
+    let email: String
+    let provider: String
+    let petSummary: String
+    let points: Int
+}
+
+// MARK: - 가드 주간 정산 입금 신청 모델 (Android GuardSettlementRequest 1:1)
+struct GuardSettlementRequestItem: Identifiable, Hashable {
+    let id: String
+    let guardName: String
+    let carPlate: String
+    let bankAccount: String
+    let grossAmount: Int
+    let netAmount: Int
+    let orderCount: Int
+    let status: String
+    let requestedAt: Int64
+
+    var isPending: Bool {
+        status == "입금 대기"
+    }
+
+    var isApproved: Bool {
+        status.contains("완료") || status.contains("승인")
+    }
 }
 
 // MARK: - 가드 실시간 위치 모델
@@ -487,6 +527,18 @@ enum BookingPricingEngine {
         let started = ["출발", "픽업", "도착", "진료", "이동", "귀가", "수락", "배차 확정"]
         if started.contains(where: { order.status.contains($0) }) { return false }
         return order.status.contains("대기") || order.status.contains("접수") || order.status == "예약 확정 (배차 완료)"
+    }
+
+    /// 예약 취소·환불 시 환원할 포인트 계산 (명시적 필드 우선, 레거시 메모 정규식 폴백 — Android 1:1)
+    static func calculateRefundPoints(usedPoints: Int, symptomNote: String) -> Int {
+        if usedPoints > 0 { return usedPoints }
+        if let regex = try? NSRegularExpression(pattern: #"포인트\s*([\d,]+)\s*P"#),
+           let match = regex.firstMatch(in: symptomNote, range: NSRange(symptomNote.startIndex..., in: symptomNote)),
+           let r1 = Range(match.range(at: 1), in: symptomNote) {
+            let cleaned = symptomNote[r1].replacingOccurrences(of: ",", with: "")
+            return max(0, Int(cleaned) ?? 0)
+        }
+        return 0
     }
 
     /// estimatedPrice 문자열에서 실제 원화 금액만 정확히 추출 (예: "[토스페이 · 미결제] 33,000원" -> 33000)
