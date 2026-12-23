@@ -244,9 +244,10 @@ struct GuardModeView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 // ✅ Android GuardDashboardScreens.kt 동일: 2탭 커스텀 전환 바 (배차 오더 / 관제 지도)
-                HStack(spacing: 8) {
-                    guardTabButton(index: 0, title: "📋 배차 오더 (\(activeOrders.count))")
-                    guardTabButton(index: 1, title: "🗺️ 실시간 관제 지도")
+                HStack(spacing: 6) {
+                    guardTabButton(index: 0, title: "📋 배차 (\(activeOrders.count))")
+                    guardTabButton(index: 1, title: "🗺️ 관제 지도")
+                    guardTabButton(index: 2, title: "👤 마이/정산")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
@@ -348,9 +349,19 @@ struct GuardModeView: View {
                         .padding(14)
                     }
                     .background(BaldongTheme.background.ignoresSafeArea())
-                } else {
+                } else if selectedGuardTab == 1 {
                     // ✅ Android GuardDashboardScreens.kt 동일: 한국어 Leaflet 실시간 관제 지도 탭
                     guardControlMapTab
+                } else {
+                    // ✅ Android GuardMyPageTabScreen 1:1: 가드 전용 마이페이지·기간별 정산·계좌 설정
+                    GuardMyPageTabView(
+                        guardSlot: selectedSlot,
+                        guardName: guardName,
+                        carPlate: carPlate,
+                        isGpsRunning: broadcaster.isBroadcasting,
+                        myCompletedOrders: completedOrders
+                    )
+                    .environmentObject(store)
                 }
             }
             .navigationTitle("🚘 발동 전담 가드 모드")
@@ -415,14 +426,16 @@ struct GuardModeView: View {
                 }
             }
             .sheet(item: $reportOrder) { order in
-                GuardMedicalReportSheet(order: order) { docNote, rx, bodycamUrl in
+                GuardMedicalReportSheet(order: order) { docNote, rx, bodycamUrl, receiptPhotos, rxPhotos in
                     store.updateOrderReportAsGuard(
                         order: order,
                         doctorNote: docNote,
                         prescription: rx,
-                        bodycamLiveUrl: bodycamUrl
+                        bodycamLiveUrl: bodycamUrl,
+                        receiptImageUris: receiptPhotos,
+                        prescriptionImageUris: rxPhotos
                     )
-                    store.showToast("🩺 [\(order.petName)] 진료 리포트가 보호자 앱에 실시간 저장되었습니다!")
+                    store.showToast("🩺 [\(order.petName)] 진료 리포트 및 사진(\((receiptPhotos.count + rxPhotos.count))장)이 보호자 앱에 저장되었습니다!")
                 }
             }
             .sheet(item: $rejectOrderTarget) { order in
@@ -1159,12 +1172,14 @@ private struct GuardQuickNotificationSheet: View {
 // MARK: - 가드 진료 리포트(수의사 소견·처방전·바디캠 URL) 작성 시트
 private struct GuardMedicalReportSheet: View {
     let order: BookingItem
-    let onSave: (String, String, String) -> Void
+    let onSave: (String, String, String, [String], [String]) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var doctorNote: String = ""
     @State private var prescription: String = ""
     @State private var bodycamLiveUrl: String = ""
+    @State private var receiptPhotos: [String] = []
+    @State private var prescriptionPhotos: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -1212,11 +1227,103 @@ private struct GuardMedicalReportSheet: View {
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.warmBrown, lineWidth: 1))
                     }
 
+                    // 🧾 병원 영수증 사진 첨부/촬영 (최대 10장)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("🧾 병원 영수증 사진 (\(receiptPhotos.count)/10)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                            if receiptPhotos.count < 10 {
+                                BaldongPhotoPickerButton(
+                                    title: "영수증 추가",
+                                    maxDimension: 720,
+                                    maxCharLength: 42_000,
+                                    showCameraButton: true,
+                                    tintColor: BaldongTheme.accentSky
+                                ) { uri in
+                                    if receiptPhotos.count < 10 {
+                                        receiptPhotos.append(uri)
+                                    }
+                                }
+                            }
+                        }
+                        if !receiptPhotos.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(receiptPhotos.indices, id: \.self) { idx in
+                                        ZStack(alignment: .topTrailing) {
+                                            BaldongCloudImageView(uri: receiptPhotos[idx], contentMode: .fill, cornerRadius: 8)
+                                                .frame(width: 74, height: 74)
+                                            Button {
+                                                receiptPhotos.remove(at: idx)
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .foregroundColor(BaldongTheme.accentRed)
+                                                    .background(Circle().fill(Color.white))
+                                            }
+                                            .offset(x: 4, y: -4)
+                                        }
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
+                        }
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softSkyBorder)
+
+                    // 💊 처방전 · 진료기록 사진 첨부/촬영 (최대 10장)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("💊 처방전 · 진료기록 사진 (\(prescriptionPhotos.count)/10)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                            if prescriptionPhotos.count < 10 {
+                                BaldongPhotoPickerButton(
+                                    title: "처방전 추가",
+                                    maxDimension: 720,
+                                    maxCharLength: 42_000,
+                                    showCameraButton: true,
+                                    tintColor: BaldongTheme.accentTeal
+                                ) { uri in
+                                    if prescriptionPhotos.count < 10 {
+                                        prescriptionPhotos.append(uri)
+                                    }
+                                }
+                            }
+                        }
+                        if !prescriptionPhotos.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(prescriptionPhotos.indices, id: \.self) { idx in
+                                        ZStack(alignment: .topTrailing) {
+                                            BaldongCloudImageView(uri: prescriptionPhotos[idx], contentMode: .fill, cornerRadius: 8)
+                                                .frame(width: 74, height: 74)
+                                            Button {
+                                                prescriptionPhotos.remove(at: idx)
+                                            } label: {
+                                                Image(systemName: "xmark.circle.fill")
+                                                    .foregroundColor(BaldongTheme.accentRed)
+                                                    .background(Circle().fill(Color.white))
+                                            }
+                                            .offset(x: 4, y: -4)
+                                        }
+                                    }
+                                }
+                                .padding(.top, 4)
+                            }
+                        }
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softGreenBorder)
+
                     Button {
                         onSave(
                             doctorNote.trimmingCharacters(in: .whitespacesAndNewlines),
                             prescription.trimmingCharacters(in: .whitespacesAndNewlines),
-                            bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                            bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines),
+                            receiptPhotos,
+                            prescriptionPhotos
                         )
                         dismiss()
                     } label: {
@@ -1243,6 +1350,8 @@ private struct GuardMedicalReportSheet: View {
                 doctorNote = order.doctorNote
                 prescription = order.prescription
                 bodycamLiveUrl = order.bodycamLiveUrl
+                receiptPhotos = order.receiptImageUris
+                prescriptionPhotos = order.prescriptionImageUris
             }
         }
     }

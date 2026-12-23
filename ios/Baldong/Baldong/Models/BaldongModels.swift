@@ -148,7 +148,7 @@ enum GuardSlot: String, CaseIterable, Identifiable {
 }
 
 // MARK: - 다중 반려동물 프로필 (Android PetProfile 100% 동일)
-struct PetProfile: Identifiable, Codable, Hashable {
+struct PetProfile: Identifiable, Encodable, Hashable {
     var id: String = UUID().uuidString
     var species: String = "강아지" // "강아지" | "고양이"
     var name: String = ""
@@ -161,6 +161,7 @@ struct PetProfile: Identifiable, Codable, Hashable {
     var symptoms: String = ""
     var birthMillis: Int64? = nil
     var petTags: String = ""
+    var photoDataUri: String = ""
 
     var emoji: String {
         species.contains("고양이") ? "🐱" : "🐶"
@@ -187,7 +188,7 @@ struct PetProfile: Identifiable, Codable, Hashable {
 }
 
 // MARK: - 예약 오더 모델 (Firestore orders 컬렉션 & Android BookingItem 1:1 호환)
-struct BookingItem: Identifiable, Codable, Hashable {
+struct BookingItem: Identifiable, Encodable, Hashable {
     var id: String
     var userId: String = ""
     var userEmail: String = ""
@@ -228,6 +229,10 @@ struct BookingItem: Identifiable, Codable, Hashable {
     var pickupSafetyChecklist: String = ""
     var pickupSafetyNote: String = ""
     var cancelReason: String = ""
+    var receiptImageUris: [String] = []
+    var prescriptionImageUris: [String] = []
+    var handoffSignatureName: String = ""
+    var handoffSignedAt: Int64 = 0
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -267,7 +272,7 @@ struct ChatMessage: Identifiable, Codable, Hashable {
 }
 
 // MARK: - 생생 이용 후기 모델 (Android ReviewItem 동일)
-struct ReviewItem: Identifiable, Codable, Hashable {
+struct ReviewItem: Identifiable, Encodable, Hashable {
     var id: String = UUID().uuidString
     var authorName: String
     var petInfo: String
@@ -275,6 +280,7 @@ struct ReviewItem: Identifiable, Codable, Hashable {
     var serviceType: String
     var content: String
     var dateText: String
+    var photoDataUri: String = ""
 }
 
 // MARK: - 포인트 적립/차감 내역 모델 (Android PointLog 동일)
@@ -354,7 +360,7 @@ struct QuickBookingPrefill: Equatable {
 }
 
 // MARK: - 보호자 & 계정 프로필 (Android PersistentStorageManager 호환)
-struct GuardianProfile: Codable {
+struct GuardianProfile: Encodable {
     var userId: String = ""
     var userEmail: String = ""
     var provider: String = "iOS"
@@ -369,6 +375,7 @@ struct GuardianProfile: Codable {
     var lastRouletteDate: String = ""
     var referralRedeemed: Bool = false
     var storeReviewClaimed: Bool = false
+    var isIdentityVerified: Bool = false
 }
 
 // MARK: - 가드 SOS 알림 모델 (Admin Dashboard 연동)
@@ -739,5 +746,138 @@ enum HospitalRepository {
             return []
         }
         return decoded
+    }
+}
+
+
+// MARK: - 하위 호환 Decodable 확장 (신규 필드 추가 시 기존 UserDefaults 데이터 무손실 복원)
+extension PetProfile: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id, species, name, ownerRealName, type, gender, neutered, weight, hospital, symptoms, birthMillis, petTags, photoDataUri
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        species = try c.decodeIfPresent(String.self, forKey: .species) ?? "강아지"
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        ownerRealName = try c.decodeIfPresent(String.self, forKey: .ownerRealName) ?? ""
+        type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
+        gender = try c.decodeIfPresent(String.self, forKey: .gender) ?? "남아"
+        neutered = try c.decodeIfPresent(Bool.self, forKey: .neutered) ?? true
+        weight = try c.decodeIfPresent(String.self, forKey: .weight) ?? ""
+        hospital = try c.decodeIfPresent(String.self, forKey: .hospital) ?? ""
+        symptoms = try c.decodeIfPresent(String.self, forKey: .symptoms) ?? ""
+        birthMillis = try c.decodeIfPresent(Int64.self, forKey: .birthMillis)
+        petTags = try c.decodeIfPresent(String.self, forKey: .petTags) ?? ""
+        photoDataUri = try c.decodeIfPresent(String.self, forKey: .photoDataUri) ?? ""
+    }
+}
+
+extension BookingItem: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id, userId, userEmail, serviceTrim, serviceType, species, petName, ownerName, ownerPhone
+        case pickupAddress, hospitalName, time, status, dispatchStatus, assignedGuardName, dispatchRejectReason
+        case vehicleInfo, symptomNote, estimatedPrice, waitingPackageHours, isCompleted, doctorNote, prescription
+        case bodycamLiveUrl, usedPoints, couponId, multiPetDiscountAmount, selectedPetList, familyPhone, petTags
+        case vetQuestions, vetAnswers, trackingToken, estimatedRoundTripKm, distanceSurcharge, proxyConsentAgreed
+        case vetFeeApprovalLimit, pickupSafetyChecklist, pickupSafetyNote, cancelReason
+        case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt, createdAt, updatedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? BookingItem.generateOrderId()
+        userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? ""
+        userEmail = try c.decodeIfPresent(String.self, forKey: .userEmail) ?? ""
+        serviceTrim = try c.decodeIfPresent(String.self, forKey: .serviceTrim) ?? ServiceTrim.reserved.rawValue
+        serviceType = try c.decodeIfPresent(String.self, forKey: .serviceType) ?? "병원 진료 동행"
+        species = try c.decodeIfPresent(String.self, forKey: .species) ?? "강아지"
+        petName = try c.decodeIfPresent(String.self, forKey: .petName) ?? "반려동물"
+        ownerName = try c.decodeIfPresent(String.self, forKey: .ownerName) ?? "보호자님"
+        ownerPhone = try c.decodeIfPresent(String.self, forKey: .ownerPhone) ?? ""
+        pickupAddress = try c.decodeIfPresent(String.self, forKey: .pickupAddress) ?? ""
+        hospitalName = try c.decodeIfPresent(String.self, forKey: .hospitalName) ?? "지정 병원"
+        time = try c.decodeIfPresent(String.self, forKey: .time) ?? ""
+        status = try c.decodeIfPresent(String.self, forKey: .status) ?? "예약 확정 (배차 대기)"
+        dispatchStatus = try c.decodeIfPresent(String.self, forKey: .dispatchStatus) ?? "배차 대기"
+        assignedGuardName = try c.decodeIfPresent(String.self, forKey: .assignedGuardName) ?? ""
+        dispatchRejectReason = try c.decodeIfPresent(String.self, forKey: .dispatchRejectReason) ?? ""
+        vehicleInfo = try c.decodeIfPresent(String.self, forKey: .vehicleInfo) ?? "발동 케어카 (펫전용차)"
+        symptomNote = try c.decodeIfPresent(String.self, forKey: .symptomNote) ?? ""
+        estimatedPrice = try c.decodeIfPresent(String.self, forKey: .estimatedPrice) ?? "33,000원 (가결제)"
+        waitingPackageHours = try c.decodeIfPresent(Int.self, forKey: .waitingPackageHours) ?? 0
+        isCompleted = try c.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
+        doctorNote = try c.decodeIfPresent(String.self, forKey: .doctorNote) ?? ""
+        prescription = try c.decodeIfPresent(String.self, forKey: .prescription) ?? ""
+        bodycamLiveUrl = try c.decodeIfPresent(String.self, forKey: .bodycamLiveUrl) ?? ""
+        usedPoints = try c.decodeIfPresent(Int.self, forKey: .usedPoints) ?? 0
+        couponId = try c.decodeIfPresent(String.self, forKey: .couponId) ?? ""
+        multiPetDiscountAmount = try c.decodeIfPresent(Int.self, forKey: .multiPetDiscountAmount) ?? 0
+        selectedPetList = try c.decodeIfPresent(String.self, forKey: .selectedPetList) ?? ""
+        familyPhone = try c.decodeIfPresent(String.self, forKey: .familyPhone) ?? ""
+        petTags = try c.decodeIfPresent(String.self, forKey: .petTags) ?? ""
+        vetQuestions = try c.decodeIfPresent(String.self, forKey: .vetQuestions) ?? ""
+        vetAnswers = try c.decodeIfPresent(String.self, forKey: .vetAnswers) ?? ""
+        trackingToken = try c.decodeIfPresent(String.self, forKey: .trackingToken) ?? ""
+        estimatedRoundTripKm = try c.decodeIfPresent(Double.self, forKey: .estimatedRoundTripKm) ?? 0.0
+        distanceSurcharge = try c.decodeIfPresent(Int.self, forKey: .distanceSurcharge) ?? 0
+        proxyConsentAgreed = try c.decodeIfPresent(Bool.self, forKey: .proxyConsentAgreed) ?? false
+        vetFeeApprovalLimit = try c.decodeIfPresent(String.self, forKey: .vetFeeApprovalLimit) ?? ""
+        pickupSafetyChecklist = try c.decodeIfPresent(String.self, forKey: .pickupSafetyChecklist) ?? ""
+        pickupSafetyNote = try c.decodeIfPresent(String.self, forKey: .pickupSafetyNote) ?? ""
+        cancelReason = try c.decodeIfPresent(String.self, forKey: .cancelReason) ?? ""
+        receiptImageUris = try c.decodeIfPresent([String].self, forKey: .receiptImageUris) ?? []
+        prescriptionImageUris = try c.decodeIfPresent([String].self, forKey: .prescriptionImageUris) ?? []
+        handoffSignatureName = try c.decodeIfPresent(String.self, forKey: .handoffSignatureName) ?? ""
+        handoffSignedAt = try c.decodeIfPresent(Int64.self, forKey: .handoffSignedAt) ?? 0
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? now
+        updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? now
+    }
+}
+
+extension ReviewItem: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id, authorName, petInfo, rating, serviceType, content, dateText, photoDataUri
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        authorName = try c.decodeIfPresent(String.self, forKey: .authorName) ?? "보호자님"
+        petInfo = try c.decodeIfPresent(String.self, forKey: .petInfo) ?? ""
+        rating = try c.decodeIfPresent(Int.self, forKey: .rating) ?? 5
+        serviceType = try c.decodeIfPresent(String.self, forKey: .serviceType) ?? "병원 진료 동행"
+        content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
+        dateText = try c.decodeIfPresent(String.self, forKey: .dateText) ?? ""
+        photoDataUri = try c.decodeIfPresent(String.self, forKey: .photoDataUri) ?? ""
+    }
+}
+
+extension GuardianProfile: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case userId, userEmail, provider, ownerName, ownerPhone, pickupAddress, detailAddress
+        case points, referralCode, pushEnabled, isLargeFontMode, lastRouletteDate
+        case referralRedeemed, storeReviewClaimed, isIdentityVerified
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? ""
+        userEmail = try c.decodeIfPresent(String.self, forKey: .userEmail) ?? ""
+        provider = try c.decodeIfPresent(String.self, forKey: .provider) ?? "iOS"
+        ownerName = try c.decodeIfPresent(String.self, forKey: .ownerName) ?? ""
+        ownerPhone = try c.decodeIfPresent(String.self, forKey: .ownerPhone) ?? ""
+        pickupAddress = try c.decodeIfPresent(String.self, forKey: .pickupAddress) ?? ""
+        detailAddress = try c.decodeIfPresent(String.self, forKey: .detailAddress) ?? ""
+        points = try c.decodeIfPresent(Int.self, forKey: .points) ?? 1000
+        referralCode = try c.decodeIfPresent(String.self, forKey: .referralCode) ?? ""
+        pushEnabled = try c.decodeIfPresent(Bool.self, forKey: .pushEnabled) ?? true
+        isLargeFontMode = try c.decodeIfPresent(Bool.self, forKey: .isLargeFontMode) ?? false
+        lastRouletteDate = try c.decodeIfPresent(String.self, forKey: .lastRouletteDate) ?? ""
+        referralRedeemed = try c.decodeIfPresent(Bool.self, forKey: .referralRedeemed) ?? false
+        storeReviewClaimed = try c.decodeIfPresent(Bool.self, forKey: .storeReviewClaimed) ?? false
+        isIdentityVerified = try c.decodeIfPresent(Bool.self, forKey: .isIdentityVerified) ?? false
     }
 }

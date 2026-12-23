@@ -83,6 +83,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         startCloudListeners()
         resolveInitialScreen()
         setupLocation()
+        syncCareReminders()
     }
 
     // MARK: - Computed Helpers
@@ -476,13 +477,21 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         order: BookingItem,
         doctorNote: String,
         prescription: String,
-        bodycamLiveUrl: String
+        bodycamLiveUrl: String,
+        receiptImageUris: [String]? = nil,
+        prescriptionImageUris: [String]? = nil
     ) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
             orders[idx].doctorNote = doctorNote
             orders[idx].prescription = prescription
             orders[idx].bodycamLiveUrl = bodycamLiveUrl
+            if let receipts = receiptImageUris {
+                orders[idx].receiptImageUris = Array(receipts.prefix(10))
+            }
+            if let rxs = prescriptionImageUris {
+                orders[idx].prescriptionImageUris = Array(rxs.prefix(10))
+            }
             orders[idx].updatedAt = now
             saveLocalOrders()
         }
@@ -490,8 +499,30 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             orderId: order.id,
             doctorNote: doctorNote,
             prescription: prescription,
-            bodycamLiveUrl: bodycamLiveUrl
+            bodycamLiveUrl: bodycamLiveUrl,
+            receiptImageUris: receiptImageUris,
+            prescriptionImageUris: prescriptionImageUris
         ) { _ in }
+    }
+
+    func saveHandOffSignature(order: BookingItem, signerName: String) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+            orders[idx].handoffSignatureName = signerName
+            orders[idx].handoffSignedAt = now
+            orders[idx].updatedAt = now
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.saveHandOffSignature(orderId: order.id, signerName: signerName) { _ in }
+        showToast("✍️ 안심 인계 전자서명이 저장되었습니다.")
+    }
+
+    func completeIdentityVerification(realName: String, phone: String) {
+        profile.ownerName = realName
+        profile.ownerPhone = phone
+        profile.isIdentityVerified = true
+        saveProfile(syncCloud: true)
+        showToast("🛡️ 본인 실명 안심 인증이 완료되었습니다!")
     }
 
     func rejectOrderAsGuard(order: BookingItem, reason: String) {
@@ -582,7 +613,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     // MARK: - Reviews
-    func addReview(authorName: String, petInfo: String, rating: Int, serviceType: String, content: String) {
+    func addReview(authorName: String, petInfo: String, rating: Int, serviceType: String, content: String, photoDataUri: String = "") {
         let f = DateFormatter()
         f.dateFormat = "yyyy.MM.dd"
         let item = ReviewItem(
@@ -591,7 +622,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             rating: rating,
             serviceType: serviceType,
             content: content,
-            dateText: f.string(from: Date())
+            dateText: f.string(from: Date()),
+            photoDataUri: photoDataUri
         )
         reviews.insert(item, at: 0)
         saveLocalReviews()
@@ -603,27 +635,39 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     // MARK: - Health Care Helpers (Medication / Vaccine / Expense)
+    func syncCareReminders() {
+        CareReminderService.syncAllReminders(
+            petName: activePet.name,
+            medications: medications,
+            vaccines: vaccines
+        )
+    }
+
     func toggleMedication(_ item: MedicationItem) {
         if let idx = medications.firstIndex(where: { $0.id == item.id }) {
             medications[idx].isTaken.toggle()
             saveLocalHealth()
+            syncCareReminders()
         }
     }
 
     func addMedication(name: String, time: String, dosage: String, note: String) {
         medications.insert(MedicationItem(name: name, time: time, dosage: dosage, note: note), at: 0)
         saveLocalHealth()
+        syncCareReminders()
     }
 
     func deleteMedication(id: String) {
         medications.removeAll { $0.id == id }
         saveLocalHealth()
+        syncCareReminders()
     }
 
     func toggleVaccine(_ item: VaccineScheduleItem) {
         if let idx = vaccines.firstIndex(where: { $0.id == item.id }) {
             vaccines[idx].isCompleted.toggle()
             saveLocalHealth()
+            syncCareReminders()
         }
     }
 

@@ -207,13 +207,50 @@ struct MyPetView: View {
     // MARK: - Card 2: 🐾 내 반려동물 상세 프로필 (Android MyPetDetailScreen 1:1)
     private var petEditFormCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("🐾 내 반려동물 상세 프로필")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Text("진료 동행 및 응급 출동 시 의료진에게 전달될 정보입니다.")
-                    .font(.system(size: 11))
-                    .foregroundColor(.gray)
+            HStack(spacing: 12) {
+                if !editingPet.photoDataUri.isEmpty {
+                    BaldongCloudImageView(uri: editingPet.photoDataUri, contentMode: .fill, cornerRadius: 32)
+                        .frame(width: 64, height: 64)
+                        .clipShape(Circle())
+                        .overlay(Circle().stroke(BaldongTheme.accentSky, lineWidth: 2))
+                } else {
+                    ZStack {
+                        Circle()
+                            .fill(BaldongTheme.softAmberBg)
+                            .frame(width: 64, height: 64)
+                        Text(editingPet.emoji)
+                            .font(.largeTitle)
+                    }
+                    .overlay(Circle().stroke(BaldongTheme.warmBrown, lineWidth: 1.5))
+                }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("🐾 내 반려동물 상세 프로필")
+                        .font(.system(size: 15.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                    HStack(spacing: 6) {
+                        BaldongPhotoPickerButton(
+                            title: editingPet.photoDataUri.isEmpty ? "프로필 사진 등록" : "사진 변경",
+                            maxDimension: 640,
+                            maxCharLength: 90_000,
+                            showCameraButton: true,
+                            tintColor: BaldongTheme.accentSky
+                        ) { uri in
+                            editingPet.photoDataUri = uri
+                            store.savePet(editingPet)
+                            store.showToast("📸 반려동물 프로필 사진이 저장되었습니다!")
+                        }
+                        if !editingPet.photoDataUri.isEmpty {
+                            Button("삭제") {
+                                editingPet.photoDataUri = ""
+                                store.savePet(editingPet)
+                            }
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentRed)
+                        }
+                    }
+                }
+                Spacer()
             }
 
             // 반려동물 구분 (FilterChip 2개)
@@ -543,6 +580,7 @@ struct MedicationVaccineSheet: View {
     @State private var newMedName: String = ""
     @State private var newMedTime: String = "아침 식후"
     @State private var newMedDosage: String = "1정"
+    @State private var reminderStatusText: String = "알림 상태 확인 중..."
 
     var body: some View {
         NavigationStack {
@@ -552,8 +590,59 @@ struct MedicationVaccineSheet: View {
                     Text("💉 예방접종 일정 (\(store.vaccines.count))").tag(1)
                 }
                 .pickerStyle(.segmented)
-                .padding(12)
+                .padding(.horizontal, 12)
+                .padding(.top, 10)
+                .padding(.bottom, 6)
                 .background(BaldongTheme.background)
+
+                // 🔔 실제 iPhone 로컬 푸시 알림 연동 배너 (CareReminderService)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🔔 iPhone 로컬 투약·접종 푸시 알림")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text(reminderStatusText)
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
+                    Spacer()
+                    Button {
+                        CareReminderService.scheduleTestNotification(petName: store.activePet.name) { ok in
+                            if ok {
+                                store.syncCareReminders()
+                                reminderStatusText = "✅ 알림 허용됨 · 투약/접종 자동 예약 완료"
+                                store.showToast("🔔 3초 뒤 아이폰 테스트 알림이 울립니다!")
+                            } else {
+                                reminderStatusText = "⚠️ 설정 > 알림에서 발자국동행 알림을 허용해 주세요"
+                                store.showToast("⚠️ 알림 권한이 거부되어 있습니다. 아이폰 설정에서 허용해 주세요.")
+                            }
+                        }
+                    } label: {
+                        Text("알림 허용·테스트")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(BaldongTheme.accentSky)
+                            .foregroundColor(.white)
+                            .cornerRadius(8)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(BaldongTheme.softSkyBg)
+                .onAppear {
+                    CareReminderService.checkAuthorizationStatus { status in
+                        switch status {
+                        case .authorized, .provisional, .ephemeral:
+                            reminderStatusText = "✅ 알림 허용됨 · 매일 투약 & 접종 D-1/당일 자동 알림"
+                            store.syncCareReminders()
+                        case .denied:
+                            reminderStatusText = "⚠️ 알림 차단됨 · 설정에서 허용 후 테스트를 눌러주세요"
+                        default:
+                            reminderStatusText = "버튼을 눌러 투약·접종 푸시 알림을 활성화하세요"
+                        }
+                    }
+                }
 
                 ScrollView {
                     if tab == 0 {

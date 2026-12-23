@@ -16,6 +16,11 @@ struct MyPageView: View {
     @State private var showEventRewards: Bool = false
     @State private var showTermsInfo: Bool = false
     @State private var showDeleteConfirm: Bool = false
+    @State private var showIdentityVerify: Bool = false
+    @State private var showInsuranceClaim: Bool = false
+    @State private var showFuneralBooking: Bool = false
+    @State private var showAiVetSheet: Bool = false
+    @State private var pendingAiBookingTrim: ServiceTrim? = nil
 
     var body: some View {
         ScrollView {
@@ -28,6 +33,9 @@ struct MyPageView: View {
 
                 // 3. 💰 내 계정 적립 포인트 (골드 배너 + 1년 소멸 고지 — Android Card 3 1:1)
                 pointsWalletCard
+
+                // 3-1. 🛡️ 안심 인증 · 펫보험 PDF · 장례 상담 · AI 보듬이 (Android 1:1)
+                parityCareToolsCard
 
                 // 4. 🎧 발자국동행 고객센터 (Android Card 4 1:1)
                 customerServiceCard
@@ -76,6 +84,43 @@ struct MyPageView: View {
         .sheet(isPresented: $showTermsInfo) {
             TermsInfoSheet()
         }
+        .sheet(isPresented: $showIdentityVerify) {
+            IdentityVerificationSheet(
+                initialName: store.profile.ownerName,
+                initialPhone: store.profile.ownerPhone
+            ) { realName, phone in
+                store.completeIdentityVerification(realName: realName, phone: phone)
+                syncProfileFields()
+            }
+        }
+        .sheet(isPresented: $showInsuranceClaim) {
+            PetInsuranceClaimSheet(
+                order: store.myOrders.first,
+                ownerName: store.profile.ownerName,
+                ownerPhone: store.profile.ownerPhone,
+                petName: store.activePet.name
+            )
+        }
+        .sheet(isPresented: $showFuneralBooking) {
+            PetFuneralBookingSheet(
+                petName: store.activePet.name,
+                ownerName: store.profile.ownerName,
+                ownerPhone: store.profile.ownerPhone
+            ) { summary in
+                store.showToast(summary)
+            }
+        }
+        .sheet(isPresented: $showAiVetSheet, onDismiss: {
+            if let trim = pendingAiBookingTrim {
+                pendingAiBookingTrim = nil
+                store.openBooking(trim: trim)
+            }
+        }) {
+            AiVetChatSheet { trim in
+                pendingAiBookingTrim = trim
+            }
+            .environmentObject(store)
+        }
         .alert("회원 탈퇴", isPresented: $showDeleteConfirm) {
             Button("취소", role: .cancel) {}
             Button("영구 탈퇴", role: .destructive) {
@@ -91,6 +136,98 @@ struct MyPageView: View {
         ownerPhone = store.profile.ownerPhone
         pickupAddress = store.profile.pickupAddress
         detailAddress = store.profile.detailAddress
+    }
+
+    private var parityCareToolsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("🐾 보호자 안심 케어 부가 서비스")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundColor(BaldongTheme.textPrimary)
+
+            VStack(spacing: 8) {
+                Button {
+                    showIdentityVerify = true
+                } label: {
+                    HStack {
+                        Text("🛡️ 본인 실명 안심 인증")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Spacer()
+                        Text(store.profile.isIdentityVerified ? "✅ 인증 완료" : "미인증 · 인증하기")
+                            .font(.caption.bold())
+                            .foregroundColor(store.profile.isIdentityVerified ? BaldongTheme.accentGreen : BaldongTheme.accentSkyDark)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(store.profile.isIdentityVerified ? BaldongTheme.softGreenBg : BaldongTheme.softSkyBg)
+                            .cornerRadius(8)
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 8) {
+                    Button {
+                        showInsuranceClaim = true
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text("📄 펫보험 청구 PDF")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentSkyDark)
+                            Text("팩스번호 · 서류 발급")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(BaldongTheme.softSkyBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showFuneralBooking = true
+                    } label: {
+                        VStack(spacing: 4) {
+                            Text("🌈 장례식장 상담")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentAmberDark)
+                            Text("24시 사전 상담·운구")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(BaldongTheme.softAmberBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    showAiVetSheet = true
+                } label: {
+                    HStack {
+                        Text("🤖 AI 수의사 보조 '보듬이' 24시 증상·요금 상담")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentTealDark)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentTealDark)
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softGreenBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .baldongCard(borderColor: BaldongTheme.warmBrown)
     }
 
     // MARK: - Card 1: 👤 프로필 및 회원 정보 설정 (Android 1:1)

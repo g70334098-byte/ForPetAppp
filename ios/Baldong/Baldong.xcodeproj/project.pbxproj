@@ -36,6 +36,10 @@
 		B10000302D00000100000001 /* RTMPHaishinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000052D00000100000001 /* RTMPHaishinKit */; };
 		B10000282D00000100000001 /* YouTubeStreamHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000262D00000100000001 /* YouTubeStreamHelper.swift */; };
 		B10000292D00000100000001 /* GuardBodycamBroadcasterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */; };
+		B10000312D00000100000001 /* CareReminderService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000312D00000100000001 /* CareReminderService.swift */; };
+		B10000322D00000100000001 /* BaldongAiManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000322D00000100000001 /* BaldongAiManager.swift */; };
+		B10000332D00000100000001 /* BaldongImageAndPostcodeComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000332D00000100000001 /* BaldongImageAndPostcodeComponents.swift */; };
+		B10000342D00000100000001 /* ParityFeatureSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000342D00000100000001 /* ParityFeatureSheets.swift */; };
 		B10000262D00000100000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F10000252D00000100000001 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
@@ -68,6 +72,10 @@
 		F10000252D00000100000001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		F10000262D00000100000001 /* YouTubeStreamHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeStreamHelper.swift; sourceTree = "<group>"; };
 		F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardBodycamBroadcasterView.swift; sourceTree = "<group>"; };
+		F10000312D00000100000001 /* CareReminderService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CareReminderService.swift; sourceTree = "<group>"; };
+		F10000322D00000100000001 /* BaldongAiManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongAiManager.swift; sourceTree = "<group>"; };
+		F10000332D00000100000001 /* BaldongImageAndPostcodeComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaldongImageAndPostcodeComponents.swift; sourceTree = "<group>"; };
+		F10000342D00000100000001 /* ParityFeatureSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParityFeatureSheets.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -141,6 +149,8 @@
 			isa = PBXGroup;
 			children = (
 				F10000042D00000100000001 /* FirebaseSyncService.swift */,
+				F10000312D00000100000001 /* CareReminderService.swift */,
+				F10000322D00000100000001 /* BaldongAiManager.swift */,
 				F10000262D00000100000001 /* YouTubeStreamHelper.swift */,
 			);
 			path = Services;
@@ -169,6 +179,8 @@
 				F10000192D00000100000001 /* BaldongLeafletMapView.swift */,
 				F10000232D00000100000001 /* PaymentGatewaySheet.swift */,
 				F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */,
+				F10000332D00000100000001 /* BaldongImageAndPostcodeComponents.swift */,
+				F10000342D00000100000001 /* ParityFeatureSheets.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -289,6 +301,10 @@
 				B10000252D00000100000001 /* PaymentGatewaySheet.swift in Sources */,
 				B10000282D00000100000001 /* YouTubeStreamHelper.swift in Sources */,
 				B10000292D00000100000001 /* GuardBodycamBroadcasterView.swift in Sources */,
+				B10000312D00000100000001 /* CareReminderService.swift in Sources */,
+				B10000322D00000100000001 /* BaldongAiManager.swift in Sources */,
+				B10000332D00000100000001 /* BaldongImageAndPostcodeComponents.swift in Sources */,
+				B10000342D00000100000001 /* ParityFeatureSheets.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

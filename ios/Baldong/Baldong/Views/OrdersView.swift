@@ -17,6 +17,10 @@ struct OrdersView: View {
     @State private var proxyConsentOrder: BookingItem? = nil
     @State private var bodycamOrder: BookingItem? = nil
     @State private var shareURLText: String? = nil
+    @State private var timelineOrder: BookingItem? = nil
+    @State private var signatureOrder: BookingItem? = nil
+    @State private var albumOrder: BookingItem? = nil
+    @State private var insuranceOrder: BookingItem? = nil
 
     private let cancelReasons = [
         "단순 일정 변경",
@@ -131,6 +135,25 @@ struct OrdersView: View {
         }
         .sheet(item: $bodycamOrder) { order in
             BodycamInfoSheet(order: order)
+        }
+        .sheet(item: $timelineOrder) { order in
+            TimelineProgressSheet(order: store.liveOrder(for: order.id) ?? order)
+        }
+        .sheet(item: $signatureOrder) { order in
+            PetHandOffSignatureSheet(order: store.liveOrder(for: order.id) ?? order) { signerName in
+                store.saveHandOffSignature(order: order, signerName: signerName)
+            }
+        }
+        .sheet(item: $albumOrder) { order in
+            CareAlbumShareSheet(order: store.liveOrder(for: order.id) ?? order)
+        }
+        .sheet(item: $insuranceOrder) { order in
+            PetInsuranceClaimSheet(
+                order: store.liveOrder(for: order.id) ?? order,
+                ownerName: store.profile.ownerName,
+                ownerPhone: store.profile.ownerPhone,
+                petName: order.petName
+            )
         }
         .sheet(isPresented: Binding(
             get: { shareURLText != nil },
@@ -386,6 +409,8 @@ struct OrdersView: View {
                     .cornerRadius(11)
                 }
 
+                CareCarClimateAndCountdownBanner(order: order)
+
                 // ✅ Android 2열 아웃라인 버튼: 바디캠 영상 / 가드 안심 톡
                 HStack(spacing: 8) {
                     outlinedActionBtn("📹 바디캠 영상", border: BaldongTheme.accentSky, fg: BaldongTheme.accentSkyDark) {
@@ -393,6 +418,19 @@ struct OrdersView: View {
                     }
                     outlinedActionBtn("💬 가드 안심 톡", border: BaldongTheme.accentGreen, fg: BaldongTheme.accentGreenDark) {
                         chatOrder = order
+                    }
+                }
+
+                // ✅ 동행 상세 다이얼로그 3종 (Android 1:1)
+                HStack(spacing: 6) {
+                    miniActionBtn("📍 타임라인", bg: BaldongTheme.softSkyBg, fg: BaldongTheme.accentSkyDark) {
+                        timelineOrder = order
+                    }
+                    miniActionBtn(order.handoffSignatureName.isEmpty ? "✍️ 인계 서명" : "✅ 서명 완료", bg: BaldongTheme.softGreenBg, fg: BaldongTheme.accentGreenDark) {
+                        signatureOrder = order
+                    }
+                    miniActionBtn("🖼️ 케어 앨범", bg: BaldongTheme.softAmberBg, fg: BaldongTheme.accentAmberDark) {
+                        albumOrder = order
                     }
                 }
 
@@ -513,6 +551,14 @@ struct OrdersView: View {
                             bannerMessage: "📅 [2주 뒤 재진] 정기 재진 일정으로 자동 세팅되었습니다."
                         )
                         store.openBooking(trim: .reserved, prefill: prefill)
+                    }
+                }
+                HStack(spacing: 6) {
+                    miniActionBtn("🖼️ 케어 앨범 공유", bg: BaldongTheme.softOrangeBg, fg: BaldongTheme.accentOrange) {
+                        albumOrder = order
+                    }
+                    miniActionBtn("🛡️ 펫보험 PDF 청구", bg: BaldongTheme.softSkyBg, fg: BaldongTheme.accentSkyDark) {
+                        insuranceOrder = order
                     }
                 }
             }
@@ -800,6 +846,11 @@ struct OrderChatSheet: View {
                                         Text(msg.senderName)
                                             .font(.caption2.bold())
                                             .foregroundColor(BaldongTheme.textSecondary)
+                                        if !msg.photoUri.isEmpty {
+                                            BaldongCloudImageView(uri: msg.photoUri, contentMode: .fill, cornerRadius: 12)
+                                                .frame(width: 210, height: 165)
+                                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.border, lineWidth: 1))
+                                        }
                                         Text(msg.messageText)
                                             .font(.subheadline)
                                             .padding(.horizontal, 12)
@@ -855,8 +906,26 @@ struct OrderChatSheet: View {
                 }
                 .background(BaldongTheme.background)
 
-                // 입력창
-                HStack(spacing: 8) {
+                // 입력창 + 사진 첨부/촬영
+                VStack(spacing: 6) {
+                    HStack {
+                        BaldongPhotoPickerButton(
+                            title: "사진 첨부",
+                            maxDimension: 800,
+                            maxCharLength: 110_000,
+                            showCameraButton: true,
+                            tintColor: BaldongTheme.accentSky
+                        ) { dataUri in
+                            let caption = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            inputText = ""
+                            sendText(caption.isEmpty ? "📷 사진을 전송했습니다." : caption, photoUri: dataUri)
+                        }
+                        Spacer()
+                        Text("실시간 클라우드 사진 전송")
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
+                    HStack(spacing: 8) {
                     TextField("메시지를 입력하세요...", text: $inputText)
                         .padding(10)
                         .background(BaldongTheme.softCardBg)
@@ -876,6 +945,7 @@ struct OrderChatSheet: View {
                             .background(BaldongTheme.accentSky)
                             .foregroundColor(.white)
                             .cornerRadius(12)
+                    }
                     }
                 }
                 .padding(10)
@@ -901,8 +971,9 @@ struct OrderChatSheet: View {
         }
     }
 
-    private func sendText(_ text: String) {
-        let trimmed = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1000))
+    private func sendText(_ text: String, photoUri: String = "") {
+        let rawTrim = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = String((rawTrim.isEmpty && !photoUri.isEmpty ? "📷 사진을 전송했습니다." : rawTrim).prefix(1000))
         guard !trimmed.isEmpty else { return }
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
@@ -911,7 +982,8 @@ struct OrderChatSheet: View {
             senderName: senderName,
             isDriver: isDriver,
             messageText: trimmed,
-            timestamp: f.string(from: Date())
+            timestamp: f.string(from: Date()),
+            photoUri: String(photoUri.prefix(145000))
         )
         messages.append(msg)
         FirebaseSyncService.shared.sendChatMessage(orderId: order.id, message: msg) { ok in
@@ -939,6 +1011,7 @@ struct EditBookingSheet: View {
     @State private var pickupAddress: String = ""
     @State private var symptomNote: String = ""
     @State private var showHospitalPicker: Bool = false
+    @State private var showPostalSearch: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -978,9 +1051,17 @@ struct EditBookingSheet: View {
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("픽업 주소")
+                        HStack {
+                            Text("픽업 주소")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textSecondary)
+                            Spacer()
+                            Button("🔍 도로명 주소 검색") {
+                                showPostalSearch = true
+                            }
                             .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.textSecondary)
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                        }
                         TextField("픽업 도로명 주소", text: $pickupAddress)
                             .padding(10)
                             .background(BaldongTheme.surface)
@@ -1050,6 +1131,11 @@ struct EditBookingSheet: View {
                     hospitalName = h.name
                 }
             }
+            .sheet(isPresented: $showPostalSearch) {
+                PostalCodeSearchSheet { zone, fullAddr in
+                    pickupAddress = zone.isEmpty ? fullAddr : "[\(zone)] \(fullAddr)"
+                }
+            }
         }
     }
 }
@@ -1058,6 +1144,8 @@ struct EditBookingSheet: View {
 struct DigitalReceiptSheet: View {
     @Environment(\.dismiss) private var dismiss
     let order: BookingItem
+    @State private var showInsuranceSheet = false
+    @State private var showAlbumSheet = false
 
     var body: some View {
         NavigationStack {
@@ -1100,6 +1188,63 @@ struct DigitalReceiptSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .baldongCard()
+
+                    if !order.receiptImageUris.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("🧾 첨부 병원 영수증 사진 (\(order.receiptImageUris.count)장 · 탭하여 확대)")
+                                .font(.subheadline.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 8)], spacing: 8) {
+                                ForEach(order.receiptImageUris.indices, id: \.self) { idx in
+                                    BaldongCloudImageView(uri: order.receiptImageUris[idx], contentMode: .fill, cornerRadius: 10)
+                                        .frame(height: 95)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .baldongCard(borderColor: BaldongTheme.softSkyBorder)
+                    }
+
+                    if !order.prescriptionImageUris.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("💊 첨부 처방전·진료기록 사진 (\(order.prescriptionImageUris.count)장 · 탭하여 확대)")
+                                .font(.subheadline.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 95), spacing: 8)], spacing: 8) {
+                                ForEach(order.prescriptionImageUris.indices, id: \.self) { idx in
+                                    BaldongCloudImageView(uri: order.prescriptionImageUris[idx], contentMode: .fill, cornerRadius: 10)
+                                        .frame(height: 95)
+                                }
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .baldongCard(borderColor: BaldongTheme.softGreenBorder)
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            showInsuranceSheet = true
+                        } label: {
+                            Text("🛡️ 펫보험 PDF 청구")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(BaldongTheme.accentSky)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                        Button {
+                            showAlbumSheet = true
+                        } label: {
+                            Text("🖼️ 케어 앨범 공유")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(BaldongTheme.accentOrange)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                    }
                 }
                 .padding(16)
             }
@@ -1110,6 +1255,17 @@ struct DigitalReceiptSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
+            }
+            .sheet(isPresented: $showInsuranceSheet) {
+                PetInsuranceClaimSheet(
+                    order: order,
+                    ownerName: order.ownerName,
+                    ownerPhone: order.ownerPhone,
+                    petName: order.petName
+                )
+            }
+            .sheet(isPresented: $showAlbumSheet) {
+                CareAlbumShareSheet(order: order)
             }
         }
     }

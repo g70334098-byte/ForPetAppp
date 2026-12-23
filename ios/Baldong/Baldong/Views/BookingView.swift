@@ -1180,12 +1180,31 @@ private struct BookingSection4And5SymptomsView: View {
 // MARK: - 섹션 6 & 6-1: 기타 상세 증상 & 수의사 사전 진료 질문함
 private struct BookingSection6NotesAndQuestionsView: View {
     @ObservedObject var form: BookingFormModel
+    @State private var showAiVetSheet = false
 
     var body: some View {
         BookingSectionCard {
-            Text("6. 기타 상세 증상 및 요청사항 직접 작성 ✍️")
-                .font(.system(size: 13.5, weight: .bold))
-                .foregroundColor(BaldongTheme.textPrimary)
+            HStack {
+                Text("6. 기타 상세 증상 및 요청사항 직접 작성 ✍️")
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Spacer()
+                Button {
+                    showAiVetSheet = true
+                } label: {
+                    Text("🤖 AI 보듬이 상담")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(BaldongTheme.softSkyBg)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                }
+            }
+            .sheet(isPresented: $showAiVetSheet) {
+                AiVetChatSheet()
+            }
 
             TextEditor(text: $form.customSymptomNote)
                 .font(.system(size: 13))

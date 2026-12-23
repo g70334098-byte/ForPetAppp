@@ -202,6 +202,22 @@ final class FirebaseSyncService {
                             pickupSafetyChecklist: (d["pickupSafetyChecklist"] as? String) ?? "",
                             pickupSafetyNote: (d["pickupSafetyNote"] as? String) ?? "",
                             cancelReason: (d["cancelReason"] as? String) ?? "",
+                            receiptImageUris: {
+                                var list = (d["extraReceiptImageUris"] as? [String]) ?? []
+                                if let single = d["receiptImageUri"] as? String, !single.isEmpty, !list.contains(single) {
+                                    list.insert(single, at: 0)
+                                }
+                                return Array(list.prefix(10))
+                            }(),
+                            prescriptionImageUris: {
+                                var list = (d["extraPrescriptionImageUris"] as? [String]) ?? []
+                                if let single = d["prescriptionImageUri"] as? String, !single.isEmpty, !list.contains(single) {
+                                    list.insert(single, at: 0)
+                                }
+                                return Array(list.prefix(10))
+                            }(),
+                            handoffSignatureName: (d["handoffSignatureName"] as? String) ?? "",
+                            handoffSignedAt: (d["handoffSignedAt"] as? Int64) ?? Int64((d["handoffSignedAt"] as? Int) ?? 0),
                             createdAt: createdAt,
                             updatedAt: updatedAt
                         )
@@ -406,12 +422,48 @@ final class FirebaseSyncService {
         #endif
     }
 
-    /// 🩺 가드 진료 리포트(수의사 소견·처방·바디캠 URL) 실시간 저장 (Android 1:1)
+    /// 🩺 가드 진료 리포트(수의사 소견·처방·바디캠 URL·영수증/처방전 사진 최대 10장) 실시간 저장 (Android 1:1)
     func updateOrderMedicalReport(
         orderId: String,
         doctorNote: String,
         prescription: String,
         bodycamLiveUrl: String,
+        receiptImageUris: [String]? = nil,
+        prescriptionImageUris: [String]? = nil,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            var patch: [String: Any] = [
+                "doctorNote": doctorNote,
+                "prescription": prescription,
+                "bodycamLiveUrl": bodycamLiveUrl,
+                "updatedAt": now
+            ]
+            if let receipts = receiptImageUris {
+                patch["extraReceiptImageUris"] = Array(receipts.prefix(10))
+            }
+            if let rxs = prescriptionImageUris {
+                patch["extraPrescriptionImageUris"] = Array(rxs.prefix(10))
+            }
+            Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// ✍️ 보호자 안심 인계 전자서명 기록
+    func saveHandOffSignature(
+        orderId: String,
+        signerName: String,
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
@@ -422,12 +474,42 @@ final class FirebaseSyncService {
         ensureAnonymousSession { _ in
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let patch: [String: Any] = [
-                "doctorNote": doctorNote,
-                "prescription": prescription,
-                "bodycamLiveUrl": bodycamLiveUrl,
+                "handoffSignatureName": String(signerName.prefix(60)),
+                "handoffSignedAt": now,
                 "updatedAt": now
             ]
             Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 🏦 가드 정산 계좌번호 Firestore(guard_accounts) 저장 (firestore.rules 준수)
+    func updateGuardBankAccount(
+        slot: GuardSlot,
+        guardName: String,
+        carPlate: String,
+        bankAccount: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let payload: [String: Any] = [
+                "guardName": String(guardName.prefix(60)),
+                "carPlate": String(carPlate.prefix(40)),
+                "bankAccount": String(bankAccount.prefix(120)),
+                "platform": "iOS",
+                "updatedAt": now
+            ]
+            Firestore.firestore().collection("guard_accounts").document(slot.rawValue).setData(payload, merge: true) { err in
                 completion(err == nil)
             }
         }
@@ -768,8 +850,8 @@ final class FirebaseSyncService {
                 "senderName": String(message.senderName.prefix(60)),
                 "senderUid": uid ?? "",
                 "isDriver": message.isDriver,
-                "messageText": String(message.messageText.prefix(1000)),
-                "photoUri": message.photoUri,
+                "messageText": String((message.messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !message.photoUri.isEmpty ? "📷 사진을 전송했습니다." : message.messageText).prefix(1000)),
+                "photoUri": String(message.photoUri.prefix(145000)),
                 "timestamp": message.timestamp,
                 "createdAt": message.createdAt
             ]
@@ -790,16 +872,21 @@ final class FirebaseSyncService {
         sender: String,
         isDriver: Bool,
         text: String,
+        photoUri: String = "",
         completion: @escaping (Bool) -> Void
     ) {
         let f = DateFormatter()
         f.dateFormat = "HH:mm"
+        let resolvedText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !photoUri.isEmpty
+            ? "📷 사진을 전송했습니다."
+            : text
         let msg = ChatMessage(
             id: "\(Int64(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(4))",
             senderName: sender,
             isDriver: isDriver,
-            messageText: text,
-            timestamp: f.string(from: Date())
+            messageText: resolvedText,
+            timestamp: f.string(from: Date()),
+            photoUri: String(photoUri.prefix(145000))
         )
         sendChatMessage(orderId: orderId, message: msg, completion: completion)
     }
