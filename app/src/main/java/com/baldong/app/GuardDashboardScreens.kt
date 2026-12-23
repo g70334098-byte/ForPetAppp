@@ -890,6 +890,7 @@ fun DriverMainDashboardScreen(
         mutableStateOf(guardPrefs.getBoolean("guard_vehicle_checked_$todayDateKey", false))
     }
     var showVehicleChecklistDialog by remember { mutableStateOf(false) }
+    var showBodycamBroadcasterDialog by remember { mutableStateOf(false) }
 
     // 모달/다이얼로그 상태
     var showGuardEarningsDialog by remember { mutableStateOf(false) }
@@ -1496,31 +1497,52 @@ fun DriverMainDashboardScreen(
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
 
-                        // 실제 기능 있는 운행 전 차량 안전 체크 + 절전 GPS 표시 (더미 바디캠 스위치 대체)
+                        // 운행 전 차량 안전 체크 + 📹 유튜브 RTMPS 바디캠 직접 송출 버튼 + 절전 GPS 표시
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Surface(
-                                modifier = Modifier.clickable { showVehicleChecklistDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { showVehicleChecklistDialog = true },
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (isVehicleCheckedToday) Color(0xFF166534) else Color(0xFFB45309)
                             ) {
                                 Text(
-                                    if (isVehicleCheckedToday) "✅ 오늘 차량 안전점검 완료" else "☑️ 운행 전 차량 점검 (3초)",
+                                    if (isVehicleCheckedToday) "✅ 차량점검 완료" else "☑️ 운행 전 점검",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                                 )
                             }
-                            Text(
-                                "📡 이동8초/정차45초 · ${String.format(Locale.US, "%.3f, %.3f", liveLat, liveLng)}",
-                                fontSize = 10.sp,
-                                color = Color(0xFF38BDF8)
-                            )
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .clickable { showBodycamBroadcasterDialog = true },
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFDC2626)
+                            ) {
+                                Text(
+                                    "📹 유튜브 바디캠 송출",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                )
+                            }
                         }
+                        Text(
+                            "📡 절전 GPS(이동8초/정차45초) · ${String.format(Locale.US, "%.3f, %.3f", liveLat, liveLng)}",
+                            fontSize = 10.sp,
+                            color = Color(0xFF38BDF8)
+                        )
                     }
                 }
 
@@ -2411,6 +2433,26 @@ fun DriverMainDashboardScreen(
             dismissButton = {
                 TextButton(onClick = { showVehicleChecklistDialog = false }) { Text("닫기") }
             }
+        )
+    }
+
+    // 📹 가드 앱 내장 YouTube RTMPS 직접 바디캠 송출 다이얼로그
+    if (showBodycamBroadcasterDialog) {
+        com.baldong.app.streaming.GuardBodycamBroadcasterDialog(
+            guardAccountId = activeGuardId.ifBlank { "guard1" },
+            guardName = activeGuardName,
+            carPlate = activeCarPlate,
+            liveLat = liveLat,
+            liveLng = liveLng,
+            activeOrders = activeMyOrders,
+            onOrderBodycamUrlUpdated = { orderIds, watchUrl ->
+                orderIds.forEach { oid ->
+                    driverOrders.find { it.id == oid }?.let { target ->
+                        updateOrderInList(target.copy(bodycamLiveUrl = watchUrl))
+                    }
+                }
+            },
+            onDismiss = { showBodycamBroadcasterDialog = false }
         )
     }
 

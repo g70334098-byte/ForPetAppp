@@ -141,6 +141,7 @@ struct GuardModeView: View {
     @State private var reportOrder: BookingItem? = nil
     @State private var rejectOrderTarget: BookingItem? = nil
     @State private var showEarningsSheet: Bool = false
+    @State private var showBodycamBroadcaster: Bool = false
     @State private var showCompletedHistory: Bool = false
     @State private var showSosConfirm: Bool = false
     @State private var sosReason: String = "현장 긴급 지원 요청 (응급/교통)"
@@ -427,6 +428,23 @@ struct GuardModeView: View {
                     }
                 )
             }
+            .fullScreenCover(isPresented: $showBodycamBroadcaster) {
+                GuardBodycamBroadcasterView(
+                    slot: selectedSlot,
+                    guardName: guardName,
+                    carPlate: carPlate,
+                    liveLat: broadcaster.lastLat,
+                    liveLng: broadcaster.lastLng,
+                    activeOrders: activeOrders.filter { isAssignedToMe($0) }.isEmpty ? activeOrders : activeOrders.filter { isAssignedToMe($0) }
+                ) { orderIds, watchUrl in
+                    for oid in orderIds {
+                        if let idx = store.orders.firstIndex(where: { $0.id == oid }) {
+                            store.orders[idx].bodycamLiveUrl = watchUrl
+                        }
+                    }
+                    store.showToast("📹 바디캠 시청 링크가 배차 오더에 자동 반영되었습니다!")
+                }
+            }
             .alert("🚨 현장 응급 SOS 발신", isPresented: $showSosConfirm) {
                 Button("취소", role: .cancel) {}
                 Button("즉시 SOS 발신", role: .destructive) {
@@ -554,6 +572,32 @@ struct GuardModeView: View {
                 }
                 .buttonStyle(.plain)
             }
+
+            // 📹 유튜브 RTMPS 바디캠 직접 송출 진입 버튼 (Android 1:1)
+            Button {
+                showBodycamBroadcaster = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text("🔴")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("유튜브 바디캠 직접 송출 (RTMPS)")
+                            .font(.system(size: 13, weight: .heavy))
+                            .foregroundColor(.white)
+                        Text("별도 방송 앱 없이 카메라 송출 · 보호자/관제실 자동 연동")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color.white.opacity(0.85))
+                    }
+                    Spacer()
+                    Text("열기 ➔")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color(hex: 0xDC2626))
+                .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
         }
         .baldongCard(borderColor: BaldongTheme.accentSky)
     }

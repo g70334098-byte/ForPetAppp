@@ -38,3 +38,6 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
+
+# 5. RootEncoder (YouTube RTMPS 바디캠 직접 송출) 보존
+-keep class com.pedro.** { *; }

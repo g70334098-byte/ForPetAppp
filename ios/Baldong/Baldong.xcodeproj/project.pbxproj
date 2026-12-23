@@ -32,6 +32,9 @@
 		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000012D00000100000001 /* FirebaseCore */; };
 		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000022D00000100000001 /* FirebaseAuth */; };
 		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000032D00000100000001 /* FirebaseFirestore */; };
+		B10000272D00000100000001 /* HaishinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000042D00000100000001 /* HaishinKit */; };
+		B10000282D00000100000001 /* YouTubeStreamHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000262D00000100000001 /* YouTubeStreamHelper.swift */; };
+		B10000292D00000100000001 /* GuardBodycamBroadcasterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */; };
 		B10000262D00000100000001 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F10000252D00000100000001 /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
@@ -62,6 +65,8 @@
 		F10000152D00000100000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F10000242D00000100000001 /* Baldong.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Baldong.entitlements; sourceTree = "<group>"; };
 		F10000252D00000100000001 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		F10000262D00000100000001 /* YouTubeStreamHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YouTubeStreamHelper.swift; sourceTree = "<group>"; };
+		F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardBodycamBroadcasterView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -72,6 +77,7 @@
 				B10000212D00000100000001 /* FirebaseCore in Frameworks */,
 				B10000222D00000100000001 /* FirebaseAuth in Frameworks */,
 				B10000232D00000100000001 /* FirebaseFirestore in Frameworks */,
+				B10000272D00000100000001 /* HaishinKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -133,6 +139,7 @@
 			children = (
 				F10000042D00000100000001 /* FirebaseSyncService.swift */,
 				F10000052D00000100000001 /* GuardLocationManager.swift */,
+				F10000262D00000100000001 /* YouTubeStreamHelper.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -159,6 +166,7 @@
 				F10000182D00000100000001 /* AdminDashboardView.swift */,
 				F10000192D00000100000001 /* BaldongLeafletMapView.swift */,
 				F10000232D00000100000001 /* PaymentGatewaySheet.swift */,
+				F10000272D00000100000001 /* GuardBodycamBroadcasterView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -194,6 +202,7 @@
 				1C0000012D00000100000001 /* FirebaseCore */,
 				1C0000022D00000100000001 /* FirebaseAuth */,
 				1C0000032D00000100000001 /* FirebaseFirestore */,
+				1C0000042D00000100000001 /* HaishinKit */,
 			);
 			productName = Baldong;
 			productReference = F10000002D00000100000001 /* Baldong.app */;
@@ -226,6 +235,7 @@
 			mainGroup = 1A0000002D00000100000001;
 			packageReferences = (
 				1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				1D0000022D00000100000001 /* XCRemoteSwiftPackageReference "HaishinKit.swift" */,
 			);
 			productRefGroup = 1A0000022D00000100000001 /* Products */;
 			projectDirPath = "";
@@ -274,6 +284,8 @@
 				B10000172D00000100000001 /* AdminDashboardView.swift in Sources */,
 				B10000182D00000100000001 /* BaldongLeafletMapView.swift in Sources */,
 				B10000252D00000100000001 /* PaymentGatewaySheet.swift in Sources */,
+				B10000282D00000100000001 /* YouTubeStreamHelper.swift in Sources */,
+				B10000292D00000100000001 /* GuardBodycamBroadcasterView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -404,6 +416,14 @@
 				minimumVersion = 11.15.0;
 			};
 		};
+		1D0000022D00000100000001 /* XCRemoteSwiftPackageReference "HaishinKit.swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/HaishinKit/HaishinKit.swift.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.9.9;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -421,6 +441,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFirestore;
+		};
+		1C0000042D00000100000001 /* HaishinKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1D0000022D00000100000001 /* XCRemoteSwiftPackageReference "HaishinKit.swift" */;
+			productName = HaishinKit;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

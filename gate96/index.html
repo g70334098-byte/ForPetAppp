@@ -1367,21 +1367,23 @@
                     <span class="badge badge-active" style="font-size:12px; padding:6px 12px;">🔴 LIVE 바디캠 송출 중</span>
                 </div>
 
-                <!-- 라이브 카메라 뷰박스 -->
-                <div style="position:relative; width:100%; height:260px; background:#1e293b; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
-                    <img src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.85;" alt="바디캠 실시간 라이브">
+                <!-- 라이브 카메라 뷰박스 (YouTube RTMPS 실시간 임베드 + 대기 화면) -->
+                <div style="position:relative; width:100%; height:300px; background:#0b1120; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
+                    <img id="bodycam-inline-fallback" src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.55;" alt="바디캠 실시간 라이브">
+                    <iframe id="bodycam-inline-iframe" src="about:blank" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen style="display:none; position:absolute; inset:0; width:100%; height:100%; border:none; background:#000;"></iframe>
 
-                    <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.7); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px;">
+                    <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.75); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; pointer-events:none;">
                         <span id="bodycam-overlay-cam">🔴 CAM-01 [박찬헌 가드 바디캠]</span>
                         <span>|</span>
-                        <span>LIVE STREAM</span>
+                        <span id="bodycam-inline-source-label">YouTube LIVE 대기</span>
                     </div>
 
-                    <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.7); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px;" id="bodycam-overlay-info">
+                    <div style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.75); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px; pointer-events:none;" id="bodycam-overlay-info">
                         🚘 발동 케어카 (부산 38가 5394) | 🌡️ 차내 온도: 22.5℃ | 🎙️ 음성 오디오 정상
                     </div>
 
                     <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
+                        <a id="bodycam-inline-open-yt" href="#" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:none; background:#dc2626; padding:6px 12px; font-size:11px; text-decoration:none; color:#fff;">▶ 유튜브 새 창</a>
                         <button class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="alert('📸 바디캠 고화질 스냅샷 캡처가 관제 서버에 저장되었습니다.')">📸 스냅샷 캡처</button>
                         <button class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" id="bodycam-btn-intercom" onclick="sendIntercomToSelectedGuard()">🔊 안심 무전 송출</button>
                     </div>
@@ -1799,31 +1801,33 @@
         <div class="modal-box" style="width: 700px; max-width: 95vw; background:#0f172a; color:#fff;">
             <div class="modal-header">
                 <h3 style="color:#fff;" id="bodycam-modal-title">📹 안심 바디캠 라이브 실시간 수송 모니터링</h3>
-                <span class="modal-close" style="color:#94a3b8;" onclick="closeModal('bodycam-modal')">✕</span>
+                <span class="modal-close" style="color:#94a3b8;" onclick="closeBodycamModalSafe()">✕</span>
             </div>
 
-            <div style="position:relative; width:100%; height:320px; background:#1e293b; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
-                <img src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.9;" alt="바디캠 실시간 라이브">
+            <div style="position:relative; width:100%; height:360px; background:#0b1120; border-radius:12px; overflow:hidden; border:2px solid #334155; display:flex; align-items:center; justify-content:center;">
+                <img id="bodycam-modal-fallback" src="../hero_visual.jpg" onerror="this.onerror=null; this.src='official_logo.png';" style="width:100%; height:100%; object-fit:cover; opacity:0.55;" alt="바디캠 실시간 라이브">
+                <iframe id="bodycam-modal-iframe" src="about:blank" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" allowfullscreen style="display:none; position:absolute; inset:0; width:100%; height:100%; border:none; background:#000;"></iframe>
 
-                <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.8); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px;">
+                <div style="position:absolute; top:12px; left:12px; background:rgba(0,0,0,0.8); color:#4ade80; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; pointer-events:none;">
                     <span id="bodycam-cam-label">🔴 CAM-01 [담당 가드 바디캠]</span>
                     <span>|</span>
-                    <span>LIVE STREAM</span>
+                    <span id="bodycam-modal-source-label">YouTube LIVE</span>
                 </div>
 
-                <div id="bodycam-vehicle-meta" style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.8); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px;">
+                <div id="bodycam-vehicle-meta" style="position:absolute; bottom:12px; left:12px; background:rgba(0,0,0,0.8); color:#fff; padding:6px 12px; border-radius:8px; font-size:11px; pointer-events:none;">
                     🚘 발동 케어카 | 🎙️ 실시간 관제 대기 중
                 </div>
 
                 <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
+                    <a id="bodycam-modal-open-yt" href="#" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:none; background:#dc2626; padding:6px 12px; font-size:11px; text-decoration:none; color:#fff;">▶ 유튜브 새 창</a>
                     <button class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="alert('📸 바디캠 고화질 스냅샷 캡처가 관제 서버에 저장되었습니다.')">📸 스냅샷 캡처</button>
                     <button class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" onclick="alert('🎙️ 담당 가드 무전 스피커로 관제 음성이 송출됩니다.')">🔊 안심 무전 송출</button>
                 </div>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:12px; color:#94a3b8;">💡 픽업부터 진료 수속, 귀가까지 바디캠 라이브가 100% 안전 녹화됩니다.</span>
-                <button class="btn-action btn-green" style="padding:8px 16px;" onclick="closeModal('bodycam-modal')">닫기</button>
+                <span style="font-size:12px; color:#94a3b8;">💡 가드 앱 YouTube RTMPS 직접 송출과 실시간 연동되며 방송 종료 시 유튜브에 자동 보관됩니다.</span>
+                <button class="btn-action btn-green" style="padding:8px 16px;" onclick="closeBodycamModalSafe()">닫기</button>
             </div>
         </div>
     </div>
@@ -1901,8 +1905,8 @@
             </div>
 
             <div class="form-group">
-                <label>트위치 바디캠 라이브 채널 ID</label>
-                <input type="text" id="form-guard-twitch" placeholder="예: baldong004">
+                <label>유튜브 바디캠 라이브 URL / 채널 ID (RTMPS 연동)</label>
+                <input type="text" id="form-guard-twitch" placeholder="예: https://youtube.com/live/... 또는 UC채널ID">
             </div>
 
             <div class="form-group">
@@ -2457,6 +2461,93 @@
             if (tempEl) tempEl.innerText = (guard.temp || "22.5 ℃") + " (쾌적 자동 유지 중)";
         }
 
+        function resolveBaldongStreamPlayback(rawInput) {
+            const raw = String(rawInput || '').trim();
+            if (!raw) return { embedUrl: '', watchUrl: '', label: '송출 대기 중' };
+            // 1) YouTube Channel ID (UC... or /channel/UC... or ?channel=UC...)
+            let chMatch = raw.match(/^UC[A-Za-z0-9_-]{18,32}$/);
+            if (!chMatch) chMatch = raw.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{18,32})/i);
+            if (!chMatch) chMatch = raw.match(/[?&]channel=(UC[A-Za-z0-9_-]{18,32})/i);
+            if (chMatch) {
+                const cid = chMatch[1] || chMatch[0];
+                return {
+                    embedUrl: `https://www.youtube.com/embed/live_stream?channel=${cid}&autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`,
+                    watchUrl: `https://www.youtube.com/channel/${cid}/live`,
+                    label: 'YouTube 채널 LIVE'
+                };
+            }
+            // 2) YouTube Video / Live ID
+            let vidMatch = raw.match(/^[A-Za-z0-9_-]{11}$/);
+            if (!vidMatch) vidMatch = raw.match(/(?:youtube\.com\/watch\?[^\s#]*v=|youtu\.be\/|youtube\.com\/live\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/i);
+            if (vidMatch) {
+                const vid = vidMatch[1] || vidMatch[0];
+                return {
+                    embedUrl: `https://www.youtube.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`,
+                    watchUrl: `https://www.youtube.com/watch?v=${vid}`,
+                    label: 'YouTube 바디캠 LIVE'
+                };
+            }
+            // 3) 레거시 Twitch URL/ID 하위 호환
+            if (/twitch\.tv/i.test(raw)) {
+                const tm = raw.match(/twitch\.tv\/([A-Za-z0-9_]{3,32})/i);
+                const ch = tm ? tm[1] : '';
+                if (ch) {
+                    const host = (window.location && window.location.hostname) || 'baldong.com';
+                    return {
+                        embedUrl: `https://player.twitch.tv/?channel=${ch}&parent=${host}&muted=true&autoplay=true`,
+                        watchUrl: `https://www.twitch.tv/${ch}`,
+                        label: `Twitch (${ch})`
+                    };
+                }
+            }
+            if (/^https?:\/\//i.test(raw)) {
+                return { embedUrl: raw, watchUrl: raw, label: 'LIVE STREAM' };
+            }
+            return { embedUrl: '', watchUrl: '', label: '송출 대기 중' };
+        }
+
+        function applyBodycamStreamToPlayer(iframeId, fallbackId, labelId, openBtnId, rawUrl) {
+            const resolved = resolveBaldongStreamPlayback(rawUrl);
+            const iframe = document.getElementById(iframeId);
+            const fallback = document.getElementById(fallbackId);
+            const label = document.getElementById(labelId);
+            const openBtn = document.getElementById(openBtnId);
+            if (label) label.innerText = resolved.label;
+            if (iframe) {
+                if (resolved.embedUrl) {
+                    if (iframe.getAttribute('data-active-src') !== resolved.embedUrl) {
+                        iframe.src = resolved.embedUrl;
+                        iframe.setAttribute('data-active-src', resolved.embedUrl);
+                    }
+                    iframe.style.display = 'block';
+                    if (fallback) fallback.style.display = 'none';
+                } else {
+                    iframe.src = 'about:blank';
+                    iframe.removeAttribute('data-active-src');
+                    iframe.style.display = 'none';
+                    if (fallback) fallback.style.display = 'block';
+                }
+            }
+            if (openBtn) {
+                if (resolved.watchUrl) {
+                    openBtn.href = resolved.watchUrl;
+                    openBtn.style.display = 'inline-flex';
+                } else {
+                    openBtn.href = '#';
+                    openBtn.style.display = 'none';
+                }
+            }
+        }
+
+        function closeBodycamModalSafe() {
+            const iframe = document.getElementById('bodycam-modal-iframe');
+            if (iframe) {
+                iframe.src = 'about:blank';
+                iframe.removeAttribute('data-active-src');
+            }
+            closeModal('bodycam-modal');
+        }
+
         function updateBodycamMonitor(guard) {
             if (!guard) return;
             const title = document.getElementById('bodycam-monitor-title');
@@ -2464,9 +2555,11 @@
             const sub = document.getElementById('bodycam-monitor-sub');
             if (sub) sub.innerText = `차내 발동 케어카 안심 세이프티 시트 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
             const overlayCam = document.getElementById('bodycam-overlay-cam');
-            if (overlayCam) overlayCam.innerText = `🔴 ${guard.bodycamCam || 'CAM-01 [가드 바디캠]'}`;
+            if (overlayCam) overlayCam.innerText = `${guard.isBodycamLive ? '🔴' : '⚪'} ${guard.bodycamCam || 'CAM-01 [가드 바디캠]'}`;
             const overlayInfo = document.getElementById('bodycam-overlay-info');
             if (overlayInfo) overlayInfo.innerText = `🚘 발동 케어카 (${guard.car || guard.carPlate || '전용차'}) | 🌡️ 차내 온도: ${guard.temp || '22.5℃'} | 🎙️ 음성 오디오 정상`;
+            const liveUrl = guard.bodycamLiveUrl || guard.twitchChannel || '';
+            applyBodycamStreamToPlayer('bodycam-inline-iframe', 'bodycam-inline-fallback', 'bodycam-inline-source-label', 'bodycam-inline-open-yt', liveUrl);
         }
 
         function renderGuardFleetBar() {
@@ -2621,6 +2714,12 @@
                 guard.carPlate = data.carPlate;
                 guard.car = data.carPlate;
             }
+            if (typeof data.bodycamLiveUrl === 'string' && data.bodycamLiveUrl.trim()) {
+                guard.bodycamLiveUrl = data.bodycamLiveUrl.trim();
+            }
+            if (typeof data.isBodycamLive === 'boolean') {
+                guard.isBodycamLive = data.isBodycamLive;
+            }
 
             const timeStr = new Date(guard.lastGpsAt).toLocaleTimeString('ko-KR', { hour12: false });
             guard.liveGpsText = `위도: ${lat.toFixed(6)}, 경도: ${lng.toFixed(6)} (${isOnline ? '🟢 실시간 업무폰 GPS' : '⚪ 최근 GPS'} · ${timeStr})`;
@@ -2643,6 +2742,9 @@
                 if (badgeEl) {
                     badgeEl.innerText = guard.status;
                     badgeEl.className = 'badge ' + guard.statusBadge;
+                }
+                if (typeof updateBodycamMonitor === 'function') {
+                    updateBodycamMonitor(guard);
                 }
             }
 
@@ -2700,6 +2802,11 @@
             if (guard) {
                 const title = document.getElementById('bodycam-modal-title');
                 if (title) title.innerText = `📹 [${guard.name}] 안심 바디캠 라이브 실시간 수송 모니터링`;
+                const camLabel = document.getElementById('bodycam-cam-label');
+                if (camLabel) camLabel.innerText = `🔴 ${guard.bodycamCam || 'CAM-01 [' + (guard.name || '담당 가드') + ' 바디캠]'}`;
+                const metaEl = document.getElementById('bodycam-vehicle-meta');
+                if (metaEl) metaEl.innerText = `🚘 ${guard.car || guard.carPlate || '발동 케어카'} | 상태: ${guard.isBodycamLive ? '🔴 YouTube LIVE 송출 중' : '⚪ 송출 대기'}`;
+                applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', guard.bodycamLiveUrl || guard.twitchChannel || '');
                 document.getElementById('bodycam-modal').style.display = 'flex';
             }
         }
@@ -3478,6 +3585,8 @@
                                 price: isCancelled ? "0원 (취소 환불)" : priceStr,
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
+                                bodycamLiveUrl: d.bodycamLiveUrl || "",
+                                bodycamLiveActive: Boolean(d.bodycamLiveActive),
                                 pickupPhotoUri: d.pickupPhotoUri || "",
                                 returnPhotoUri: d.returnPhotoUri || "",
                                 receiptImageUri: d.receiptImageUri || "",
@@ -3987,6 +4096,7 @@
                     carPlate: guardItem.carPlate,
                     bankAccount: guardItem.bankAccount,
                     twitchChannel: guardItem.twitchChannel,
+                    bodycamLiveUrl: guardItem.twitchChannel,
                     netEarnings: guardItem.net,
                     companyFee: guardItem.fee,
                     grossRevenue: guardItem.gross,
@@ -5016,15 +5126,22 @@
             const titleEl = document.getElementById('bodycam-modal-title');
             const camLabelEl = document.getElementById('bodycam-cam-label');
             const vehicleMetaEl = document.getElementById('bodycam-vehicle-meta');
+            let streamUrl = '';
             if (order) {
                 if (titleEl) titleEl.innerText = `📹 안심 바디캠 모니터링 · ${order.pet || '반려동물'} (${order.owner || '보호자'})`;
                 if (camLabelEl) camLabelEl.innerText = `🔴 [${order.guard || '담당 가드'}] 오더 ${order.id}`;
                 if (vehicleMetaEl) vehicleMetaEl.innerText = `🏥 ${order.hospital || '지정 병원'} | 상태: ${order.status || '진행 중'}`;
+                streamUrl = order.bodycamLiveUrl || '';
+                if (!streamUrl && Array.isArray(guardsData)) {
+                    const matchedGuard = guardsData.find(g => g && (g.id === order.assignedGuardId || (order.guard && g.name && order.guard.includes(g.name))));
+                    if (matchedGuard) streamUrl = matchedGuard.bodycamLiveUrl || matchedGuard.twitchChannel || '';
+                }
             } else {
                 if (titleEl) titleEl.innerText = '📹 안심 바디캠 라이브 실시간 수송 모니터링';
                 if (camLabelEl) camLabelEl.innerText = '🔴 CAM-01 [담당 가드 바디캠]';
                 if (vehicleMetaEl) vehicleMetaEl.innerText = '🚘 발동 케어카 | 실시간 관제 대기 중';
             }
+            applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', streamUrl);
             document.getElementById('bodycam-modal').style.display = 'flex';
         }
 

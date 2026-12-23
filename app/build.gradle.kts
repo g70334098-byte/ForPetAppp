@@ -26,8 +26,8 @@ android {
         applicationId = "com.baldong.app"
         minSdk = 24
         targetSdk = 36
-        versionCode = 287
-        versionName = "1.0.287"
+        versionCode = 288
+        versionName = "1.0.288"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -111,6 +111,7 @@ android {
 
 dependencies {
     implementation(libs.kakao.v2.user)
+    implementation(libs.rootencoder.library)
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)

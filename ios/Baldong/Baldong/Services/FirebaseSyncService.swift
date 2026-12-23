@@ -818,6 +818,86 @@ final class FirebaseSyncService {
         #endif
     }
 
+    /// 📹 가드 유튜브 RTMPS 바디캠 실시간 송출 상태 및 시청 URL 동기화 (Android 1:1)
+    /// - 스트림 키(비밀키)는 절대 Firestore에 올리지 않고 시청 URL과 LIVE 여부만 동기화합니다.
+    func syncBodycamLiveStatus(
+        orderIds: [String],
+        watchUrl: String,
+        isLive: Bool,
+        slot: GuardSlot,
+        guardName: String,
+        carPlate: String,
+        lat: Double,
+        lng: Double,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion?(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeUrl = String(watchUrl.trimmingCharacters(in: .whitespacesAndNewlines).prefix(500))
+            let safeGuardName = String(guardName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+            let safeCarPlate = String(carPlate.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+
+            let uniqueOrderIds = Array(Set(orderIds.filter { !$0.isEmpty }))
+            for oid in uniqueOrderIds {
+                var orderPatch: [String: Any] = [
+                    "bodycamLiveActive": isLive,
+                    "bodycamUpdatedAt": now,
+                    "updatedAt": now
+                ]
+                if !safeUrl.isEmpty {
+                    orderPatch["bodycamLiveUrl"] = safeUrl
+                }
+                db.collection("orders").document(oid).setData(orderPatch, merge: true)
+            }
+
+            var livePayload: [String: Any] = [
+                "guardId": slot.rawValue,
+                "guardName": safeGuardName.isEmpty ? "박찬헌 가드" : safeGuardName,
+                "carPlate": safeCarPlate.isEmpty ? "발동 케어카" : safeCarPlate,
+                "lat": lat,
+                "lng": lng,
+                "isBodycamLive": isLive,
+                "bodycamUpdatedAt": now,
+                "updatedAt": now
+            ]
+            if !safeUrl.isEmpty {
+                livePayload["bodycamLiveUrl"] = safeUrl
+            }
+
+            let guardBatch = db.batch()
+            guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
+            let sanitized = safeGuardName.replacingOccurrences(of: " ", with: "_")
+            if !sanitized.isEmpty {
+                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
+            }
+            if slot == .guard1 {
+                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
+            }
+            guardBatch.commit { err in
+                completion?(err == nil)
+            }
+
+            if !safeUrl.isEmpty {
+                db.collection("guard_accounts").document(slot.rawValue).setData([
+                    "guardName": safeGuardName.isEmpty ? "박찬헌 가드" : safeGuardName,
+                    "carPlate": safeCarPlate.isEmpty ? "발동 케어카" : safeCarPlate,
+                    "bodycamLiveUrl": safeUrl,
+                    "isBodycamLive": isLive,
+                    "updatedAt": now
+                ], merge: true)
+            }
+        }
+        #else
+        completion?(false)
+        #endif
+    }
+
     func listenToGuardGps(guardName: String, onUpdate: @escaping (GuardLiveLocation) -> Void) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }

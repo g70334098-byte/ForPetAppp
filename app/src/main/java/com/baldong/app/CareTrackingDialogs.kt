@@ -642,90 +642,114 @@ fun BodycamStreamDialog(
                     FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
                 }
             }
-            val twitchChannel = remember(booking) {
-                val info = booking.vehicleInfo + " " + booking.status
-                when {
-                    info.contains("지은") || info.contains("3호") || info.contains("5396") -> "baldong003"
-                    info.contains("민수") || info.contains("2호") || info.contains("5395") -> "baldong002"
-                    else -> "baldong001"
-                }
+            val resolvedStream = remember(booking.bodycamLiveUrl) {
+                com.baldong.app.streaming.YouTubeStreamHelper.resolvePlayback(booking.bodycamLiveUrl)
             }
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. 세로 바디캠 비디오 화면 (트위치 baldong001 실시간 생중계)
+                // 1. 바디캠 실시간 비디오 화면 (YouTube RTMPS 라이브 임베드 / 대기 안내)
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(420.dp),
+                        .height(380.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = Color(0xFF0F172A),
                     border = BorderStroke(1.dp, Color(0xFF0284C7))
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        val twitchIframeHtml = """
-                            <!DOCTYPE html>
-                            <html>
-                            <head>
-                            <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-                            <style>
-                              * { margin:0; padding:0; box-sizing:border-box; }
-                              html, body { width:100%; height:100%; background:#000000; overflow:hidden; }
-                              iframe { width:100%; height:100%; border:none; display:block; }
-                            </style>
-                            </head>
-                            <body>
-                            <iframe
-                              src="https://player.twitch.tv/?channel=$twitchChannel&parent=localhost&muted=false&autoplay=true"
-                              height="100%"
-                              width="100%"
-                              allow="autoplay; fullscreen; encrypted-media"
-                              allowfullscreen>
-                            </iframe>
-                            </body>
-                            </html>
-                        """.trimIndent()
+                        if (resolvedStream.embedUrl.isNotBlank()) {
+                            val iframeHtml = remember(resolvedStream.embedUrl) {
+                                com.baldong.app.streaming.YouTubeStreamHelper.buildEmbedIframeHtml(resolvedStream.embedUrl)
+                            }
 
-                        var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
-                        DisposableEffect(Unit) {
-                            onDispose {
-                                try {
-                                    bodycamWebViewRef?.apply {
-                                        stopLoading()
-                                        loadUrl("about:blank")
-                                        clearHistory()
-                                        removeAllViews()
-                                        destroy()
+                            var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+                            var loadedUrl by remember { mutableStateOf("") }
+                            DisposableEffect(Unit) {
+                                onDispose {
+                                    try {
+                                        bodycamWebViewRef?.apply {
+                                            stopLoading()
+                                            loadUrl("about:blank")
+                                            clearHistory()
+                                            removeAllViews()
+                                            destroy()
+                                        }
+                                        bodycamWebViewRef = null
+                                    } catch (_: Exception) {}
+                                }
+                            }
+
+                            AndroidView(
+                                factory = { ctx ->
+                                    android.webkit.WebView(ctx).apply {
+                                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+                                        settings.javaScriptEnabled = true
+                                        settings.domStorageEnabled = true
+                                        settings.databaseEnabled = true
+                                        settings.allowFileAccess = false
+                                        settings.allowContentAccess = false
+                                        settings.mediaPlaybackRequiresUserGesture = false
+                                        webChromeClient = android.webkit.WebChromeClient()
+                                        webViewClient = object : android.webkit.WebViewClient() {
+                                            override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                                                return false
+                                            }
+                                        }
+                                        loadDataWithBaseURL(
+                                            com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
+                                            iframeHtml,
+                                            "text/html",
+                                            "UTF-8",
+                                            null
+                                        )
+                                        loadedUrl = resolvedStream.embedUrl
+                                        bodycamWebViewRef = this
                                     }
-                                    bodycamWebViewRef = null
-                                } catch (_: Exception) {}
+                                },
+                                update = { webView ->
+                                    if (loadedUrl != resolvedStream.embedUrl) {
+                                        webView.loadDataWithBaseURL(
+                                            com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
+                                            iframeHtml,
+                                            "text/html",
+                                            "UTF-8",
+                                            null
+                                        )
+                                        loadedUrl = resolvedStream.embedUrl
+                                    }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            // 아직 가드가 유튜브 바디캠 송출을 시작하기 전 대기 상태
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(20.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text("📹", fontSize = 44.sp)
+                                Spacer(Modifier.height(10.dp))
+                                Text(
+                                    "YouTube 바디캠 송출 대기 중",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 15.sp
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    "담당 가드가 픽업 후 앱에서 유튜브 바디캠 송출을 시작하면\n이 화면에서 실시간 영상이 자동으로 재생됩니다.",
+                                    color = Color(0xFF94A3B8),
+                                    fontSize = 11.5.sp,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 17.sp
+                                )
                             }
                         }
-
-                        AndroidView(
-                            factory = { ctx ->
-                                android.webkit.WebView(ctx).apply {
-                                    setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                                    settings.javaScriptEnabled = true
-                                    settings.domStorageEnabled = true
-                                    settings.databaseEnabled = true
-                                    settings.allowFileAccess = false
-                                    settings.allowContentAccess = false
-                                    settings.mediaPlaybackRequiresUserGesture = false
-                                    webChromeClient = android.webkit.WebChromeClient()
-                                    webViewClient = object : android.webkit.WebViewClient() {
-                                        override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                                            return false
-                                        }
-                                    }
-                                    loadDataWithBaseURL("https://localhost", twitchIframeHtml, "text/html", "UTF-8", null)
-                                    bodycamWebViewRef = this
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
 
                         // 상단 좌측: REC 배너 및 밀리초 타임스탬프
                         Row(
@@ -736,13 +760,18 @@ fun BodycamStreamDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.6f)) {
+                            Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.65f)) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text("● REC", fontSize = 9.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (resolvedStream.embedUrl.isNotBlank()) "● LIVE" else "● STANDBY",
+                                        fontSize = 9.sp,
+                                        color = if (resolvedStream.embedUrl.isNotBlank()) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                                        fontWeight = FontWeight.Bold
+                                    )
                                     Text(currentMillisTime, fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
                                 }
                             }
@@ -750,7 +779,7 @@ fun BodycamStreamDialog(
                     }
                 }
 
-                // 2. 실시간 조작 버튼: 캡처 저장 & 트위치 앱/브라우저 직통
+                // 2. 실시간 조작 버튼: 캡처 저장 & 유튜브 앱/브라우저 크게 보기
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -762,23 +791,29 @@ fun BodycamStreamDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("📸 순간 캡처 (갤러리)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("📸 순간 캡처", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
                         onClick = {
+                            val extUrl = resolvedStream.externalWatchUrl
+                            if (extUrl.isBlank()) {
+                                Toast.makeText(context, "담당 가드가 바디캠 송출을 시작하면 연결됩니다.", Toast.LENGTH_SHORT).show()
+                                return@Button
+                            }
                             try {
-                                val intent = Intent(Intent.ACTION_VIEW, "https://www.twitch.tv/$twitchChannel".toUri())
+                                val intent = Intent(Intent.ACTION_VIEW, extUrl.toUri())
                                 context.startActivity(intent)
                             } catch (_: Exception) {
-                                Toast.makeText(context, "트위치 연동 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "유튜브 앱/브라우저를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        enabled = resolvedStream.externalWatchUrl.isNotBlank(),
+                        modifier = Modifier.weight(1.1f),
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9146FF))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
                     ) {
-                        Text("📺 트위치 크게 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("▶ 유튜브 크게 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 

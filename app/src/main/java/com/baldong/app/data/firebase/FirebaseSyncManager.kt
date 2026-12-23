@@ -929,6 +929,102 @@ object FirebaseSyncManager {
     }
 
     /**
+     * 3-2. 📹 가드 유튜브 RTMPS 바디캠 실시간 송출 상태 및 시청 URL 동기화
+     * - 스트림 키(비밀키)는 절대 Firestore에 올리지 않고, 시청용 URL과 LIVE 여부만 동기화합니다.
+     * - firestore.rules 준수: guard_live 필수 필드(lat, lng, guardName<=60, carPlate<=40) 포함.
+     */
+    fun syncBodycamLiveStatus(
+        orderIds: List<String>,
+        watchUrl: String,
+        isLive: Boolean,
+        guardAccountId: String = "guard1",
+        guardName: String = "박찬헌 가드",
+        carPlate: String = "발동 케어카 1호",
+        lat: Double = 35.1576,
+        lng: Double = 129.0591,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        ensureFirebaseAuthSession {
+            try {
+                val now = System.currentTimeMillis()
+                val safeUrl = watchUrl.trim().take(500)
+                val safeGuardName = guardName.trim().ifBlank { "박찬헌 가드" }.take(60)
+                val safeCarPlate = carPlate.trim().ifBlank { "발동 케어카" }.take(40)
+                val accountDocId = resolveGuardAccountDocId(guardAccountId, safeGuardName)
+
+                // 1) 진행 중 배차 오더에 바디캠 시청 URL 및 LIVE 상태 즉시 반영
+                orderIds.distinct().filter { it.isNotBlank() }.forEach { oid ->
+                    val orderUpdate = hashMapOf<String, Any>(
+                        "bodycamLiveActive" to isLive,
+                        "bodycamUpdatedAt" to now,
+                        "updatedAt" to now
+                    )
+                    if (safeUrl.isNotBlank()) {
+                        orderUpdate["bodycamLiveUrl"] = safeUrl
+                    }
+                    firestore.collection(ORDERS_COLLECTION)
+                        .document(oid)
+                        .set(orderUpdate, SetOptions.merge())
+                }
+
+                // 2) guard_live 실시간 관제 문서에도 바디캠 상태/시청 URL 동기화 (gate96 관제실 즉시 반영)
+                val livePayload = hashMapOf<String, Any>(
+                    "lat" to lat,
+                    "lng" to lng,
+                    "guardName" to safeGuardName,
+                    "carPlate" to safeCarPlate,
+                    "isBodycamLive" to isLive,
+                    "bodycamUpdatedAt" to now,
+                    "updatedAt" to now
+                )
+                if (safeUrl.isNotBlank()) {
+                    livePayload["bodycamLiveUrl"] = safeUrl
+                }
+
+                firestore.collection(GUARD_LIVE_COLLECTION)
+                    .document(accountDocId)
+                    .set(livePayload, SetOptions.merge())
+                    .addOnSuccessListener { onComplete?.invoke(true) }
+                    .addOnFailureListener { e ->
+                        Log.e(TAG, "syncBodycamLiveStatus guard_live error: ${e.message}")
+                        onComplete?.invoke(false)
+                    }
+
+                val guardLiveDocId = buildGuardLiveDocId(safeGuardName)
+                if (guardLiveDocId != accountDocId) {
+                    firestore.collection(GUARD_LIVE_COLLECTION)
+                        .document(guardLiveDocId)
+                        .set(livePayload, SetOptions.merge())
+                }
+
+                if (isPrimaryGuard1(accountDocId, safeGuardName)) {
+                    firestore.collection(GUARD_LIVE_COLLECTION)
+                        .document(CAR_DOC_ID)
+                        .set(livePayload, SetOptions.merge())
+                }
+
+                if (safeUrl.isNotBlank()) {
+                    firestore.collection("guard_accounts")
+                        .document(accountDocId)
+                        .set(
+                            hashMapOf(
+                                "guardName" to safeGuardName,
+                                "carPlate" to safeCarPlate,
+                                "bodycamLiveUrl" to safeUrl,
+                                "isBodycamLive" to isLive,
+                                "updatedAt" to now
+                            ),
+                            SetOptions.merge()
+                        )
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "syncBodycamLiveStatus error: ${e.message}")
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
      * 4. Cloud Firestore의 전체 오더 목록 실시간 스냅샷 리스너
      */
     fun listenToCloudOrders(onOrdersUpdated: (List<BookingItem>) -> Unit): ListenerRegistration? {

@@ -62,6 +62,10 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>전담 케어가드 실시간 바디캠 송출 및 진료 영수증·처방전 촬영을 위해 카메라 권한이 필요합니다.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>전담 케어가드 실시간 바디캠 송출 시 현장 음성 전달을 위해 마이크 권한이 필요합니다.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>전담 케어가드 운행 중 보호자 및 관제센터에 실시간 차량 위치를 공유하기 위해 위치 권한이 필요합니다.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
