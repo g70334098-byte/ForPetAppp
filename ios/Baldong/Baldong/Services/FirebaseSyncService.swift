@@ -26,6 +26,7 @@ final class FirebaseSyncService {
     private var allGuardAccountsListener: ListenerRegistration?
     private var sosListener: ListenerRegistration?
     private var adminUsersListener: ListenerRegistration?
+    private var myUserProfileListener: ListenerRegistration?
     private var settlementRequestsListener: ListenerRegistration?
     private var ordersRetryWorkItem: DispatchWorkItem?
     private var ordersRetryAttempt: Int = 0
@@ -122,6 +123,8 @@ final class FirebaseSyncService {
         sosListener = nil
         adminUsersListener?.remove()
         adminUsersListener = nil
+        myUserProfileListener?.remove()
+        myUserProfileListener = nil
         settlementRequestsListener?.remove()
         settlementRequestsListener = nil
         #endif
@@ -726,6 +729,7 @@ final class FirebaseSyncService {
         profile: GuardianProfile,
         petSummary: String = "",
         syncPoints: Bool = false,
+        syncAddressFields: Bool = true,
         completion: ((Bool) -> Void)? = nil
     ) {
         #if canImport(FirebaseFirestore)
@@ -733,13 +737,19 @@ final class FirebaseSyncService {
             completion?(false)
             return
         }
-        let targetId = (!profile.userId.isEmpty ? profile.userId : (!profile.userEmail.isEmpty ? profile.userEmail : profile.ownerPhone))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard AuthSecurityHelper.isSafeFirestoreDocumentId(targetId) else {
-            completion?(false)
-            return
-        }
+        let rawCandidate = !profile.userId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? profile.userId
+            : (!profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? profile.userEmail
+                : profile.ownerPhone)
+        let trimmedCandidate = rawCandidate.trimmingCharacters(in: .whitespacesAndNewlines)
+
         ensureAnonymousSession { uid in
+            let targetId = !trimmedCandidate.isEmpty ? trimmedCandidate : (uid ?? "")
+            guard AuthSecurityHelper.isSafeFirestoreDocumentId(targetId) else {
+                completion?(false)
+                return
+            }
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             var data: [String: Any] = [
                 "userId": targetId,
@@ -755,36 +765,153 @@ final class FirebaseSyncService {
                 data["authUid"] = uid
                 data["ownerAuthUid"] = uid
             }
-            if !profile.ownerName.isEmpty {
-                let safeName = String(profile.ownerName.prefix(60))
+            let cleanName = profile.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanName.isEmpty {
+                let safeName = String(cleanName.prefix(60))
                 data["name"] = safeName
                 data["ownerRealName"] = safeName
             }
-            if !profile.ownerPhone.isEmpty { data["phone"] = String(profile.ownerPhone.prefix(30)) }
-            if !profile.userEmail.isEmpty { data["email"] = String(profile.userEmail.prefix(120)) }
-            if !profile.referralCode.isEmpty { data["referralCode"] = String(profile.referralCode.prefix(30)) }
-            let safeAddr = String(profile.pickupAddress.prefix(200))
-            let safeDetail = String(profile.detailAddress.prefix(120))
+            let cleanPhone = profile.ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanPhone.isEmpty { data["phone"] = String(cleanPhone.prefix(30)) }
+            let cleanEmail = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanEmail.isEmpty { data["email"] = String(cleanEmail.prefix(120)) }
+            let cleanRef = profile.referralCode.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanRef.isEmpty { data["referralCode"] = String(cleanRef.prefix(30)) }
+
+            let cleanAddr = profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanDetail = profile.detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+            let safeAddr = String(cleanAddr.prefix(200))
+            let safeDetail = String(cleanDetail.prefix(120))
             let safeFullAddr = String("\(safeAddr) \(safeDetail)".trimmingCharacters(in: .whitespacesAndNewlines).prefix(320))
-            data["address"] = safeAddr
-            data["detailAddress"] = safeDetail
-            data["fullAddress"] = safeFullAddr
-            if !petSummary.isEmpty {
-                let safePet = String(petSummary.prefix(120))
+            let zipCode = String(profile.extractedZipCode.prefix(10))
+
+            if syncAddressFields || !safeAddr.isEmpty {
+                data["address"] = safeAddr
+                if !zipCode.isEmpty || syncAddressFields {
+                    data["zipCode"] = zipCode
+                }
+            }
+            if syncAddressFields || !safeDetail.isEmpty {
+                data["detailAddress"] = safeDetail
+            }
+            if syncAddressFields || !safeAddr.isEmpty || !safeDetail.isEmpty {
+                data["fullAddress"] = safeFullAddr
+            }
+
+            let cleanPet = petSummary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !cleanPet.isEmpty {
+                let safePet = String(cleanPet.prefix(120))
                 data["pet"] = safePet
                 data["petSummary"] = safePet
             }
-            if syncPoints {
-                data["points"] = max(0, profile.points)
-                data["points_ts"] = now
+
+            let docRef = Firestore.firestore().collection("users").document(targetId)
+            docRef.getDocument { snap, _ in
+                let exists = snap?.exists ?? false
+                var payload = data
+                if !exists {
+                    payload["createdAt"] = now
+                    // firestore.rules allow create: points <= 1000 준수
+                    let initialPts = syncPoints ? min(max(0, profile.points), 1000) : 1000
+                    payload["points"] = initialPts
+                    payload["points_ts"] = now
+                } else {
+                    if syncPoints {
+                        payload["points"] = max(0, profile.points)
+                        payload["points_ts"] = now
+                    } else if let existingData = snap?.data(), existingData["points"] == nil {
+                        payload["points"] = max(0, min(profile.points, 1000))
+                        payload["points_ts"] = now
+                    }
+                }
+                docRef.setData(payload, merge: true) { err in
+                    if err == nil && !exists && syncPoints && profile.points > 1000 {
+                        // 생성 직후 1000P 초과 적립분 추가 반영 (allow update 규칙 준수)
+                        docRef.setData([
+                            "points": max(0, profile.points),
+                            "points_ts": now,
+                            "updatedAt": now
+                        ], merge: true) { updErr in
+                            completion?(updErr == nil)
+                        }
+                    } else {
+                        completion?(err == nil)
+                    }
+                }
+            }
+        }
+        #else
+        completion?(false)
+        #endif
+    }
+
+    /// 다중 반려동물 / 포인트 내역 / 복약 / 예방접종 / 가계부 / 즐겨찾기 / 후기 JSON 클라우드 실시간 백업 (Android FirebaseSyncManager 1:1)
+    func syncUserExtendedData(
+        userId: String,
+        fieldKey: String,
+        jsonValue: String,
+        timestamp: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        extraFields: [String: Any] = [:],
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            completion?(false)
+            return
+        }
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        ensureAnonymousSession { uid in
+            let targetId = !cleanId.isEmpty ? cleanId : (uid ?? "")
+            guard AuthSecurityHelper.isSafeFirestoreDocumentId(targetId) else {
+                completion?(false)
+                return
+            }
+            var payload: [String: Any] = [
+                fieldKey: jsonValue,
+                "\(fieldKey)_ts": timestamp,
+                "updatedAt": timestamp
+            ]
+            if let uid = uid, !uid.isEmpty {
+                payload["authUid"] = uid
+                payload["ownerAuthUid"] = uid
+            }
+            for (k, v) in extraFields {
+                payload[k] = v
             }
             Firestore.firestore().collection("users").document(targetId)
-                .setData(data, merge: true) { err in
+                .setData(payload, merge: true) { err in
                     completion?(err == nil)
                 }
         }
         #else
         completion?(false)
+        #endif
+    }
+
+    /// 내 계정 문서(users/{userId}) 실시간 구독 — 관리자 홈페이지(gate96)/안드로이드 수정분 즉시 반영 & 재실행 복원
+    func listenToMyUserProfile(
+        userId: String,
+        onUpdate: @escaping ([String: Any]) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            self.myUserProfileListener?.remove()
+            self.myUserProfileListener = Firestore.firestore().collection("users").document(cleanId)
+                .addSnapshotListener { snap, _ in
+                    guard let snap = snap, snap.exists, let data = snap.data() else { return }
+                    onUpdate(data)
+                }
+        }
+        #endif
+    }
+
+    func detachMyUserProfileListener() {
+        #if canImport(FirebaseFirestore)
+        myUserProfileListener?.remove()
+        myUserProfileListener = nil
         #endif
     }
 
@@ -1422,9 +1549,15 @@ final class FirebaseSyncService {
                     guard let docs = snap?.documents else { return }
                     let list: [AdminCloudUser] = docs.map { doc in
                         let d = doc.data()
-                        let rawName = ((d["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawName = ((d["ownerRealName"] as? String) ?? (d["name"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let rawPhone = ((d["phone"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let rawProvider = ((d["provider"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawRoad = ((d["address"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawDetail = ((d["detailAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawFull = ((d["fullAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let resolvedAddr = !rawFull.isEmpty
+                            ? rawFull
+                            : "\(rawRoad) \(rawDetail)".trimmingCharacters(in: .whitespacesAndNewlines)
                         let rawPet = ((d["pet"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let rawPetSummary = ((d["petSummary"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let resolvedPet = !rawPet.isEmpty ? rawPet : (!rawPetSummary.isEmpty ? rawPetSummary : "미등록")
@@ -1434,6 +1567,7 @@ final class FirebaseSyncService {
                             phone: rawPhone.isEmpty ? "연락처 미등록" : rawPhone,
                             email: (d["email"] as? String) ?? "",
                             provider: rawProvider.isEmpty ? "일반" : rawProvider,
+                            address: resolvedAddr.isEmpty ? "주소 미등록" : resolvedAddr,
                             petSummary: resolvedPet,
                             points: Self.parseInt(d["points"])
                         )

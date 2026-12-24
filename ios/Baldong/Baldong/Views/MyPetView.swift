@@ -3,6 +3,7 @@ import SwiftUI
 // MARK: - 탭 2: 내 반려동물 상세 & 건강 케어 허브 (Android MyPetDetailScreen 100% 동일)
 struct MyPetView: View {
     @EnvironmentObject var store: BaldongAppStore
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var editingPet: PetProfile = PetProfile()
     @State private var showAddPetSheet: Bool = false
@@ -40,8 +41,28 @@ struct MyPetView: View {
         .onAppear {
             loadActivePetIntoForm()
         }
+        .onDisappear {
+            autoSavePetIfChanged()
+        }
+        .onChange(of: store.selectedTab) { newTab in
+            if newTab != .myPet {
+                autoSavePetIfChanged()
+            } else {
+                loadActivePetIntoForm()
+            }
+        }
+        .onChange(of: scenePhase) { newPhase in
+            if newPhase != .active {
+                autoSavePetIfChanged()
+            }
+        }
         .onChange(of: store.activePetId) { _ in
             loadActivePetIntoForm()
+        }
+        .onChange(of: store.pets) { _ in
+            if editingPet.id == store.activePet.id && editingPet.name.isEmpty {
+                loadActivePetIntoForm()
+            }
         }
         .sheet(isPresented: $showAddPetSheet) {
             AddPetSheet { name, species in
@@ -143,6 +164,12 @@ struct MyPetView: View {
         } else {
             birthDateDraft = Date()
         }
+    }
+
+    private func autoSavePetIfChanged() {
+        let trimmedName = editingPet.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedName.isEmpty, editingPet.id == store.activePet.id, editingPet != store.activePet else { return }
+        store.savePet(editingPet)
     }
 
     // MARK: - Card 1: 🐾 내 반려동물 프로필 (N마리) — Android 1:1

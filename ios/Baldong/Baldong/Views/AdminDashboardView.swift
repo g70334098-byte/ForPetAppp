@@ -69,6 +69,7 @@ struct AdminDashboardView: View {
             $0.name.lowercased().contains(q) ||
             $0.phone.lowercased().contains(q) ||
             $0.email.lowercased().contains(q) ||
+            $0.address.lowercased().contains(q) ||
             $0.petSummary.lowercased().contains(q)
         }
     }
@@ -683,6 +684,9 @@ struct AdminDashboardView: View {
             Text("\(providerBadge)\(member.email.isEmpty ? "" : " · \(member.email)")")
                 .font(.system(size: 11.5))
                 .foregroundColor(Color(hex: 0x475569))
+            Text("📍 주소: \(member.address)")
+                .font(.system(size: 11.5))
+                .foregroundColor(member.address == "주소 미등록" ? BaldongTheme.textSecondary : BaldongTheme.textBody)
             Text("🐾 등록 반려동물: \(member.petSummary)")
                 .font(.system(size: 11.5))
                 .foregroundColor(BaldongTheme.textSecondary)

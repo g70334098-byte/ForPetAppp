@@ -13,9 +13,6 @@ struct HomeView: View {
     @State private var showReviewWriteSheet: Bool = false
     @State private var showAllReviewsSheet: Bool = false
     @State private var pendingOpenReviewWrite: Bool = false
-    @State private var showAiVetSheet: Bool = false
-    @State private var pendingAiBookingTrim: ServiceTrim? = nil
-    @State private var showFuneralSheet: Bool = false
 
     var body: some View {
         ScrollView {
@@ -28,9 +25,6 @@ struct HomeView: View {
 
                 // 3. 핵심 서비스 카드 2종 (병원 진료 동행 / 장례식장 패키지 — Android 동일)
                 serviceCardsRow
-
-                // 3-1. 🤖 AI 수의사 보조 '보듬이' 24시 상담 배너 (Android 1:1)
-                aiVetBannerCard
 
                 // 4. 🏷️ 서비스 표준 요금표 카드 (4개 요금 박스 — Android 동일)
                 standardPricingCard
@@ -91,65 +85,6 @@ struct HomeView: View {
                 showAllReviewsSheet = false
             }).environmentObject(store)
         }
-        .sheet(isPresented: $showAiVetSheet, onDismiss: {
-            if let trim = pendingAiBookingTrim {
-                pendingAiBookingTrim = nil
-                store.openBooking(trim: trim)
-            }
-        }) {
-            AiVetChatSheet { trim in
-                pendingAiBookingTrim = trim
-            }
-            .environmentObject(store)
-        }
-        .sheet(isPresented: $showFuneralSheet) {
-            PetFuneralBookingSheet(
-                petName: store.activePet.name,
-                ownerName: store.profile.ownerName,
-                ownerPhone: store.profile.ownerPhone
-            ) { summary in
-                store.showToast(summary)
-            }
-        }
-    }
-
-    private var aiVetBannerCard: some View {
-        Button {
-            showAiVetSheet = true
-        } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    Circle()
-                        .fill(BaldongTheme.accentSky.opacity(0.14))
-                        .frame(width: 44, height: 44)
-                    Text("🤖")
-                        .font(.title2)
-                }
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("AI 수의사 보조 '보듬이' 24시 상담")
-                            .font(.system(size: 13.5, weight: .bold))
-                            .foregroundColor(BaldongTheme.textPrimary)
-                        Text("무료")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(BaldongTheme.accentSky)
-                            .cornerRadius(6)
-                    }
-                    Text("구토·설사·외상·예방접종·동행 요금까지 즉시 안내해 드려요")
-                        .font(.system(size: 11.5))
-                        .foregroundColor(BaldongTheme.textSecondary)
-                }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.bold())
-                    .foregroundColor(BaldongTheme.accentSky)
-            }
-            .baldongCard(borderColor: BaldongTheme.softSkyBorder, padding: 12)
-        }
-        .buttonStyle(.plain)
     }
 
     // MARK: - 1. 공지사항 한줄 카드
@@ -257,20 +192,20 @@ struct HomeView: View {
             )
 
             DetailedServiceCardView(
-                badgeText: "🌈 24시 사전 상담",
+                badgeText: "⏳ 오픈 준비 중",
                 title: "반려동물 장례식장 패키지",
                 features: [
                     "• 부산 전 지역/경남 장례식장 연계",
                     "• 안심 전용 추모 운구 차량",
                     "• 단독 개별 화장 & 스톤 연계"
                 ],
-                buttonText: "🌈 사전 상담·예약",
+                buttonText: "⏳ 오픈 예정",
                 cardBgColor: BaldongTheme.accentSlate,
                 badgeBgColor: Color(hex: 0x334155),
-                buttonTextColor: BaldongTheme.textPrimary,
-                enabled: true,
+                buttonTextColor: BaldongTheme.textSecondary,
+                enabled: false,
                 onButtonTap: {
-                    showFuneralSheet = true
+                    store.showToast("⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.")
                 }
             )
         }
@@ -524,7 +459,7 @@ struct HomeView: View {
             }
             .padding(.top, 4)
 
-            ForEach(store.reviews.prefix(3)) { review in
+            ForEach(store.reviews) { review in
                 ReviewCardView(
                     review: review,
                     isAdmin: store.isAdminUser,
@@ -636,9 +571,11 @@ struct DetailedServiceCardView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 256, maxHeight: .infinity, alignment: .topLeading)
-        .background(cardBgColor)
-        .cornerRadius(20)
-        .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(cardBgColor)
+                .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
+        )
     }
 }
 

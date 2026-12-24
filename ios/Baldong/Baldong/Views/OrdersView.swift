@@ -1084,6 +1084,10 @@ struct EditBookingSheet: View {
                         updated.pickupAddress = cleanPickup.isEmpty ? live.pickupAddress : cleanPickup
                         updated.symptomNote = cleanNote
                         updated.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
+                        if !cleanPickup.isEmpty && store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            store.profile.pickupAddress = cleanPickup
+                            store.saveProfile(syncCloud: true, syncAddressFields: true)
+                        }
                         onSave(updated)
                         dismiss()
                     } label: {

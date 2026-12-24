@@ -94,6 +94,29 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     private let kExpenses = "baldong_ios_expenses_v2"
     private let kFavoriteHospitals = "baldong_ios_fav_hospitals_v2"
     private let kFavoriteAddresses = "baldong_ios_fav_addresses_v2"
+    private let kLocalProfileTs = "baldong_ios_profile_ts_v2"
+    private let kLocalPointsTs = "baldong_ios_points_ts_v2"
+    private let kLocalExtTsPrefix = "baldong_ios_ext_ts_"
+
+    private var resolvedUserDocId: String {
+        let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !uid.isEmpty { return uid }
+        let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !email.isEmpty { return email }
+        return profile.ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func localTimestamp(for key: String) -> Int64 {
+        Int64(UserDefaults.standard.double(forKey: key))
+    }
+
+    private func setLocalTimestamp(_ ts: Int64, for key: String) {
+        UserDefaults.standard.set(Double(ts), forKey: key)
+    }
+
+    private func nowMillis() -> Int64 {
+        Int64(Date().timeIntervalSince1970 * 1000)
+    }
 
     override init() {
         super.init()
@@ -284,6 +307,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             expenses = []
             favoriteHospitals = []
             favoriteAddresses = []
+            resetSyncTimestamps()
             ensureDefaults()
             saveAllLocal()
         }
@@ -302,11 +326,13 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if profile.referralCode.isEmpty {
             profile.referralCode = generateReferralCode(seed: incomingUserId)
         }
-        saveProfile(syncCloud: true, syncPoints: points != nil)
+        let hasIncomingAddress = !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            !detailAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        saveProfile(syncCloud: true, syncPoints: points != nil, syncAddressFields: hasIncomingAddress)
         UserDefaults.standard.set(true, forKey: kLoggedIn)
         isAdminUser = false
         selectedTab = .home
-        startCloudListeners()
+        startCloudListeners(forceReattach: true)
         currentScreen = .main
     }
 
@@ -427,11 +453,224 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 }
             }
         }
+        if !isAdminUser && loggedGuardProfile == nil && UserDefaults.standard.bool(forKey: kLoggedIn) {
+            let docId = resolvedUserDocId
+            if !docId.isEmpty {
+                FirebaseSyncService.shared.listenToMyUserProfile(userId: docId) { [weak self] data in
+                    DispatchQueue.main.async {
+                        self?.applyCloudUserSnapshot(data)
+                    }
+                }
+            }
+        }
         let now = Date()
         if forceReattach || now.timeIntervalSince(lastGuardAccountsFetchAt) > 60 {
             lastGuardAccountsFetchAt = now
             FirebaseSyncService.shared.fetchGuardAccountsOnce {}
         }
+    }
+
+    private func resetSyncTimestamps() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: kLocalProfileTs)
+        defaults.removeObject(forKey: kLocalPointsTs)
+        let extKeys = [
+            "multi_pet_list_json", "point_logs_json", "medication_list_json",
+            "vaccine_list_json", "pet_expense_list_json",
+            "favorite_hospitals_json", "favorite_addresses_json", "reviews_json"
+        ]
+        for key in extKeys {
+            defaults.removeObject(forKey: kLocalExtTsPrefix + key)
+        }
+    }
+
+    /// Firestore users/{userId} 실시간 스냅샷을 로컬에 안전하게 병합 (관리자 홈페이지 수정분·안드로이드 연동·재설치 복원)
+    private func applyCloudUserSnapshot(_ d: [String: Any]) {
+        let cloudUpdatedAt = Self.parseCloudInt64(d["updatedAt"])
+        let localProfileTs = localTimestamp(for: kLocalProfileTs)
+        let isCloudProfileNewer = localProfileTs == 0 || cloudUpdatedAt > localProfileTs
+
+        var profileChanged = false
+        var updatedProfile = profile
+
+        let cloudName = ((d["ownerRealName"] as? String) ?? (d["name"] as? String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cloudName.isEmpty && cloudName != "홍길동" && (updatedProfile.ownerName.isEmpty || (isCloudProfileNewer && updatedProfile.ownerName != cloudName)) {
+            updatedProfile.ownerName = cloudName
+            profileChanged = true
+        }
+
+        let cloudPhone = ((d["phone"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cloudPhone.isEmpty && (updatedProfile.ownerPhone.isEmpty || (isCloudProfileNewer && updatedProfile.ownerPhone != cloudPhone)) {
+            updatedProfile.ownerPhone = cloudPhone
+            profileChanged = true
+        }
+
+        let cloudEmail = ((d["email"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cloudEmail.isEmpty && updatedProfile.userEmail.isEmpty {
+            updatedProfile.userEmail = cloudEmail
+            profileChanged = true
+        }
+
+        let cloudRoad = ((d["address"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cloudDetail = ((d["detailAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let cloudFull = ((d["fullAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolvedCloudRoad = !cloudRoad.isEmpty ? cloudRoad : cloudFull
+
+        if !resolvedCloudRoad.isEmpty && (updatedProfile.pickupAddress.isEmpty || (isCloudProfileNewer && updatedProfile.pickupAddress != resolvedCloudRoad)) {
+            updatedProfile.pickupAddress = resolvedCloudRoad
+            profileChanged = true
+        }
+        if (!cloudDetail.isEmpty && updatedProfile.detailAddress.isEmpty) || (isCloudProfileNewer && !resolvedCloudRoad.isEmpty && updatedProfile.detailAddress != cloudDetail) {
+            updatedProfile.detailAddress = cloudDetail
+            profileChanged = true
+        }
+
+        let cloudRef = ((d["referralCode"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cloudRef.isEmpty && updatedProfile.referralCode.isEmpty {
+            updatedProfile.referralCode = cloudRef
+            profileChanged = true
+        }
+        if let roulette = d["lastRouletteDate"] as? String, !roulette.isEmpty, updatedProfile.lastRouletteDate != roulette, isCloudProfileNewer {
+            updatedProfile.lastRouletteDate = roulette
+            profileChanged = true
+        }
+        if (d["referralRedeemed"] as? Bool) == true && !updatedProfile.referralRedeemed {
+            updatedProfile.referralRedeemed = true
+            profileChanged = true
+        }
+        if (d["storeReviewClaimed"] as? Bool) == true && !updatedProfile.storeReviewClaimed {
+            updatedProfile.storeReviewClaimed = true
+            profileChanged = true
+        }
+
+        // 포인트 동기화 (관리자 홈페이지 지급/차감 즉시 반영)
+        if let rawPts = d["points"] {
+            let cloudPts = max(0, Self.parseCloudInt(rawPts))
+            let cloudPtsTs = Self.parseCloudInt64(d["points_ts"])
+            let effectivePtsTs = cloudPtsTs > 0 ? cloudPtsTs : cloudUpdatedAt
+            let localPtsTs = localTimestamp(for: kLocalPointsTs)
+            if (localPtsTs == 0 || effectivePtsTs > localPtsTs) && updatedProfile.points != cloudPts {
+                updatedProfile.points = cloudPts
+                if effectivePtsTs > 0 { setLocalTimestamp(effectivePtsTs, for: kLocalPointsTs) }
+                profileChanged = true
+            }
+        }
+
+        if profileChanged {
+            profile = updatedProfile
+            if cloudUpdatedAt > localProfileTs {
+                setLocalTimestamp(cloudUpdatedAt, for: kLocalProfileTs)
+            }
+            writeLocalProfileSync(updatedProfile)
+        }
+
+        // 확장 JSON 데이터 복원 (반려동물 / 포인트 내역 / 복약 / 접종 / 가계부 / 즐겨찾기 / 후기)
+        restoreExtendedArray(d, key: "point_logs_json", as: [PointLog].self) { restored in
+            if !restored.isEmpty && self.pointLogs != restored {
+                self.pointLogs = restored
+                self.writeLocalDataSync(restored, forKey: self.kPointLogs)
+            }
+        }
+        restoreExtendedArray(d, key: "multi_pet_list_json", as: [PetProfile].self) { restored in
+            guard !restored.isEmpty else { return }
+            // 클라우드 백업 시 용량 초과로 제외된 사진이 있다면 로컬 사진 보존
+            let localPhotos = Dictionary(uniqueKeysWithValues: self.pets.map { ($0.id, $0.photoDataUri) })
+            let merged = restored.map { pet -> PetProfile in
+                var copy = pet
+                if copy.photoDataUri.isEmpty, let localPhoto = localPhotos[copy.id], !localPhoto.isEmpty {
+                    copy.photoDataUri = localPhoto
+                }
+                return copy
+            }
+            if self.pets != merged {
+                self.pets = merged
+                if let cloudActiveId = d["active_pet_id"] as? String, !cloudActiveId.isEmpty,
+                   merged.contains(where: { $0.id == cloudActiveId }) {
+                    self.activePetId = cloudActiveId
+                } else if !merged.contains(where: { $0.id == self.activePetId }) {
+                    self.activePetId = merged.first?.id ?? ""
+                }
+                self.writeLocalDataSync(self.pets, forKey: self.kPets)
+                UserDefaults.standard.set(self.activePetId, forKey: self.kActivePetId)
+            }
+        }
+        restoreExtendedArray(d, key: "medication_list_json", as: [MedicationItem].self) { restored in
+            if self.medications != restored {
+                self.medications = restored
+                self.writeLocalDataSync(restored, forKey: self.kMedications)
+                self.syncCareReminders()
+            }
+        }
+        restoreExtendedArray(d, key: "vaccine_list_json", as: [VaccineScheduleItem].self) { restored in
+            if !restored.isEmpty && self.vaccines != restored {
+                self.vaccines = restored
+                self.writeLocalDataSync(restored, forKey: self.kVaccines)
+                self.syncCareReminders()
+            }
+        }
+        restoreExtendedArray(d, key: "pet_expense_list_json", as: [PetExpenseItem].self) { restored in
+            if self.expenses != restored {
+                self.expenses = restored
+                self.writeLocalDataSync(restored, forKey: self.kExpenses)
+            }
+        }
+        restoreExtendedArray(d, key: "favorite_hospitals_json", as: [String].self) { restored in
+            if self.favoriteHospitals != restored {
+                self.favoriteHospitals = restored
+                UserDefaults.standard.set(restored, forKey: self.kFavoriteHospitals)
+            }
+        }
+        restoreExtendedArray(d, key: "favorite_addresses_json", as: [String].self) { restored in
+            if self.favoriteAddresses != restored {
+                self.favoriteAddresses = restored
+                UserDefaults.standard.set(restored, forKey: self.kFavoriteAddresses)
+            }
+        }
+        restoreExtendedArray(d, key: "reviews_json", as: [ReviewItem].self) { restored in
+            let cleaned = self.stripLegacySeededReviews(restored)
+            if !cleaned.isEmpty && self.reviews != cleaned {
+                self.reviews = cleaned
+                self.writeLocalDataSync(cleaned, forKey: self.kReviews)
+            }
+        }
+    }
+
+    private func restoreExtendedArray<T: Decodable>(
+        _ d: [String: Any],
+        key: String,
+        as type: T.Type,
+        apply: (T) -> Void
+    ) {
+        guard let jsonStr = d[key] as? String, !jsonStr.isEmpty,
+              let jsonData = jsonStr.data(using: .utf8) else { return }
+        let cloudTs = Self.parseCloudInt64(d["\(key)_ts"])
+        let localTs = localTimestamp(for: kLocalExtTsPrefix + key)
+        guard localTs == 0 || cloudTs > localTs else { return }
+        if let decoded = try? JSONDecoder().decode(type, from: jsonData) {
+            apply(decoded)
+            if cloudTs > 0 {
+                setLocalTimestamp(cloudTs, for: kLocalExtTsPrefix + key)
+            }
+        }
+    }
+
+    private static func parseCloudInt(_ raw: Any) -> Int {
+        if let v = raw as? Int { return v }
+        if let v = raw as? Int64 { return Int(v) }
+        if let v = raw as? Double { return Int(v) }
+        if let v = raw as? NSNumber { return v.intValue }
+        if let s = raw as? String, let parsed = Int(s.trimmingCharacters(in: .whitespacesAndNewlines)) { return parsed }
+        return 0
+    }
+
+    private static func parseCloudInt64(_ raw: Any?) -> Int64 {
+        if let v = raw as? Int64 { return v }
+        if let v = raw as? Int { return Int64(v) }
+        if let v = raw as? Double { return Int64(v) }
+        if let v = raw as? NSNumber { return v.int64Value }
+        if let s = raw as? String, let parsed = Int64(s.trimmingCharacters(in: .whitespacesAndNewlines)) { return parsed }
+        return 0
     }
 
     /// 포그라운드 복귀·가드/관리자 화면 진입·수동 새로고침 시 서버 최신 오더 동기화
@@ -706,6 +945,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     func selectActivePet(_ pet: PetProfile) {
         activePetId = pet.id
         UserDefaults.standard.set(pet.id, forKey: kActivePetId)
+        syncPetsToCloud()
     }
 
     func savePet(_ pet: PetProfile) {
@@ -716,10 +956,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
         activePetId = pet.id
         saveLocalPets()
-        FirebaseSyncService.shared.syncUserProfile(
-            profile: profile,
-            petSummary: "\(pet.name) (\(pet.type), \(pet.weight)kg)"
-        )
+        syncPetsToCloud()
     }
 
     func addPet(name: String, species: String) -> PetProfile {
@@ -734,6 +971,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         pets.append(newPet)
         activePetId = newPet.id
         saveLocalPets()
+        syncPetsToCloud()
         return newPet
     }
 
@@ -744,6 +982,28 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             activePetId = pets.first?.id ?? ""
         }
         saveLocalPets()
+        syncPetsToCloud()
+    }
+
+    private func syncPetsToCloud() {
+        let summary = "\(activePet.name) (\(activePet.type.isEmpty ? activePet.species : activePet.type), \(activePet.weight.isEmpty ? "4.5" : activePet.weight)kg)"
+        var cloudPets = pets
+        if let encoded = try? JSONEncoder().encode(cloudPets), encoded.count > 360_000 {
+            cloudPets = pets.map { p in
+                var copy = p
+                copy.photoDataUri = ""
+                return copy
+            }
+        }
+        syncExtendedJsonToCloud(
+            fieldKey: "multi_pet_list_json",
+            value: cloudPets,
+            extraFields: [
+                "pet": String(summary.prefix(120)),
+                "petSummary": String(summary.prefix(120)),
+                "active_pet_id": activePetId
+            ]
+        )
     }
 
     // MARK: - Points & Rewards
@@ -762,8 +1022,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             isEarned: isEarned
         )
         pointLogs.insert(log, at: 0)
-        saveProfile(syncCloud: true, syncPoints: true)
+        saveProfile(syncCloud: true, syncPoints: true, syncAddressFields: false)
         saveLocalPointLogs()
+        syncExtendedJsonToCloud(fieldKey: "point_logs_json", value: Array(pointLogs.prefix(200)))
     }
 
     func recordRouletteWin(amount: Int, todayKey: String) {
@@ -789,11 +1050,25 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         )
         reviews.insert(item, at: 0)
         saveLocalReviews()
+        syncReviewsToCloud()
     }
 
     func deleteReview(_ review: ReviewItem) {
         reviews.removeAll { $0.id == review.id }
         saveLocalReviews()
+        syncReviewsToCloud()
+    }
+
+    private func syncReviewsToCloud() {
+        var cloudReviews = Array(reviews.prefix(50))
+        if let encoded = try? JSONEncoder().encode(cloudReviews), encoded.count > 260_000 {
+            cloudReviews = cloudReviews.map { r in
+                var copy = r
+                copy.photoDataUri = ""
+                return copy
+            }
+        }
+        syncExtendedJsonToCloud(fieldKey: "reviews_json", value: cloudReviews)
     }
 
     // MARK: - Health Care Helpers (Medication / Vaccine / Expense)
@@ -810,6 +1085,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             medications[idx].isTaken.toggle()
             saveLocalHealth()
             syncCareReminders()
+            syncExtendedJsonToCloud(fieldKey: "medication_list_json", value: medications)
         }
     }
 
@@ -817,12 +1093,14 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         medications.insert(MedicationItem(name: name, time: time, dosage: dosage, note: note), at: 0)
         saveLocalHealth()
         syncCareReminders()
+        syncExtendedJsonToCloud(fieldKey: "medication_list_json", value: medications)
     }
 
     func deleteMedication(id: String) {
         medications.removeAll { $0.id == id }
         saveLocalHealth()
         syncCareReminders()
+        syncExtendedJsonToCloud(fieldKey: "medication_list_json", value: medications)
     }
 
     func toggleVaccine(_ item: VaccineScheduleItem) {
@@ -830,6 +1108,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             vaccines[idx].isCompleted.toggle()
             saveLocalHealth()
             syncCareReminders()
+            syncExtendedJsonToCloud(fieldKey: "vaccine_list_json", value: vaccines)
         }
     }
 
@@ -846,29 +1125,65 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             at: 0
         )
         saveLocalHealth()
+        syncExtendedJsonToCloud(fieldKey: "pet_expense_list_json", value: expenses)
     }
 
     func deleteExpense(id: String) {
         expenses.removeAll { $0.id == id }
         saveLocalHealth()
+        syncExtendedJsonToCloud(fieldKey: "pet_expense_list_json", value: expenses)
+    }
+
+    private func syncExtendedJsonToCloud<T: Encodable>(
+        fieldKey: String,
+        value: T,
+        extraFields: [String: Any] = [:]
+    ) {
+        let docId = resolvedUserDocId
+        guard !docId.isEmpty else { return }
+        guard let data = try? JSONEncoder().encode(value),
+              let jsonStr = String(data: data, encoding: .utf8) else { return }
+        let ts = nowMillis()
+        setLocalTimestamp(ts, for: kLocalExtTsPrefix + fieldKey)
+        FirebaseSyncService.shared.syncUserExtendedData(
+            userId: docId,
+            fieldKey: fieldKey,
+            jsonValue: jsonStr,
+            timestamp: ts,
+            extraFields: extraFields
+        )
     }
 
     // MARK: - Profile & Display Settings
-    func saveProfile(syncCloud: Bool = true, syncPoints: Bool = false) {
+    func saveProfile(
+        syncCloud: Bool = true,
+        syncPoints: Bool = false,
+        syncAddressFields: Bool = true,
+        completion: ((Bool) -> Void)? = nil
+    ) {
         profile.isLargeFontMode = isLargeFontMode
         let snapshot = profile
-        let key = kProfile
-        persistenceQueue.async {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: key)
-            }
+        let ts = nowMillis()
+        setLocalTimestamp(ts, for: kLocalProfileTs)
+        if syncPoints {
+            setLocalTimestamp(ts, for: kLocalPointsTs)
         }
+        writeLocalProfileSync(snapshot)
+
         if syncCloud {
+            let petSummary = "\(activePet.name) (\(activePet.type.isEmpty ? activePet.species : activePet.type), \(activePet.weight.isEmpty ? "4.5" : activePet.weight)kg)"
             FirebaseSyncService.shared.syncUserProfile(
                 profile: snapshot,
-                petSummary: "\(activePet.name) (\(activePet.type), \(activePet.weight)kg)",
-                syncPoints: syncPoints
-            )
+                petSummary: petSummary,
+                syncPoints: syncPoints,
+                syncAddressFields: syncAddressFields
+            ) { ok in
+                DispatchQueue.main.async {
+                    completion?(ok)
+                }
+            }
+        } else {
+            completion?(true)
         }
     }
 
@@ -917,35 +1232,6 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             activePetId = pets.first?.id ?? ""
         }
 
-        if reviews.isEmpty {
-            reviews = [
-                ReviewItem(
-                    authorName: "김서연 보호자님",
-                    petInfo: "코코 (말티즈 · 4.2kg)",
-                    rating: 5,
-                    serviceType: "📅 예약 진료 동행",
-                    content: "직장 때문에 도저히 병원 갈 시간이 없었는데 가드님이 픽업부터 수의사 소견서, 영수증, 안전 귀가 사진까지 꼼꼼히 챙겨주셔서 너무 안심됐어요!",
-                    dateText: "2026.03.18"
-                ),
-                ReviewItem(
-                    authorName: "박준호 보호자님",
-                    petInfo: "몽이 (포메라니안 · 3.8kg)",
-                    rating: 5,
-                    serviceType: "🚨 긴급 출동",
-                    content: "갑자기 구토를 해서 당황했는데 운영시간 내 긴급출동으로 바로 와주셔서 부산 24시 병원으로 안전하게 이송해 주셨습니다. 실시간 위치 공유가 정말 좋았어요.",
-                    dateText: "2026.03.12"
-                ),
-                ReviewItem(
-                    authorName: "이하늘 보호자님",
-                    petInfo: "보리 (코리안 숏헤어 · 5.1kg)",
-                    rating: 5,
-                    serviceType: "🚗 당일 미예약 이동",
-                    content: "고양이라 이동 스트레스를 많이 걱정했는데 전용 안전 시트와 부드러운 운전 덕분에 병원 잘 다녀왔습니다. 다음 정기검진 때도 재예약할게요!",
-                    dateText: "2026.03.05"
-                )
-            ]
-        }
-
         if pointLogs.isEmpty {
             let now = Date()
             let today = BaldongDateFormatters.dotYMD(now)
@@ -970,15 +1256,38 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
     }
 
-    private func saveAllLocal() {
-        saveLocalOrders()
-        saveProfile(syncCloud: false)
-        saveLocalPets()
-        saveLocalReviews()
-        saveLocalPointLogs()
-        saveLocalHealth()
+    /// 앱 백그라운드 전환·종료 직전 대기 중인 모든 로컬 데이터를 즉시 디스크에 기록 (유실 원천 차단)
+    func flushPendingLocalSaves() {
+        ordersSaveWorkItem?.cancel()
+        ordersSaveWorkItem = nil
+        writeLocalDataSync(orders, forKey: kOrders)
+        writeLocalProfileSync(profile)
+        writeLocalDataSync(pets, forKey: kPets)
+        UserDefaults.standard.set(activePetId, forKey: kActivePetId)
+        writeLocalDataSync(reviews, forKey: kReviews)
+        writeLocalDataSync(pointLogs, forKey: kPointLogs)
+        writeLocalDataSync(medications, forKey: kMedications)
+        writeLocalDataSync(vaccines, forKey: kVaccines)
+        writeLocalDataSync(expenses, forKey: kExpenses)
         UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
         UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
+        UserDefaults.standard.synchronize()
+    }
+
+    private func writeLocalProfileSync(_ snapshot: GuardianProfile) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: kProfile)
+        }
+    }
+
+    private func writeLocalDataSync<T: Encodable>(_ value: T, forKey key: String) {
+        if let data = try? JSONEncoder().encode(value) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private func saveAllLocal() {
+        flushPendingLocalSaves()
     }
 
     private func saveLocalOrders() {
@@ -995,36 +1304,16 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func saveLocalPets() {
-        let snapshot = pets
-        let petId = activePetId
-        let petsKey = kPets
-        let activeKey = kActivePetId
-        persistenceQueue.async {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: petsKey)
-            }
-            UserDefaults.standard.set(petId, forKey: activeKey)
-        }
+        writeLocalDataSync(pets, forKey: kPets)
+        UserDefaults.standard.set(activePetId, forKey: kActivePetId)
     }
 
     private func saveLocalReviews() {
-        let snapshot = reviews
-        let key = kReviews
-        persistenceQueue.async {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: key)
-            }
-        }
+        writeLocalDataSync(reviews, forKey: kReviews)
     }
 
     private func saveLocalPointLogs() {
-        let snapshot = pointLogs
-        let key = kPointLogs
-        persistenceQueue.async {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                UserDefaults.standard.set(data, forKey: key)
-            }
-        }
+        writeLocalDataSync(pointLogs, forKey: kPointLogs)
     }
 
     // MARK: - 단골 병원 / 단골 픽업 주소 즐겨찾기 (Android 100% 동일)
@@ -1039,6 +1328,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             showToast("⭐ [\(trimmed)] 단골 병원에 등록되었습니다!")
         }
         UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
+        syncExtendedJsonToCloud(fieldKey: "favorite_hospitals_json", value: favoriteHospitals)
     }
 
     func toggleFavoriteAddress(_ road: String) {
@@ -1052,21 +1342,22 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             showToast("⭐ 단골 픽업 주소로 저장되었습니다!")
         }
         UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
+        syncExtendedJsonToCloud(fieldKey: "favorite_addresses_json", value: favoriteAddresses)
     }
 
     private func saveLocalHealth() {
-        let meds = medications
-        let vacs = vaccines
-        let exps = expenses
-        let kM = kMedications
-        let kV = kVaccines
-        let kE = kExpenses
-        persistenceQueue.async {
-            let encoder = JSONEncoder()
-            if let d1 = try? encoder.encode(meds) { UserDefaults.standard.set(d1, forKey: kM) }
-            if let d2 = try? encoder.encode(vacs) { UserDefaults.standard.set(d2, forKey: kV) }
-            if let d3 = try? encoder.encode(exps) { UserDefaults.standard.set(d3, forKey: kE) }
-        }
+        writeLocalDataSync(medications, forKey: kMedications)
+        writeLocalDataSync(vaccines, forKey: kVaccines)
+        writeLocalDataSync(expenses, forKey: kExpenses)
+    }
+
+    private func stripLegacySeededReviews(_ list: [ReviewItem]) -> [ReviewItem] {
+        let legacySeededKeys: Set<String> = [
+            "김서연 보호자님|2026.03.18",
+            "박준호 보호자님|2026.03.12",
+            "이하늘 보호자님|2026.03.05"
+        ]
+        return list.filter { !legacySeededKeys.contains("\($0.authorName)|\($0.dateText)") }
     }
 
     private func loadLocalState() {
@@ -1086,7 +1377,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         activePetId = UserDefaults.standard.string(forKey: kActivePetId) ?? ""
         if let data = UserDefaults.standard.data(forKey: kReviews),
            let decoded = try? JSONDecoder().decode([ReviewItem].self, from: data) {
-            reviews = decoded
+            let cleaned = stripLegacySeededReviews(decoded)
+            reviews = cleaned
+            if cleaned.count != decoded.count {
+                saveLocalReviews()
+            }
         }
         if let data = UserDefaults.standard.data(forKey: kPointLogs),
            let decoded = try? JSONDecoder().decode([PointLog].self, from: data) {

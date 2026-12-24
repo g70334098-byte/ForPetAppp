@@ -520,12 +520,19 @@ struct LoginView: View {
                 DispatchQueue.main.async {
                     self.isAuthProcessing = false
                     if exists, let d = data {
-                        let name = (d["ownerRealName"] as? String)
-                            ?? (d["name"] as? String)
-                            ?? (cleanName.isEmpty ? "\(providerLabel) 보호자" : cleanName)
-                        let phone = (d["phone"] as? String) ?? self.store.profile.ownerPhone
-                        let addr = (d["address"] as? String) ?? self.store.profile.pickupAddress
-                        let detail = (d["detailAddress"] as? String) ?? self.store.profile.detailAddress
+                        let rawOwnerName = ((d["ownerRealName"] as? String) ?? (d["name"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let name = !rawOwnerName.isEmpty
+                            ? rawOwnerName
+                            : (cleanName.isEmpty ? "\(providerLabel) 보호자" : cleanName)
+                        let rawPhone = ((d["phone"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let phone = !rawPhone.isEmpty ? rawPhone : self.store.profile.ownerPhone
+                        let rawRoad = ((d["address"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let rawFull = ((d["fullAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let resolvedCloudAddr = !rawRoad.isEmpty ? rawRoad : rawFull
+                        let addr = !resolvedCloudAddr.isEmpty ? resolvedCloudAddr : self.store.profile.pickupAddress
+                        let rawDetail = ((d["detailAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                        let detail = !rawDetail.isEmpty ? rawDetail : self.store.profile.detailAddress
                         let pts = (d["points"] as? Int) ?? (d["points"] as? NSNumber)?.intValue
                         let lastRoulette = d["lastRouletteDate"] as? String
                         let referralRedeemed = d["referralRedeemed"] as? Bool
@@ -1018,7 +1025,9 @@ struct SignUpView: View {
             }
             .sheet(isPresented: $showAddressSearch) {
                 KakaoAddressSearchSheet { zip, road in
-                    address = zip.isEmpty ? road : "[\(zip)] \(road)"
+                    let cleanZip = zip.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanRoad = road.trimmingCharacters(in: .whitespacesAndNewlines)
+                    address = cleanZip.isEmpty ? cleanRoad : "[\(cleanZip)] \(cleanRoad)"
                 }
             }
         }

@@ -569,8 +569,45 @@ struct BookingView: View {
             }
             .sheet(isPresented: $form.showAddressSearch) {
                 KakaoAddressSearchSheet { zip, road in
-                    form.pickupAddress = zip.isEmpty ? road : "[\(zip)] \(road)"
-                    form.geocodePickupAddress(road)
+                    let cleanZip = zip.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let cleanRoad = road.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let formatted = cleanZip.isEmpty ? cleanRoad : "[\(cleanZip)] \(cleanRoad)"
+                    form.pickupAddress = formatted
+                    form.geocodePickupAddress(cleanRoad)
+                    // 우편번호/주소 선택 즉시 보호자 프로필 및 서버 DB(관리자 홈페이지 포함)에 자동 저장
+                    store.profile.pickupAddress = formatted
+                    let cleanDetail = form.detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !cleanDetail.isEmpty {
+                        store.profile.detailAddress = cleanDetail
+                    }
+                    store.saveProfile(syncCloud: true, syncAddressFields: true)
+                    store.showToast("📮 우편번호·픽업 주소가 자동 저장되었습니다!")
+                }
+            }
+            .onDisappear {
+                let cleanAddr = form.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanDetail = form.detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanOwner = form.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+                let cleanPhone = form.ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                var changed = false
+                if !cleanAddr.isEmpty && cleanAddr != store.profile.pickupAddress {
+                    store.profile.pickupAddress = cleanAddr
+                    changed = true
+                }
+                if !cleanDetail.isEmpty && cleanDetail != store.profile.detailAddress {
+                    store.profile.detailAddress = cleanDetail
+                    changed = true
+                }
+                if !cleanOwner.isEmpty && cleanOwner != store.profile.ownerName {
+                    store.profile.ownerName = cleanOwner
+                    changed = true
+                }
+                if !cleanPhone.isEmpty && cleanPhone != store.profile.ownerPhone {
+                    store.profile.ownerPhone = cleanPhone
+                    changed = true
+                }
+                if changed {
+                    store.saveProfile(syncCloud: true, syncAddressFields: true)
                 }
             }
             .sheet(isPresented: $form.showPickupTimeSheet) {
@@ -1172,31 +1209,12 @@ private struct BookingSection4And5SymptomsView: View {
 // MARK: - 섹션 6 & 6-1: 기타 상세 증상 & 수의사 사전 진료 질문함
 private struct BookingSection6NotesAndQuestionsView: View {
     @ObservedObject var form: BookingFormModel
-    @State private var showAiVetSheet = false
 
     var body: some View {
         BookingSectionCard {
-            HStack {
-                Text("6. 기타 상세 증상 및 요청사항 직접 작성 ✍️")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Spacer()
-                Button {
-                    showAiVetSheet = true
-                } label: {
-                    Text("🤖 AI 보듬이 상담")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(BaldongTheme.accentSkyDark)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(BaldongTheme.softSkyBg)
-                        .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
-                }
-            }
-            .sheet(isPresented: $showAiVetSheet) {
-                AiVetChatSheet()
-            }
+            Text("6. 기타 상세 증상 및 요청사항 직접 작성 ✍️")
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundColor(BaldongTheme.textPrimary)
 
             TextEditor(text: $form.customSymptomNote)
                 .font(.system(size: 13))

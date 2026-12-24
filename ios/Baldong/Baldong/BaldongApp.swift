@@ -16,6 +16,8 @@ struct BaldongApp: App {
                     if newPhase == .active,
                        (store.currentScreen == .main || store.currentScreen == .driver || store.currentScreen == .admin) {
                         store.refreshRealtimeOrders(forceServerFetch: true, reattachListener: false)
+                    } else if newPhase == .inactive || newPhase == .background {
+                        store.flushPendingLocalSaves()
                     }
                 }
         }

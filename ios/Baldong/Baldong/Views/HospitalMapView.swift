@@ -764,7 +764,7 @@ struct KakaoAddressSearchSheet: View {
     let onSelect: (String, String) -> Void
 
     @State private var mode: Int = 0 // 0: 우편번호 검색, 1: 직접 입력
-    @State private var manualRoad: String = "부산광역시 "
+    @State private var manualRoad: String = ""
     @State private var manualZip: String = ""
 
     var body: some View {
@@ -809,8 +809,9 @@ struct KakaoAddressSearchSheet: View {
 
                             Button {
                                 let clean = manualRoad.trimmingCharacters(in: .whitespacesAndNewlines)
+                                let cleanZip = manualZip.trimmingCharacters(in: .whitespacesAndNewlines)
                                 guard !clean.isEmpty else { return }
-                                onSelect(manualZip, clean)
+                                onSelect(cleanZip, clean)
                                 dismiss()
                             } label: {
                                 Text("이 주소로 적용하기")
@@ -877,11 +878,28 @@ private struct KakaoPostcodeWebView: UIViewRepresentable {
             }
             new PostcodeCtor({
                 oncomplete: function(data) {
-                    var road = data.roadAddress || data.jibunAddress || '';
-                    var bname = data.buildingName ? ' (' + data.buildingName + ')' : '';
+                    var road = (data.userSelectedType === 'R')
+                        ? (data.roadAddress || data.autoRoadAddress || data.jibunAddress || '')
+                        : (data.jibunAddress || data.autoJibunAddress || data.roadAddress || '');
+                    var extra = '';
+                    if (data.userSelectedType === 'R') {
+                        if (data.bname && /[동|로|가]$/g.test(data.bname)) {
+                            extra += data.bname;
+                        }
+                        if (data.buildingName && data.apartment === 'Y') {
+                            extra += (extra !== '' ? ', ' + data.buildingName : data.buildingName);
+                        } else if (data.buildingName && extra === '') {
+                            extra = data.buildingName;
+                        }
+                        if (extra !== '') {
+                            road += ' (' + extra + ')';
+                        }
+                    } else if (data.buildingName) {
+                        road += ' (' + data.buildingName + ')';
+                    }
                     window.webkit.messageHandlers.baldongAddress.postMessage({
-                        zip: data.zonecode || '',
-                        road: road + bname
+                        zip: (data.zonecode || data.postcode || '').trim(),
+                        road: (road || data.address || '').trim()
                     });
                 },
                 width: '100%',

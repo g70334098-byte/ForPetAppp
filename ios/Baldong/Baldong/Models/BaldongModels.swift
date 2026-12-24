@@ -348,7 +348,7 @@ struct QuickBookingPrefill: Equatable {
 }
 
 // MARK: - 보호자 & 계정 프로필 (Android PersistentStorageManager 호환)
-struct GuardianProfile: Encodable {
+struct GuardianProfile: Encodable, Equatable {
     var userId: String = ""
     var userEmail: String = ""
     var provider: String = "iOS"
@@ -364,6 +364,15 @@ struct GuardianProfile: Encodable {
     var referralRedeemed: Bool = false
     var storeReviewClaimed: Bool = false
     var isIdentityVerified: Bool = false
+
+    /// "[46720] 부산광역시 ..." 형식에서 5자리 우편번호 추출
+    var extractedZipCode: String {
+        let trimmed = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.hasPrefix("["), let closeIdx = trimmed.firstIndex(of: "]") else { return "" }
+        let inside = String(trimmed[trimmed.index(after: trimmed.startIndex)..<closeIdx])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return inside.allSatisfy({ $0.isNumber }) ? inside : ""
+    }
 }
 
 // MARK: - 가드 SOS 알림 모델 (Admin Dashboard 연동 — Android AdminOpsSyncManager 1:1)
@@ -393,6 +402,7 @@ struct AdminCloudUser: Identifiable, Hashable {
     let phone: String
     let email: String
     let provider: String
+    let address: String
     let petSummary: String
     let points: Int
 }
