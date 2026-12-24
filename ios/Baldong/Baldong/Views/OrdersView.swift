@@ -134,7 +134,8 @@ struct OrdersView: View {
             ProxyConsentSheet(order: order)
         }
         .sheet(item: $bodycamOrder) { order in
-            BodycamInfoSheet(order: order)
+            BodycamInfoSheet(order: store.liveOrder(for: order.id) ?? order)
+                .environmentObject(store)
         }
         .sheet(item: $timelineOrder) { order in
             TimelineProgressSheet(order: store.liveOrder(for: order.id) ?? order)
@@ -1324,9 +1325,10 @@ private struct ProxyConsentSheet: View {
     }
 }
 
-// MARK: - YouTube Live WKWebView 인라인 플레이어 (Error 153 방지 Referer 적용)
+// MARK: - YouTube Live WKWebView 인라인 플레이어 (Error 153 방지 Referer + 인라인 비디오 강제 활성화)
 private struct YouTubeInlineWebView: UIViewRepresentable {
     let embedUrl: String
+    let reloadNonce: Int
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -1335,50 +1337,63 @@ private struct YouTubeInlineWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.backgroundColor = .black
-        webView.isOpaque = false
+        webView.isOpaque = true
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         webView.scrollView.isScrollEnabled = false
+        webView.scrollView.backgroundColor = .black
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
         loadEmbed(in: webView, context: context)
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        if context.coordinator.lastLoadedUrl != embedUrl {
+        let targetKey = "\(embedUrl)#\(reloadNonce)"
+        if context.coordinator.lastLoadedKey != targetKey {
             loadEmbed(in: uiView, context: context)
         }
     }
 
     private func loadEmbed(in webView: WKWebView, context: Context) {
-        context.coordinator.lastLoadedUrl = embedUrl
+        context.coordinator.lastLoadedKey = "\(embedUrl)#\(reloadNonce)"
         let html = YouTubeStreamHelper.buildEmbedIframeHTML(embedUrl: embedUrl)
         let base = URL(string: YouTubeStreamHelper.embedBaseOrigin)
         webView.loadHTMLString(html, baseURL: base)
     }
 
     final class Coordinator {
-        var lastLoadedUrl: String = ""
+        var lastLoadedKey: String = ""
     }
 }
 
 // MARK: - 바디캠 실시간 유튜브 라이브 & 안전 녹화 안내 시트 (Android BodycamStreamDialog 1:1)
 private struct BodycamInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var store: BaldongAppStore
     let order: BookingItem
+    @State private var reloadNonce: Int = 0
+
+    private var liveOrder: BookingItem {
+        store.liveOrder(for: order.id) ?? order
+    }
 
     private var resolved: YouTubeStreamHelper.ResolvedStreamPlayback {
-        YouTubeStreamHelper.resolvePlayback(order.bodycamLiveUrl)
+        YouTubeStreamHelper.resolvePlayback(liveOrder.bodycamLiveUrl)
     }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    // 1. 실시간 유튜브 바디캠 플레이어 / 송출 대기 화면
+                    // 1. 실시간 유튜브 바디캠 플레이어 / 송출 대기 화면 (인앱 영상 + 오디오 정상 송출)
                     ZStack(alignment: .topLeading) {
                         if !resolved.embedUrl.isEmpty {
-                            YouTubeInlineWebView(embedUrl: resolved.embedUrl)
+                            YouTubeInlineWebView(embedUrl: resolved.embedUrl, reloadNonce: reloadNonce)
                                 .frame(height: 300)
                                 .frame(maxWidth: .infinity)
                         } else {
@@ -1413,39 +1428,56 @@ private struct BodycamInfoSheet: View {
                         .cornerRadius(6)
                         .padding(10)
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .background(Color.black)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 14)
+                        RoundedRectangle(cornerRadius: 4)
                             .stroke(BaldongTheme.accentSky, lineWidth: 1)
                     )
 
-                    // 2. 유튜브 앱/사파리 크게 보기 버튼
-                    if !resolved.externalWatchUrl.isEmpty,
-                       let url = URL(string: resolved.externalWatchUrl),
-                       let scheme = url.scheme?.lowercased(),
-                       (scheme == "https" || scheme == "http") {
-                        Button {
-                            UIApplication.shared.open(url)
-                        } label: {
-                            Text("▶ 유튜브 앱에서 크게 보기")
-                                .font(.subheadline.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 13)
-                                .background(BaldongTheme.accentRed)
-                                .foregroundColor(.white)
-                                .cornerRadius(12)
+                    // 2. 인앱 영상 새로고침 + 유튜브 앱/사파리 크게 보기 버튼
+                    HStack(spacing: 8) {
+                        if !resolved.embedUrl.isEmpty {
+                            Button {
+                                reloadNonce += 1
+                            } label: {
+                                Text("🔄 영상 새로고침")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(Color.white)
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                    .cornerRadius(12)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.border, lineWidth: 1))
+                            }
+                        }
+
+                        if !resolved.externalWatchUrl.isEmpty,
+                           let url = URL(string: resolved.externalWatchUrl),
+                           let scheme = url.scheme?.lowercased(),
+                           (scheme == "https" || scheme == "http") {
+                            Button {
+                                UIApplication.shared.open(url)
+                            } label: {
+                                Text("▶ 유튜브 크게 보기")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(BaldongTheme.accentRed)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(12)
+                            }
                         }
                     }
 
                     // 3. 안심 케어 & 차량 정보 카드
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("🐾 \(order.petName) · \(order.hospitalName)")
+                        Text("🐾 \(liveOrder.petName) · \(liveOrder.hospitalName)")
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.textPrimary)
-                        Text("• 이송 차량: \(order.vehicleInfo.isEmpty ? "발동 케어카 (펫전용차)" : order.vehicleInfo)")
+                        Text("• 이송 차량: \(liveOrder.vehicleInfo.isEmpty ? "발동 케어카 (펫전용차)" : liveOrder.vehicleInfo)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
-                        Text("• 담당 가드: \(order.assignedGuardName.isEmpty ? "전담 케어가드" : order.assignedGuardName)")
+                        Text("• 담당 가드: \(liveOrder.assignedGuardName.isEmpty ? "전담 케어가드" : liveOrder.assignedGuardName)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Text("• 보안 안내: 픽업부터 병원 진료·귀가까지 바디캠 관제 영상이 안전 보관됩니다.")

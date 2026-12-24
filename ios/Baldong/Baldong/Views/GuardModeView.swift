@@ -2,6 +2,7 @@ import SwiftUI
 import CoreLocation
 import Combine
 import UIKit
+import AudioToolbox
 
 // MARK: - 가드 실시간 GPS 송출 매니저 (guard_live 1·2·3호차 + public_tracking 실시간 동기화)
 final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationManagerDelegate {
@@ -164,6 +165,9 @@ struct GuardModeView: View {
     @State private var showSosConfirm: Bool = false
     @State private var sosReason: String = "현장 긴급 지원 요청 (응급/교통)"
     @State private var showLogoutConfirm: Bool = false
+    @State private var seenOrderIds: Set<String>? = nil
+    @State private var newlyArrivedOrderBanner: BookingItem? = nil
+    @State private var isRefreshingOrders: Bool = false
 
     @State private var mapCenterLat: Double = 35.1576
     @State private var mapCenterLng: Double = 129.0591
@@ -243,7 +247,7 @@ struct GuardModeView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // ✅ Android GuardDashboardScreens.kt 동일: 2탭 커스텀 전환 바 (배차 오더 / 관제 지도)
+                // ✅ Android GuardDashboardScreens.kt 동일: 3탭 커스텀 전환 바 (배차 오더 / 관제 지도 / 마이·정산)
                 HStack(spacing: 6) {
                     guardTabButton(index: 0, title: "📋 배차 (\(activeOrders.count))")
                     guardTabButton(index: 1, title: "🗺️ 관제 지도")
@@ -252,6 +256,72 @@ struct GuardModeView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
                 .background(BaldongTheme.background)
+
+                // 🚨 신규 배차 도착 상단 긴급 알림 배너 (어느 탭에 있든 1초 만에 즉시 표시)
+                if let fresh = newlyArrivedOrderBanner {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("🔔 신규 배차 도착! (\(fresh.petName))")
+                                .font(.system(size: 13.5, weight: .heavy))
+                                .foregroundColor(BaldongTheme.accentRedDark)
+                            Spacer()
+                            Button("닫기") {
+                                withAnimation { newlyArrivedOrderBanner = nil }
+                            }
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                        Text("🏥 \(fresh.hospitalName) · ⏰ \(fresh.time)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        HStack(spacing: 8) {
+                            Button {
+                                selectedGuardTab = 0
+                                orderFilter = 2
+                                store.updateOrderAsGuard(
+                                    order: fresh,
+                                    newStatus: "배차 확정 (\(guardName) 수락)",
+                                    dispatchStatus: "ACCEPTED",
+                                    guardName: guardName,
+                                    vehicleInfo: carPlate,
+                                    isCompleted: false
+                                )
+                                broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                                withAnimation { newlyArrivedOrderBanner = nil }
+                                store.showToast("✅ [\(fresh.petName)] 배차를 수락했습니다!")
+                            } label: {
+                                Text("✅ 즉시 배차 수락")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(BaldongTheme.accentRed)
+                                    .foregroundColor(.white)
+                                    .cornerRadius(8)
+                            }
+                            Button {
+                                selectedGuardTab = 0
+                                orderFilter = 1
+                                withAnimation { newlyArrivedOrderBanner = nil }
+                            } label: {
+                                Text("대기목록 보기")
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white)
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                    .cornerRadius(8)
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.border, lineWidth: 1))
+                            }
+                        }
+                    }
+                    .padding(12)
+                    .background(Color(hex: 0xFEF2F2))
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentRed, lineWidth: 1.5))
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                    .background(BaldongTheme.background)
+                }
 
                 if selectedGuardTab == 0 {
                     ScrollView {
@@ -375,10 +445,23 @@ struct GuardModeView: View {
                     .foregroundColor(BaldongTheme.accentAmber)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("로그아웃") {
-                        showLogoutConfirm = true
+                    HStack(spacing: 10) {
+                        Button {
+                            guard !isRefreshingOrders else { return }
+                            isRefreshingOrders = true
+                            store.refreshRealtimeOrders(forceServerFetch: true) {
+                                isRefreshingOrders = false
+                                store.showToast("🔄 최신 예약 목록을 동기화했습니다.")
+                            }
+                        } label: {
+                            Text(isRefreshingOrders ? "⏳" : "🔄")
+                                .font(.system(size: 14, weight: .bold))
+                        }
+                        Button("로그아웃") {
+                            showLogoutConfirm = true
+                        }
+                        .foregroundColor(BaldongTheme.accentRed)
                     }
-                    .foregroundColor(BaldongTheme.accentRed)
                 }
             }
             .onAppear {
@@ -389,6 +472,10 @@ struct GuardModeView: View {
                     else if g.id == "guard3" { selectedSlot = .guard3 }
                     else { selectedSlot = .guard1 }
                 }
+                if seenOrderIds == nil {
+                    seenOrderIds = Set(store.orders.map { $0.id })
+                }
+                store.refreshRealtimeOrders(forceServerFetch: true)
                 mapCenterLat = broadcaster.lastLat
                 mapCenterLng = broadcaster.lastLng
                 if isOnDuty && !broadcaster.isBroadcasting {
@@ -400,7 +487,27 @@ struct GuardModeView: View {
                     )
                 }
             }
-            .onChange(of: store.orders) { _ in
+            .onChange(of: store.orders) { updatedOrders in
+                let currentIds = Set(updatedOrders.map { $0.id })
+                if let prev = seenOrderIds {
+                    if let brandNewWaiting = updatedOrders.first(where: { o in
+                        !prev.contains(o.id) &&
+                            !o.isCompleted &&
+                            !o.isCancelled &&
+                            isWaitingOrder(o) &&
+                            !isAssignedToOtherGuard(o)
+                    }) {
+                        withAnimation {
+                            newlyArrivedOrderBanner = brandNewWaiting
+                            if orderFilter == 2 {
+                                orderFilter = 1
+                            }
+                        }
+                        AudioServicesPlaySystemSound(1007)
+                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                    }
+                }
+                seenOrderIds = currentIds
                 broadcaster.updateActiveTokens(myActiveTrackingTokens)
             }
             .onDisappear {

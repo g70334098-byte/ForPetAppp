@@ -1061,42 +1061,77 @@ fun DriverMainDashboardScreen(
             cleanMyGuard.contains(o.assignedGuardName.replace("가드", "").trim())
     }
 
-    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너 + 신규 배차 도착 소리/진동 알림 감지
-    DisposableEffect(activeGuardName) {
-        val listener = FirebaseSyncManager.listenToCloudOrders { cloudOrders ->
-            val prevIds = seenOrderIds.value
-            val currentIds = cloudOrders.map { it.id }.toSet()
-            if (prevIds != null) {
-                val brandNewPending = cloudOrders.firstOrNull { o ->
-                    o.id !in prevIds &&
-                        !o.isCompleted &&
-                        !isCancelledOrder(o) &&
-                        !isOrderAccepted(o) &&
-                        matchesMyGuardOrUnassigned(o)
-                }
-                if (brandNewPending != null) {
-                    newlyArrivedOrderBanner = brandNewPending
-                    playGuardAlertFeedback(context, strong = true)
-                }
+    var ordersSyncNonce by remember { mutableIntStateOf(0) }
+    var isRefreshingOrders by remember { mutableStateOf(false) }
+
+    fun applyCloudOrders(cloudOrders: List<BookingItem>) {
+        val prevIds = seenOrderIds.value
+        val currentIds = cloudOrders.map { it.id }.toSet()
+        if (prevIds != null) {
+            val brandNewPending = cloudOrders.firstOrNull { o ->
+                o.id !in prevIds &&
+                    !o.isCompleted &&
+                    !isCancelledOrder(o) &&
+                    !isOrderAccepted(o) &&
+                    matchesMyGuardOrUnassigned(o)
             }
-            seenOrderIds.value = currentIds
-
-            driverOrders.clear()
-            driverOrders.addAll(cloudOrders)
-            PersistentStorageManager.saveBookingList(context, cloudOrders, "DRIVER_ALL")
-
-            if (!hasAutoFocusedTab) {
-                val hasActive = cloudOrders.any { !it.isCompleted && !isCancelledOrder(it) && isOrderAccepted(it) && matchesMyGuardOrUnassigned(it) }
-                val hasPending = cloudOrders.any { !it.isCompleted && !isCancelledOrder(it) && !isOrderAccepted(it) && matchesMyGuardOrUnassigned(it) }
-                selectedOrderFilter = when {
-                    hasActive -> 1
-                    hasPending -> 0
-                    else -> 3
+            if (brandNewPending != null) {
+                newlyArrivedOrderBanner = brandNewPending
+                playGuardAlertFeedback(context, strong = true)
+                // 진행중/완료 필터에 머물러 있어 새 예약을 놓치는 현상 방지: 즉시 '수락 대기' 필터로 자동 전환
+                if (selectedOrderFilter == 1 || selectedOrderFilter == 2) {
+                    selectedOrderFilter = 0
                 }
-                hasAutoFocusedTab = true
             }
         }
+        seenOrderIds.value = currentIds
+
+        driverOrders.clear()
+        driverOrders.addAll(cloudOrders)
+        PersistentStorageManager.saveBookingList(context, cloudOrders, "DRIVER_ALL")
+
+        val hasActive = cloudOrders.any { !it.isCompleted && !isCancelledOrder(it) && isOrderAccepted(it) && matchesMyGuardOrUnassigned(it) }
+        val hasPending = cloudOrders.any { !it.isCompleted && !isCancelledOrder(it) && !isOrderAccepted(it) && matchesMyGuardOrUnassigned(it) }
+        if (!hasAutoFocusedTab) {
+            selectedOrderFilter = when {
+                hasPending -> 0
+                hasActive -> 1
+                else -> 3
+            }
+            hasAutoFocusedTab = true
+        } else if (selectedOrderFilter == 1 && !hasActive && hasPending) {
+            // 진행 중인 오더가 없고 대기 오더가 도착한 경우 자동으로 '수락 대기'로 포커스
+            selectedOrderFilter = 0
+        }
+    }
+
+    // ☁️ 실시간 Cloud Firestore 오더 동기화 리스너 + 신규 배차 도착 소리/진동 알림 감지
+    // (Auth 세션 확보 + 에러 시 자동 재연결 + 포그라운드 복귀 시 즉시 재동기화)
+    DisposableEffect(activeGuardName, ordersSyncNonce) {
+        val listener = FirebaseSyncManager.listenToCloudOrders { cloudOrders ->
+            isRefreshingOrders = false
+            applyCloudOrders(cloudOrders)
+        }
         onDispose { listener?.remove() }
+    }
+
+    // 🔄 백그라운드 복귀(ON_RESUME)마다 서버 최신 오더 강제 1회 조회 + 리스너 생존 보장
+    val guardLifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(guardLifecycleOwner, activeGuardName) {
+        if (guardLifecycleOwner == null) {
+            onDispose {}
+        } else {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    FirebaseSyncManager.fetchCloudOrdersOnce { freshOrders ->
+                        applyCloudOrders(freshOrders)
+                    }
+                    ordersSyncNonce += 1
+                }
+            }
+            guardLifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { guardLifecycleOwner.lifecycle.removeObserver(observer) }
+        }
     }
 
     // 💬 진행 중·대기 오더별 보호자 안 읽은 채팅 뱃지 실시간 감시
@@ -1314,6 +1349,32 @@ fun DriverMainDashboardScreen(
                         )
                     }
 
+                    // 🔄 실시간 예약 즉시 새로고침 버튼
+                    Surface(
+                        modifier = Modifier
+                            .clickable(enabled = !isRefreshingOrders) {
+                                isRefreshingOrders = true
+                                FirebaseSyncManager.fetchCloudOrdersOnce { freshOrders ->
+                                    isRefreshingOrders = false
+                                    applyCloudOrders(freshOrders)
+                                    Toast.makeText(context, "🔄 최신 예약 목록을 동기화했습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                                ordersSyncNonce += 1
+                            }
+                            .padding(end = 4.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Color(0xFFE0F2FE),
+                        border = BorderStroke(1.dp, Color(0xFF7DD3FC))
+                    ) {
+                        Text(
+                            if (isRefreshingOrders) "⏳" else "🔄",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF0369A1),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                        )
+                    }
+
                     // 💰 미정산 완료 실수령액 뱃지
                     Surface(
                         modifier = Modifier
@@ -1376,74 +1437,86 @@ fun DriverMainDashboardScreen(
             }
         }
     ) { paddingValues ->
-        if (currentGuardTab == 0) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-                    .background(Color(0xFFEFE5D5))
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // 🚨 0. 신규 배차 도착 상단 긴급 알림 배너
-                AnimatedVisibility(visible = newlyArrivedOrderBanner != null) {
-                    newlyArrivedOrderBanner?.let { fresh ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
-                            border = BorderStroke(1.5.dp, Color(0xFFDC2626))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .background(Color(0xFFEFE5D5))
+        ) {
+            // 🚨 0. 신규 배차 도착 상단 긴급 알림 배너 (어느 탭에 있든 1초 만에 즉시 표시)
+            AnimatedVisibility(visible = newlyArrivedOrderBanner != null) {
+                newlyArrivedOrderBanner?.let { fresh ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFFEF2F2)),
+                        border = BorderStroke(1.5.dp, Color(0xFFDC2626))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Text("🔔 신규 배차 도착! (${fresh.petName})", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = Color(0xFFB91C1C))
+                                TextButton(
+                                    onClick = { newlyArrivedOrderBanner = null },
+                                    contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("🔔 신규 배차 도착! (${fresh.petName})", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = Color(0xFFB91C1C))
-                                    TextButton(
-                                        onClick = { newlyArrivedOrderBanner = null },
-                                        contentPadding = PaddingValues(0.dp)
-                                    ) {
-                                        Text("닫기", fontSize = 11.sp, color = Color(0xFF64748B))
-                                    }
+                                    Text("닫기", fontSize = 11.sp, color = Color(0xFF64748B))
                                 }
-                                Text("🏥 ${fresh.hospitalName} · ⏰ ${fresh.time}", fontSize = 12.sp, color = Color(0xFF1E293B), fontWeight = FontWeight.SemiBold)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        enabled = acceptingOrderId == null,
-                                        onClick = { acceptOrderAtomically(fresh) },
-                                        modifier = Modifier.weight(1.2f),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(vertical = 6.dp)
-                                    ) {
-                                        Text(
-                                            if (acceptingOrderId == fresh.id) "⏳ 수락 중..." else "✅ 즉시 배차 수락",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            selectedOrderFilter = 0
-                                            newlyArrivedOrderBanner = null
-                                        },
-                                        modifier = Modifier.weight(0.8f),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(vertical = 6.dp)
-                                    ) {
-                                        Text("대기목록 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
-                                    }
+                            }
+                            Text("🏥 ${fresh.hospitalName} · ⏰ ${fresh.time}", fontSize = 12.sp, color = Color(0xFF1E293B), fontWeight = FontWeight.SemiBold)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    enabled = acceptingOrderId == null,
+                                    onClick = {
+                                        currentGuardTab = 0
+                                        acceptOrderAtomically(fresh)
+                                    },
+                                    modifier = Modifier.weight(1.2f),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        if (acceptingOrderId == fresh.id) "⏳ 수락 중..." else "✅ 즉시 배차 수락",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        currentGuardTab = 0
+                                        selectedOrderFilter = 0
+                                        newlyArrivedOrderBanner = null
+                                    },
+                                    modifier = Modifier.weight(0.8f),
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(vertical = 6.dp)
+                                ) {
+                                    Text("대기목록 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            if (currentGuardTab == 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
 
                 // 1. 🟢 출근/운행 가능 ON·OFF + 절전 GPS 상태 + 차량 안전 체크리스트
                 Card(
@@ -2343,42 +2416,43 @@ fun DriverMainDashboardScreen(
                     }
                 }
             }
-        } else if (currentGuardTab == 1) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                GuardMapScreen(
-                    guardName = activeGuardName,
-                    guardLat = liveLat,
-                    guardLng = liveLng
-                )
-            }
-        } else if (currentGuardTab == 2) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues)
-            ) {
-                GuardMyPageTabScreen(
-                    guardName = activeGuardName,
-                    carPlate = activeCarPlate,
-                    driverOrders = driverOrders,
-                    guardDocId = activeGuardId,
-                    adminNetOverride = activeGuardProfile.netEarningsOverride,
-                    cloudBankAccount = activeGuardProfile.bankAccount,
-                    onOrdersSettledLocally = { settledIds, reqId ->
-                        settledIds.forEach { oid ->
-                            val idx = driverOrders.indexOfFirst { it.id == oid }
-                            if (idx != -1) {
-                                driverOrders[idx] = driverOrders[idx].copy(isSettled = true, settledRequestId = reqId)
+            } else if (currentGuardTab == 1) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    GuardMapScreen(
+                        guardName = activeGuardName,
+                        guardLat = liveLat,
+                        guardLng = liveLng
+                    )
+                }
+            } else if (currentGuardTab == 2) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    GuardMyPageTabScreen(
+                        guardName = activeGuardName,
+                        carPlate = activeCarPlate,
+                        driverOrders = driverOrders,
+                        guardDocId = activeGuardId,
+                        adminNetOverride = activeGuardProfile.netEarningsOverride,
+                        cloudBankAccount = activeGuardProfile.bankAccount,
+                        onOrdersSettledLocally = { settledIds, reqId ->
+                            settledIds.forEach { oid ->
+                                val idx = driverOrders.indexOfFirst { it.id == oid }
+                                if (idx != -1) {
+                                    driverOrders[idx] = driverOrders[idx].copy(isSettled = true, settledRequestId = reqId)
+                                }
                             }
-                        }
-                        PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
-                    },
-                    onLogout = onLogout
-                )
+                            PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+                        },
+                        onLogout = onLogout
+                    )
+                }
             }
         }
     }

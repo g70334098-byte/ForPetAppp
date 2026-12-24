@@ -104,7 +104,7 @@ object YouTubeStreamHelper {
             // 1) YouTube Channel ID (?channel=UC... or /channel/UC... or raw UC...)
             val channelId = extractYouTubeChannelId(raw)
             if (channelId != null) {
-                val embed = "https://www.youtube.com/embed/live_stream?channel=$channelId&autoplay=1&playsinline=1&rel=0&modestbranding=1"
+                val embed = "https://www.youtube.com/embed/live_stream?channel=$channelId&autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=$EMBED_BASE_ORIGIN"
                 val watch = "https://www.youtube.com/channel/$channelId/live"
                 return ResolvedStreamPlayback(
                     kind = StreamSourceKind.YOUTUBE_CHANNEL_LIVE,
@@ -117,7 +117,7 @@ object YouTubeStreamHelper {
             // 2) YouTube Video / Live ID
             val videoId = extractYouTubeVideoId(raw)
             if (videoId != null) {
-                val embed = "https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0&modestbranding=1"
+                val embed = "https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=$EMBED_BASE_ORIGIN"
                 val watch = "https://www.youtube.com/watch?v=$videoId"
                 return ResolvedStreamPlayback(
                     kind = StreamSourceKind.YOUTUBE_VIDEO,
@@ -221,12 +221,23 @@ object YouTubeStreamHelper {
               <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; }
                 html, body { width: 100%; height: 100%; background: #000000; overflow: hidden; }
-                iframe { width: 100%; height: 100%; border: none; display: block; }
+                iframe {
+                  position: fixed;
+                  top: 0;
+                  left: 0;
+                  width: 100vw;
+                  height: 100vh;
+                  border: 0;
+                  display: block;
+                  background: #000000;
+                }
               </style>
             </head>
             <body>
               <iframe
+                id="baldong-yt-player"
                 src="$safeUrl"
+                frameborder="0"
                 referrerpolicy="strict-origin-when-cross-origin"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
                 allowfullscreen>

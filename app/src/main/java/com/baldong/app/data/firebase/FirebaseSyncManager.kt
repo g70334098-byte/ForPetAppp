@@ -1024,100 +1024,165 @@ object FirebaseSyncManager {
         }
     }
 
+    private fun parseOrderDocument(doc: com.google.firebase.firestore.DocumentSnapshot): BookingItem? {
+        return try {
+            BookingItem(
+                id = doc.getString("id") ?: doc.id,
+                userId = doc.getString("userId") ?: "",
+                userEmail = doc.getString("userEmail") ?: "",
+                serviceTrim = doc.getString("serviceTrim") ?: "📅 예약 진료 (예약 O)",
+                serviceType = doc.getString("serviceType") ?: "병원 진료 동행",
+                species = doc.getString("species") ?: "강아지",
+                petName = doc.getString("petName") ?: "아이",
+                ownerName = doc.getString("ownerName") ?: "보호자",
+                ownerPhone = doc.getString("ownerPhone") ?: "",
+                pickupAddress = doc.getString("pickupAddress") ?: "",
+                hospitalName = doc.getString("hospitalName") ?: "동물병원",
+                time = doc.getString("time") ?: "",
+                status = doc.getString("status") ?: "예약 확정",
+                vehicleInfo = doc.getString("vehicleInfo") ?: "발동 케어카",
+                symptomNote = doc.getString("symptomNote") ?: "",
+                estimatedPrice = doc.getString("estimatedPrice") ?: "33,000원",
+                waitingPackageHours = (doc.getLong("waitingPackageHours") ?: 0L).toInt(),
+                isCompleted = doc.getBoolean("isCompleted") ?: false,
+                doctorNote = doc.getString("doctorNote") ?: "",
+                prescription = doc.getString("prescription") ?: "",
+                receiptImageUri = doc.getString("receiptImageUri"),
+                clinicalNoteImageUri = doc.getString("clinicalNoteImageUri"),
+                prescriptionImageUri = doc.getString("prescriptionImageUri"),
+                bodycamPhotoUri = doc.getString("bodycamPhotoUri"),
+                bodycamLiveUrl = doc.getString("bodycamLiveUrl"),
+                returnPhotoUri = doc.getString("returnPhotoUri"),
+                pickupPhotoUri = doc.getString("pickupPhotoUri")?.ifBlank { null },
+                extraReceiptImageUris = (doc.get("extraReceiptImageUris") as? List<*>)
+                    ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                    ?: emptyList(),
+                extraPrescriptionImageUris = (doc.get("extraPrescriptionImageUris") as? List<*>)
+                    ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
+                    ?: emptyList(),
+                guardRating = (doc.get("guardRating") as? Number)?.toInt() ?: doc.getString("guardRating")?.toIntOrNull() ?: 0,
+                guardReview = doc.getString("guardReview") ?: "",
+                protectorGuardRating = (doc.get("protectorGuardRating") as? Number)?.toInt() ?: doc.getString("protectorGuardRating")?.toIntOrNull() ?: 5,
+                protectorGuardReview = doc.getString("protectorGuardReview") ?: "",
+                petCareNote = doc.getString("petCareNote") ?: "",
+                doorlockPhotoUri = doc.getString("doorlockPhotoUri"),
+                encryptedDoorlock = doc.getString("encryptedDoorlock"),
+                doorlockPurged = doc.getBoolean("doorlockPurged") ?: false,
+                usedPoints = (doc.get("usedPoints") as? Number)?.toInt() ?: doc.getString("usedPoints")?.toIntOrNull() ?: 0,
+                couponId = doc.getString("couponId"),
+                multiPetDiscountAmount = (doc.get("multiPetDiscountAmount") as? Number)?.toInt() ?: doc.getString("multiPetDiscountAmount")?.toIntOrNull() ?: 0,
+                selectedPetList = doc.getString("selectedPetList"),
+                familyPhone = doc.getString("familyPhone") ?: "",
+                petTags = doc.getString("petTags") ?: "",
+                vetQuestions = doc.getString("vetQuestions") ?: "",
+                vetAnswers = doc.getString("vetAnswers") ?: "",
+                dispatchStatus = doc.getString("dispatchStatus") ?: "배차 대기",
+                assignedGuardName = doc.getString("assignedGuardName") ?: "",
+                dispatchRejectReason = doc.getString("dispatchRejectReason") ?: "",
+                trackingToken = doc.getString("trackingToken") ?: "",
+                hospitalArrivedAt = (doc.get("hospitalArrivedAt") as? Number)?.toLong() ?: 0L,
+                extraWaitingMinutes = (doc.get("extraWaitingMinutes") as? Number)?.toInt() ?: 0,
+                isSettled = doc.getBoolean("isSettled") ?: false,
+                settledRequestId = doc.getString("settledRequestId") ?: "",
+                createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: (doc.get("updatedAt") as? Number)?.toLong() ?: 0L,
+                estimatedRoundTripKm = (doc.get("estimatedRoundTripKm") as? Number)?.toDouble() ?: 0.0,
+                distanceSurcharge = (doc.get("distanceSurcharge") as? Number)?.toInt() ?: 0,
+                proxyConsentAgreed = doc.getBoolean("proxyConsentAgreed") ?: false,
+                vetFeeApprovalLimit = doc.getString("vetFeeApprovalLimit") ?: "",
+                proxySignatureDataUrl = doc.getString("proxySignatureDataUrl") ?: "",
+                proxySignedAt = (doc.get("proxySignedAt") as? Number)?.toLong() ?: 0L,
+                pickupSafetyChecklist = doc.getString("pickupSafetyChecklist") ?: "",
+                pickupSafetyNote = doc.getString("pickupSafetyNote") ?: "",
+                pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     /**
      * 4. Cloud Firestore의 전체 오더 목록 실시간 스냅샷 리스너
+     * - 반드시 Firebase Auth 세션을 확보한 뒤 리스너를 부착하여 콜드 스타트/자동 로그인 시 PERMISSION_DENIED로 리스너가 죽는 현상 방지
+     * - 네트워크 순단이나 인증 갱신으로 에러 발생 시 지수 백오프로 자동 재연결
      */
     fun listenToCloudOrders(onOrdersUpdated: (List<BookingItem>) -> Unit): ListenerRegistration? {
-        return try {
-            firestore.collection(ORDERS_COLLECTION)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.w(TAG, "Listen failed: ${error.message}")
-                        return@addSnapshotListener
-                    }
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var disposed = false
+        var activeRegistration: ListenerRegistration? = null
+        var retryAttempt = 0
+        var pendingRetryRunnable: Runnable? = null
 
-                    if (snapshot != null) {
-                        val list = snapshot.documents.mapNotNull { doc ->
-                            try {
-                                BookingItem(
-                                    id = doc.getString("id") ?: doc.id,
-                                    userId = doc.getString("userId") ?: "",
-                                    userEmail = doc.getString("userEmail") ?: "",
-                                    serviceTrim = doc.getString("serviceTrim") ?: "📅 예약 진료 (예약 O)",
-                                    serviceType = doc.getString("serviceType") ?: "병원 진료 동행",
-                                    species = doc.getString("species") ?: "강아지",
-                                    petName = doc.getString("petName") ?: "아이",
-                                    ownerName = doc.getString("ownerName") ?: "보호자",
-                                    ownerPhone = doc.getString("ownerPhone") ?: "",
-                                    pickupAddress = doc.getString("pickupAddress") ?: "",
-                                    hospitalName = doc.getString("hospitalName") ?: "동물병원",
-                                    time = doc.getString("time") ?: "",
-                                    status = doc.getString("status") ?: "예약 확정",
-                                    vehicleInfo = doc.getString("vehicleInfo") ?: "발동 케어카",
-                                    symptomNote = doc.getString("symptomNote") ?: "",
-                                    estimatedPrice = doc.getString("estimatedPrice") ?: "33,000원",
-                                    waitingPackageHours = (doc.getLong("waitingPackageHours") ?: 0L).toInt(),
-                                    isCompleted = doc.getBoolean("isCompleted") ?: false,
-                                    doctorNote = doc.getString("doctorNote") ?: "",
-                                    prescription = doc.getString("prescription") ?: "",
-                                    receiptImageUri = doc.getString("receiptImageUri"),
-                                    clinicalNoteImageUri = doc.getString("clinicalNoteImageUri"),
-                                    prescriptionImageUri = doc.getString("prescriptionImageUri"),
-                                    bodycamPhotoUri = doc.getString("bodycamPhotoUri"),
-                                    bodycamLiveUrl = doc.getString("bodycamLiveUrl"),
-                                    returnPhotoUri = doc.getString("returnPhotoUri"),
-                                    pickupPhotoUri = doc.getString("pickupPhotoUri")?.ifBlank { null },
-                                    extraReceiptImageUris = (doc.get("extraReceiptImageUris") as? List<*>)
-                                        ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
-                                        ?: emptyList(),
-                                    extraPrescriptionImageUris = (doc.get("extraPrescriptionImageUris") as? List<*>)
-                                        ?.mapNotNull { it?.toString()?.takeIf { s -> s.isNotBlank() } }
-                                        ?: emptyList(),
-                                    guardRating = (doc.get("guardRating") as? Number)?.toInt() ?: doc.getString("guardRating")?.toIntOrNull() ?: 0,
-                                    guardReview = doc.getString("guardReview") ?: "",
-                                    protectorGuardRating = (doc.get("protectorGuardRating") as? Number)?.toInt() ?: doc.getString("protectorGuardRating")?.toIntOrNull() ?: 5,
-                                    protectorGuardReview = doc.getString("protectorGuardReview") ?: "",
-                                    petCareNote = doc.getString("petCareNote") ?: "",
-                                    doorlockPhotoUri = doc.getString("doorlockPhotoUri"),
-                                    encryptedDoorlock = doc.getString("encryptedDoorlock"),
-                                    doorlockPurged = doc.getBoolean("doorlockPurged") ?: false,
-                                    usedPoints = (doc.get("usedPoints") as? Number)?.toInt() ?: doc.getString("usedPoints")?.toIntOrNull() ?: 0,
-                                    couponId = doc.getString("couponId"),
-                                    multiPetDiscountAmount = (doc.get("multiPetDiscountAmount") as? Number)?.toInt() ?: doc.getString("multiPetDiscountAmount")?.toIntOrNull() ?: 0,
-                                    selectedPetList = doc.getString("selectedPetList"),
-                                    familyPhone = doc.getString("familyPhone") ?: "",
-                                    petTags = doc.getString("petTags") ?: "",
-                                    vetQuestions = doc.getString("vetQuestions") ?: "",
-                                    vetAnswers = doc.getString("vetAnswers") ?: "",
-                                    dispatchStatus = doc.getString("dispatchStatus") ?: "배차 대기",
-                                    assignedGuardName = doc.getString("assignedGuardName") ?: "",
-                                    dispatchRejectReason = doc.getString("dispatchRejectReason") ?: "",
-                                    trackingToken = doc.getString("trackingToken") ?: "",
-                                    hospitalArrivedAt = (doc.get("hospitalArrivedAt") as? Number)?.toLong() ?: 0L,
-                                    extraWaitingMinutes = (doc.get("extraWaitingMinutes") as? Number)?.toInt() ?: 0,
-                                    isSettled = doc.getBoolean("isSettled") ?: false,
-                                    settledRequestId = doc.getString("settledRequestId") ?: "",
-                                    createdAt = (doc.get("createdAt") as? Number)?.toLong() ?: (doc.get("updatedAt") as? Number)?.toLong() ?: 0L,
-                                    estimatedRoundTripKm = (doc.get("estimatedRoundTripKm") as? Number)?.toDouble() ?: 0.0,
-                                    distanceSurcharge = (doc.get("distanceSurcharge") as? Number)?.toInt() ?: 0,
-                                    proxyConsentAgreed = doc.getBoolean("proxyConsentAgreed") ?: false,
-                                    vetFeeApprovalLimit = doc.getString("vetFeeApprovalLimit") ?: "",
-                                    proxySignatureDataUrl = doc.getString("proxySignatureDataUrl") ?: "",
-                                    proxySignedAt = (doc.get("proxySignedAt") as? Number)?.toLong() ?: 0L,
-                                    pickupSafetyChecklist = doc.getString("pickupSafetyChecklist") ?: "",
-                                    pickupSafetyNote = doc.getString("pickupSafetyNote") ?: "",
-                                    pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L
-                                )
-                            } catch (_: Exception) {
-                                null
+        fun attachListener() {
+            if (disposed) return
+            ensureFirebaseAuthSession {
+                if (disposed) return@ensureFirebaseAuthSession
+                try {
+                    activeRegistration?.remove()
+                    activeRegistration = firestore.collection(ORDERS_COLLECTION)
+                        .addSnapshotListener { snapshot, error ->
+                            if (disposed) return@addSnapshotListener
+                            if (error != null) {
+                                Log.w(TAG, "listenToCloudOrders failed (attempt=$retryAttempt): ${error.message}")
+                                activeRegistration?.remove()
+                                activeRegistration = null
+                                retryAttempt += 1
+                                val backoffMs = (2_000L * retryAttempt.coerceAtMost(6)).coerceAtMost(12_000L)
+                                pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                                val retryTask = Runnable { attachListener() }
+                                pendingRetryRunnable = retryTask
+                                mainHandler.postDelayed(retryTask, backoffMs)
+                                return@addSnapshotListener
+                            }
+
+                            if (snapshot != null) {
+                                retryAttempt = 0
+                                val list = snapshot.documents.mapNotNull { parseOrderDocument(it) }
+                                mainHandler.post {
+                                    if (!disposed) onOrdersUpdated(list)
+                                }
                             }
                         }
-                        onOrdersUpdated(list)
-                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "listenToCloudOrders error: ${e.message}")
                 }
-        } catch (e: Exception) {
-            Log.e(TAG, "listenToCloudOrders error: ${e.message}")
-            null
+            }
+        }
+
+        attachListener()
+
+        return ListenerRegistration {
+            disposed = true
+            pendingRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+            pendingRetryRunnable = null
+            activeRegistration?.remove()
+            activeRegistration = null
+        }
+    }
+
+    /**
+     * 4-1. 포그라운드 복귀 / 수동 새로고침용 Cloud Firestore 최신 오더 단건 서버 동기화
+     */
+    fun fetchCloudOrdersOnce(onOrdersLoaded: (List<BookingItem>) -> Unit) {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        ensureFirebaseAuthSession {
+            try {
+                firestore.collection(ORDERS_COLLECTION)
+                    .get(com.google.firebase.firestore.Source.SERVER)
+                    .addOnSuccessListener { snapshot ->
+                        val list = snapshot.documents.mapNotNull { parseOrderDocument(it) }
+                        mainHandler.post { onOrdersLoaded(list) }
+                    }
+                    .addOnFailureListener {
+                        firestore.collection(ORDERS_COLLECTION)
+                            .get()
+                            .addOnSuccessListener { fallbackSnap ->
+                                val list = fallbackSnap.documents.mapNotNull { parseOrderDocument(it) }
+                                mainHandler.post { onOrdersLoaded(list) }
+                            }
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "fetchCloudOrdersOnce error: ${e.message}")
+            }
         }
     }
 

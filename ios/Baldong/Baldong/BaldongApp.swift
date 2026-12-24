@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct BaldongApp: App {
     @StateObject private var store = BaldongAppStore()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -11,6 +12,11 @@ struct BaldongApp: App {
                 .tint(BaldongTheme.accentSky)
                 .preferredColorScheme(.light)
                 .dynamicTypeSize(store.isLargeFontMode ? .xLarge : .medium)
+                .onChange(of: scenePhase) { newPhase in
+                    if newPhase == .active {
+                        store.refreshRealtimeOrders(forceServerFetch: true)
+                    }
+                }
         }
     }
 }

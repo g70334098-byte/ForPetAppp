@@ -1424,7 +1424,8 @@ fun BookingHistoryScreen(
     }
 
     showBodycamForBooking?.let { booking ->
-        BodycamStreamDialog(booking = booking, onDismiss = { showBodycamForBooking = null })
+        val liveBooking = bookingList.firstOrNull { it.id == booking.id } ?: booking
+        BodycamStreamDialog(booking = liveBooking, onDismiss = { showBodycamForBooking = null })
     }
 
     showTimelineForBooking?.let { booking ->

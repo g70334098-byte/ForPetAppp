@@ -107,7 +107,7 @@ enum YouTubeStreamHelper {
         if let channelId = extractYouTubeChannelId(raw) {
             return ResolvedStreamPlayback(
                 kind: .youtubeChannelLive,
-                embedUrl: "https://www.youtube.com/embed/live_stream?channel=\(channelId)&autoplay=1&playsinline=1&rel=0&modestbranding=1",
+                embedUrl: "https://www.youtube.com/embed/live_stream?channel=\(channelId)&autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(embedBaseOrigin)",
                 externalWatchUrl: "https://www.youtube.com/channel/\(channelId)/live",
                 displayLabel: "YouTube 실시간 채널 라이브"
             )
@@ -117,7 +117,7 @@ enum YouTubeStreamHelper {
         if let videoId = extractYouTubeVideoId(raw) {
             return ResolvedStreamPlayback(
                 kind: .youtubeVideo,
-                embedUrl: "https://www.youtube.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0&modestbranding=1",
+                embedUrl: "https://www.youtube.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(embedBaseOrigin)",
                 externalWatchUrl: "https://www.youtube.com/watch?v=\(videoId)",
                 displayLabel: "YouTube 바디캠 라이브"
             )
@@ -192,12 +192,23 @@ enum YouTubeStreamHelper {
           <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
             html, body { width: 100%; height: 100%; background: #000000; overflow: hidden; }
-            iframe { width: 100%; height: 100%; border: none; display: block; }
+            iframe {
+              position: fixed;
+              top: 0;
+              left: 0;
+              width: 100vw;
+              height: 100vh;
+              border: 0;
+              display: block;
+              background: #000000;
+            }
           </style>
         </head>
         <body>
           <iframe
+            id="baldong-yt-player"
             src="\(safeUrl)"
+            frameborder="0"
             referrerpolicy="strict-origin-when-cross-origin"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
             allowfullscreen>

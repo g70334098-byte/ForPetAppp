@@ -583,215 +583,320 @@ fun LiveGpsMapDialog(
     )
 }
 
-// 1번: 📹 실시간 바디캠 라이브 스트리밍 & 차내 안심 상태 다이얼로그 (고화질 관제 & 오디오 인터콤)
+@Composable
+private fun BodycamLiveClockOverlay(
+    isLive: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var currentMillisTime by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.KOREAN)
+        while (true) {
+            currentMillisTime = sdf.format(java.util.Date())
+            kotlinx.coroutines.delay(1000L)
+        }
+    }
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(4.dp),
+        color = Color.Black.copy(alpha = 0.65f)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                if (isLive) "● LIVE" else "● STANDBY",
+                fontSize = 9.sp,
+                color = if (isLive) Color(0xFFEF4444) else Color(0xFFF59E0B),
+                fontWeight = FontWeight.Bold
+            )
+            Text(currentMillisTime, fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+// 1번: 📹 실시간 바디캠 라이브 스트리밍 & 차내 안심 상태 다이얼로그 (인앱 YouTube 영상 + 소리 정상 송출)
 @Composable
 fun BodycamStreamDialog(
     booking: BookingItem,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var isMuted by remember { mutableStateOf(false) }
-    var currentMillisTime by remember { mutableStateOf("") }
-    val audioLevels = remember { mutableStateListOf(14, 28, 20, 35, 18, 30, 22) }
+    var reloadNonce by remember { mutableIntStateOf(0) }
 
-    // 실시간 타임스탬프 및 오디오 파형 시뮬레이션 루프 (CPU/프레임 드랍 최적화: 500ms 주기)
-    LaunchedEffect(Unit) {
-        val sdf = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.KOREAN)
-        while (true) {
-            currentMillisTime = sdf.format(java.util.Date())
-            if (!isMuted) {
-                for (i in audioLevels.indices) {
-                    audioLevels[i] = (10..38).random()
-                }
-            } else {
-                for (i in audioLevels.indices) {
-                    audioLevels[i] = 4
-                }
-            }
-            kotlinx.coroutines.delay(500L)
+    val bodycamBmp = remember(booking.bodycamPhotoUri) {
+        booking.bodycamPhotoUri?.takeIf { it.isNotBlank() }?.let { uriStr ->
+            FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
         }
     }
+    val resolvedStream = remember(booking.bodycamLiveUrl) {
+        com.baldong.app.streaming.YouTubeStreamHelper.resolvePlayback(booking.bodycamLiveUrl)
+    }
 
-    AlertDialog(
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.fillMaxWidth(0.95f),
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = Color(0xFFEF4444)
-                    ) {
-                        Text("LIVE 🔴", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                    }
-                    Text("발동 케어카 바디캠 실시간 현장 관제", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                }
-            }
-        },
-        text = {
-            val bodycamBmp = remember(booking.bodycamPhotoUri) {
-                booking.bodycamPhotoUri?.takeIf { it.isNotBlank() }?.let { uriStr ->
-                    FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
-                }
-            }
-            val resolvedStream = remember(booking.bodycamLiveUrl) {
-                com.baldong.app.streaming.YouTubeStreamHelper.resolvePlayback(booking.bodycamLiveUrl)
-            }
-
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = true
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.95f)
+                .wrapContentHeight(),
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            tonalElevation = 6.dp
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // 1. 바디캠 실시간 비디오 화면 (YouTube RTMPS 라이브 임베드 / 대기 안내)
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF0F172A),
-                    border = BorderStroke(1.dp, Color(0xFF0284C7))
+                // 상단 타이틀 바
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        if (resolvedStream.embedUrl.isNotBlank()) {
-                            val iframeHtml = remember(resolvedStream.embedUrl) {
-                                com.baldong.app.streaming.YouTubeStreamHelper.buildEmbedIframeHtml(resolvedStream.embedUrl)
-                            }
-
-                            var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
-                            var loadedUrl by remember { mutableStateOf("") }
-                            DisposableEffect(Unit) {
-                                onDispose {
-                                    try {
-                                        bodycamWebViewRef?.apply {
-                                            stopLoading()
-                                            loadUrl("about:blank")
-                                            clearHistory()
-                                            removeAllViews()
-                                            destroy()
-                                        }
-                                        bodycamWebViewRef = null
-                                    } catch (_: Exception) {}
-                                }
-                            }
-
-                            AndroidView(
-                                factory = { ctx ->
-                                    android.webkit.WebView(ctx).apply {
-                                        setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
-                                        settings.javaScriptEnabled = true
-                                        settings.domStorageEnabled = true
-                                        settings.databaseEnabled = true
-                                        settings.allowFileAccess = false
-                                        settings.allowContentAccess = false
-                                        settings.mediaPlaybackRequiresUserGesture = false
-                                        webChromeClient = android.webkit.WebChromeClient()
-                                        webViewClient = object : android.webkit.WebViewClient() {
-                                            override fun shouldOverrideUrlLoading(view: android.webkit.WebView?, request: android.webkit.WebResourceRequest?): Boolean {
-                                                return false
-                                            }
-                                        }
-                                        loadDataWithBaseURL(
-                                            com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
-                                            iframeHtml,
-                                            "text/html",
-                                            "UTF-8",
-                                            null
-                                        )
-                                        loadedUrl = resolvedStream.embedUrl
-                                        bodycamWebViewRef = this
-                                    }
-                                },
-                                update = { webView ->
-                                    if (loadedUrl != resolvedStream.embedUrl) {
-                                        webView.loadDataWithBaseURL(
-                                            com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
-                                            iframeHtml,
-                                            "text/html",
-                                            "UTF-8",
-                                            null
-                                        )
-                                        loadedUrl = resolvedStream.embedUrl
-                                    }
-                                },
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            // 아직 가드가 유튜브 바디캠 송출을 시작하기 전 대기 상태
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.Center,
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text("📹", fontSize = 44.sp)
-                                Spacer(Modifier.height(10.dp))
-                                Text(
-                                    "YouTube 바디캠 송출 대기 중",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    fontSize = 15.sp
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    "담당 가드가 픽업 후 앱에서 유튜브 바디캠 송출을 시작하면\n이 화면에서 실시간 영상이 자동으로 재생됩니다.",
-                                    color = Color(0xFF94A3B8),
-                                    fontSize = 11.5.sp,
-                                    textAlign = TextAlign.Center,
-                                    lineHeight = 17.sp
-                                )
-                            }
-                        }
-
-                        // 상단 좌측: REC 배너 및 밀리초 타임스탬프
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(8.dp)
-                                .align(Alignment.TopStart),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(4.dp),
+                            color = Color(0xFFEF4444)
                         ) {
-                            Surface(shape = RoundedCornerShape(4.dp), color = Color.Black.copy(alpha = 0.65f)) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Text(
-                                        if (resolvedStream.embedUrl.isNotBlank()) "● LIVE" else "● STANDBY",
-                                        fontSize = 9.sp,
-                                        color = if (resolvedStream.embedUrl.isNotBlank()) Color(0xFFEF4444) else Color(0xFFF59E0B),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(currentMillisTime, fontSize = 9.sp, color = Color.White, fontWeight = FontWeight.Medium)
-                                }
-                            }
+                            Text(
+                                "LIVE 🔴",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
+                        Text("발동 케어카 바디캠 실시간 관제", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF0F172A))
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("닫기", fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                     }
                 }
 
-                // 2. 실시간 조작 버튼: 캡처 저장 & 유튜브 앱/브라우저 크게 보기
+                // 1. 바디캠 실시간 비디오 화면
+                // ⚠️ 중요: WebView 위에 RoundedCornerShape clip / LAYER_TYPE_HARDWARE를 씌우면
+                // Chromium 하드웨어 비디오 서피스 합성이 깨져 '소리만 나고 영상이 검은 화면'이 발생하므로
+                // 클리핑 없는 순수 Box + 기본 LAYER_TYPE_NONE 으로 렌더링합니다.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp)
+                        .background(Color.Black)
+                ) {
+                    if (resolvedStream.embedUrl.isNotBlank()) {
+                        val iframeHtml = remember(resolvedStream.embedUrl) {
+                            com.baldong.app.streaming.YouTubeStreamHelper.buildEmbedIframeHtml(resolvedStream.embedUrl)
+                        }
+                        var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+                        var loadedKey by remember { mutableStateOf("") }
+                        val targetKey = "${resolvedStream.embedUrl}#$reloadNonce"
+
+                        var customFullscreenView by remember { mutableStateOf<android.view.View?>(null) }
+                        var customViewCallback by remember { mutableStateOf<android.webkit.WebChromeClient.CustomViewCallback?>(null) }
+
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                try {
+                                    customFullscreenView?.let { fsView ->
+                                        (fsView.parent as? android.view.ViewGroup)?.removeView(fsView)
+                                    }
+                                    customViewCallback?.onCustomViewHidden()
+                                    customFullscreenView = null
+                                    customViewCallback = null
+                                } catch (_: Exception) {}
+                                try {
+                                    bodycamWebViewRef?.apply {
+                                        onPause()
+                                        stopLoading()
+                                        loadUrl("about:blank")
+                                        clearHistory()
+                                        removeAllViews()
+                                        destroy()
+                                    }
+                                    bodycamWebViewRef = null
+                                } catch (_: Exception) {}
+                            }
+                        }
+
+                        AndroidView(
+                            factory = { ctx ->
+                                android.webkit.WebView(ctx).apply {
+                                    layoutParams = android.view.ViewGroup.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
+                                    setBackgroundColor(android.graphics.Color.BLACK)
+                                    // 하드웨어 비디오 디코더 서피스가 정상 합성되도록 기본 LAYER_TYPE_NONE 유지
+                                    setLayerType(android.view.View.LAYER_TYPE_NONE, null)
+
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.databaseEnabled = true
+                                    settings.loadWithOverviewMode = true
+                                    settings.useWideViewPort = true
+                                    settings.allowFileAccess = false
+                                    settings.allowContentAccess = false
+                                    settings.mediaPlaybackRequiresUserGesture = false
+                                    settings.javaScriptCanOpenWindowsAutomatically = true
+                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+
+                                    try {
+                                        val cookieManager = android.webkit.CookieManager.getInstance()
+                                        cookieManager.setAcceptCookie(true)
+                                        cookieManager.setAcceptThirdPartyCookies(this, true)
+                                    } catch (_: Exception) {}
+
+                                    webChromeClient = object : android.webkit.WebChromeClient() {
+                                        override fun getDefaultVideoPoster(): android.graphics.Bitmap {
+                                            return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
+                                        }
+
+                                        override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
+                                            val activity = ctx as? Activity
+                                            val decor = activity?.window?.decorView as? android.widget.FrameLayout
+                                            if (view != null && decor != null) {
+                                                customFullscreenView?.let { prev ->
+                                                    (prev.parent as? android.view.ViewGroup)?.removeView(prev)
+                                                }
+                                                customFullscreenView = view
+                                                customViewCallback = callback
+                                                decor.addView(
+                                                    view,
+                                                    android.widget.FrameLayout.LayoutParams(
+                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                                                    )
+                                                )
+                                            } else {
+                                                callback?.onCustomViewHidden()
+                                            }
+                                        }
+
+                                        override fun onHideCustomView() {
+                                            try {
+                                                customFullscreenView?.let { fsView ->
+                                                    (fsView.parent as? android.view.ViewGroup)?.removeView(fsView)
+                                                }
+                                                customViewCallback?.onCustomViewHidden()
+                                            } catch (_: Exception) {}
+                                            customFullscreenView = null
+                                            customViewCallback = null
+                                        }
+                                    }
+
+                                    webViewClient = object : android.webkit.WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(
+                                            view: android.webkit.WebView?,
+                                            request: android.webkit.WebResourceRequest?
+                                        ): Boolean {
+                                            return false
+                                        }
+                                    }
+
+                                    onResume()
+                                    loadDataWithBaseURL(
+                                        com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
+                                        iframeHtml,
+                                        "text/html",
+                                        "UTF-8",
+                                        null
+                                    )
+                                    loadedKey = targetKey
+                                    bodycamWebViewRef = this
+                                }
+                            },
+                            update = { webView ->
+                                if (loadedKey != targetKey) {
+                                    webView.onResume()
+                                    webView.loadDataWithBaseURL(
+                                        com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
+                                        iframeHtml,
+                                        "text/html",
+                                        "UTF-8",
+                                        null
+                                    )
+                                    loadedKey = targetKey
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        // 아직 가드가 유튜브 바디캠 송출을 시작하기 전 대기 상태
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color(0xFF0F172A))
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("📹", fontSize = 44.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "YouTube 바디캠 송출 대기 중",
+                                color = Color.White,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "담당 가드가 픽업 후 앱에서 유튜브 바디캠 송출을 시작하면\n이 화면에서 실시간 영상이 자동으로 재생됩니다.",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 11.5.sp,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 17.sp
+                            )
+                        }
+                    }
+
+                    // 상단 좌측: REC 배너 및 실시간 시계 (독립 Composable로 분리하여 WebView 재합성 방지)
+                    BodycamLiveClockOverlay(
+                        isLive = resolvedStream.embedUrl.isNotBlank(),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                    )
+                }
+
+                // 2. 실시간 조작 버튼: 영상 새로고침 · 순간 캡처 · 유튜브 크게 보기
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    OutlinedButton(
+                        onClick = { reloadNonce += 1 },
+                        enabled = resolvedStream.embedUrl.isNotBlank(),
+                        modifier = Modifier.weight(0.95f),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
+                    ) {
+                        Text("🔄 새로고침", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+
                     OutlinedButton(
                         onClick = {
                             com.baldong.app.util.ReportShareHelper.saveBodycamSnapshotToGallery(context, booking, bodycamBmp)
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        modifier = Modifier.weight(0.95f),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("📸 순간 캡처", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("📸 캡처", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -809,11 +914,12 @@ fun BodycamStreamDialog(
                             }
                         },
                         enabled = resolvedStream.externalWatchUrl.isNotBlank(),
-                        modifier = Modifier.weight(1.1f),
+                        modifier = Modifier.weight(1.2f),
                         shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
                     ) {
-                        Text("▶ 유튜브 크게 보기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        Text("▶ 유튜브 크게 보기", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -836,16 +942,8 @@ fun BodycamStreamDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-            ) {
-                Text("닫기", fontWeight = FontWeight.Bold)
-            }
         }
-    )
+    }
 }
 
 // 2번: 🔔 실시간 안심 이송 타임라인 & 🗺️ 이동 경로 궤적 리플레이 다이얼로그

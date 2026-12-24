@@ -27,6 +27,8 @@ final class FirebaseSyncService {
     private var sosListener: ListenerRegistration?
     private var adminUsersListener: ListenerRegistration?
     private var settlementRequestsListener: ListenerRegistration?
+    private var ordersRetryWorkItem: DispatchWorkItem?
+    private var ordersRetryAttempt: Int = 0
     #endif
 
     private var isSigningInAnonymously: Bool = false
@@ -92,6 +94,9 @@ final class FirebaseSyncService {
     /// 로그아웃·계정전환 시 모든 Firestore 실시간 리스너 정리 (재로그인 시 PERMISSION_DENIED 고착 방지)
     func detachAllListeners() {
         #if canImport(FirebaseFirestore)
+        ordersRetryWorkItem?.cancel()
+        ordersRetryWorkItem = nil
+        ordersRetryAttempt = 0
         ordersListener?.remove()
         ordersListener = nil
         chatListener?.remove()
@@ -152,88 +157,135 @@ final class FirebaseSyncService {
         #endif
     }
 
-    // MARK: - 1. 오더 실시간 수신 (orders)
+    #if canImport(FirebaseFirestore)
+    private func parseOrderDocument(_ doc: QueryDocumentSnapshot) -> BookingItem {
+        let d = doc.data()
+        let id = (d["id"] as? String) ?? doc.documentID
+        let petName = (d["petName"] as? String) ?? "반려동물"
+        let hospitalName = (d["hospitalName"] as? String) ?? "동물병원"
+        let createdAt = (d["createdAt"] as? Int64)
+            ?? Int64((d["createdAt"] as? Double) ?? 0)
+        let updatedAt = (d["updatedAt"] as? Int64)
+            ?? Int64((d["updatedAt"] as? Double) ?? Double(createdAt))
+        return BookingItem(
+            id: id,
+            userId: (d["userId"] as? String) ?? "",
+            userEmail: (d["userEmail"] as? String) ?? "",
+            serviceTrim: (d["serviceTrim"] as? String) ?? ServiceTrim.reserved.rawValue,
+            serviceType: (d["serviceType"] as? String) ?? "병원 진료 동행",
+            species: (d["species"] as? String) ?? "강아지",
+            petName: petName,
+            ownerName: (d["ownerName"] as? String) ?? "보호자님",
+            ownerPhone: (d["ownerPhone"] as? String) ?? "",
+            pickupAddress: (d["pickupAddress"] as? String) ?? "",
+            hospitalName: hospitalName,
+            time: (d["time"] as? String) ?? "시간 미정",
+            status: (d["status"] as? String) ?? "예약 확정 (배차 대기)",
+            dispatchStatus: (d["dispatchStatus"] as? String) ?? "배차 대기",
+            assignedGuardName: (d["assignedGuardName"] as? String) ?? "",
+            dispatchRejectReason: (d["dispatchRejectReason"] as? String) ?? "",
+            vehicleInfo: (d["vehicleInfo"] as? String) ?? "발동 케어카 (펫전용차)",
+            symptomNote: (d["symptomNote"] as? String) ?? "",
+            estimatedPrice: (d["estimatedPrice"] as? String) ?? "33,000원 (가결제)",
+            waitingPackageHours: (d["waitingPackageHours"] as? Int) ?? 0,
+            isCompleted: (d["isCompleted"] as? Bool) ?? false,
+            doctorNote: (d["doctorNote"] as? String) ?? "",
+            prescription: (d["prescription"] as? String) ?? "",
+            bodycamLiveUrl: (d["bodycamLiveUrl"] as? String) ?? "",
+            usedPoints: (d["usedPoints"] as? Int) ?? 0,
+            couponId: (d["couponId"] as? String) ?? "",
+            multiPetDiscountAmount: (d["multiPetDiscountAmount"] as? Int) ?? 0,
+            selectedPetList: (d["selectedPetList"] as? String) ?? "",
+            familyPhone: (d["familyPhone"] as? String) ?? "",
+            petTags: (d["petTags"] as? String) ?? "",
+            vetQuestions: (d["vetQuestions"] as? String) ?? "",
+            vetAnswers: (d["vetAnswers"] as? String) ?? "",
+            trackingToken: (d["trackingToken"] as? String) ?? "",
+            estimatedRoundTripKm: (d["estimatedRoundTripKm"] as? Double) ?? 0.0,
+            distanceSurcharge: (d["distanceSurcharge"] as? Int) ?? 0,
+            proxyConsentAgreed: (d["proxyConsentAgreed"] as? Bool) ?? false,
+            vetFeeApprovalLimit: (d["vetFeeApprovalLimit"] as? String) ?? "",
+            pickupSafetyChecklist: (d["pickupSafetyChecklist"] as? String) ?? "",
+            pickupSafetyNote: (d["pickupSafetyNote"] as? String) ?? "",
+            cancelReason: (d["cancelReason"] as? String) ?? "",
+            receiptImageUris: {
+                var list = (d["extraReceiptImageUris"] as? [String]) ?? []
+                if let single = d["receiptImageUri"] as? String, !single.isEmpty, !list.contains(single) {
+                    list.insert(single, at: 0)
+                }
+                return Array(list.prefix(10))
+            }(),
+            prescriptionImageUris: {
+                var list = (d["extraPrescriptionImageUris"] as? [String]) ?? []
+                if let single = d["prescriptionImageUri"] as? String, !single.isEmpty, !list.contains(single) {
+                    list.insert(single, at: 0)
+                }
+                return Array(list.prefix(10))
+            }(),
+            handoffSignatureName: (d["handoffSignatureName"] as? String) ?? "",
+            handoffSignedAt: (d["handoffSignedAt"] as? Int64) ?? Int64((d["handoffSignedAt"] as? Int) ?? 0),
+            createdAt: createdAt,
+            updatedAt: updatedAt
+        )
+    }
+    #endif
+
+    // MARK: - 1. 오더 실시간 수신 (orders) — Auth 세션 보장 + 에러 시 자동 재연결
     func listenToOrders(onUpdate: @escaping ([BookingItem]) -> Void) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
+        ordersRetryWorkItem?.cancel()
+        ordersRetryWorkItem = nil
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
             self.ordersListener?.remove()
             self.ordersListener = Firestore.firestore().collection("orders")
-                .addSnapshotListener { snapshot, _ in
+                .addSnapshotListener { [weak self] snapshot, error in
+                    guard let self = self else { return }
+                    if error != nil {
+                        self.ordersListener?.remove()
+                        self.ordersListener = nil
+                        self.ordersRetryAttempt += 1
+                        let delaySec = min(12.0, Double(min(self.ordersRetryAttempt, 6)) * 2.0)
+                        let retryWork = DispatchWorkItem { [weak self] in
+                            self?.listenToOrders(onUpdate: onUpdate)
+                        }
+                        self.ordersRetryWorkItem?.cancel()
+                        self.ordersRetryWorkItem = retryWork
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delaySec, execute: retryWork)
+                        return
+                    }
                     guard let docs = snapshot?.documents else { return }
-                    let items: [BookingItem] = docs.compactMap { doc in
-                        let d = doc.data()
-                        let id = (d["id"] as? String) ?? doc.documentID
-                        let petName = (d["petName"] as? String) ?? "반려동물"
-                        let hospitalName = (d["hospitalName"] as? String) ?? "동물병원"
-                        let createdAt = (d["createdAt"] as? Int64)
-                            ?? Int64((d["createdAt"] as? Double) ?? 0)
-                        let updatedAt = (d["updatedAt"] as? Int64)
-                            ?? Int64((d["updatedAt"] as? Double) ?? Double(createdAt))
-                        return BookingItem(
-                            id: id,
-                            userId: (d["userId"] as? String) ?? "",
-                            userEmail: (d["userEmail"] as? String) ?? "",
-                            serviceTrim: (d["serviceTrim"] as? String) ?? ServiceTrim.reserved.rawValue,
-                            serviceType: (d["serviceType"] as? String) ?? "병원 진료 동행",
-                            species: (d["species"] as? String) ?? "강아지",
-                            petName: petName,
-                            ownerName: (d["ownerName"] as? String) ?? "보호자님",
-                            ownerPhone: (d["ownerPhone"] as? String) ?? "",
-                            pickupAddress: (d["pickupAddress"] as? String) ?? "",
-                            hospitalName: hospitalName,
-                            time: (d["time"] as? String) ?? "시간 미정",
-                            status: (d["status"] as? String) ?? "예약 확정 (배차 대기)",
-                            dispatchStatus: (d["dispatchStatus"] as? String) ?? "배차 대기",
-                            assignedGuardName: (d["assignedGuardName"] as? String) ?? "",
-                            dispatchRejectReason: (d["dispatchRejectReason"] as? String) ?? "",
-                            vehicleInfo: (d["vehicleInfo"] as? String) ?? "발동 케어카 (펫전용차)",
-                            symptomNote: (d["symptomNote"] as? String) ?? "",
-                            estimatedPrice: (d["estimatedPrice"] as? String) ?? "33,000원 (가결제)",
-                            waitingPackageHours: (d["waitingPackageHours"] as? Int) ?? 0,
-                            isCompleted: (d["isCompleted"] as? Bool) ?? false,
-                            doctorNote: (d["doctorNote"] as? String) ?? "",
-                            prescription: (d["prescription"] as? String) ?? "",
-                            bodycamLiveUrl: (d["bodycamLiveUrl"] as? String) ?? "",
-                            usedPoints: (d["usedPoints"] as? Int) ?? 0,
-                            couponId: (d["couponId"] as? String) ?? "",
-                            multiPetDiscountAmount: (d["multiPetDiscountAmount"] as? Int) ?? 0,
-                            selectedPetList: (d["selectedPetList"] as? String) ?? "",
-                            familyPhone: (d["familyPhone"] as? String) ?? "",
-                            petTags: (d["petTags"] as? String) ?? "",
-                            vetQuestions: (d["vetQuestions"] as? String) ?? "",
-                            vetAnswers: (d["vetAnswers"] as? String) ?? "",
-                            trackingToken: (d["trackingToken"] as? String) ?? "",
-                            estimatedRoundTripKm: (d["estimatedRoundTripKm"] as? Double) ?? 0.0,
-                            distanceSurcharge: (d["distanceSurcharge"] as? Int) ?? 0,
-                            proxyConsentAgreed: (d["proxyConsentAgreed"] as? Bool) ?? false,
-                            vetFeeApprovalLimit: (d["vetFeeApprovalLimit"] as? String) ?? "",
-                            pickupSafetyChecklist: (d["pickupSafetyChecklist"] as? String) ?? "",
-                            pickupSafetyNote: (d["pickupSafetyNote"] as? String) ?? "",
-                            cancelReason: (d["cancelReason"] as? String) ?? "",
-                            receiptImageUris: {
-                                var list = (d["extraReceiptImageUris"] as? [String]) ?? []
-                                if let single = d["receiptImageUri"] as? String, !single.isEmpty, !list.contains(single) {
-                                    list.insert(single, at: 0)
-                                }
-                                return Array(list.prefix(10))
-                            }(),
-                            prescriptionImageUris: {
-                                var list = (d["extraPrescriptionImageUris"] as? [String]) ?? []
-                                if let single = d["prescriptionImageUri"] as? String, !single.isEmpty, !list.contains(single) {
-                                    list.insert(single, at: 0)
-                                }
-                                return Array(list.prefix(10))
-                            }(),
-                            handoffSignatureName: (d["handoffSignatureName"] as? String) ?? "",
-                            handoffSignedAt: (d["handoffSignedAt"] as? Int64) ?? Int64((d["handoffSignedAt"] as? Int) ?? 0),
-                            createdAt: createdAt,
-                            updatedAt: updatedAt
-                        )
-                    }.sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
+                    self.ordersRetryAttempt = 0
+                    let items = docs.map { self.parseOrderDocument($0) }
+                        .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
                     onUpdate(items)
                 }
+        }
+        #endif
+    }
+
+    // MARK: - 1-1. 포그라운드 복귀 / 수동 새로고침용 최신 오더 서버 강제 조회
+    func fetchOrdersOnce(onLoaded: @escaping ([BookingItem]) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            Firestore.firestore().collection("orders").getDocuments(source: .server) { [weak self] snapshot, error in
+                guard let self = self else { return }
+                if let docs = snapshot?.documents, error == nil {
+                    let items = docs.map { self.parseOrderDocument($0) }
+                        .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
+                    onLoaded(items)
+                } else {
+                    Firestore.firestore().collection("orders").getDocuments { [weak self] fallbackSnap, _ in
+                        guard let self = self, let docs = fallbackSnap?.documents else { return }
+                        let items = docs.map { self.parseOrderDocument($0) }
+                            .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
+                        onLoaded(items)
+                    }
+                }
+            }
         }
         #endif
     }
