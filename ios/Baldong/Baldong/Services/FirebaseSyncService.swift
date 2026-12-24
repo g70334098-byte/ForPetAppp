@@ -38,14 +38,16 @@ final class FirebaseSyncService {
 
     func configureIfAvailable() {
         #if canImport(FirebaseCore)
+        if isConfigured {
+            ensureAnonymousSession { _ in }
+            return
+        }
         guard Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist") != nil else {
             isConfigured = false
             statusDescription = "로컬 미리보기 모드 (GoogleService-Info.plist 추가 시 실시간 DB 자동 연결)"
             return
         }
-        if FirebaseApp.app() == nil {
-            FirebaseApp.configure()
-        }
+        FirebaseApp.configure()
         isConfigured = true
         statusDescription = "Firebase Cloud DB 실시간 연동 정상"
         ensureAnonymousSession { _ in }
@@ -266,20 +268,32 @@ final class FirebaseSyncService {
     }
 
     // MARK: - 1-1. 포그라운드 복귀 / 수동 새로고침용 최신 오더 서버 강제 조회
-    func fetchOrdersOnce(onLoaded: @escaping ([BookingItem]) -> Void) {
+    func fetchOrdersOnce(onLoaded: @escaping ([BookingItem]?) -> Void) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured else { return }
+        guard isConfigured else {
+            onLoaded(nil)
+            return
+        }
         ensureAnonymousSession { [weak self] _ in
-            guard let self = self else { return }
+            guard let self = self else {
+                onLoaded(nil)
+                return
+            }
             Firestore.firestore().collection("orders").getDocuments(source: .server) { [weak self] snapshot, error in
-                guard let self = self else { return }
+                guard let self = self else {
+                    onLoaded(nil)
+                    return
+                }
                 if let docs = snapshot?.documents, error == nil {
                     let items = docs.map { self.parseOrderDocument($0) }
                         .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
                     onLoaded(items)
                 } else {
                     Firestore.firestore().collection("orders").getDocuments { [weak self] fallbackSnap, _ in
-                        guard let self = self, let docs = fallbackSnap?.documents else { return }
+                        guard let self = self, let docs = fallbackSnap?.documents else {
+                            onLoaded(nil)
+                            return
+                        }
                         let items = docs.map { self.parseOrderDocument($0) }
                             .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
                         onLoaded(items)
@@ -287,6 +301,8 @@ final class FirebaseSyncService {
                 }
             }
         }
+        #else
+        onLoaded(nil)
         #endif
     }
 
@@ -508,10 +524,14 @@ final class FirebaseSyncService {
                 "updatedAt": now
             ]
             if let receipts = receiptImageUris {
-                patch["extraReceiptImageUris"] = Array(receipts.prefix(10))
+                let capped = Array(receipts.prefix(10))
+                patch["extraReceiptImageUris"] = capped
+                patch["receiptImageUri"] = capped.first ?? ""
             }
             if let rxs = prescriptionImageUris {
-                patch["extraPrescriptionImageUris"] = Array(rxs.prefix(10))
+                let capped = Array(rxs.prefix(10))
+                patch["extraPrescriptionImageUris"] = capped
+                patch["prescriptionImageUri"] = capped.first ?? ""
             }
             Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
                 completion(err == nil)
@@ -1160,9 +1180,33 @@ final class FirebaseSyncService {
             self.allGuardsListener?.remove()
             self.allGuardAccountsListener?.remove()
 
-            var mergedByName: [String: GuardLiveLocation] = [:]
+            var accountsByKey: [String: GuardLiveLocation] = [:]
+            var liveByKey: [String: GuardLiveLocation] = [:]
             let emit: () -> Void = {
-                let list = mergedByName.values.sorted { lhs, rhs in
+                var merged: [String: GuardLiveLocation] = [:]
+                for (key, acct) in accountsByKey {
+                    merged[key] = acct
+                }
+                for (key, live) in liveByKey {
+                    if let acct = merged[key] {
+                        let resolvedLat = live.lat > 1.0 ? live.lat : acct.lat
+                        let resolvedLng = live.lng > 1.0 ? live.lng : acct.lng
+                        let resolvedPlate = live.carPlate.isEmpty || live.carPlate == "발동 케어카" ? acct.carPlate : live.carPlate
+                        merged[key] = GuardLiveLocation(
+                            id: live.id,
+                            guardName: live.guardName.isEmpty ? acct.guardName : live.guardName,
+                            carPlate: resolvedPlate,
+                            lat: resolvedLat,
+                            lng: resolvedLng,
+                            isOnline: live.isOnline,
+                            status: live.status,
+                            updatedAt: max(live.updatedAt, acct.updatedAt)
+                        )
+                    } else {
+                        merged[key] = live
+                    }
+                }
+                let list = merged.values.sorted { lhs, rhs in
                     if lhs.isOnline != rhs.isOnline { return lhs.isOnline && !rhs.isOnline }
                     if lhs.updatedAt != rhs.updatedAt { return lhs.updatedAt > rhs.updatedAt }
                     return lhs.id < rhs.id
@@ -1174,33 +1218,36 @@ final class FirebaseSyncService {
             self.allGuardAccountsListener = db.collection("guard_accounts")
                 .addSnapshotListener { snap, _ in
                     guard let docs = snap?.documents else { return }
+                    var freshAccounts: [String: GuardLiveLocation] = [:]
                     for doc in docs {
                         let d = doc.data()
+                        if (d["deleted"] as? Bool) == true || (d["isDeleted"] as? Bool) == true { continue }
                         let gName = ((d["guardName"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !gName.isEmpty else { continue }
                         let key = gName.lowercased()
-                        let prev = mergedByName[key]
                         let acctLat = (d["lat"] as? Double) ?? 0.0
                         let acctLng = (d["lng"] as? Double) ?? 0.0
-                        let isOn = (d["isOnline"] as? Bool) ?? (prev?.isOnline ?? false)
+                        let isOn = (d["isOnline"] as? Bool) ?? false
                         let docTs = Self.parseInt64(d["updatedAt"])
-                        mergedByName[key] = GuardLiveLocation(
-                            id: prev?.id ?? doc.documentID,
+                        freshAccounts[key] = GuardLiveLocation(
+                            id: doc.documentID,
                             guardName: gName,
-                            carPlate: (d["carPlate"] as? String) ?? (prev?.carPlate ?? "발동 케어카"),
-                            lat: (prev?.lat ?? 0.0) > 1.0 ? (prev?.lat ?? 35.1576) : (acctLat > 1.0 ? acctLat : 35.1576),
-                            lng: (prev?.lng ?? 0.0) > 1.0 ? (prev?.lng ?? 129.0591) : (acctLng > 1.0 ? acctLng : 129.0591),
+                            carPlate: (d["carPlate"] as? String) ?? "발동 케어카",
+                            lat: acctLat > 1.0 ? acctLat : 35.1576,
+                            lng: acctLng > 1.0 ? acctLng : 129.0591,
                             isOnline: isOn,
                             status: isOn ? "🟢 LIVE 운행" : "퇴근",
-                            updatedAt: max(docTs, prev?.updatedAt ?? 0)
+                            updatedAt: docTs
                         )
                     }
+                    accountsByKey = freshAccounts
                     emit()
                 }
 
             self.allGuardsListener = db.collection("guard_live")
                 .addSnapshotListener { snap, _ in
                     guard let docs = snap?.documents else { return }
+                    var freshLive: [String: GuardLiveLocation] = [:]
                     for doc in docs {
                         if doc.documentID == "ray_care_car" { continue }
                         let d = doc.data()
@@ -1216,17 +1263,18 @@ final class FirebaseSyncService {
                         )
                         let key = item.guardName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                         let normalizedKey = key.isEmpty ? doc.documentID : key
-                        if let existing = mergedByName[normalizedKey] {
+                        if let existing = freshLive[normalizedKey] {
                             let isNewer = item.updatedAt > existing.updatedAt
                             let isSameTimePreferCanonical = item.updatedAt == existing.updatedAt &&
                                 !item.id.hasPrefix("guard_") && existing.id.hasPrefix("guard_")
                             if isNewer || isSameTimePreferCanonical || (existing.lat <= 1.0 && item.lat > 1.0) {
-                                mergedByName[normalizedKey] = item
+                                freshLive[normalizedKey] = item
                             }
                         } else {
-                            mergedByName[normalizedKey] = item
+                            freshLive[normalizedKey] = item
                         }
                     }
+                    liveByKey = freshLive
                     emit()
                 }
         }

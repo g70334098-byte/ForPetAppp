@@ -13,7 +13,8 @@ struct BaldongApp: App {
                 .preferredColorScheme(.light)
                 .dynamicTypeSize(store.isLargeFontMode ? .xLarge : .medium)
                 .onChange(of: scenePhase) { newPhase in
-                    if newPhase == .active {
+                    if newPhase == .active,
+                       (store.currentScreen == .main || store.currentScreen == .driver || store.currentScreen == .admin) {
                         store.refreshRealtimeOrders(forceServerFetch: true)
                     }
                 }

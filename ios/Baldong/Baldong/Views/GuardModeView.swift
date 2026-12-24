@@ -168,6 +168,7 @@ struct GuardModeView: View {
     @State private var seenOrderIds: Set<String>? = nil
     @State private var newlyArrivedOrderBanner: BookingItem? = nil
     @State private var isRefreshingOrders: Bool = false
+    @State private var didInitializeGuardMode: Bool = false
 
     @State private var mapCenterLat: Double = 35.1576
     @State private var mapCenterLng: Double = 129.0591
@@ -259,166 +260,11 @@ struct GuardModeView: View {
 
                 // 🚨 신규 배차 도착 상단 긴급 알림 배너 (어느 탭에 있든 1초 만에 즉시 표시)
                 if let fresh = newlyArrivedOrderBanner {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("🔔 신규 배차 도착! (\(fresh.petName))")
-                                .font(.system(size: 13.5, weight: .heavy))
-                                .foregroundColor(BaldongTheme.accentRedDark)
-                            Spacer()
-                            Button("닫기") {
-                                withAnimation { newlyArrivedOrderBanner = nil }
-                            }
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.textSecondary)
-                        }
-                        Text("🏥 \(fresh.hospitalName) · ⏰ \(fresh.time)")
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.textPrimary)
-                        HStack(spacing: 8) {
-                            Button {
-                                selectedGuardTab = 0
-                                orderFilter = 2
-                                store.updateOrderAsGuard(
-                                    order: fresh,
-                                    newStatus: "배차 확정 (\(guardName) 수락)",
-                                    dispatchStatus: "ACCEPTED",
-                                    guardName: guardName,
-                                    vehicleInfo: carPlate,
-                                    isCompleted: false
-                                )
-                                broadcaster.updateActiveTokens(myActiveTrackingTokens)
-                                withAnimation { newlyArrivedOrderBanner = nil }
-                                store.showToast("✅ [\(fresh.petName)] 배차를 수락했습니다!")
-                            } label: {
-                                Text("✅ 즉시 배차 수락")
-                                    .font(.caption.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(BaldongTheme.accentRed)
-                                    .foregroundColor(.white)
-                                    .cornerRadius(8)
-                            }
-                            Button {
-                                selectedGuardTab = 0
-                                orderFilter = 1
-                                withAnimation { newlyArrivedOrderBanner = nil }
-                            } label: {
-                                Text("대기목록 보기")
-                                    .font(.caption.bold())
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(Color.white)
-                                    .foregroundColor(BaldongTheme.textPrimary)
-                                    .cornerRadius(8)
-                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.border, lineWidth: 1))
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .background(Color(hex: 0xFEF2F2))
-                    .cornerRadius(12)
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentRed, lineWidth: 1.5))
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 6)
-                    .background(BaldongTheme.background)
+                    newlyArrivedBannerView(fresh)
                 }
 
                 if selectedGuardTab == 0 {
-                    ScrollView {
-                        VStack(spacing: 12) {
-                            // 1. 출근/퇴근 근무 상태 + 정산 수익 요약 카드 (Android GuardEarnings 요약 1:1)
-                            dutyAndEarningsCard
-
-                            // 2. 가드 차량 슬롯 & 실시간 GPS 송출 컨트롤
-                            gpsControlCard
-
-                            // 3. 현장 응급 SOS 발신 카드
-                            sosEmergencyCard
-
-                            // 4. 실시간 배차 오더 목록
-                            VStack(alignment: .leading, spacing: 10) {
-                                HStack {
-                                    Text("📋 실시간 배차 오더 (\(activeOrders.count)건)")
-                                        .font(.system(size: 15, weight: .bold))
-                                        .foregroundColor(BaldongTheme.textPrimary)
-                                    Spacer()
-                                    Text("gate96 실시간 연동")
-                                        .font(.caption2.bold())
-                                        .foregroundColor(BaldongTheme.accentTealDark)
-                                }
-
-                                // 오더 필터 칩 (전체 / 대기 콜 / 내 배차)
-                                HStack(spacing: 6) {
-                                    orderFilterChip(0, "전체 (\(activeOrders.count))")
-                                    orderFilterChip(1, "대기 콜 (\(activeOrders.filter { isWaitingOrder($0) }.count))")
-                                    orderFilterChip(2, "내 배차 (\(activeOrders.filter { isAssignedToMe($0) }.count))")
-                                }
-
-                                if filteredActiveOrders.isEmpty {
-                                    Text("현재 조건에 해당하는 동행 오더가 없습니다.")
-                                        .font(.caption)
-                                        .foregroundColor(BaldongTheme.textSecondary)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 24)
-                                        .baldongCard()
-                                } else {
-                                    ForEach(filteredActiveOrders) { order in
-                                        guardOrderCard(order)
-                                    }
-                                }
-                            }
-
-                            // 5. 완료 오더 이력 접기/펼치기
-                            if !completedOrders.isEmpty {
-                                VStack(alignment: .leading, spacing: 8) {
-                                    Button {
-                                        withAnimation { showCompletedHistory.toggle() }
-                                    } label: {
-                                        HStack {
-                                            Text("✅ 완료된 동행 이력 (\(completedOrders.count)건)")
-                                                .font(.system(size: 13.5, weight: .bold))
-                                                .foregroundColor(BaldongTheme.accentGreenDark)
-                                            Spacer()
-                                            Text(showCompletedHistory ? "접기 ▲" : "펼치기 ▼")
-                                                .font(.caption.bold())
-                                                .foregroundColor(BaldongTheme.textSecondary)
-                                        }
-                                        .padding(.vertical, 4)
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    if showCompletedHistory {
-                                        ForEach(completedOrders.prefix(15)) { item in
-                                            HStack {
-                                                VStack(alignment: .leading, spacing: 2) {
-                                                    Text("🐾 \(item.petName) → \(item.hospitalName)")
-                                                        .font(.caption.bold())
-                                                        .foregroundColor(BaldongTheme.textPrimary)
-                                                    Text("\(item.time) · \(item.estimatedPrice)")
-                                                        .font(.caption2)
-                                                        .foregroundColor(BaldongTheme.textSecondary)
-                                                }
-                                                Spacer()
-                                                Text("완료")
-                                                    .font(.caption2.bold())
-                                                    .padding(.horizontal, 7)
-                                                    .padding(.vertical, 3)
-                                                    .background(BaldongTheme.softGreenBg)
-                                                    .foregroundColor(BaldongTheme.accentGreenDark)
-                                                    .cornerRadius(6)
-                                            }
-                                            .padding(10)
-                                            .background(BaldongTheme.softCardBg)
-                                            .cornerRadius(10)
-                                        }
-                                    }
-                                }
-                                .baldongCard(borderColor: BaldongTheme.softGreenBorder)
-                            }
-                        }
-                        .padding(14)
-                    }
-                    .background(BaldongTheme.background.ignoresSafeArea())
+                    guardOrdersTabView
                 } else if selectedGuardTab == 1 {
                     // ✅ Android GuardDashboardScreens.kt 동일: 한국어 Leaflet 실시간 관제 지도 탭
                     guardControlMapTab
@@ -464,54 +310,12 @@ struct GuardModeView: View {
                     }
                 }
             }
-            .onAppear {
-                if let g = store.loggedGuardProfile {
-                    guardName = g.name
-                    carPlate = g.vehicleLabel
-                    if g.id == "guard2" { selectedSlot = .guard2 }
-                    else if g.id == "guard3" { selectedSlot = .guard3 }
-                    else { selectedSlot = .guard1 }
-                }
-                if seenOrderIds == nil {
-                    seenOrderIds = Set(store.orders.map { $0.id })
-                }
-                store.refreshRealtimeOrders(forceServerFetch: true)
-                mapCenterLat = broadcaster.lastLat
-                mapCenterLng = broadcaster.lastLng
-                if isOnDuty && !broadcaster.isBroadcasting {
-                    broadcaster.start(
-                        slot: selectedSlot,
-                        guardName: guardName,
-                        carPlate: carPlate,
-                        activeTokens: myActiveTrackingTokens
-                    )
-                }
-            }
-            .onChange(of: store.orders) { updatedOrders in
-                let currentIds = Set(updatedOrders.map { $0.id })
-                if let prev = seenOrderIds {
-                    if let brandNewWaiting = updatedOrders.first(where: { o in
-                        !prev.contains(o.id) &&
-                            !o.isCompleted &&
-                            !o.isCancelled &&
-                            isWaitingOrder(o) &&
-                            !isAssignedToOtherGuard(o)
-                    }) {
-                        withAnimation {
-                            newlyArrivedOrderBanner = brandNewWaiting
-                            if orderFilter == 2 {
-                                orderFilter = 1
-                            }
-                        }
-                        AudioServicesPlaySystemSound(1007)
-                        UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                    }
-                }
-                seenOrderIds = currentIds
-                broadcaster.updateActiveTokens(myActiveTrackingTokens)
-            }
+            .onAppear(perform: handleGuardModeAppear)
+            .onChange(of: store.orders, perform: handleOrdersChange)
             .onDisappear {
-                if broadcaster.isBroadcasting {
+                // fullScreenCover(바디캠 송출) 등 하위 모달 열림 시에는 운행 GPS를 끊지 않고,
+                // 가드 모드 화면을 실제로 벗어날 때(로그아웃/화면전환)만 GPS 송출을 중지합니다.
+                if store.currentScreen != .driver && broadcaster.isBroadcasting {
                     broadcaster.stop()
                 }
             }
@@ -648,6 +452,227 @@ struct GuardModeView: View {
                 Text("운행을 종료하고 로그인 화면으로 돌아가시겠습니까?")
             }
         }
+    }
+
+    private func handleGuardModeAppear() {
+        guard !didInitializeGuardMode else { return }
+        didInitializeGuardMode = true
+        if let g = store.loggedGuardProfile {
+            guardName = g.name
+            carPlate = g.vehicleLabel
+            if g.id == "guard2" { selectedSlot = .guard2 }
+            else if g.id == "guard3" { selectedSlot = .guard3 }
+            else { selectedSlot = .guard1 }
+        }
+        if seenOrderIds == nil && !store.orders.isEmpty {
+            seenOrderIds = Set(store.orders.map { $0.id })
+        }
+        store.refreshRealtimeOrders(forceServerFetch: true) {
+            if seenOrderIds == nil {
+                seenOrderIds = Set(store.orders.map { $0.id })
+            }
+        }
+        mapCenterLat = broadcaster.lastLat
+        mapCenterLng = broadcaster.lastLng
+        if isOnDuty && !broadcaster.isBroadcasting {
+            isOnDuty = broadcaster.start(
+                slot: selectedSlot,
+                guardName: guardName,
+                carPlate: carPlate,
+                activeTokens: myActiveTrackingTokens
+            )
+        }
+    }
+
+    private func handleOrdersChange(_ updatedOrders: [BookingItem]) {
+        let currentIds = Set(updatedOrders.map { $0.id })
+        if let prev = seenOrderIds {
+            if let brandNewWaiting = updatedOrders.first(where: { o in
+                !prev.contains(o.id) &&
+                    !o.isCompleted &&
+                    !o.isCancelled &&
+                    isWaitingOrder(o) &&
+                    !isAssignedToOtherGuard(o)
+            }) {
+                withAnimation {
+                    newlyArrivedOrderBanner = brandNewWaiting
+                    if orderFilter == 2 {
+                        orderFilter = 1
+                    }
+                }
+                AudioServicesPlaySystemSound(1007)
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+            }
+        }
+        seenOrderIds = currentIds
+        broadcaster.updateActiveTokens(myActiveTrackingTokens)
+    }
+
+    private func newlyArrivedBannerView(_ fresh: BookingItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("🔔 신규 배차 도착! (\(fresh.petName))")
+                    .font(.system(size: 13.5, weight: .heavy))
+                    .foregroundColor(BaldongTheme.accentRedDark)
+                Spacer()
+                Button("닫기") {
+                    withAnimation { newlyArrivedOrderBanner = nil }
+                }
+                .font(.caption.bold())
+                .foregroundColor(BaldongTheme.textSecondary)
+            }
+            Text("🏥 \(fresh.hospitalName) · ⏰ \(fresh.time)")
+                .font(.caption.bold())
+                .foregroundColor(BaldongTheme.textPrimary)
+            HStack(spacing: 8) {
+                Button {
+                    selectedGuardTab = 0
+                    orderFilter = 2
+                    store.updateOrderAsGuard(
+                        order: fresh,
+                        newStatus: "배차 확정 (\(guardName) 수락)",
+                        dispatchStatus: "ACCEPTED",
+                        guardName: guardName,
+                        vehicleInfo: carPlate,
+                        isCompleted: false
+                    )
+                    broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                    withAnimation { newlyArrivedOrderBanner = nil }
+                    store.showToast("✅ [\(fresh.petName)] 배차를 수락했습니다!")
+                } label: {
+                    Text("✅ 즉시 배차 수락")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(BaldongTheme.accentRed)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                }
+                Button {
+                    selectedGuardTab = 0
+                    orderFilter = 1
+                    withAnimation { newlyArrivedOrderBanner = nil }
+                } label: {
+                    Text("대기목록 보기")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.border, lineWidth: 1))
+                }
+            }
+        }
+        .padding(12)
+        .background(Color(hex: 0xFEF2F2))
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentRed, lineWidth: 1.5))
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+        .background(BaldongTheme.background)
+    }
+
+    private var guardOrdersTabView: some View {
+        ScrollView {
+            VStack(spacing: 12) {
+                // 1. 출근/퇴근 근무 상태 + 정산 수익 요약 카드 (Android GuardEarnings 요약 1:1)
+                dutyAndEarningsCard
+
+                // 2. 가드 차량 슬롯 & 실시간 GPS 송출 컨트롤
+                gpsControlCard
+
+                // 3. 현장 응급 SOS 발신 카드
+                sosEmergencyCard
+
+                // 4. 실시간 배차 오더 목록
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("📋 실시간 배차 오더 (\(activeOrders.count)건)")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Spacer()
+                        Text("gate96 실시간 연동")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentTealDark)
+                    }
+
+                    // 오더 필터 칩 (전체 / 대기 콜 / 내 배차)
+                    HStack(spacing: 6) {
+                        orderFilterChip(0, "전체 (\(activeOrders.count))")
+                        orderFilterChip(1, "대기 콜 (\(activeOrders.filter { isWaitingOrder($0) }.count))")
+                        orderFilterChip(2, "내 배차 (\(activeOrders.filter { isAssignedToMe($0) }.count))")
+                    }
+
+                    if filteredActiveOrders.isEmpty {
+                        Text("현재 조건에 해당하는 동행 오더가 없습니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                            .baldongCard()
+                    } else {
+                        ForEach(filteredActiveOrders) { order in
+                            guardOrderCard(order)
+                        }
+                    }
+                }
+
+                // 5. 완료 오더 이력 접기/펼치기
+                if !completedOrders.isEmpty {
+                    completedOrdersSectionCard
+                }
+            }
+            .padding(14)
+        }
+        .background(BaldongTheme.background.ignoresSafeArea())
+    }
+
+    private var completedOrdersSectionCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation { showCompletedHistory.toggle() }
+            } label: {
+                HStack {
+                    Text("✅ 완료된 동행 이력 (\(completedOrders.count)건)")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                    Spacer()
+                    Text(showCompletedHistory ? "접기 ▲" : "펼치기 ▼")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.textSecondary)
+                }
+                .padding(.vertical, 4)
+            }
+            .buttonStyle(.plain)
+
+            if showCompletedHistory {
+                ForEach(completedOrders.prefix(15)) { item in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("🐾 \(item.petName) → \(item.hospitalName)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Text("\(item.time) · \(item.estimatedPrice)")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                        Spacer()
+                        Text("완료")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(BaldongTheme.softGreenBg)
+                            .foregroundColor(BaldongTheme.accentGreenDark)
+                            .cornerRadius(6)
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                }
+            }
+        }
+        .baldongCard(borderColor: BaldongTheme.softGreenBorder)
     }
 
     private func orderFilterChip(_ idx: Int, _ title: String) -> some View {
@@ -802,8 +827,16 @@ struct GuardModeView: View {
                 Button {
                     if broadcaster.isBroadcasting {
                         broadcaster.stop()
+                        isOnDuty = false
+                        store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                     } else {
-                        broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        isOnDuty = started
+                        store.showToast(
+                            started
+                                ? "🟢 실시간 가드 GPS 송출을 시작했습니다."
+                                : "⚠️ 위치 권한을 허용해야 GPS 송출을 시작할 수 있습니다."
+                        )
                     }
                 } label: {
                     Text(broadcaster.isBroadcasting ? "🟢 송출 중" : "📡 송출 시작")
@@ -1277,6 +1310,11 @@ private struct GuardQuickNotificationSheet: View {
 }
 
 // MARK: - 가드 진료 리포트(수의사 소견·처방전·바디캠 URL) 작성 시트
+private struct AttachedReportPhoto: Identifiable, Hashable {
+    let id = UUID()
+    let uri: String
+}
+
 private struct GuardMedicalReportSheet: View {
     let order: BookingItem
     let onSave: (String, String, String, [String], [String]) -> Void
@@ -1285,8 +1323,8 @@ private struct GuardMedicalReportSheet: View {
     @State private var doctorNote: String = ""
     @State private var prescription: String = ""
     @State private var bodycamLiveUrl: String = ""
-    @State private var receiptPhotos: [String] = []
-    @State private var prescriptionPhotos: [String] = []
+    @State private var receiptPhotos: [AttachedReportPhoto] = []
+    @State private var prescriptionPhotos: [AttachedReportPhoto] = []
 
     var body: some View {
         NavigationStack {
@@ -1350,7 +1388,7 @@ private struct GuardMedicalReportSheet: View {
                                     tintColor: BaldongTheme.accentSky
                                 ) { uri in
                                     if receiptPhotos.count < 10 {
-                                        receiptPhotos.append(uri)
+                                        receiptPhotos.append(AttachedReportPhoto(uri: uri))
                                     }
                                 }
                             }
@@ -1358,12 +1396,12 @@ private struct GuardMedicalReportSheet: View {
                         if !receiptPhotos.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
-                                    ForEach(receiptPhotos.indices, id: \.self) { idx in
+                                    ForEach(receiptPhotos) { photo in
                                         ZStack(alignment: .topTrailing) {
-                                            BaldongCloudImageView(uri: receiptPhotos[idx], contentMode: .fill, cornerRadius: 8)
+                                            BaldongCloudImageView(uri: photo.uri, contentMode: .fill, cornerRadius: 8)
                                                 .frame(width: 74, height: 74)
                                             Button {
-                                                receiptPhotos.remove(at: idx)
+                                                receiptPhotos.removeAll { $0.id == photo.id }
                                             } label: {
                                                 Image(systemName: "xmark.circle.fill")
                                                     .foregroundColor(BaldongTheme.accentRed)
@@ -1395,7 +1433,7 @@ private struct GuardMedicalReportSheet: View {
                                     tintColor: BaldongTheme.accentTeal
                                 ) { uri in
                                     if prescriptionPhotos.count < 10 {
-                                        prescriptionPhotos.append(uri)
+                                        prescriptionPhotos.append(AttachedReportPhoto(uri: uri))
                                     }
                                 }
                             }
@@ -1403,12 +1441,12 @@ private struct GuardMedicalReportSheet: View {
                         if !prescriptionPhotos.isEmpty {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
-                                    ForEach(prescriptionPhotos.indices, id: \.self) { idx in
+                                    ForEach(prescriptionPhotos) { photo in
                                         ZStack(alignment: .topTrailing) {
-                                            BaldongCloudImageView(uri: prescriptionPhotos[idx], contentMode: .fill, cornerRadius: 8)
+                                            BaldongCloudImageView(uri: photo.uri, contentMode: .fill, cornerRadius: 8)
                                                 .frame(width: 74, height: 74)
                                             Button {
-                                                prescriptionPhotos.remove(at: idx)
+                                                prescriptionPhotos.removeAll { $0.id == photo.id }
                                             } label: {
                                                 Image(systemName: "xmark.circle.fill")
                                                     .foregroundColor(BaldongTheme.accentRed)
@@ -1429,8 +1467,8 @@ private struct GuardMedicalReportSheet: View {
                             doctorNote.trimmingCharacters(in: .whitespacesAndNewlines),
                             prescription.trimmingCharacters(in: .whitespacesAndNewlines),
                             bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines),
-                            receiptPhotos,
-                            prescriptionPhotos
+                            receiptPhotos.map { $0.uri },
+                            prescriptionPhotos.map { $0.uri }
                         )
                         dismiss()
                     } label: {
@@ -1457,8 +1495,8 @@ private struct GuardMedicalReportSheet: View {
                 doctorNote = order.doctorNote
                 prescription = order.prescription
                 bodycamLiveUrl = order.bodycamLiveUrl
-                receiptPhotos = order.receiptImageUris
-                prescriptionPhotos = order.prescriptionImageUris
+                receiptPhotos = order.receiptImageUris.map { AttachedReportPhoto(uri: $0) }
+                prescriptionPhotos = order.prescriptionImageUris.map { AttachedReportPhoto(uri: $0) }
             }
         }
     }

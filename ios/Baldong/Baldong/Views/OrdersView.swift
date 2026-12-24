@@ -16,7 +16,7 @@ struct OrdersView: View {
     @State private var receiptOrder: BookingItem? = nil
     @State private var proxyConsentOrder: BookingItem? = nil
     @State private var bodycamOrder: BookingItem? = nil
-    @State private var shareURLText: String? = nil
+    @State private var sharePayload: ShareSheetPayload? = nil
     @State private var timelineOrder: BookingItem? = nil
     @State private var signatureOrder: BookingItem? = nil
     @State private var albumOrder: BookingItem? = nil
@@ -128,7 +128,7 @@ struct OrdersView: View {
             .environmentObject(store)
         }
         .sheet(item: $receiptOrder) { order in
-            DigitalReceiptSheet(order: order)
+            DigitalReceiptSheet(order: store.liveOrder(for: order.id) ?? order)
         }
         .sheet(item: $proxyConsentOrder) { order in
             ProxyConsentSheet(order: order)
@@ -156,13 +156,8 @@ struct OrdersView: View {
                 petName: order.petName
             )
         }
-        .sheet(isPresented: Binding(
-            get: { shareURLText != nil },
-            set: { if !$0 { shareURLText = nil } }
-        )) {
-            if let text = shareURLText {
-                ShareSheet(items: [text])
-            }
+        .sheet(item: $sharePayload) { payload in
+            ShareSheet(items: payload.items)
         }
         .sheet(item: $cancelOrderTarget) { order in
             NavigationStack {
@@ -454,7 +449,7 @@ struct OrdersView: View {
                     Button {
                         let link = order.familyTrackingURLString
                         UIPasteboard.general.string = link
-                        shareURLText = "🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"
+                        sharePayload = ShareSheetPayload(items: ["🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"])
                     } label: {
                         Text("👨‍👩‍👧‍👦 가족 위치 링크 공유")
                             .font(.caption.bold())
@@ -606,8 +601,8 @@ struct LiveGuardGpsMapSheet: View {
     @State private var centerLng: Double = 129.0591
     @State private var zoomLevel: Int = 14
     @State private var hasAppliedInitialGuardFocus: Bool = false
-    @State private var shareText: String? = nil
-    private let pickupGeocoder = CLGeocoder()
+    @State private var sharePayload: ShareSheetPayload? = nil
+    @State private var pickupGeocoder = CLGeocoder()
 
     init(order: BookingItem) {
         self.order = order
@@ -722,7 +717,7 @@ struct LiveGuardGpsMapSheet: View {
                         Button {
                             let link = order.familyTrackingURLString
                             UIPasteboard.general.string = link
-                            shareText = "🐾 [발자국동행 실시간 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 확인: \(link)"
+                            sharePayload = ShareSheetPayload(items: ["🐾 [발자국동행 실시간 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 확인: \(link)"])
                         } label: {
                             Text("👨‍👩‍👧‍👦 가족 링크 공유")
                                 .font(.caption.bold())
@@ -744,10 +739,8 @@ struct LiveGuardGpsMapSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .sheet(isPresented: Binding(get: { shareText != nil }, set: { if !$0 { shareText = nil } })) {
-                if let text = shareText {
-                    ShareSheet(items: [text])
-                }
+            .sheet(item: $sharePayload) { payload in
+                ShareSheet(items: payload.items)
             }
             .onAppear {
                 if let h = store.findHospital(named: order.hospitalName) {
@@ -783,6 +776,7 @@ struct LiveGuardGpsMapSheet: View {
                 }
             }
             .onDisappear {
+                pickupGeocoder.cancelGeocode()
                 FirebaseSyncService.shared.detachGuardGpsListener()
             }
         }
@@ -1359,6 +1353,11 @@ private struct YouTubeInlineWebView: UIViewRepresentable {
         }
     }
 
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.stopLoading()
+        uiView.loadHTMLString("", baseURL: nil)
+    }
+
     private func loadEmbed(in webView: WKWebView, context: Context) {
         context.coordinator.lastLoadedKey = "\(embedUrl)#\(reloadNonce)"
         let html = YouTubeStreamHelper.buildEmbedIframeHTML(embedUrl: embedUrl)
@@ -1519,6 +1518,11 @@ private struct BodycamInfoSheet: View {
 }
 
 // MARK: - iOS 시스템 공유 시트 래퍼
+struct ShareSheetPayload: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}
+
 struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 

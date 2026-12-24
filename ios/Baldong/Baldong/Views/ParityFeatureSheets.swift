@@ -277,7 +277,8 @@ struct PetHandOffSignatureSheet: View {
                             }
                         }
                         .frame(height: 170)
-                        .gesture(
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(
                             DragGesture(minimumDistance: 0)
                                 .onChanged { value in
                                     currentStroke.append(value.location)
@@ -330,8 +331,7 @@ struct CareAlbumShareSheet: View {
     @Environment(\.dismiss) private var dismiss
     let order: BookingItem
 
-    @State private var renderedImage: UIImage? = nil
-    @State private var showShareSheet = false
+    @State private var sharePayload: ShareSheetPayload? = nil
 
     private var albumCardView: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -433,8 +433,10 @@ struct CareAlbumShareSheet: View {
         let renderer = ImageRenderer(content: albumCardView.frame(width: 350).padding(16).background(BaldongTheme.background))
         renderer.scale = 2.0
         if let image = renderer.uiImage {
-            renderedImage = image
-            showShareSheet = true
+            sharePayload = ShareSheetPayload(items: [
+                image,
+                "🐾 [발자국동행] \(order.petName)의 \(order.hospitalName) 병원 동행 케어 앨범입니다."
+            ])
         }
     }
 
@@ -465,10 +467,8 @@ struct CareAlbumShareSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showShareSheet) {
-                if let img = renderedImage {
-                    ShareSheet(items: [img, "🐾 [발자국동행] \(order.petName)의 \(order.hospitalName) 병원 동행 케어 앨범입니다."])
-                }
+            .sheet(item: $sharePayload) { payload in
+                ShareSheet(items: payload.items)
             }
         }
     }
@@ -483,9 +483,7 @@ struct PetInsuranceClaimSheet: View {
     let petName: String
 
     @State private var copiedBanner: String? = nil
-    @State private var generatedPdfURL: URL? = nil
-    @State private var showPdfShare = false
-    @State private var showTextShare = false
+    @State private var sharePayload: ShareSheetPayload? = nil
 
     private let insurers: [(name: String, fax: String, note: String)] = [
         ("메리츠화재 펫퍼민트", "1688-0012", "앱 청구 또는 팩스 접수"),
@@ -583,8 +581,7 @@ struct PetInsuranceClaimSheet: View {
                             ownerPhone: ownerPhone,
                             petName: petName
                         ) {
-                            generatedPdfURL = url
-                            showPdfShare = true
+                            sharePayload = ShareSheetPayload(items: [url])
                         }
                     } label: {
                         Text("📄 펫보험 청구용 정식 PDF 생성 · 공유하기")
@@ -597,7 +594,7 @@ struct PetInsuranceClaimSheet: View {
                     }
 
                     Button {
-                        showTextShare = true
+                        sharePayload = ShareSheetPayload(items: [claimSummaryText])
                     } label: {
                         Text("✉️ 청구 요약 텍스트 공유하기")
                             .font(.caption.bold())
@@ -619,13 +616,8 @@ struct PetInsuranceClaimSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
-            .sheet(isPresented: $showPdfShare) {
-                if let url = generatedPdfURL {
-                    ShareSheet(items: [url])
-                }
-            }
-            .sheet(isPresented: $showTextShare) {
-                ShareSheet(items: [claimSummaryText])
+            .sheet(item: $sharePayload) { payload in
+                ShareSheet(items: payload.items)
             }
         }
     }

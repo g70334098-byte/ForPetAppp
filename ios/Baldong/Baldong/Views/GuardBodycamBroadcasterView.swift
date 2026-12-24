@@ -45,6 +45,7 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     private let rtmpConnection = RTMPConnection()
     private lazy var rtmpStream = RTMPStream(connection: rtmpConnection)
     private weak var attachedView: MTHKView?
+    private weak var linkedPreviewView: MTHKView?
     private var isOutputLinked: Bool = false
     private var captureSetupTask: Task<Void, Never>?
     private var broadcastTask: Task<Void, Never>?
@@ -104,16 +105,8 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
     func attachPreview(_ view: MTHKView, quality: IOSBroadcastQuality) {
         attachedView = view
         view.videoGravity = .resizeAspectFill
-        Task { [weak self, weak view] in
-            guard let self = self, let view = view else { return }
-            if !self.isOutputLinked {
-                await self.mediaMixer.addOutput(self.rtmpStream)
-                self.isOutputLinked = true
-            }
-            await self.rtmpStream.addOutput(view)
-            if self.permissionsGranted {
-                await self.configureCaptureSessionAsync(quality: quality)
-            }
+        if permissionsGranted {
+            configureCaptureSession(quality: quality)
         }
     }
     #endif
@@ -133,6 +126,7 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
 
     #if canImport(HaishinKit) && canImport(RTMPHaishinKit)
     private func configureCaptureSessionAsync(quality: IOSBroadcastQuality) async {
+        guard !Task.isCancelled else { return }
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
@@ -143,11 +137,20 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
             }
         }
 
+        guard !Task.isCancelled else { return }
         if !isOutputLinked {
             await mediaMixer.addOutput(rtmpStream)
             isOutputLinked = true
         }
+        if let view = attachedView, linkedPreviewView !== view {
+            if let oldView = linkedPreviewView {
+                await rtmpStream.removeOutput(oldView)
+            }
+            await rtmpStream.addOutput(view)
+            linkedPreviewView = view
+        }
 
+        guard !Task.isCancelled else { return }
         await mediaMixer.setSessionPreset(quality.sessionPreset)
         try? await mediaMixer.setFrameRate(30)
         await mediaMixer.setAudioMixerSettings(AudioMixerSettings(isMuted: isMuted))
@@ -358,8 +361,9 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
         captureSetupTask = nil
         let mixer = mediaMixer
         let stream = rtmpStream
-        let view = attachedView
+        let view = linkedPreviewView ?? attachedView
         isOutputLinked = false
+        linkedPreviewView = nil
         Task {
             try? await mixer.attachVideo(nil, track: 0)
             try? await mixer.attachAudio(nil, track: 0)
@@ -552,7 +556,6 @@ struct GuardBodycamBroadcasterView: View {
                 }
 
                 Button {
-                    controller.teardown()
                     dismiss()
                 } label: {
                     Text("✕ 닫기")

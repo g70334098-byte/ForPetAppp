@@ -341,20 +341,21 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     /// 포그라운드 복귀·가드/관리자 화면 진입·수동 새로고침 시 서버 최신 오더 강제 동기화 + 리스너 재부착
     func refreshRealtimeOrders(forceServerFetch: Bool = true, completion: (() -> Void)? = nil) {
         guard FirebaseSyncService.shared.isConfigured else {
-            completion?()
+            DispatchQueue.main.async { completion?() }
             return
         }
         if forceServerFetch {
             FirebaseSyncService.shared.fetchOrdersOnce { [weak self] freshOrders in
                 DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    self.orders = freshOrders
-                    self.saveLocalOrders()
+                    if let self = self, let freshOrders = freshOrders {
+                        self.orders = freshOrders
+                        self.saveLocalOrders()
+                    }
                     completion?()
                 }
             }
         } else {
-            completion?()
+            DispatchQueue.main.async { completion?() }
         }
         startCloudListeners()
     }
