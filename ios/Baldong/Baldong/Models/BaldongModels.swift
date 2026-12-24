@@ -230,6 +230,9 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var prescriptionImageUris: [String] = []
     var handoffSignatureName: String = ""
     var handoffSignedAt: Int64 = 0
+    var doorlockLiabilityAgreed: Bool = false
+    var doorlockSignatureDataUrl: String = ""
+    var doorlockSignedAt: Int64 = 0
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -846,7 +849,8 @@ extension BookingItem: Decodable {
         case bodycamLiveUrl, usedPoints, couponId, multiPetDiscountAmount, selectedPetList, familyPhone, petTags
         case vetQuestions, vetAnswers, trackingToken, estimatedRoundTripKm, distanceSurcharge, proxyConsentAgreed
         case vetFeeApprovalLimit, pickupSafetyChecklist, pickupSafetyNote, cancelReason
-        case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt, createdAt, updatedAt
+        case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt
+        case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt, createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -895,6 +899,9 @@ extension BookingItem: Decodable {
         prescriptionImageUris = try c.decodeIfPresent([String].self, forKey: .prescriptionImageUris) ?? []
         handoffSignatureName = try c.decodeIfPresent(String.self, forKey: .handoffSignatureName) ?? ""
         handoffSignedAt = try c.decodeIfPresent(Int64.self, forKey: .handoffSignedAt) ?? 0
+        doorlockLiabilityAgreed = try c.decodeIfPresent(Bool.self, forKey: .doorlockLiabilityAgreed) ?? false
+        doorlockSignatureDataUrl = try c.decodeIfPresent(String.self, forKey: .doorlockSignatureDataUrl) ?? ""
+        doorlockSignedAt = try c.decodeIfPresent(Int64.self, forKey: .doorlockSignedAt) ?? 0
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? now
         updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? now

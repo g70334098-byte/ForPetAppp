@@ -118,6 +118,9 @@ data class BookingItem(
     val pickupSafetyChecklist: String = "",
     val pickupSafetyNote: String = "",
     val pickupSafetyCheckedAt: Long = 0L,
+    val doorlockLiabilityAgreed: Boolean = false,
+    val doorlockSignatureDataUrl: String = "",
+    val doorlockSignedAt: Long = 0L,
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스

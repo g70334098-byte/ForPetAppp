@@ -696,6 +696,9 @@ object PersistentStorageManager {
                 put("pickupSafetyChecklist", item.pickupSafetyChecklist)
                 put("pickupSafetyNote", item.pickupSafetyNote)
                 put("pickupSafetyCheckedAt", item.pickupSafetyCheckedAt)
+                put("doorlockLiabilityAgreed", item.doorlockLiabilityAgreed)
+                put("doorlockSignatureDataUrl", item.doorlockSignatureDataUrl)
+                put("doorlockSignedAt", item.doorlockSignedAt)
             }
             jsonArray.put(obj)
         }
@@ -780,7 +783,10 @@ object PersistentStorageManager {
                         proxySignedAt = obj.optLong("proxySignedAt", 0L),
                         pickupSafetyChecklist = obj.optString("pickupSafetyChecklist", ""),
                         pickupSafetyNote = obj.optString("pickupSafetyNote", ""),
-                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L)
+                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L),
+                        doorlockLiabilityAgreed = obj.optBoolean("doorlockLiabilityAgreed", false),
+                        doorlockSignatureDataUrl = obj.optString("doorlockSignatureDataUrl", ""),
+                        doorlockSignedAt = obj.optLong("doorlockSignedAt", 0L)
                     )
                 )
             }

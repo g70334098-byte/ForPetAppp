@@ -1964,8 +1964,14 @@ fun HomeScreenContent(
         // 5. 자택 안심 출입 설정 (부재 시 도어락 / 스마트키 / 비밀번호 보안)
         var homeEntryType by remember { mutableStateOf("보호자 자택 상주 (직접 배웅)") }
         val entryTypes = listOf("보호자 자택 상주", "🔑 도어락 비밀번호", "📱 스마트키 / 블루투스", "📦 경비실 / 열쇠보관함")
+        var lobbyPassword by remember { mutableStateOf("") }
+        var isLobbyPasswordVisible by remember { mutableStateOf(false) }
         var doorlockPassword by remember { mutableStateOf("") }
         var isPasswordVisible by remember { mutableStateOf(false) }
+        var doorlockLiabilityAgreed by remember { mutableStateOf(false) }
+        var doorlockSignatureDataUrl by remember { mutableStateOf("") }
+        var doorlockSignedAt by remember { mutableLongStateOf(0L) }
+        var showDoorlockAgreementDialog by remember { mutableStateOf(false) }
         var homeEntryNote by remember { mutableStateOf("") }
         var doorlockPhotoUri by remember { mutableStateOf<android.net.Uri?>(null) }
         val doorlockPhotoLauncher = rememberLauncherForActivityResult(
@@ -3087,7 +3093,17 @@ fun HomeScreenContent(
                                     val isEntrySelected = (homeEntryType == entry)
                                     FilterChip(
                                         selected = isEntrySelected,
-                                        onClick = { homeEntryType = entry },
+                                        onClick = {
+                                            if (entry.contains("도어락")) {
+                                                if (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank()) {
+                                                    showDoorlockAgreementDialog = true
+                                                } else {
+                                                    homeEntryType = entry
+                                                }
+                                            } else {
+                                                homeEntryType = entry
+                                            }
+                                        },
                                         label = { Text(entry + if (isEntrySelected) " ✓" else "", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = Color(0xFF0284C7),
@@ -3106,11 +3122,66 @@ fun HomeScreenContent(
                             }
 
                             if (homeEntryType.contains("도어락")) {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF86EFAC) else Color(0xFFFCA5A5)
+                                    )
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank())
+                                                "✅ 도어락 보안 유의사항 동의 · 전자서명 완료"
+                                            else
+                                                "⚠️ 도어락 보안 유의사항 동의 및 전자서명 필요",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF15803D) else Color(0xFFB91C1C),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        TextButton(
+                                            onClick = { showDoorlockAgreementDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(
+                                                text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) "서명 확인" else "동의·서명하기",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF0284C7)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OutlinedTextField(
+                                    value = lobbyPassword,
+                                    onValueChange = { lobbyPassword = it },
+                                    label = { Text("🏢 공동현관: 비밀번호 (선택)") },
+                                    placeholder = { Text("예: #1234* 또는 경비실 호출") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    visualTransformation = if (isLobbyPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { isLobbyPasswordVisible = !isLobbyPasswordVisible }) {
+                                            Text(if (isLobbyPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
+                                        }
+                                    }
+                                )
+
                                 OutlinedTextField(
                                     value = doorlockPassword,
                                     onValueChange = { doorlockPassword = it },
-                                    label = { Text("🔑 자택 / 공동현관 도어락 비밀번호") },
-                                    placeholder = { Text("예: 공동 #1234 / 세대 5678*") },
+                                    label = { Text("🔑 도어락: 자택 비밀번호 (필수)") },
+                                    placeholder = { Text("예: 5678* (일회용 임시 비밀번호 권장)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                     visualTransformation = if (isPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
@@ -3119,6 +3190,13 @@ fun HomeScreenContent(
                                             Text(if (isPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
                                         }
                                     }
+                                )
+
+                                Text(
+                                    text = "⚠️ 배차 종료 즉시 반드시 자택 도어락 비밀번호를 변경해 주세요.",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB91C1C)
                                 )
                             } else if (homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키")) {
                                 OutlinedTextField(
@@ -3380,7 +3458,7 @@ fun HomeScreenContent(
                 val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
 
                 val entrySummary = when {
-                    homeEntryType.contains("도어락") && doorlockPassword.isNotEmpty() -> "출입: 비밀번호 암호화"
+                    homeEntryType.contains("도어락") && (doorlockPassword.isNotBlank() || lobbyPassword.isNotBlank()) -> "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
                     homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "출입: 블루투스 스마트키 ($homeEntryNote)"
                     homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "출입: 경비실/보관함 ($homeEntryNote)"
                     else -> "출입: 보호자 직접 배웅"
@@ -3833,6 +3911,11 @@ fun HomeScreenContent(
                                 Toast.makeText(context, "${bookingHoursResult.title} — 다른 날짜 또는 시간을 선택해 주세요.", Toast.LENGTH_LONG).show()
                             } else if (bookingSlotResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
                                 Toast.makeText(context, "${bookingSlotResult.title} — 추천 빈 시간대를 선택해 주세요.", Toast.LENGTH_LONG).show()
+                            } else if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
+                                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
+                                showDoorlockAgreementDialog = true
+                            } else if (homeEntryType.contains("도어락") && doorlockPassword.trim().isBlank()) {
+                                Toast.makeText(context, "🔑 자택 도어락 비밀번호를 입력해 주세요.", Toast.LENGTH_SHORT).show()
                             } else {
                                 bookingStep = 2
                             }
@@ -3853,6 +3936,11 @@ fun HomeScreenContent(
                                 showPostalCodeSearchDialog = true
                                 return@Button
                             }
+                            if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
+                                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
+                                showDoorlockAgreementDialog = true
+                                return@Button
+                            }
                             if (!proxyConsentAgreed) {
                                 Toast.makeText(context, "📋 동물병원 대리 수속·진료 동행 위임에 체크 동의해 주세요!", Toast.LENGTH_SHORT).show()
                                 return@Button
@@ -3867,8 +3955,13 @@ fun HomeScreenContent(
                             if (isSurgerySelected) purposeList.add("수술/마취 검사")
                             val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
 
+                            val combinedDoorlockText = listOfNotNull(
+                                lobbyPassword.trim().takeIf { it.isNotBlank() }?.let { "공동현관: $it" },
+                                doorlockPassword.trim().takeIf { it.isNotBlank() }?.let { "도어락: $it" }
+                            ).joinToString(" / ")
+
                             val entrySummary = when {
-                                homeEntryType.contains("도어락") && doorlockPassword.isNotEmpty() -> "출입: 비밀번호 암호화"
+                                homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank() -> "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
                                 homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "출입: 블루투스 스마트키 ($homeEntryNote)"
                                 homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "출입: 경비실/보관함 ($homeEntryNote)"
                                 else -> "출입: 보호자 직접 배웅"
@@ -3894,8 +3987,8 @@ fun HomeScreenContent(
                             val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
                             val currentUserProvider = PersistentStorageManager.loadUserProvider(context)
 
-                            val encryptedDoorlock = if (homeEntryType.contains("도어락") && doorlockPassword.isNotBlank()) {
-                                com.baldong.app.security.DoorlockSecurityManager.encrypt(doorlockPassword.trim())
+                            val encryptedDoorlock = if (homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank()) {
+                                com.baldong.app.security.DoorlockSecurityManager.encrypt(combinedDoorlockText)
                             } else null
 
                             val processBookingSubmission = { verifiedName: String, verifiedPhone: String, pgResult: com.baldong.app.ui.payment.TossPaymentResult? ->
@@ -3943,7 +4036,10 @@ fun HomeScreenContent(
                                     proxyConsentAgreed = proxyConsentAgreed,
                                     vetFeeApprovalLimit = vetFeeApprovalLimit,
                                     proxySignatureDataUrl = proxySignatureDataUrl,
-                                    proxySignedAt = System.currentTimeMillis()
+                                    proxySignedAt = System.currentTimeMillis(),
+                                    doorlockLiabilityAgreed = homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
+                                    doorlockSignatureDataUrl = if (homeEntryType.contains("도어락")) doorlockSignatureDataUrl else "",
+                                    doorlockSignedAt = if (homeEntryType.contains("도어락")) doorlockSignedAt else 0L
                                 )
                                 Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
                                 if (appliedPoints > 0) {
@@ -4090,6 +4186,22 @@ fun HomeScreenContent(
                 }
             }
         )
+
+        if (showDoorlockAgreementDialog) {
+            com.baldong.app.ui.components.DoorlockSecurityAgreementDialog(
+                ownerName = bookingOwnerName,
+                initialAgreed = doorlockLiabilityAgreed,
+                initialSignatureDataUrl = doorlockSignatureDataUrl,
+                onCancel = { showDoorlockAgreementDialog = false },
+                onConfirm = { signatureUrl ->
+                    doorlockLiabilityAgreed = true
+                    doorlockSignatureDataUrl = signatureUrl
+                    doorlockSignedAt = System.currentTimeMillis()
+                    homeEntryType = "🔑 도어락 비밀번호"
+                    showDoorlockAgreementDialog = false
+                }
+            )
+        }
 
         if (showBookingHospitalPicker) {
             BusanHospitalPickerDialog(

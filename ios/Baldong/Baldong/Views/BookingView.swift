@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Combine
 import CoreLocation
 
@@ -56,8 +57,14 @@ private final class BookingFormModel: ObservableObject {
 
     // 8. 자택 안심 출입 & 도어락 보안
     @Published var homeEntryType: String = "보호자 자택 상주"
+    @Published var lobbyPassword: String = ""
+    @Published var isLobbyPasswordVisible: Bool = false
     @Published var doorlockPassword: String = ""
     @Published var isPasswordVisible: Bool = false
+    @Published var doorlockLiabilityAgreed: Bool = false
+    @Published var doorlockSignatureStrokes: [[CGPoint]] = []
+    @Published var doorlockSignatureDataUrl: String = ""
+    @Published var doorlockSignedAt: Int64 = 0
     @Published var homeEntryNote: String = ""
 
     // 8-2. 포인트 / Step 2 위임장 & 서명 & 결제수단
@@ -73,6 +80,7 @@ private final class BookingFormModel: ObservableObject {
     @Published var showPickupTimeSheet: Bool = false
     @Published var showHospitalTimeSheet: Bool = false
     @Published var showExpandedRouteMap: Bool = false
+    @Published var showDoorlockAgreementSheet: Bool = false
     @Published var showPaymentGatewaySheet: Bool = false
     @Published var isFinalizingOrder: Bool = false
     @Published var errorAlert: String? = nil
@@ -210,6 +218,19 @@ private final class BookingFormModel: ObservableObject {
         signatureStrokes.contains { $0.count >= 2 }
     }
 
+    var hasDoorlockSignature: Bool {
+        !doorlockSignatureDataUrl.isEmpty || doorlockSignatureStrokes.contains { $0.count >= 2 }
+    }
+
+    var combinedDoorlockText: String {
+        let lobby = lobbyPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        let door = doorlockPassword.trimmingCharacters(in: .whitespacesAndNewlines)
+        var parts: [String] = []
+        if !lobby.isEmpty { parts.append("공동현관: \(lobby)") }
+        if !door.isEmpty { parts.append("도어락: \(door)") }
+        return parts.joined(separator: " / ")
+    }
+
     var trimAccentColor: Color {
         switch selectedTrim {
         case .reserved: return BaldongTheme.accentSky
@@ -227,8 +248,8 @@ private final class BookingFormModel: ObservableObject {
     }
 
     var resolvedEntrySummary: String {
-        if homeEntryType.contains("도어락") && !doorlockPassword.isEmpty {
-            return "출입: 비밀번호 암호화"
+        if homeEntryType.contains("도어락") && !combinedDoorlockText.isEmpty {
+            return "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
         } else if homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") {
             return "출입: 블루투스 스마트키 (\(homeEntryNote))"
         } else if homeEntryType.contains("경비실") || homeEntryType.contains("보관함") {
@@ -369,9 +390,16 @@ private final class BookingFormModel: ObservableObject {
             errorAlert = "📞 보호자 휴대폰 번호를 정확히 입력해 주세요. (예: 010-1234-5678)"
             return
         }
-        if homeEntryType.contains("도어락") && doorlockPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            errorAlert = "🔐 비대면 도어락 출입을 선택하셨습니다. 일회용 비밀번호를 입력해 주세요."
-            return
+        if homeEntryType.contains("도어락") {
+            if !doorlockLiabilityAgreed || !hasDoorlockSignature {
+                errorAlert = "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요."
+                showDoorlockAgreementSheet = true
+                return
+            }
+            if doorlockPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                errorAlert = "🔑 자택 도어락 비밀번호를 입력해 주세요."
+                return
+            }
         }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         withAnimation { bookingStep = 2 }
@@ -482,7 +510,10 @@ private final class BookingFormModel: ObservableObject {
             estimatedRoundTripKm: distanceEstimate?.roundTripKm ?? 0.0,
             distanceSurcharge: bd.distanceSurcharge,
             proxyConsentAgreed: proxyConsentAgreed,
-            vetFeeApprovalLimit: vetFeeApprovalLimit
+            vetFeeApprovalLimit: vetFeeApprovalLimit,
+            doorlockLiabilityAgreed: homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
+            doorlockSignatureDataUrl: homeEntryType.contains("도어락") ? doorlockSignatureDataUrl : "",
+            doorlockSignedAt: homeEntryType.contains("도어락") ? doorlockSignedAt : 0
         )
 
         store.profile.ownerName = cleanOwnerName
@@ -650,6 +681,9 @@ struct BookingView: View {
                         }
                     }
                 }
+            }
+            .sheet(isPresented: $form.showDoorlockAgreementSheet) {
+                DoorlockSecurityAgreementSheet(form: form)
             }
             .sheet(isPresented: $form.showPaymentGatewaySheet) {
                 let bd = form.breakdown(availablePoints: store.profile.points)
@@ -1551,7 +1585,17 @@ private struct BookingSection8HomeEntryView: View {
                 HStack(spacing: 6) {
                     ForEach(BookingFormModel.entryTypes, id: \.self) { type in
                         let sel = form.homeEntryType == type
-                        Button(action: { form.homeEntryType = type }) {
+                        Button(action: {
+                            if type.contains("도어락") {
+                                if !form.doorlockLiabilityAgreed || !form.hasDoorlockSignature {
+                                    form.showDoorlockAgreementSheet = true
+                                } else {
+                                    form.homeEntryType = type
+                                }
+                            } else {
+                                form.homeEntryType = type
+                            }
+                        }) {
                             Text(type)
                                 .font(.system(size: 11.5, weight: sel ? .bold : .medium))
                                 .padding(.horizontal, 10)
@@ -1567,16 +1611,58 @@ private struct BookingSection8HomeEntryView: View {
             }
 
             if form.homeEntryType.contains("도어락") {
+                let isSigned = form.doorlockLiabilityAgreed && form.hasDoorlockSignature
+                HStack(spacing: 8) {
+                    Text(isSigned ? "✅ 도어락 보안 유의사항 동의 · 전자서명 완료" : "⚠️ 도어락 보안 유의사항 동의 및 전자서명 필요")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(isSigned ? BaldongTheme.accentGreenDark : BaldongTheme.accentRed)
+                        .lineLimit(2)
+                    Spacer(minLength: 4)
+                    Button(action: { form.showDoorlockAgreementSheet = true }) {
+                        Text(isSigned ? "서명 확인" : "동의·서명")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(isSigned ? BaldongTheme.softGreenBg : BaldongTheme.softRedBg)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(isSigned ? BaldongTheme.softGreenBorder : BaldongTheme.softRedBorder, lineWidth: 1))
+
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("🔑 자택 / 공동현관 도어락 비밀번호")
+                    Text("🏢 공동현관: 비밀번호 (선택)")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                    HStack {
+                        if form.isLobbyPasswordVisible {
+                            TextField("예: #1234* 또는 경비실 호출", text: $form.lobbyPassword)
+                                .font(.system(size: 13))
+                        } else {
+                            SecureField("예: #1234* 또는 경비실 호출", text: $form.lobbyPassword)
+                                .font(.system(size: 13))
+                        }
+                        Button(action: { form.isLobbyPasswordVisible.toggle() }) {
+                            Text(form.isLobbyPasswordVisible ? "👁️" : "🔒").font(.system(size: 16))
+                        }
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("🔑 도어락: 자택 비밀번호 (필수)")
                         .font(.system(size: 11.5, weight: .bold))
                         .foregroundColor(BaldongTheme.textBody)
                     HStack {
                         if form.isPasswordVisible {
-                            TextField("예: 공동 #1234 / 세대 5678*", text: $form.doorlockPassword)
+                            TextField("예: 5678* (일회용 임시 비밀번호 권장)", text: $form.doorlockPassword)
                                 .font(.system(size: 13))
                         } else {
-                            SecureField("예: 공동 #1234 / 세대 5678*", text: $form.doorlockPassword)
+                            SecureField("예: 5678* (일회용 임시 비밀번호 권장)", text: $form.doorlockPassword)
                                 .font(.system(size: 13))
                         }
                         Button(action: { form.isPasswordVisible.toggle() }) {
@@ -1588,6 +1674,10 @@ private struct BookingSection8HomeEntryView: View {
                     .cornerRadius(10)
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
                 }
+
+                Text("⚠️ 배차 종료 즉시 반드시 자택 도어락 비밀번호를 변경해 주세요.")
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentRed)
             } else if form.homeEntryType.contains("블루투스") || form.homeEntryType.contains("스마트키") {
                 BookingOutlinedField(label: "📱 블루투스 / 스마트키 원패스 연동 안내", placeholder: "예: 아파트 스마트원패스 앱 임시 출입권 공유", text: $form.homeEntryNote)
             } else if form.homeEntryType.contains("경비실") || form.homeEntryType.contains("보관함") {
@@ -2260,3 +2350,218 @@ private struct SignaturePadCanvas: View {
         )
     }
 }
+
+// MARK: - 도어락 출입 보안 유의사항·면책 고지 및 고객 자필 전자 서명 시트
+private struct DoorlockSecurityAgreementSheet: View {
+    @ObservedObject var form: BookingFormModel
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var agreed: Bool = false
+    @State private var draftStrokes: [[CGPoint]] = []
+    @State private var padSize: CGSize = CGSize(width: 320, height: 130)
+
+    private var hasDraftSignature: Bool {
+        draftStrokes.contains { $0.count >= 2 }
+    }
+
+    private var canConfirm: Bool {
+        agreed && hasDraftSignature
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                // 상단 보안 경고 헤더
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("🔐 도어락 출입 보안 유의사항 및 면책 동의")
+                        .font(.system(size: 15.5, weight: .heavy))
+                        .foregroundColor(.white)
+                    Text("배차 종료 즉시 자택 도어락 비밀번호 변경 필수 안내")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundColor(Color(red: 1.0, green: 0.79, blue: 0.79))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 15)
+                .background(Color(red: 0.60, green: 0.11, blue: 0.11))
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // 핵심 경고 안내 카드
+                        VStack(alignment: .leading, spacing: 9) {
+                            Text("⚠️ 도어락 비밀번호 이용 전 반드시 확인해 주세요")
+                                .font(.system(size: 12.5, weight: .heavy))
+                                .foregroundColor(Color(red: 0.60, green: 0.11, blue: 0.11))
+
+                            Text("1. 배차 종료 즉시 비밀번호 변경 의무\n동행 배차가 종료되는 즉시, 고객님께서는 반드시 자택 도어락 비밀번호를 변경(또는 일회용 임시 비밀번호 삭제)해 주셔야 합니다.")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(Color(red: 0.50, green: 0.11, blue: 0.11))
+                                .lineSpacing(3)
+
+                            Text("2. 암호화 1회 열람 및 자동 영구 파기\n입력하신 공동현관 및 자택 도어락 비밀번호는 암호화되어 배정된 담당 가드에게만 픽업 시 1회성으로 열람되며, 배차 완료 즉시 서버에서 영구 파기됩니다.")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(Color(red: 0.50, green: 0.11, blue: 0.11))
+                                .lineSpacing(3)
+
+                            Text("3. 비밀번호 미변경 시 회사 면책 안내\n배차(동행 서비스)가 종료된 이후 도어락 비밀번호를 변경하지 않아 추후 발생하는 보안 사고 및 일체의 문제·손해에 대하여 당사(발자국동행)는 민·형사상 책임을 지지 않습니다.")
+                                .font(.system(size: 11.5, weight: .bold))
+                                .foregroundColor(Color(red: 0.72, green: 0.11, blue: 0.11))
+                                .lineSpacing(3)
+                                .padding(10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(Color.white)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(red: 0.99, green: 0.79, blue: 0.79), lineWidth: 1))
+                        }
+                        .padding(13)
+                        .background(BaldongTheme.softRedBg)
+                        .cornerRadius(12)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softRedBorder, lineWidth: 1.2))
+
+                        // 필수 동의 체크박스
+                        Button(action: { agreed.toggle() }) {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: agreed ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 20))
+                                    .foregroundColor(agreed ? BaldongTheme.accentGreenDark : BaldongTheme.textSecondary)
+                                Text("배차 종료 즉시 도어락 비밀번호를 변경할 것과, 미변경 시 발생하는 추후 문제에 대해 회사(발자국동행)가 책임지지 않음을 확인하고 동의합니다. (필수)")
+                                    .font(.system(size: 11.5, weight: .bold))
+                                    .foregroundColor(agreed ? BaldongTheme.accentGreenDark : BaldongTheme.textPrimary)
+                                    .multilineTextAlignment(.leading)
+                                    .lineSpacing(3)
+                            }
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(agreed ? BaldongTheme.softGreenBg : BaldongTheme.softCardBg)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(agreed ? BaldongTheme.accentGreen : BaldongTheme.softSlateBorder, lineWidth: 1.2))
+                        }
+                        .buttonStyle(.plain)
+
+                        // 고객 자필 전자 서명란
+                        VStack(alignment: .leading, spacing: 6) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("✍️ 고객 자필 전자 서명 (필수)")
+                                        .font(.system(size: 12.5, weight: .heavy))
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    Text("서명자: \(form.ownerName.trimmingCharacters(in: .whitespaces).isEmpty ? "보호자 고객" : form.ownerName) · 동의 일시 자동 기록")
+                                        .font(.system(size: 10.5))
+                                        .foregroundColor(BaldongTheme.textSecondary)
+                                }
+                                Spacer()
+                                Button(action: { draftStrokes = [] }) {
+                                    Text("지우기")
+                                        .font(.system(size: 11.5, weight: .bold))
+                                        .foregroundColor(BaldongTheme.accentRed)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(BaldongTheme.softRedBg)
+                                        .cornerRadius(8)
+                                }
+                                .buttonStyle(.plain)
+                            }
+
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 12)
+                                    .fill(Color.white)
+                                if !hasDraftSignature {
+                                    Text("여기에 손가락으로 고객 성함을 서명해 주세요")
+                                        .font(.system(size: 12))
+                                        .foregroundColor(BaldongTheme.textSecondary)
+                                }
+                                GeometryReader { geo in
+                                    SignaturePadCanvas(strokes: $draftStrokes)
+                                        .onAppear { padSize = geo.size }
+                                        .onChange(of: geo.size) { newSize in padSize = newSize }
+                                }
+                            }
+                            .frame(height: 135)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(hasDraftSignature ? BaldongTheme.accentGreen : BaldongTheme.softSlateBorder, lineWidth: 1.5)
+                            )
+                        }
+                    }
+                    .padding(16)
+                }
+
+                // 하단 버튼 영역
+                HStack(spacing: 10) {
+                    Button(action: { dismiss() }) {
+                        Text("취소")
+                            .font(.system(size: 13.5, weight: .bold))
+                            .foregroundColor(BaldongTheme.textBody)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(Color.white)
+                            .cornerRadius(10)
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        let renderedUrl = Self.renderStrokesToDataUrl(draftStrokes, canvasSize: padSize)
+                        form.doorlockLiabilityAgreed = true
+                        form.doorlockSignatureStrokes = draftStrokes
+                        form.doorlockSignatureDataUrl = renderedUrl
+                        form.doorlockSignedAt = Int64(Date().timeIntervalSince1970 * 1000)
+                        form.homeEntryType = "🔑 도어락 비밀번호"
+                        dismiss()
+                    }) {
+                        Text("동의 및 서명 완료")
+                            .font(.system(size: 13.5, weight: .heavy))
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 13)
+                            .background(canConfirm ? Color(red: 0.72, green: 0.11, blue: 0.11) : BaldongTheme.softSlateBorder)
+                            .cornerRadius(10)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canConfirm)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(BaldongTheme.softCardBg)
+                .overlay(Divider(), alignment: .top)
+            }
+            .navigationBarHidden(true)
+            .onAppear {
+                agreed = form.doorlockLiabilityAgreed
+                draftStrokes = form.doorlockSignatureStrokes
+            }
+        }
+    }
+
+    private static func renderStrokesToDataUrl(_ strokes: [[CGPoint]], canvasSize: CGSize) -> String {
+        guard !strokes.isEmpty, canvasSize.width > 1, canvasSize.height > 1 else { return "" }
+        let targetSize = CGSize(width: 420, height: 160)
+        let sx = targetSize.width / canvasSize.width
+        let sy = targetSize.height / canvasSize.height
+
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let image = renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: targetSize))
+
+            let cg = ctx.cgContext
+            cg.setStrokeColor(UIColor(red: 0.06, green: 0.09, blue: 0.16, alpha: 1.0).cgColor)
+            cg.setLineWidth(4.5)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+
+            for stroke in strokes where stroke.count >= 2 {
+                cg.beginPath()
+                cg.move(to: CGPoint(x: stroke[0].x * sx, y: stroke[0].y * sy))
+                for pt in stroke.dropFirst() {
+                    cg.addLine(to: CGPoint(x: pt.x * sx, y: pt.y * sy))
+                }
+                cg.strokePath()
+            }
+        }
+        guard let pngData = image.pngData() else { return "" }
+        return "data:image/png;base64,\(pngData.base64EncodedString())"
+    }
+}
+

@@ -789,3 +789,316 @@ fun ProxyAuthorizationCertificateDialog(
         }
     }
 }
+
+/**
+ * 🔐 도어락 비밀번호 출입 보안 유의사항·면책 고지 및 고객 자필 전자 서명 다이얼로그
+ */
+@Composable
+fun DoorlockSecurityAgreementDialog(
+    ownerName: String,
+    initialAgreed: Boolean = false,
+    initialSignatureDataUrl: String = "",
+    onCancel: () -> Unit,
+    onConfirm: (signatureDataUrl: String) -> Unit
+) {
+    var agreed by remember { mutableStateOf(initialAgreed) }
+    var strokes by remember { mutableStateOf<List<List<Offset>>>(emptyList()) }
+    var currentStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+    var preservedSignatureUrl by remember { mutableStateOf(initialSignatureDataUrl) }
+    val preservedBitmap = rememberCloudImageBitmap(preservedSignatureUrl)
+
+    val hasSignature = strokes.isNotEmpty() || preservedSignatureUrl.isNotBlank()
+    val canConfirm = agreed && hasSignature
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.93f)
+                .heightIn(max = 680.dp),
+            shape = RoundedCornerShape(20.dp),
+            color = Color.White,
+            shadowElevation = 10.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 상단 보안 경고 헤더
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF991B1B))
+                        .padding(horizontal = 18.dp, vertical = 15.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "🔐 도어락 출입 보안 유의사항 및 면책 동의",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "배차 종료 즉시 자택 도어락 비밀번호 변경 필수 안내",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFFECACA),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                // 본문 스크롤 영역
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 핵심 경고 안내 카드
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFFEF2F2),
+                        border = BorderStroke(1.2.dp, Color(0xFFFCA5A5))
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(13.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "⚠️ 도어락 비밀번호 이용 전 반드시 확인해 주세요",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFF991B1B)
+                            )
+                            Text(
+                                text = "1. 배차 종료 즉시 비밀번호 변경 의무\n동행 배차가 종료되는 즉시, 고객님께서는 반드시 자택 도어락 비밀번호를 변경(또는 일회용 임시 비밀번호 삭제)해 주셔야 합니다.",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF7F1D1D),
+                                lineHeight = 16.5.sp
+                            )
+                            Text(
+                                text = "2. 암호화 1회 열람 및 자동 영구 파기\n입력하신 공동현관 및 자택 도어락 비밀번호는 암호화되어 배정된 담당 가드에게만 픽업 시 1회성으로 열람되며, 배차 완료 즉시 서버에서 영구 파기됩니다.",
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF7F1D1D),
+                                lineHeight = 16.5.sp
+                            )
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.dp, Color(0xFFFECACA))
+                            ) {
+                                Text(
+                                    text = "3. 비밀번호 미변경 시 회사 면책 안내\n배차(동행 서비스)가 종료된 이후 도어락 비밀번호를 변경하지 않아 추후 발생하는 보안 사고 및 일체의 문제·손해에 대하여 당사(발자국동행)는 민·형사상 책임을 지지 않습니다.",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFB91C1C),
+                                    lineHeight = 17.sp,
+                                    modifier = Modifier.padding(10.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // 필수 동의 체크박스
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { agreed = !agreed },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (agreed) Color(0xFFF0FDF4) else Color(0xFFF8FAFC),
+                        border = BorderStroke(
+                            1.2.dp,
+                            if (agreed) Color(0xFF22C55E) else Color(0xFFCBD5E1)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Checkbox(
+                                checked = agreed,
+                                onCheckedChange = { agreed = it },
+                                colors = CheckboxDefaults.colors(checkedColor = Color(0xFF15803D))
+                            )
+                            Text(
+                                text = "배차 종료 즉시 도어락 비밀번호를 변경할 것과, 미변경 시 발생하는 추후 문제에 대해 회사(발자국동행)가 책임지지 않음을 확인하고 동의합니다. (필수)",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (agreed) Color(0xFF14532D) else Color(0xFF334155),
+                                lineHeight = 16.sp
+                            )
+                        }
+                    }
+
+                    // 고객 자필 전자 서명란
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "✍️ 고객 자필 전자 서명 (필수)",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = "서명자: ${ownerName.ifBlank { "보호자 고객" }} · 동의 일시 자동 기록",
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF64748B)
+                                )
+                            }
+                            TextButton(
+                                onClick = {
+                                    strokes = emptyList()
+                                    currentStroke = emptyList()
+                                    preservedSignatureUrl = ""
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                            ) {
+                                Text("지우기", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(130.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (hasSignature) Color(0xFF16A34A) else Color(0xFF94A3B8),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
+                                .onSizeChanged { canvasSize = it }
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        down.consume()
+                                        preservedSignatureUrl = ""
+                                        var activePoints = listOf(down.position)
+                                        currentStroke = activePoints
+                                        while (true) {
+                                            val event = awaitPointerEvent()
+                                            val change = event.changes.firstOrNull() ?: break
+                                            if (change.pressed) {
+                                                change.consume()
+                                                activePoints = activePoints + change.position
+                                                currentStroke = activePoints
+                                            } else {
+                                                break
+                                            }
+                                        }
+                                        if (activePoints.isNotEmpty()) {
+                                            strokes = strokes + listOf(activePoints)
+                                        }
+                                        currentStroke = emptyList()
+                                    }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (strokes.isEmpty() && currentStroke.isEmpty() && preservedBitmap != null) {
+                                Image(
+                                    bitmap = preservedBitmap.asImageBitmap(),
+                                    contentDescription = "기존 고객 전자 서명",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(8.dp),
+                                    contentScale = ContentScale.Fit
+                                )
+                            } else if (strokes.isEmpty() && currentStroke.isEmpty()) {
+                                Text(
+                                    text = "여기에 손가락으로 고객 성함을 서명해 주세요",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF94A3B8),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val allStrokes = if (currentStroke.isNotEmpty()) strokes + listOf(currentStroke) else strokes
+                                allStrokes.forEach { pts ->
+                                    if (pts.size == 1) {
+                                        drawCircle(
+                                            color = Color(0xFF0F172A),
+                                            radius = 3.2f,
+                                            center = pts.first()
+                                        )
+                                    } else if (pts.size >= 2) {
+                                        val path = Path().apply {
+                                            moveTo(pts.first().x, pts.first().y)
+                                            for (i in 1 until pts.size) {
+                                                lineTo(pts[i].x, pts[i].y)
+                                            }
+                                        }
+                                        drawPath(
+                                            path = path,
+                                            color = Color(0xFF0F172A),
+                                            style = Stroke(
+                                                width = 5.5f,
+                                                cap = StrokeCap.Round,
+                                                join = StrokeJoin.Round
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 하단 액션 버튼 영역
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFFF8FAFC),
+                    shadowElevation = 4.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCancel,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("취소", fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                        }
+                        Button(
+                            onClick = {
+                                val rendered = if (strokes.isNotEmpty()) {
+                                    renderSignatureStrokesToDataUrl(strokes, canvasSize)
+                                } else {
+                                    preservedSignatureUrl
+                                }
+                                if (rendered.isNotBlank()) {
+                                    onConfirm(rendered)
+                                }
+                            },
+                            enabled = canConfirm,
+                            modifier = Modifier.weight(1.6f),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFB91C1C),
+                                disabledContainerColor = Color(0xFFCBD5E1)
+                            )
+                        ) {
+                            Text("동의 및 서명 완료", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

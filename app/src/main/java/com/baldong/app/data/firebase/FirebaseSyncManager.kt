@@ -248,6 +248,9 @@ object FirebaseSyncManager {
                 put("pickupSafetyChecklist", booking.pickupSafetyChecklist)
                 put("pickupSafetyNote", booking.pickupSafetyNote)
                 put("pickupSafetyCheckedAt", booking.pickupSafetyCheckedAt)
+                put("doorlockLiabilityAgreed", booking.doorlockLiabilityAgreed)
+                put("doorlockSignatureDataUrl", booking.doorlockSignatureDataUrl)
+                put("doorlockSignedAt", booking.doorlockSignedAt)
             }
             array.put(obj)
             prefs.edit().putString(KEY_PENDING_ORDERS, array.toString()).apply()
@@ -339,7 +342,10 @@ object FirebaseSyncManager {
                         proxySignedAt = obj.optLong("proxySignedAt", 0L),
                         pickupSafetyChecklist = obj.optString("pickupSafetyChecklist", ""),
                         pickupSafetyNote = obj.optString("pickupSafetyNote", ""),
-                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L)
+                        pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L),
+                        doorlockLiabilityAgreed = obj.optBoolean("doorlockLiabilityAgreed", false),
+                        doorlockSignatureDataUrl = obj.optString("doorlockSignatureDataUrl", ""),
+                        doorlockSignedAt = obj.optLong("doorlockSignedAt", 0L)
                     )
                     syncOrderToCloud(booking, context)
                 }
@@ -472,6 +478,9 @@ object FirebaseSyncManager {
                             "pickupSafetyChecklist" to booking.pickupSafetyChecklist,
                             "pickupSafetyNote" to booking.pickupSafetyNote,
                             "pickupSafetyCheckedAt" to booking.pickupSafetyCheckedAt,
+                            "doorlockLiabilityAgreed" to booking.doorlockLiabilityAgreed,
+                            "doorlockSignatureDataUrl" to booking.doorlockSignatureDataUrl,
+                            "doorlockSignedAt" to booking.doorlockSignedAt,
                             "createdAt" to (if (booking.createdAt > 0L) booking.createdAt else System.currentTimeMillis()),
                             "updatedAt" to System.currentTimeMillis(),
                         )
@@ -1093,7 +1102,10 @@ object FirebaseSyncManager {
                 proxySignedAt = (doc.get("proxySignedAt") as? Number)?.toLong() ?: 0L,
                 pickupSafetyChecklist = doc.getString("pickupSafetyChecklist") ?: "",
                 pickupSafetyNote = doc.getString("pickupSafetyNote") ?: "",
-                pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L
+                pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L,
+                doorlockLiabilityAgreed = doc.getBoolean("doorlockLiabilityAgreed") ?: false,
+                doorlockSignatureDataUrl = doc.getString("doorlockSignatureDataUrl") ?: "",
+                doorlockSignedAt = (doc.get("doorlockSignedAt") as? Number)?.toLong() ?: 0L
             )
         } catch (_: Exception) {
             null

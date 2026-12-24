@@ -249,6 +249,9 @@ final class FirebaseSyncService {
             }(),
             handoffSignatureName: (d["handoffSignatureName"] as? String) ?? "",
             handoffSignedAt: (d["handoffSignedAt"] as? Int64) ?? Int64((d["handoffSignedAt"] as? Int) ?? 0),
+            doorlockLiabilityAgreed: (d["doorlockLiabilityAgreed"] as? Bool) ?? false,
+            doorlockSignatureDataUrl: (d["doorlockSignatureDataUrl"] as? String) ?? "",
+            doorlockSignedAt: (d["doorlockSignedAt"] as? Int64) ?? Int64((d["doorlockSignedAt"] as? Int) ?? 0),
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -399,6 +402,9 @@ final class FirebaseSyncService {
                 "vetFeeApprovalLimit": order.vetFeeApprovalLimit,
                 "pickupSafetyChecklist": order.pickupSafetyChecklist,
                 "pickupSafetyNote": order.pickupSafetyNote,
+                "doorlockLiabilityAgreed": order.doorlockLiabilityAgreed,
+                "doorlockSignatureDataUrl": order.doorlockSignatureDataUrl,
+                "doorlockSignedAt": order.doorlockSignedAt,
                 "trackingToken": token,
                 "createdAt": order.createdAt > 0 ? order.createdAt : now,
                 "updatedAt": now
