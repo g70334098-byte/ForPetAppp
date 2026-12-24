@@ -2223,6 +2223,7 @@ fun BusanHospitalPickerDialog(
     selectedHospitalName: String,
     initialTypeFilter: String = "전체",
     accentColor: Color = Color(0xFF0284C7),
+    primaryHospitalName: String = "",
     onSelect: (HospitalInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -2307,10 +2308,19 @@ fun BusanHospitalPickerDialog(
         } catch (_: Exception) {}
     }
 
-    val sortedFilteredHospitals = filteredHospitals.sortedBy { item ->
-        val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
-        PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
-    }
+    val cleanPrimaryName = primaryHospitalName.trim()
+    val sortedFilteredHospitals = filteredHospitals.sortedWith(
+        compareBy<HospitalInfo> { item ->
+            val isPrimary = cleanPrimaryName.isNotEmpty() &&
+                (item.name.equals(cleanPrimaryName, ignoreCase = true) ||
+                    item.name.contains(cleanPrimaryName, ignoreCase = true) ||
+                    cleanPrimaryName.contains(item.name, ignoreCase = true))
+            if (isPrimary) 0 else 1
+        }.thenBy { item ->
+            val (hLat, hLng) = PersistentStorageManager.getHospitalLatLng(item.name, item.address)
+            PersistentStorageManager.calculateDistanceInKm(currentLat, currentLng, hLat, hLng)
+        }
+    )
 
     AlertDialog(
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
@@ -2496,6 +2506,10 @@ fun BusanHospitalPickerDialog(
                                             colors = RadioButtonDefaults.colors(selectedColor = accentColor)
                                         )
                                         Column {
+                                            val isPrimaryItem = cleanPrimaryName.isNotEmpty() &&
+                                                (item.name.equals(cleanPrimaryName, ignoreCase = true) ||
+                                                    item.name.contains(cleanPrimaryName, ignoreCase = true) ||
+                                                    cleanPrimaryName.contains(item.name, ignoreCase = true))
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -2506,6 +2520,21 @@ fun BusanHospitalPickerDialog(
                                                     fontSize = 13.5.sp,
                                                     color = Color(0xFF0F172A)
                                                 )
+                                                if (isPrimaryItem) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(4.dp),
+                                                        color = Color(0xFFFEF3C7),
+                                                        border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                                                    ) {
+                                                        Text(
+                                                            text = "⭐ 주 이용 병원",
+                                                            fontSize = 9.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color(0xFFB45309),
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                        )
+                                                    }
+                                                }
                                                 Surface(
                                                     shape = RoundedCornerShape(4.dp),
                                                     color = when {

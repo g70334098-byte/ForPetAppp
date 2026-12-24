@@ -320,6 +320,14 @@ private final class BookingFormModel: ObservableObject {
         }
     }
 
+    func resolvedPrimaryHospitalName(from store: BaldongAppStore) -> String {
+        let chosenPets = store.pets.filter { selectedPetIds.contains($0.id) }
+        if let first = chosenPets.first, !first.hospital.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return first.hospital.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return store.activePet.hospital.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func syncSelectedPetsInfo(from store: BaldongAppStore) {
         let chosenPets = store.pets.filter { selectedPetIds.contains($0.id) }
         if let first = chosenPets.first {
@@ -327,6 +335,10 @@ private final class BookingFormModel: ObservableObject {
             petName = chosenPets.map { $0.name }.joined(separator: ", ")
             let maxW = chosenPets.map { $0.weightDouble }.max() ?? 4.5
             petWeightText = String(format: "%.1f", maxW)
+            let primaryHosp = first.hospital.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !primaryHosp.isEmpty, let found = store.findHospital(named: primaryHosp) {
+                selectedHospital = found
+            }
         }
     }
 
@@ -593,7 +605,8 @@ struct BookingView: View {
             .sheet(isPresented: $form.showHospitalPicker) {
                 HospitalPickerSheet(
                     hospitals: store.hospitals,
-                    selectedHospitalName: form.selectedHospital?.name ?? ""
+                    selectedHospitalName: form.selectedHospital?.name ?? "",
+                    primaryHospitalName: form.resolvedPrimaryHospitalName(from: store)
                 ) { picked in
                     form.selectedHospital = picked
                 }
@@ -792,6 +805,7 @@ private struct BookingStep1View: View {
             BookingSection0TrimAndPetsView(form: form)
             BookingSection1SpeciesAndTagsView(form: form)
             BookingSection2BasicInfoAndAddressView(form: form)
+            BookingSection25HospitalSelectionView(form: form)
             BookingSection3PurposeView(form: form)
             BookingSection4And5SymptomsView(form: form)
             BookingSection6NotesAndQuestionsView(form: form)
@@ -1132,6 +1146,159 @@ private struct BookingSection2BasicInfoAndAddressView: View {
     }
 }
 
+// MARK: - 섹션 2-3: 동물병원 리스트에서 병원 선택 (필수) — 펫보험 체크 바로 아래 배치 + 주 이용 병원 우선 선택
+private struct BookingSection25HospitalSelectionView: View {
+    @EnvironmentObject private var store: BaldongAppStore
+    @ObservedObject var form: BookingFormModel
+
+    var body: some View {
+        let primaryName = form.resolvedPrimaryHospitalName(from: store)
+        let otherFavorites = store.favoriteHospitals.filter { fav in
+            !fav.isEmpty && fav.caseInsensitiveCompare(primaryName) != .orderedSame
+        }
+        let sectionTitle: String = {
+            switch form.selectedTrim {
+            case .emergency: return "🏥 이송 희망 동물병원 선택 (필수)"
+            case .reserved: return "🏥 예약 완료하신 동물병원 선택 (필수)"
+            case .walkIn: return "🏥 방문 희망 동물병원 선택 (필수)"
+            }
+        }()
+
+        BookingSectionCard {
+            HStack {
+                Text(sectionTitle)
+                    .font(.system(size: 13.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Spacer()
+                if let h = form.selectedHospital {
+                    let isFav = store.favoriteHospitals.contains(h.name)
+                    Button(action: { store.toggleFavoriteHospital(h.name) }) {
+                        Text(isFav ? "⭐ 단골 병원" : "☆ 단골 등록")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(isFav ? BaldongTheme.accentAmber : BaldongTheme.accentSky)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(isFav ? BaldongTheme.softAmberBg : BaldongTheme.softSkyBg)
+                            .cornerRadius(6)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            // ⭐ 내 반려동물 탭에서 설정한 주 이용 병원 우선 표시 및 원터치 선택 카드
+            if !primaryName.isEmpty {
+                let isPrimarySelected = (form.selectedHospital?.name.caseInsensitiveCompare(primaryName) == .orderedSame)
+                    || (form.selectedHospital?.name.localizedCaseInsensitiveContains(primaryName) == true)
+                Button(action: {
+                    if let found = store.findHospital(named: primaryName) {
+                        form.selectedHospital = found
+                        store.showToast("⭐ 주 이용 병원 [\(found.name)] 선택 완료!")
+                    } else {
+                        form.showHospitalPicker = true
+                    }
+                }) {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("⭐ 내 반려동물 주 이용 병원")
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentAmberDark)
+                            Text(primaryName)
+                                .font(.system(size: 13, weight: .heavy))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(isPrimarySelected ? "선택됨 ✓" : "바로 선택")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(isPrimarySelected ? .white : BaldongTheme.accentAmberDark)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(isPrimarySelected ? BaldongTheme.accentAmber : Color.white)
+                            .cornerRadius(6)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(BaldongTheme.accentAmber, lineWidth: isPrimarySelected ? 0 : 1)
+                            )
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(isPrimarySelected ? Color(hex: 0xFEF3C7) : BaldongTheme.softAmberBg)
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(isPrimarySelected ? BaldongTheme.accentAmber : BaldongTheme.softAmberBorder, lineWidth: isPrimarySelected ? 1.8 : 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            if !otherFavorites.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(otherFavorites, id: \.self) { favName in
+                            let sel = form.selectedHospital?.name == favName
+                            Button(action: {
+                                if let found = store.findHospital(named: favName) {
+                                    form.selectedHospital = found
+                                }
+                            }) {
+                                Text("⭐ \(favName)")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 6)
+                                    .background(sel ? BaldongTheme.accentAmber : BaldongTheme.softAmberBg)
+                                    .foregroundColor(sel ? .white : BaldongTheme.accentAmberDark)
+                                    .cornerRadius(14)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            // 병원 선택 대형 버튼 (Android 동일)
+            Button(action: { form.showHospitalPicker = true }) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(form.selectedHospital != nil ? "✅ \(form.selectedHospital!.name)" : "🏥 동물병원 리스트에서 병원 선택 (필수)")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(form.selectedHospital != nil ? BaldongTheme.textPrimary : BaldongTheme.accentSky)
+                                .lineLimit(1)
+                            if let h = form.selectedHospital {
+                                Text(h.is24Hour ? "24시" : "일반")
+                                    .font(.system(size: 9.5, weight: .heavy))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(h.is24Hour ? BaldongTheme.accentRed : BaldongTheme.accentSky)
+                                    .cornerRadius(4)
+                            }
+                        }
+                        Text(form.selectedHospital?.address ?? "터치하여 구별·24시·거리순 병원 리스트에서 선택하세요")
+                            .font(.system(size: 11))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+                    Spacer()
+                    Text(form.selectedHospital != nil ? "변경 ➔" : "병원 선택 ➔")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: 0xE0F2FE))
+                        .cornerRadius(6)
+                }
+                .padding(12)
+                .background(BaldongTheme.softSkyBg)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentSky, lineWidth: 1.3))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+}
+
 // MARK: - 섹션 3: 서비스 이용 목적
 private struct BookingSection3PurposeView: View {
     @ObservedObject var form: BookingFormModel
@@ -1311,95 +1478,16 @@ private struct BookingSection6NotesAndQuestionsView: View {
     }
 }
 
-// MARK: - 섹션 7: 동물병원 선택 & 날짜/픽업 시각 & 한국어 경로 지도
+// MARK: - 섹션 7: 날짜/픽업 시각 & 한국어 경로 지도
 private struct BookingSection7HospitalAndScheduleView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @ObservedObject var form: BookingFormModel
 
     var body: some View {
         BookingSectionCard {
-            HStack {
-                Text("7. 동물병원 선택 & 픽업 시각 🏥")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
-                Spacer()
-                if let h = form.selectedHospital {
-                    let isFav = store.favoriteHospitals.contains(h.name)
-                    Button(action: { store.toggleFavoriteHospital(h.name) }) {
-                        Text(isFav ? "⭐ 단골 병원" : "☆ 단골 등록")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundColor(isFav ? BaldongTheme.accentAmber : BaldongTheme.accentSky)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(isFav ? BaldongTheme.softAmberBg : BaldongTheme.softSkyBg)
-                            .cornerRadius(6)
-                    }
-                }
-            }
-
-            if !store.favoriteHospitals.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(store.favoriteHospitals, id: \.self) { favName in
-                            let sel = form.selectedHospital?.name == favName
-                            Button(action: {
-                                if let found = store.findHospital(named: favName) {
-                                    form.selectedHospital = found
-                                }
-                            }) {
-                                Text("⭐ \(favName)")
-                                    .font(.system(size: 11, weight: .semibold))
-                                    .padding(.horizontal, 9)
-                                    .padding(.vertical, 6)
-                                    .background(sel ? BaldongTheme.accentAmber : BaldongTheme.softAmberBg)
-                                    .foregroundColor(sel ? .white : BaldongTheme.accentAmberDark)
-                                    .cornerRadius(14)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-
-            // 병원 선택 대형 버튼 (Android 동일)
-            Button(action: { form.showHospitalPicker = true }) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(form.selectedHospital != nil ? "✅ \(form.selectedHospital!.name)" : "🏥 부산·양산 186개 동물병원 선택")
-                                .font(.system(size: 13.5, weight: .bold))
-                                .foregroundColor(form.selectedHospital != nil ? BaldongTheme.textPrimary : BaldongTheme.accentSky)
-                                .lineLimit(1)
-                            if let h = form.selectedHospital {
-                                Text(h.is24Hour ? "24시" : "일반")
-                                    .font(.system(size: 9.5, weight: .heavy))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, 5)
-                                    .padding(.vertical, 2)
-                                    .background(h.is24Hour ? BaldongTheme.accentRed : BaldongTheme.accentSky)
-                                    .cornerRadius(4)
-                            }
-                        }
-                        Text(form.selectedHospital?.address ?? "터치하여 구별·24시·거리순 병원 리스트에서 선택하세요")
-                            .font(.system(size: 11))
-                            .foregroundColor(BaldongTheme.textSecondary)
-                            .lineLimit(1)
-                    }
-                    Spacer()
-                    Text("변경 ➔")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(BaldongTheme.accentSky)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 5)
-                        .background(Color(hex: 0xE0F2FE))
-                        .cornerRadius(6)
-                }
-                .padding(12)
-                .background(BaldongTheme.softSkyBg)
-                .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentSky, lineWidth: 1.3))
-            }
-            .buttonStyle(.plain)
+            Text("7. 방문 날짜 · 픽업 시각 & 경로 지도 📅")
+                .font(.system(size: 13.5, weight: .bold))
+                .foregroundColor(BaldongTheme.textPrimary)
 
             // 14일 날짜 칩 가로 스크롤
             Text("📅 방문 날짜 선택 (오늘 ~ 14일 이내)")

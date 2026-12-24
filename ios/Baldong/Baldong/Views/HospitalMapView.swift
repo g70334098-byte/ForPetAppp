@@ -623,6 +623,7 @@ struct HospitalPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let hospitals: [HospitalInfo]
     let selectedHospitalName: String
+    var primaryHospitalName: String = ""
     let onSelect: (HospitalInfo) -> Void
 
     @State private var searchText: String = ""
@@ -630,9 +631,17 @@ struct HospitalPickerSheet: View {
     @State private var only24Hours: Bool = false
     @State private var cachedDistricts: [String] = ["전체"]
 
+    private func isPrimaryHospital(_ h: HospitalInfo) -> Bool {
+        let clean = primaryHospitalName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return false }
+        return h.name.caseInsensitiveCompare(clean) == .orderedSame ||
+            h.name.localizedCaseInsensitiveContains(clean) ||
+            clean.localizedCaseInsensitiveContains(h.name)
+    }
+
     private func computeFiltered() -> [HospitalInfo] {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        return hospitals.filter { h in
+        let filtered = hospitals.filter { h in
             let matchDist = selectedDistrict == "전체" || h.region == selectedDistrict
             let match24 = !only24Hours || h.is24Hour
             let matchQ = q.isEmpty ||
@@ -641,6 +650,11 @@ struct HospitalPickerSheet: View {
                 h.region.localizedCaseInsensitiveContains(q)
             return matchDist && match24 && matchQ
         }
+        let cleanPrimary = primaryHospitalName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanPrimary.isEmpty else { return filtered }
+        let primaryMatches = filtered.filter { isPrimaryHospital($0) }
+        let others = filtered.filter { !isPrimaryHospital($0) }
+        return primaryMatches + others
     }
 
     var body: some View {
@@ -722,6 +736,16 @@ struct HospitalPickerSheet: View {
                                     Text(h.name)
                                         .font(.subheadline.bold())
                                         .foregroundColor(BaldongTheme.textPrimary)
+                                    if isPrimaryHospital(h) {
+                                        Text("⭐ 주 이용 병원")
+                                            .font(.system(size: 10, weight: .heavy))
+                                            .padding(.horizontal, 6)
+                                            .padding(.vertical, 2)
+                                            .background(BaldongTheme.softAmberBg)
+                                            .foregroundColor(BaldongTheme.accentAmberDark)
+                                            .cornerRadius(4)
+                                            .overlay(RoundedRectangle(cornerRadius: 4).stroke(BaldongTheme.accentAmber, lineWidth: 0.8))
+                                    }
                                     if h.is24Hour {
                                         Text("24시")
                                             .font(.system(size: 10, weight: .bold))
