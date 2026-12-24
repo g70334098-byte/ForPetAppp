@@ -173,7 +173,7 @@ struct HomeView: View {
 
     // MARK: - 3. 핵심 서비스 카드 2종 (Android DetailedServiceCard 100% 동일)
     private var serviceCardsRow: some View {
-        HStack(spacing: 12) {
+        EqualHeightHStackLayout(spacing: 12) {
             DetailedServiceCardView(
                 badgeText: "🏥 케어 서비스",
                 title: "병원 진료 동행",
@@ -209,7 +209,6 @@ struct HomeView: View {
                 }
             )
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: - 4. 서비스 표준 요금표 카드 (Android 동일)
@@ -576,6 +575,46 @@ struct DetailedServiceCardView: View {
                 .fill(cardBgColor)
                 .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 3)
         )
+    }
+}
+
+/// ScrollView 내부에서도 비유한(non-finite) 프레임 오류 없이 동일 너비·동일 높이 카드를 배치하는 레이아웃
+private struct EqualHeightHStackLayout: Layout {
+    var spacing: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let count = CGFloat(subviews.count)
+        let totalSpacing = spacing * max(0, count - 1)
+        let childWidth: CGFloat? = {
+            guard let w = proposal.width, w.isFinite, w > 0 else { return nil }
+            return max(0, (w - totalSpacing) / count)
+        }()
+        let childProposal = ProposedViewSize(width: childWidth, height: nil)
+        let sizes = subviews.map { $0.sizeThatFits(childProposal) }
+        let maxHeight = sizes.map(\.height).filter { $0.isFinite && $0 >= 0 }.max() ?? 0
+        let totalWidth: CGFloat
+        if let w = proposal.width, w.isFinite, w >= 0 {
+            totalWidth = w
+        } else {
+            let sumW = sizes.map(\.width).filter { $0.isFinite && $0 >= 0 }.reduce(0, +)
+            totalWidth = sumW + totalSpacing
+        }
+        return CGSize(width: max(0, totalWidth), height: max(0, maxHeight))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty, bounds.width.isFinite, bounds.height.isFinite else { return }
+        let count = CGFloat(subviews.count)
+        let totalSpacing = spacing * max(0, count - 1)
+        let itemWidth = max(0, (bounds.width - totalSpacing) / count)
+        let itemHeight = max(0, bounds.height)
+        let itemProposal = ProposedViewSize(width: itemWidth, height: itemHeight)
+        var x = bounds.minX
+        for subview in subviews {
+            subview.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading, proposal: itemProposal)
+            x += itemWidth + spacing
+        }
     }
 }
 

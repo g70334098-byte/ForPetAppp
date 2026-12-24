@@ -5,6 +5,7 @@ struct MyPetView: View {
     @EnvironmentObject var store: BaldongAppStore
     @Environment(\.scenePhase) private var scenePhase
 
+    @State private var isTabActive: Bool = false
     @State private var editingPet: PetProfile = PetProfile()
     @State private var showAddPetSheet: Bool = false
     @State private var showHospitalPicker: Bool = false
@@ -36,18 +37,25 @@ struct MyPetView: View {
             .padding(.bottom, 28)
         }
         .scrollDismissesKeyboard(.interactively)
-        .baldongKeyboardDoneToolbar()
         .background(BaldongTheme.background)
         .onAppear {
+            isTabActive = (store.selectedTab == .myPet)
             loadActivePetIntoForm()
         }
         .onDisappear {
+            isTabActive = false
             autoSavePetIfChanged()
         }
         .onChange(of: store.selectedTab) { newTab in
-            if newTab != .myPet {
-                autoSavePetIfChanged()
-            } else {
+            let wasActive = isTabActive
+            let nowActive = (newTab == .myPet)
+            guard wasActive != nowActive else { return }
+            isTabActive = nowActive
+            if wasActive && !nowActive {
+                DispatchQueue.main.async {
+                    autoSavePetIfChanged()
+                }
+            } else if !wasActive && nowActive {
                 loadActivePetIntoForm()
             }
         }
@@ -209,7 +217,10 @@ struct MyPetView: View {
                     ForEach(store.pets) { pet in
                         let isSelected = pet.id == store.activePet.id
                         Button {
-                            store.selectActivePet(pet)
+                            if pet.id != store.activePet.id {
+                                autoSavePetIfChanged()
+                                store.selectActivePet(pet)
+                            }
                         } label: {
                             Text("\(pet.emoji) \(pet.name.isEmpty ? "이름없음" : pet.name)")
                                 .font(.system(size: 12, weight: .bold))
@@ -438,6 +449,7 @@ struct MyPetView: View {
                     .foregroundColor(.gray)
                 TextEditor(text: $editingPet.symptoms)
                     .font(.system(size: 13.5))
+                    .scrollContentBackground(.hidden)
                     .frame(minHeight: 74)
                     .padding(6)
                     .background(BaldongTheme.softCardBg)

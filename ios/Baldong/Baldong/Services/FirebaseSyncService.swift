@@ -27,6 +27,7 @@ final class FirebaseSyncService {
     private var sosListener: ListenerRegistration?
     private var adminUsersListener: ListenerRegistration?
     private var myUserProfileListener: ListenerRegistration?
+    private var myUserProfileListenerDocId: String?
     private var settlementRequestsListener: ListenerRegistration?
     private var ordersRetryWorkItem: DispatchWorkItem?
     private var ordersRetryAttempt: Int = 0
@@ -39,6 +40,15 @@ final class FirebaseSyncService {
     var hasActiveOrdersListener: Bool {
         #if canImport(FirebaseFirestore)
         return ordersListener != nil
+        #else
+        return false
+        #endif
+    }
+
+    func hasActiveMyUserProfileListener(for userId: String) -> Bool {
+        #if canImport(FirebaseFirestore)
+        let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        return myUserProfileListener != nil && myUserProfileListenerDocId == cleanId && !cleanId.isEmpty
         #else
         return false
         #endif
@@ -125,6 +135,7 @@ final class FirebaseSyncService {
         adminUsersListener = nil
         myUserProfileListener?.remove()
         myUserProfileListener = nil
+        myUserProfileListenerDocId = nil
         settlementRequestsListener?.remove()
         settlementRequestsListener = nil
         #endif
@@ -730,6 +741,7 @@ final class FirebaseSyncService {
         petSummary: String = "",
         syncPoints: Bool = false,
         syncAddressFields: Bool = true,
+        updatedAt: Int64? = nil,
         completion: ((Bool) -> Void)? = nil
     ) {
         #if canImport(FirebaseFirestore)
@@ -750,7 +762,7 @@ final class FirebaseSyncService {
                 completion?(false)
                 return
             }
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let now = updatedAt ?? Int64(Date().timeIntervalSince1970 * 1000)
             var data: [String: Any] = [
                 "userId": targetId,
                 "role": "USER",
@@ -899,6 +911,7 @@ final class FirebaseSyncService {
         ensureAnonymousSession { [weak self] _ in
             guard let self = self else { return }
             self.myUserProfileListener?.remove()
+            self.myUserProfileListenerDocId = cleanId
             self.myUserProfileListener = Firestore.firestore().collection("users").document(cleanId)
                 .addSnapshotListener { snap, _ in
                     guard let snap = snap, snap.exists, let data = snap.data() else { return }
@@ -912,6 +925,7 @@ final class FirebaseSyncService {
         #if canImport(FirebaseFirestore)
         myUserProfileListener?.remove()
         myUserProfileListener = nil
+        myUserProfileListenerDocId = nil
         #endif
     }
 

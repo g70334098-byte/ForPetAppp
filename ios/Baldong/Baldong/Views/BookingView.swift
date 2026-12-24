@@ -558,7 +558,7 @@ struct BookingView: View {
                 )
             }
             .background(BaldongTheme.background.ignoresSafeArea())
-            .navigationBarHidden(true)
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $form.showHospitalPicker) {
                 HospitalPickerSheet(
                     hospitals: store.hospitals,
@@ -1218,6 +1218,7 @@ private struct BookingSection6NotesAndQuestionsView: View {
 
             TextEditor(text: $form.customSymptomNote)
                 .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
                 .frame(height: 68)
                 .padding(6)
                 .background(BaldongTheme.softCardBg)
@@ -1266,6 +1267,7 @@ private struct BookingSection6NotesAndQuestionsView: View {
 
             TextEditor(text: $form.vetQuestion)
                 .font(.system(size: 13))
+                .scrollContentBackground(.hidden)
                 .frame(height: 62)
                 .padding(6)
                 .background(BaldongTheme.softCardBg)

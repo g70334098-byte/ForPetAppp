@@ -123,14 +123,21 @@ struct MainShellView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .onAppear { visitedTabs.insert(store.selectedTab) }
+            .onAppear {
+                if !visitedTabs.contains(store.selectedTab) {
+                    visitedTabs.insert(store.selectedTab)
+                }
+            }
             .onChange(of: store.selectedTab) { tab in
-                visitedTabs.insert(tab)
+                if !visitedTabs.contains(tab) {
+                    visitedTabs.insert(tab)
+                }
             }
 
             // 4. 하단 웜 베이지 4개 탭 바 (🏠 홈 / 📅 예약 / 🐾 내 반려동물 / 👤 마이페이지)
             bottomNavigationBar
         }
+        .baldongKeyboardDoneToolbar()
         .background(BaldongTheme.background.ignoresSafeArea())
         .sheet(isPresented: $store.isBookingSheetPresented) {
             BookingView()
@@ -277,7 +284,11 @@ struct MainShellView: View {
             HStack(spacing: 0) {
                 ForEach(MainTab.allCases, id: \.self) { tab in
                     let isSelected = (store.selectedTab == tab)
-                    Button(action: { store.selectedTab = tab }) {
+                    Button(action: {
+                        if store.selectedTab != tab {
+                            store.selectedTab = tab
+                        }
+                    }) {
                         VStack(spacing: 2) {
                             ZStack(alignment: .topTrailing) {
                                 Text(tab.emoji)

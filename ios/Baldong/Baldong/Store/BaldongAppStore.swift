@@ -420,6 +420,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 self.expenses = []
                 self.favoriteHospitals = []
                 self.favoriteAddresses = []
+                self.resetSyncTimestamps()
                 self.ensureDefaults()
                 self.saveAllLocal()
                 self.logout()
@@ -455,7 +456,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
         if !isAdminUser && loggedGuardProfile == nil && UserDefaults.standard.bool(forKey: kLoggedIn) {
             let docId = resolvedUserDocId
-            if !docId.isEmpty {
+            if !docId.isEmpty && (forceReattach || !FirebaseSyncService.shared.hasActiveMyUserProfileListener(for: docId)) {
                 FirebaseSyncService.shared.listenToMyUserProfile(userId: docId) { [weak self] data in
                     DispatchQueue.main.async {
                         self?.applyCloudUserSnapshot(data)
@@ -1176,7 +1177,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 profile: snapshot,
                 petSummary: petSummary,
                 syncPoints: syncPoints,
-                syncAddressFields: syncAddressFields
+                syncAddressFields: syncAddressFields,
+                updatedAt: ts
             ) { ok in
                 DispatchQueue.main.async {
                     completion?(ok)
@@ -1271,7 +1273,6 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         writeLocalDataSync(expenses, forKey: kExpenses)
         UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
         UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
-        UserDefaults.standard.synchronize()
     }
 
     private func writeLocalProfileSync(_ snapshot: GuardianProfile) {

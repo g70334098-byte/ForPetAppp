@@ -4,10 +4,15 @@ import UserNotifications
 
 // MARK: - 탭 3: 마이페이지 (Android MyPageAndRewardScreens.kt MyPageScreen 1:1 완전 일치)
 struct MyPageView: View {
+    private enum ProfileField: Hashable {
+        case ownerName, ownerPhone, pickupAddress, detailAddress
+    }
+
     @EnvironmentObject var store: BaldongAppStore
     @Environment(\.scenePhase) private var scenePhase
-    @FocusState private var isDetailAddressFocused: Bool
+    @FocusState private var focusedField: ProfileField?
 
+    @State private var isTabActive: Bool = false
     @State private var ownerName: String = ""
     @State private var ownerPhone: String = ""
     @State private var pickupAddress: String = ""
@@ -48,18 +53,25 @@ struct MyPageView: View {
             .padding(.bottom, 32)
         }
         .scrollDismissesKeyboard(.interactively)
-        .baldongKeyboardDoneToolbar()
         .background(BaldongTheme.background)
         .onAppear {
+            isTabActive = (store.selectedTab == .myPage)
             syncProfileFields()
         }
         .onDisappear {
+            isTabActive = false
             persistProfileDraftIfChanged(showFeedback: false)
         }
         .onChange(of: store.selectedTab) { newTab in
-            if newTab != .myPage {
-                persistProfileDraftIfChanged(showFeedback: false)
-            } else {
+            let wasActive = isTabActive
+            let nowActive = (newTab == .myPage)
+            guard wasActive != nowActive else { return }
+            isTabActive = nowActive
+            if wasActive && !nowActive {
+                DispatchQueue.main.async {
+                    persistProfileDraftIfChanged(showFeedback: false)
+                }
+            } else if !wasActive && nowActive {
                 syncProfileFields()
             }
         }
@@ -72,16 +84,16 @@ struct MyPageView: View {
             syncProfileFields()
         }
         .onChange(of: store.profile.ownerName) { newVal in
-            if ownerName != newVal { ownerName = newVal }
+            if focusedField != .ownerName && ownerName != newVal { ownerName = newVal }
         }
         .onChange(of: store.profile.ownerPhone) { newVal in
-            if ownerPhone != newVal { ownerPhone = newVal }
+            if focusedField != .ownerPhone && ownerPhone != newVal { ownerPhone = newVal }
         }
         .onChange(of: store.profile.pickupAddress) { newVal in
-            if pickupAddress != newVal { pickupAddress = newVal }
+            if focusedField != .pickupAddress && pickupAddress != newVal { pickupAddress = newVal }
         }
         .onChange(of: store.profile.detailAddress) { newVal in
-            if detailAddress != newVal { detailAddress = newVal }
+            if focusedField != .detailAddress && detailAddress != newVal { detailAddress = newVal }
         }
         .sheet(isPresented: $showAddressSearch) {
             KakaoAddressSearchSheet { zip, road in
@@ -96,7 +108,7 @@ struct MyPageView: View {
                 store.saveProfile(syncCloud: true, syncAddressFields: true)
                 store.showToast("📮 우편번호·도로명 주소가 자동 저장되었습니다! 상세 주소 입력 후 저장해 주세요.")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    isDetailAddressFocused = true
+                    focusedField = .detailAddress
                 }
             }
         }
@@ -168,6 +180,7 @@ struct MyPageView: View {
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textBody)
                 TextField("보호자 실명 입력", text: $ownerName)
+                    .focused($focusedField, equals: .ownerName)
                     .font(.system(size: 14))
                     .padding(11)
                     .background(BaldongTheme.softCardBg)
@@ -180,6 +193,7 @@ struct MyPageView: View {
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textBody)
                 TextField("010-0000-0000", text: $ownerPhone)
+                    .focused($focusedField, equals: .ownerPhone)
                     .font(.system(size: 14))
                     .keyboardType(.phonePad)
                     .padding(11)
@@ -208,6 +222,7 @@ struct MyPageView: View {
                 }
 
                 TextField("도로명 주소를 검색하거나 직접 입력하세요", text: $pickupAddress)
+                    .focused($focusedField, equals: .pickupAddress)
                     .font(.system(size: 13.5))
                     .padding(11)
                     .background(BaldongTheme.softCardBg)
@@ -220,7 +235,7 @@ struct MyPageView: View {
                     .font(.system(size: 11.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textBody)
                 TextField("예: 101동 1203호", text: $detailAddress)
-                    .focused($isDetailAddressFocused)
+                    .focused($focusedField, equals: .detailAddress)
                     .font(.system(size: 13.5))
                     .padding(11)
                     .background(BaldongTheme.softCardBg)
