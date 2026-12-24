@@ -32,7 +32,7 @@ struct BaldongLeafletMapView: UIViewRepresentable {
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.navigationDelegate = context.coordinator
-        webView.isOpaque = false
+        webView.isOpaque = true
         webView.backgroundColor = UIColor(red: 226/255, green: 232/255, blue: 240/255, alpha: 1.0)
         webView.scrollView.isScrollEnabled = false
         webView.scrollView.bounces = false
@@ -60,6 +60,12 @@ struct BaldongLeafletMapView: UIViewRepresentable {
         if context.coordinator.isPageLoaded {
             context.coordinator.applyUpdates(isInitial: false)
         }
+    }
+
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.stopLoading()
+        uiView.navigationDelegate = nil
+        coordinator.webView = nil
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -119,7 +125,6 @@ struct BaldongLeafletMapView: UIViewRepresentable {
             var jsParts: [String] = []
 
             if isInitial {
-                jsParts.append("if (typeof initMapEngine === 'function') { initMapEngine(); }")
                 if !parent.showFilterBar {
                     jsParts.append("var fb = document.querySelector('.map-filter-bar'); if (fb) { fb.style.display = 'none'; }")
                 }

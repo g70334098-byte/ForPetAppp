@@ -93,9 +93,7 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
     }
 
     private func publishNow(lat: Double, lng: Double, isOnline: Bool) {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm:ss"
-        lastUpdatedText = isOnline ? "송출 중 (\(f.string(from: Date())))" : "운행 종료"
+        lastUpdatedText = isOnline ? "송출 중 (\(BaldongDateFormatters.timeHMS()))" : "운행 종료"
         FirebaseSyncService.shared.publishGuardGps(
             slot: currentSlot,
             guardName: guardName,
@@ -574,8 +572,19 @@ struct GuardModeView: View {
     }
 
     private var guardOrdersTabView: some View {
-        ScrollView {
-            VStack(spacing: 12) {
+        let allActive = activeOrders
+        let waitingCount = allActive.filter { isWaitingOrder($0) }.count
+        let myAssignedCount = allActive.filter { isAssignedToMe($0) }.count
+        let visibleOrders: [BookingItem] = {
+            switch orderFilter {
+            case 1: return allActive.filter { isWaitingOrder($0) }
+            case 2: return allActive.filter { isAssignedToMe($0) }
+            default: return allActive
+            }
+        }()
+
+        return ScrollView {
+            LazyVStack(spacing: 12) {
                 // 1. 출근/퇴근 근무 상태 + 정산 수익 요약 카드 (Android GuardEarnings 요약 1:1)
                 dutyAndEarningsCard
 
@@ -588,7 +597,7 @@ struct GuardModeView: View {
                 // 4. 실시간 배차 오더 목록
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("📋 실시간 배차 오더 (\(activeOrders.count)건)")
+                        Text("📋 실시간 배차 오더 (\(allActive.count)건)")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(BaldongTheme.textPrimary)
                         Spacer()
@@ -599,12 +608,12 @@ struct GuardModeView: View {
 
                     // 오더 필터 칩 (전체 / 대기 콜 / 내 배차)
                     HStack(spacing: 6) {
-                        orderFilterChip(0, "전체 (\(activeOrders.count))")
-                        orderFilterChip(1, "대기 콜 (\(activeOrders.filter { isWaitingOrder($0) }.count))")
-                        orderFilterChip(2, "내 배차 (\(activeOrders.filter { isAssignedToMe($0) }.count))")
+                        orderFilterChip(0, "전체 (\(allActive.count))")
+                        orderFilterChip(1, "대기 콜 (\(waitingCount))")
+                        orderFilterChip(2, "내 배차 (\(myAssignedCount))")
                     }
 
-                    if filteredActiveOrders.isEmpty {
+                    if visibleOrders.isEmpty {
                         Text("현재 조건에 해당하는 동행 오더가 없습니다.")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
@@ -612,8 +621,10 @@ struct GuardModeView: View {
                             .padding(.vertical, 24)
                             .baldongCard()
                     } else {
-                        ForEach(filteredActiveOrders) { order in
-                            guardOrderCard(order)
+                        LazyVStack(spacing: 10) {
+                            ForEach(visibleOrders) { order in
+                                guardOrderCard(order)
+                            }
                         }
                     }
                 }

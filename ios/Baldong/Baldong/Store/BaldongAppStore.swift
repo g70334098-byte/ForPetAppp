@@ -26,9 +26,15 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var hasRealUserGps: Bool = false
 
     // MARK: - 데이터 저장소
-    @Published var hospitals: [HospitalInfo] = []
-    @Published var orders: [BookingItem] = []
-    @Published var profile: GuardianProfile = GuardianProfile()
+    @Published var hospitals: [HospitalInfo] = [] {
+        didSet { rebuildHospitalCaches() }
+    }
+    @Published var orders: [BookingItem] = [] {
+        didSet { rebuildOrderCaches() }
+    }
+    @Published var profile: GuardianProfile = GuardianProfile() {
+        didSet { rebuildOrderCaches() }
+    }
     @Published var pets: [PetProfile] = []
     @Published var activePetId: String = ""
     @Published var reviews: [ReviewItem] = []
@@ -46,7 +52,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var quickBookingPrefill: QuickBookingPrefill? = nil
     @Published var pendingSocialSignUp: SocialAuthPrefill? = nil
     @Published var selectedDistrictFilter: String = "전체"
-    @Published var isCloudConnected: Bool = false
+    @Published var isCloudConnected: Bool = false {
+        didSet { rebuildOrderCaches() }
+    }
     @Published var cloudStatusText: String = ""
     @Published var toastMessage: String? = nil
 
@@ -59,6 +67,17 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     private let locationManager = CLLocationManager()
     private let geocoder = CLGeocoder()
+    private let persistenceQueue = DispatchQueue(label: "com.baldong.store.persistence", qos: .utility)
+    private var ordersSaveWorkItem: DispatchWorkItem?
+    private var lastRealtimeFetchAt: Date = .distantPast
+    private var lastGuardAccountsFetchAt: Date = .distantPast
+
+    // MARK: - O(1) 조회용 메모리 캐시 (렌더링 중 반복 필터/스캔 제거)
+    private var cachedMyOrders: [BookingItem] = []
+    private var cachedActiveOrder: BookingItem? = nil
+    private var cachedActiveOrderCount: Int = 0
+    private var cachedDistricts: [String] = ["전체"]
+    private var hospitalByExactName: [String: HospitalInfo] = [:]
 
     // Persistence Keys
     private let kOnboarded = "baldong_ios_is_onboarded_v2"
@@ -80,13 +99,72 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         super.init()
         FirebaseSyncService.shared.configureIfAvailable()
         hospitals = HospitalRepository.loadBundledHospitals()
+        rebuildHospitalCaches()
         loadLocalState()
         ensureDefaults()
         refreshCloudState()
+        rebuildOrderCaches()
         startCloudListeners()
         resolveInitialScreen()
         setupLocation()
         syncCareReminders()
+    }
+
+    private func rebuildHospitalCaches() {
+        var lookup: [String: HospitalInfo] = Dictionary(minimumCapacity: hospitals.count)
+        var districtSet = Set<String>()
+        for h in hospitals {
+            if lookup[h.name] == nil {
+                lookup[h.name] = h
+            }
+            districtSet.insert(h.region)
+        }
+        hospitalByExactName = lookup
+        cachedDistricts = ["전체"] + districtSet.sorted()
+    }
+
+    private func rebuildOrderCaches() {
+        let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let phoneDigits = profile.ownerPhone.filter { $0.isNumber }
+        let allowAll = uid.isEmpty && email.isEmpty && phoneDigits.count < 8
+
+        var mine: [BookingItem] = []
+        mine.reserveCapacity(orders.count)
+        var firstActive: BookingItem? = nil
+        var activeCount = 0
+
+        for item in orders {
+            let owned: Bool
+            if allowAll {
+                owned = true
+            } else {
+                owned = matchesOrderOwner(item, uid: uid, email: email, phoneDigits: phoneDigits)
+            }
+            if owned {
+                mine.append(item)
+                if !item.isCompleted && !item.isCancelled {
+                    activeCount += 1
+                    if firstActive == nil {
+                        firstActive = item
+                    }
+                }
+            }
+        }
+        cachedMyOrders = mine
+        cachedActiveOrder = firstActive
+        cachedActiveOrderCount = activeCount
+    }
+
+    private func matchesOrderOwner(_ item: BookingItem, uid: String, email: String, phoneDigits: String) -> Bool {
+        let oUid = item.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let oEmail = item.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !uid.isEmpty && !oUid.isEmpty && oUid == uid { return true }
+        if !email.isEmpty && ((!oEmail.isEmpty && oEmail == email) || (!oUid.isEmpty && oUid == email)) { return true }
+        if !uid.isEmpty && !oEmail.isEmpty && oEmail == uid { return true }
+        if phoneDigits.count >= 8 && item.ownerPhone.filter({ $0.isNumber }) == phoneDigits { return true }
+        if !isCloudConnected && oUid.isEmpty && oEmail.isEmpty { return true }
+        return false
     }
 
     // MARK: - Computed Helpers
@@ -105,20 +183,12 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if uid.isEmpty && email.isEmpty && phoneDigits.count < 8 {
             return true
         }
-        let oUid = item.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let oEmail = item.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let oPhone = item.ownerPhone.filter { $0.isNumber }
-        if !uid.isEmpty && !oUid.isEmpty && oUid == uid { return true }
-        if !email.isEmpty && (!oEmail.isEmpty && oEmail == email || !oUid.isEmpty && oUid == email) { return true }
-        if !uid.isEmpty && !oEmail.isEmpty && oEmail == uid { return true }
-        if phoneDigits.count >= 8 && oPhone == phoneDigits { return true }
-        if !isCloudConnected && oUid.isEmpty && oEmail.isEmpty { return true }
-        return false
+        return matchesOrderOwner(item, uid: uid, email: email, phoneDigits: phoneDigits)
     }
 
     /// 현재 로그인한 보호자 본인의 예약만 안전하게 필터링 (타 회원 개인정보/예약 노출 차단)
     var myOrders: [BookingItem] {
-        orders.filter { isOrderOwnedByCurrentUser($0) }
+        cachedMyOrders
     }
 
     func liveOrder(for id: String) -> BookingItem? {
@@ -126,12 +196,15 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     var activeOrder: BookingItem? {
-        myOrders.first { !$0.isCompleted && !$0.isCancelled }
+        cachedActiveOrder
+    }
+
+    var activeOrderCount: Int {
+        cachedActiveOrderCount
     }
 
     var allDistricts: [String] {
-        let unique = Array(Set(hospitals.map { $0.region })).sorted()
-        return ["전체"] + unique
+        cachedDistricts
     }
 
     var accountDisplayLabel: String {
@@ -143,7 +216,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     func findHospital(named name: String) -> HospitalInfo? {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
-        if let exact = hospitals.first(where: { $0.name == clean }) { return exact }
+        if let exact = hospitalByExactName[clean] { return exact }
         return hospitals.first(where: { $0.name.localizedCaseInsensitiveContains(clean) || clean.localizedCaseInsensitiveContains($0.name) })
     }
 
@@ -252,8 +325,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         FirebaseSyncService.shared.listenToCloudUsersDetailed(
             onUpdate: { [weak self] users in
                 DispatchQueue.main.async {
-                    self?.adminMembersSyncError = nil
-                    self?.adminMembers = users
+                    guard let self = self else { return }
+                    self.adminMembersSyncError = nil
+                    if self.adminMembers != users {
+                        self.adminMembers = users
+                    }
                 }
             },
             onError: { [weak self] errMsg in
@@ -263,23 +339,36 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             }
         )
         FirebaseSyncService.shared.listenToAllLiveGuards { [weak self] guards in
-            DispatchQueue.main.async { self?.liveGuards = guards }
+            DispatchQueue.main.async {
+                guard let self = self, self.liveGuards != guards else { return }
+                self.liveGuards = guards
+            }
         }
         FirebaseSyncService.shared.listenToSosAlerts { [weak self] alerts in
-            DispatchQueue.main.async { self?.sosAlerts = alerts }
+            DispatchQueue.main.async {
+                guard let self = self, self.sosAlerts != alerts else { return }
+                self.sosAlerts = alerts
+            }
         }
         FirebaseSyncService.shared.listenToAllSettlementRequests { [weak self] reqs in
-            DispatchQueue.main.async { self?.settlementRequests = reqs }
+            DispatchQueue.main.async {
+                guard let self = self, self.settlementRequests != reqs else { return }
+                self.settlementRequests = reqs
+            }
         }
         currentScreen = .admin
     }
 
     func logout() {
         UserDefaults.standard.set(false, forKey: kLoggedIn)
+        ordersSaveWorkItem?.cancel()
+        ordersSaveWorkItem = nil
         isAdminUser = false
         loggedGuardProfile = nil
         orders = []
-        UserDefaults.standard.removeObject(forKey: kOrders)
+        persistenceQueue.async { [kOrders] in
+            UserDefaults.standard.removeObject(forKey: kOrders)
+        }
         liveGuards = []
         sosAlerts = []
         adminMembers = []
@@ -327,27 +416,44 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         cloudStatusText = FirebaseSyncService.shared.statusDescription
     }
 
-    func startCloudListeners() {
-        FirebaseSyncService.shared.listenToOrders { [weak self] cloudOrders in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.orders = cloudOrders
-                self.saveLocalOrders()
+    func startCloudListeners(forceReattach: Bool = false) {
+        if forceReattach || !FirebaseSyncService.shared.hasActiveOrdersListener {
+            FirebaseSyncService.shared.listenToOrders { [weak self] cloudOrders in
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    guard self.orders != cloudOrders else { return }
+                    self.orders = cloudOrders
+                    self.saveLocalOrders()
+                }
             }
         }
-        FirebaseSyncService.shared.fetchGuardAccountsOnce {}
+        let now = Date()
+        if forceReattach || now.timeIntervalSince(lastGuardAccountsFetchAt) > 60 {
+            lastGuardAccountsFetchAt = now
+            FirebaseSyncService.shared.fetchGuardAccountsOnce {}
+        }
     }
 
-    /// 포그라운드 복귀·가드/관리자 화면 진입·수동 새로고침 시 서버 최신 오더 강제 동기화 + 리스너 재부착
-    func refreshRealtimeOrders(forceServerFetch: Bool = true, completion: (() -> Void)? = nil) {
+    /// 포그라운드 복귀·가드/관리자 화면 진입·수동 새로고침 시 서버 최신 오더 동기화
+    func refreshRealtimeOrders(
+        forceServerFetch: Bool = true,
+        reattachListener: Bool = true,
+        completion: (() -> Void)? = nil
+    ) {
         guard FirebaseSyncService.shared.isConfigured else {
             DispatchQueue.main.async { completion?() }
             return
         }
+        let now = Date()
+        if !reattachListener && FirebaseSyncService.shared.hasActiveOrdersListener && now.timeIntervalSince(lastRealtimeFetchAt) < 5.0 {
+            DispatchQueue.main.async { completion?() }
+            return
+        }
+        lastRealtimeFetchAt = now
         if forceServerFetch {
             FirebaseSyncService.shared.fetchOrdersOnce { [weak self] freshOrders in
                 DispatchQueue.main.async {
-                    if let self = self, let freshOrders = freshOrders {
+                    if let self = self, let freshOrders = freshOrders, self.orders != freshOrders {
                         self.orders = freshOrders
                         self.saveLocalOrders()
                     }
@@ -357,7 +463,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         } else {
             DispatchQueue.main.async { completion?() }
         }
-        startCloudListeners()
+        startCloudListeners(forceReattach: reattachListener)
     }
 
     // MARK: - Location (TopBar GPS)
@@ -643,11 +749,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Points & Rewards
     func updatePoints(newPoints: Int, logTitle: String, delta: Int, isEarned: Bool) {
         profile.points = max(0, newPoints)
-        let f = DateFormatter()
-        f.dateFormat = "yyyy.MM.dd"
-        let today = f.string(from: Date())
-        let expireDate = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
-        let expireStr = f.string(from: expireDate)
+        let now = Date()
+        let today = BaldongDateFormatters.dotYMD(now)
+        let expireDate = Calendar.current.date(byAdding: .year, value: 1, to: now) ?? now
+        let expireStr = BaldongDateFormatters.dotYMD(expireDate)
 
         let log = PointLog(
             title: logTitle,
@@ -673,15 +778,13 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     // MARK: - Reviews
     func addReview(authorName: String, petInfo: String, rating: Int, serviceType: String, content: String, photoDataUri: String = "") {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy.MM.dd"
         let item = ReviewItem(
             authorName: authorName.isEmpty ? (profile.ownerName.isEmpty ? "발자국 보호자" : profile.ownerName) : authorName,
             petInfo: petInfo.isEmpty ? "\(activePet.name) (\(activePet.type))" : petInfo,
             rating: rating,
             serviceType: serviceType,
             content: content,
-            dateText: f.string(from: Date()),
+            dateText: BaldongDateFormatters.dotYMD(),
             photoDataUri: photoDataUri
         )
         reviews.insert(item, at: 0)
@@ -731,14 +834,12 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func addExpense(title: String, category: String, amount: Int, hospitalOrStore: String, note: String) {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy.MM.dd"
         expenses.insert(
             PetExpenseItem(
                 title: title,
                 category: category,
                 amount: amount,
-                dateText: f.string(from: Date()),
+                dateText: BaldongDateFormatters.dotYMD(),
                 hospitalOrStore: hospitalOrStore,
                 note: note
             ),
@@ -755,12 +856,16 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Profile & Display Settings
     func saveProfile(syncCloud: Bool = true, syncPoints: Bool = false) {
         profile.isLargeFontMode = isLargeFontMode
-        if let data = try? JSONEncoder().encode(profile) {
-            UserDefaults.standard.set(data, forKey: kProfile)
+        let snapshot = profile
+        let key = kProfile
+        persistenceQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
         }
         if syncCloud {
             FirebaseSyncService.shared.syncUserProfile(
-                profile: profile,
+                profile: snapshot,
                 petSummary: "\(activePet.name) (\(activePet.type), \(activePet.weight)kg)",
                 syncPoints: syncPoints
             )
@@ -842,10 +947,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
 
         if pointLogs.isEmpty {
-            let f = DateFormatter()
-            f.dateFormat = "yyyy.MM.dd"
-            let today = f.string(from: Date())
-            let exp = f.string(from: Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date())
+            let now = Date()
+            let today = BaldongDateFormatters.dotYMD(now)
+            let exp = BaldongDateFormatters.dotYMD(Calendar.current.date(byAdding: .year, value: 1, to: now) ?? now)
             pointLogs = [
                 PointLog(
                     title: "🎁 발자국동행 신규 가입 웰컴 포인트",
@@ -878,27 +982,48 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func saveLocalOrders() {
-        if let data = try? JSONEncoder().encode(orders) {
-            UserDefaults.standard.set(data, forKey: kOrders)
+        ordersSaveWorkItem?.cancel()
+        let snapshot = orders
+        let key = kOrders
+        let work = DispatchWorkItem {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
         }
+        ordersSaveWorkItem = work
+        persistenceQueue.asyncAfter(deadline: .now() + 0.35, execute: work)
     }
 
     private func saveLocalPets() {
-        if let data = try? JSONEncoder().encode(pets) {
-            UserDefaults.standard.set(data, forKey: kPets)
+        let snapshot = pets
+        let petId = activePetId
+        let petsKey = kPets
+        let activeKey = kActivePetId
+        persistenceQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: petsKey)
+            }
+            UserDefaults.standard.set(petId, forKey: activeKey)
         }
-        UserDefaults.standard.set(activePetId, forKey: kActivePetId)
     }
 
     private func saveLocalReviews() {
-        if let data = try? JSONEncoder().encode(reviews) {
-            UserDefaults.standard.set(data, forKey: kReviews)
+        let snapshot = reviews
+        let key = kReviews
+        persistenceQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
         }
     }
 
     private func saveLocalPointLogs() {
-        if let data = try? JSONEncoder().encode(pointLogs) {
-            UserDefaults.standard.set(data, forKey: kPointLogs)
+        let snapshot = pointLogs
+        let key = kPointLogs
+        persistenceQueue.async {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                UserDefaults.standard.set(data, forKey: key)
+            }
         }
     }
 
@@ -930,9 +1055,18 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func saveLocalHealth() {
-        if let d1 = try? JSONEncoder().encode(medications) { UserDefaults.standard.set(d1, forKey: kMedications) }
-        if let d2 = try? JSONEncoder().encode(vaccines) { UserDefaults.standard.set(d2, forKey: kVaccines) }
-        if let d3 = try? JSONEncoder().encode(expenses) { UserDefaults.standard.set(d3, forKey: kExpenses) }
+        let meds = medications
+        let vacs = vaccines
+        let exps = expenses
+        let kM = kMedications
+        let kV = kVaccines
+        let kE = kExpenses
+        persistenceQueue.async {
+            let encoder = JSONEncoder()
+            if let d1 = try? encoder.encode(meds) { UserDefaults.standard.set(d1, forKey: kM) }
+            if let d2 = try? encoder.encode(vacs) { UserDefaults.standard.set(d2, forKey: kV) }
+            if let d3 = try? encoder.encode(exps) { UserDefaults.standard.set(d3, forKey: kE) }
+        }
     }
 
     private func loadLocalState() {

@@ -8,6 +8,7 @@ enum BaldongImageCodec {
     private static let cache: NSCache<NSString, UIImage> = {
         let c = NSCache<NSString, UIImage>()
         c.countLimit = 80
+        c.totalCostLimit = 40 * 1024 * 1024
         return c
     }()
 
@@ -49,14 +50,33 @@ enum BaldongImageCodec {
         return encodeToDataUri(image, maxDimension: maxDimension, maxCharLength: maxCharLength)
     }
 
-    static func decodeImage(from raw: String) -> UIImage? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") {
-            return nil
+    static func fastTrim(_ raw: String) -> String {
+        guard let first = raw.first, let last = raw.last else { return "" }
+        if !first.isWhitespace && !first.isNewline && !last.isWhitespace && !last.isNewline {
+            return raw
         }
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
-        let cacheKey = NSString(string: "\(trimmed.count)_\(trimmed.prefix(48))_\(trimmed.suffix(24))")
+    static func isRemoteURL(_ uri: String) -> Bool {
+        uri.hasPrefix("http://") || uri.hasPrefix("https://")
+    }
+
+    private static func makeCacheKey(for trimmed: String) -> NSString {
+        NSString(string: "\(trimmed.count)_\(trimmed.prefix(48))_\(trimmed.suffix(24))")
+    }
+
+    static func cachedImage(for raw: String) -> UIImage? {
+        let trimmed = fastTrim(raw)
+        guard !trimmed.isEmpty, !isRemoteURL(trimmed) else { return nil }
+        return cache.object(forKey: makeCacheKey(for: trimmed))
+    }
+
+    static func decodeImage(from raw: String) -> UIImage? {
+        let trimmed = fastTrim(raw)
+        guard !trimmed.isEmpty, !isRemoteURL(trimmed) else { return nil }
+
+        let cacheKey = makeCacheKey(for: trimmed)
         if let cached = cache.object(forKey: cacheKey) {
             return cached
         }
@@ -69,11 +89,22 @@ enum BaldongImageCodec {
         }
 
         guard let data = Data(base64Encoded: base64Part, options: [.ignoreUnknownCharacters]),
-              let img = UIImage(data: data) else {
+              let rawImg = UIImage(data: data) else {
             return nil
         }
-        cache.setObject(img, forKey: cacheKey)
+        let img = rawImg.preparingForDisplay() ?? rawImg
+        let pixelCost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+        cache.setObject(img, forKey: cacheKey, cost: max(pixelCost, 1))
         return img
+    }
+
+    static func decodeImageAsync(from raw: String) async -> UIImage? {
+        if let cached = cachedImage(for: raw) {
+            return cached
+        }
+        return await Task.detached(priority: .userInitiated) {
+            decodeImage(from: raw)
+        }.value
     }
 
     private static func resizedImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
@@ -93,7 +124,7 @@ enum BaldongImageCodec {
     }
 }
 
-// MARK: - Base64 / HTTPS 클라우드 이미지 공통 뷰 (탭 시 전체화면 확대)
+// MARK: - Base64 / HTTPS 클라우드 이미지 공통 뷰 (비동기 디코딩 + 탭 시 전체화면 확대)
 struct BaldongCloudImageView: View {
     let uri: String
     var contentMode: ContentMode = .fill
@@ -101,19 +132,24 @@ struct BaldongCloudImageView: View {
     var allowFullscreen: Bool = true
 
     @State private var showFullscreen = false
+    @State private var decodedImage: UIImage? = nil
+    @State private var decodeFailed: Bool = false
 
     private var cleanUri: String {
-        uri.trimmingCharacters(in: .whitespacesAndNewlines)
+        BaldongImageCodec.fastTrim(uri)
     }
 
     var body: some View {
+        let trimmed = cleanUri
+        let resolvedImage = decodedImage ?? BaldongImageCodec.cachedImage(for: trimmed)
+
         Group {
-            if let decoded = BaldongImageCodec.decodeImage(from: cleanUri) {
-                Image(uiImage: decoded)
+            if let img = resolvedImage {
+                Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: contentMode)
-            } else if (cleanUri.hasPrefix("http://") || cleanUri.hasPrefix("https://")),
-                      let url = URL(string: cleanUri) {
+            } else if BaldongImageCodec.isRemoteURL(trimmed),
+                      let url = URL(string: trimmed) {
                 AsyncImage(url: url) { phase in
                     switch phase {
                     case .success(let image):
@@ -129,19 +165,44 @@ struct BaldongCloudImageView: View {
                         }
                     }
                 }
+            } else if !trimmed.isEmpty && !decodeFailed {
+                ZStack {
+                    BaldongTheme.softSlateBg
+                    ProgressView()
+                        .scaleEffect(0.8)
+                }
             } else {
                 placeholderView(text: "사진 없음")
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+        .task(id: uri) {
+            let current = BaldongImageCodec.fastTrim(uri)
+            guard !current.isEmpty, !BaldongImageCodec.isRemoteURL(current) else {
+                decodedImage = nil
+                decodeFailed = false
+                return
+            }
+            if let cached = BaldongImageCodec.cachedImage(for: current) {
+                decodedImage = cached
+                decodeFailed = false
+                return
+            }
+            decodedImage = nil
+            decodeFailed = false
+            let result = await BaldongImageCodec.decodeImageAsync(from: current)
+            guard !Task.isCancelled else { return }
+            decodedImage = result
+            decodeFailed = (result == nil)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .contentShape(Rectangle())
         .onTapGesture {
-            if allowFullscreen && !cleanUri.isEmpty {
+            if allowFullscreen && !trimmed.isEmpty {
                 showFullscreen = true
             }
         }
         .sheet(isPresented: $showFullscreen) {
-            FullscreenImageViewerSheet(uri: cleanUri)
+            FullscreenImageViewerSheet(uri: trimmed)
         }
     }
 
@@ -163,12 +224,14 @@ private struct FullscreenImageViewerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let uri: String
     @State private var scale: CGFloat = 1.0
+    @State private var decodedImage: UIImage? = nil
 
     var body: some View {
+        let resolvedImage = decodedImage ?? BaldongImageCodec.cachedImage(for: uri)
         NavigationStack {
             ZStack {
                 Color.black.ignoresSafeArea()
-                if let img = BaldongImageCodec.decodeImage(from: uri) {
+                if let img = resolvedImage {
                     Image(uiImage: img)
                         .resizable()
                         .scaledToFit()
@@ -182,7 +245,7 @@ private struct FullscreenImageViewerSheet: View {
                         .onTapGesture(count: 2) {
                             withAnimation { scale = scale > 1.2 ? 1.0 : 2.2 }
                         }
-                } else if let url = URL(string: uri) {
+                } else if BaldongImageCodec.isRemoteURL(uri), let url = URL(string: uri) {
                     AsyncImage(url: url) { phase in
                         if let img = phase.image {
                             img.resizable().scaledToFit()
@@ -190,6 +253,13 @@ private struct FullscreenImageViewerSheet: View {
                             ProgressView().tint(.white)
                         }
                     }
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .task(id: uri) {
+                if !BaldongImageCodec.isRemoteURL(uri) {
+                    decodedImage = await BaldongImageCodec.decodeImageAsync(from: uri)
                 }
             }
             .navigationTitle("사진 크게 보기")
@@ -279,6 +349,8 @@ struct BaldongPhotoPickerButton: View {
             }
             .onChange(of: selectedItem) { newItem in
                 guard let newItem else { return }
+                let maxDim = maxDimension
+                let maxLen = maxCharLength
                 isProcessing = true
                 Task {
                     defer {
@@ -287,14 +359,18 @@ struct BaldongPhotoPickerButton: View {
                             selectedItem = nil
                         }
                     }
-                    if let data = try? await newItem.loadTransferable(type: Data.self),
-                       let dataUri = BaldongImageCodec.encodeDataToDataUri(
-                            data,
-                            maxDimension: maxDimension,
-                            maxCharLength: maxCharLength
-                       ) {
-                        await MainActor.run {
-                            onImagePicked(dataUri)
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        let dataUri = await Task.detached(priority: .userInitiated) {
+                            BaldongImageCodec.encodeDataToDataUri(
+                                data,
+                                maxDimension: maxDim,
+                                maxCharLength: maxLen
+                            )
+                        }.value
+                        if let dataUri {
+                            await MainActor.run {
+                                onImagePicked(dataUri)
+                            }
                         }
                     }
                 }
@@ -319,12 +395,21 @@ struct BaldongPhotoPickerButton: View {
                 }
                 .sheet(isPresented: $showCameraSheet) {
                     CameraImagePicker { captured in
-                        if let uri = BaldongImageCodec.encodeToDataUri(
-                            captured,
-                            maxDimension: maxDimension,
-                            maxCharLength: maxCharLength
-                        ) {
-                            onImagePicked(uri)
+                        let maxDim = maxDimension
+                        let maxLen = maxCharLength
+                        isProcessing = true
+                        Task.detached(priority: .userInitiated) {
+                            let uri = BaldongImageCodec.encodeToDataUri(
+                                captured,
+                                maxDimension: maxDim,
+                                maxCharLength: maxLen
+                            )
+                            await MainActor.run {
+                                isProcessing = false
+                                if let uri {
+                                    onImagePicked(uri)
+                                }
+                            }
                         }
                     }
                 }
@@ -333,7 +418,7 @@ struct BaldongPhotoPickerButton: View {
     }
 }
 
-// MARK: - 카카오/다음 도로명 우편번호 검색 시트 (Android PostalCodeSearchDialog 1:1 이식)
+// MARK: - 우편번호 검색 시트 (WKWebView)
 struct PostalCodeSearchSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onAddressSelected: (_ zonecode: String, _ fullAddress: String) -> Void
@@ -365,7 +450,7 @@ struct PostalCodeSearchSheet: View {
                     VStack(spacing: 10) {
                         ProgressView()
                             .scaleEffect(1.1)
-                        Text("도로명 주소 검색창을 불러오는 중...")
+                        Text("우편번호 검색창을 불러오는 중...")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
                     }
@@ -403,7 +488,7 @@ struct PostalCodeSearchSheet: View {
                     .padding(24)
                 }
             }
-            .navigationTitle("🔍 도로명 주소 검색")
+            .navigationTitle("우편번호 검색")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -463,6 +548,7 @@ private struct PostalCodeWebView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.stopLoading()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: handlerName)
         uiView.navigationDelegate = nil
     }
@@ -515,7 +601,7 @@ private struct PostalCodeWebView: UIViewRepresentable {
                 },
                 width: '100%',
                 height: '100%'
-              }).embed(container);
+              }).embed(container, { autoClose: false });
             }
             window.addEventListener('load', initPostcode);
           </script>

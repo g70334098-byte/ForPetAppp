@@ -451,10 +451,12 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 114)
-                .background(Color.white)
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
-                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
             }
             .buttonStyle(.plain)
 
@@ -488,10 +490,12 @@ struct HomeView: View {
                 .padding(14)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 114)
-                .background(Color.white)
-                .cornerRadius(16)
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
-                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(Color.white)
+                        .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(BaldongTheme.warmBrown, lineWidth: 1.2))
             }
             .buttonStyle(.plain)
         }
@@ -1090,7 +1094,7 @@ struct AllReviewsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                LazyVStack(spacing: 12) {
                     ForEach(store.reviews) { review in
                         ReviewCardView(
                             review: review,

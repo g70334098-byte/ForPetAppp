@@ -15,7 +15,7 @@ struct BaldongApp: App {
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active,
                        (store.currentScreen == .main || store.currentScreen == .driver || store.currentScreen == .admin) {
-                        store.refreshRealtimeOrders(forceServerFetch: true)
+                        store.refreshRealtimeOrders(forceServerFetch: true, reattachListener: false)
                     }
                 }
         }
@@ -72,9 +72,10 @@ struct MainShellView: View {
     @State private var showNotificationCenter: Bool = false
     @State private var headerLogoTapCount: Int = 0
     @State private var showStaffLoginSheet: Bool = false
+    @State private var visitedTabs: Set<MainTab> = [.home]
 
     private var activeOrderCount: Int {
-        store.myOrders.filter { !$0.isCompleted && !$0.isCancelled }.count
+        store.activeOrderCount
     }
 
     var body: some View {
@@ -87,21 +88,43 @@ struct MainShellView: View {
                 activeOrderDirectCallBanner(order: active)
             }
 
-            // 3. 메인 컨텐츠 (선택된 탭)
+            // 3. 메인 컨텐츠 (방문한 탭 유지로 0ms 즉시 탭 전환 + 스크롤 위치 보존)
             ZStack {
                 BaldongTheme.background.ignoresSafeArea()
-                switch store.selectedTab {
-                case .home:
+                if visitedTabs.contains(.home) {
                     HomeView()
-                case .orders:
+                        .opacity(store.selectedTab == .home ? 1 : 0)
+                        .allowsHitTesting(store.selectedTab == .home)
+                        .accessibilityHidden(store.selectedTab != .home)
+                        .zIndex(store.selectedTab == .home ? 1 : 0)
+                }
+                if visitedTabs.contains(.orders) {
                     OrdersView()
-                case .myPet:
+                        .opacity(store.selectedTab == .orders ? 1 : 0)
+                        .allowsHitTesting(store.selectedTab == .orders)
+                        .accessibilityHidden(store.selectedTab != .orders)
+                        .zIndex(store.selectedTab == .orders ? 1 : 0)
+                }
+                if visitedTabs.contains(.myPet) {
                     MyPetView()
-                case .myPage:
+                        .opacity(store.selectedTab == .myPet ? 1 : 0)
+                        .allowsHitTesting(store.selectedTab == .myPet)
+                        .accessibilityHidden(store.selectedTab != .myPet)
+                        .zIndex(store.selectedTab == .myPet ? 1 : 0)
+                }
+                if visitedTabs.contains(.myPage) {
                     MyPageView()
+                        .opacity(store.selectedTab == .myPage ? 1 : 0)
+                        .allowsHitTesting(store.selectedTab == .myPage)
+                        .accessibilityHidden(store.selectedTab != .myPage)
+                        .zIndex(store.selectedTab == .myPage ? 1 : 0)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .onAppear { visitedTabs.insert(store.selectedTab) }
+            .onChange(of: store.selectedTab) { tab in
+                visitedTabs.insert(tab)
+            }
 
             // 4. 하단 웜 베이지 4개 탭 바 (🏠 홈 / 📅 예약 / 🐾 내 반려동물 / 👤 마이페이지)
             bottomNavigationBar

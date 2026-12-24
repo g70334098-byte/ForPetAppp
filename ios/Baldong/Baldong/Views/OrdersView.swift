@@ -29,26 +29,19 @@ struct OrdersView: View {
         "다른 서비스 트림으로 재예약 예정"
     ]
 
-    private var activeOrders: [BookingItem] {
-        store.myOrders.filter { !$0.isCompleted && !$0.isCancelled }
-    }
-
-    private var pastOrders: [BookingItem] {
-        store.myOrders.filter { $0.isCompleted || $0.isCancelled }
-    }
-
-    private var displayedOrders: [BookingItem] {
-        selectedFilter == 0 ? activeOrders : pastOrders
-    }
-
     var body: some View {
+        let allMine = store.myOrders
+        let activeList = allMine.filter { !$0.isCompleted && !$0.isCancelled }
+        let pastList = allMine.filter { $0.isCompleted || $0.isCancelled }
+        let displayedList = selectedFilter == 0 ? activeList : pastList
+
         VStack(spacing: 0) {
             // 상단 필터 칩 2개
             HStack(spacing: 8) {
-                filterChip(title: "🟢 진행 중인 예약 (\(activeOrders.count))", isSelected: selectedFilter == 0) {
+                filterChip(title: "🟢 진행 중인 예약 (\(activeList.count))", isSelected: selectedFilter == 0) {
                     selectedFilter = 0
                 }
-                filterChip(title: "📋 이전 예약 / 리포트 (\(pastOrders.count))", isSelected: selectedFilter == 1) {
+                filterChip(title: "📋 이전 예약 / 리포트 (\(pastList.count))", isSelected: selectedFilter == 1) {
                     selectedFilter = 1
                 }
             }
@@ -56,7 +49,7 @@ struct OrdersView: View {
             .padding(.vertical, 10)
             .background(BaldongTheme.background)
 
-            if displayedOrders.isEmpty {
+            if displayedList.isEmpty {
                 VStack {
                     Spacer()
                     VStack(spacing: 12) {
@@ -100,7 +93,7 @@ struct OrdersView: View {
             } else {
                 ScrollView {
                     LazyVStack(spacing: 12) {
-                        ForEach(displayedOrders) { order in
+                        ForEach(displayedList) { order in
                             orderCard(order)
                         }
                     }
@@ -970,14 +963,12 @@ struct OrderChatSheet: View {
         let rawTrim = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmed = String((rawTrim.isEmpty && !photoUri.isEmpty ? "📷 사진을 전송했습니다." : rawTrim).prefix(1000))
         guard !trimmed.isEmpty else { return }
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
         let msg = ChatMessage(
             id: "\(Int64(Date().timeIntervalSince1970 * 1000))_\(UUID().uuidString.prefix(4))",
             senderName: senderName,
             isDriver: isDriver,
             messageText: trimmed,
-            timestamp: f.string(from: Date()),
+            timestamp: BaldongDateFormatters.timeHM(),
             photoUri: String(photoUri.prefix(145000))
         )
         messages.append(msg)

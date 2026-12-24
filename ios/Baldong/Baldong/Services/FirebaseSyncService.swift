@@ -33,6 +33,15 @@ final class FirebaseSyncService {
 
     private var isSigningInAnonymously: Bool = false
     private var pendingAnonCompletions: [(String?) -> Void] = []
+    private let parseQueue = DispatchQueue(label: "com.baldong.firebase.parse", qos: .userInitiated)
+
+    var hasActiveOrdersListener: Bool {
+        #if canImport(FirebaseFirestore)
+        return ordersListener != nil
+        #else
+        return false
+        #endif
+    }
 
     private init() {}
 
@@ -259,9 +268,12 @@ final class FirebaseSyncService {
                     }
                     guard let docs = snapshot?.documents else { return }
                     self.ordersRetryAttempt = 0
-                    let items = docs.map { self.parseOrderDocument($0) }
-                        .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
-                    onUpdate(items)
+                    self.parseQueue.async { [weak self] in
+                        guard let self = self else { return }
+                        let items = docs.map { self.parseOrderDocument($0) }
+                            .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
+                        onUpdate(items)
+                    }
                 }
         }
         #endif
@@ -285,18 +297,30 @@ final class FirebaseSyncService {
                     return
                 }
                 if let docs = snapshot?.documents, error == nil {
-                    let items = docs.map { self.parseOrderDocument($0) }
-                        .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
-                    onLoaded(items)
-                } else {
-                    Firestore.firestore().collection("orders").getDocuments { [weak self] fallbackSnap, _ in
-                        guard let self = self, let docs = fallbackSnap?.documents else {
+                    self.parseQueue.async { [weak self] in
+                        guard let self = self else {
                             onLoaded(nil)
                             return
                         }
                         let items = docs.map { self.parseOrderDocument($0) }
                             .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
                         onLoaded(items)
+                    }
+                } else {
+                    Firestore.firestore().collection("orders").getDocuments { [weak self] fallbackSnap, _ in
+                        guard let self = self, let docs = fallbackSnap?.documents else {
+                            onLoaded(nil)
+                            return
+                        }
+                        self.parseQueue.async { [weak self] in
+                            guard let self = self else {
+                                onLoaded(nil)
+                                return
+                            }
+                            let items = docs.map { self.parseOrderDocument($0) }
+                                .sorted { ($0.createdAt, $0.updatedAt) > ($1.createdAt, $1.updatedAt) }
+                            onLoaded(items)
+                        }
                     }
                 }
             }
@@ -891,21 +915,23 @@ final class FirebaseSyncService {
                 .collection("orders").document(orderId)
                 .collection("chats")
                 .order(by: "createdAt", descending: false)
-                .addSnapshotListener { snap, _ in
-                    guard let docs = snap?.documents else { return }
-                    let list: [ChatMessage] = docs.map { doc in
-                        let d = doc.data()
-                        return ChatMessage(
-                            id: (d["id"] as? String) ?? doc.documentID,
-                            senderName: (d["senderName"] as? String) ?? "참여자",
-                            isDriver: (d["isDriver"] as? Bool) ?? false,
-                            messageText: (d["messageText"] as? String) ?? "",
-                            timestamp: (d["timestamp"] as? String) ?? "",
-                            createdAt: (d["createdAt"] as? Int64) ?? Int64((d["createdAt"] as? Double) ?? 0),
-                            photoUri: (d["photoUri"] as? String) ?? ""
-                        )
+                .addSnapshotListener { [weak self] snap, _ in
+                    guard let self = self, let docs = snap?.documents else { return }
+                    self.parseQueue.async {
+                        let list: [ChatMessage] = docs.map { doc in
+                            let d = doc.data()
+                            return ChatMessage(
+                                id: (d["id"] as? String) ?? doc.documentID,
+                                senderName: (d["senderName"] as? String) ?? "참여자",
+                                isDriver: (d["isDriver"] as? Bool) ?? false,
+                                messageText: (d["messageText"] as? String) ?? "",
+                                timestamp: (d["timestamp"] as? String) ?? "",
+                                createdAt: (d["createdAt"] as? Int64) ?? Int64((d["createdAt"] as? Double) ?? 0),
+                                photoUri: (d["photoUri"] as? String) ?? ""
+                            )
+                        }
+                        onUpdate(list)
                     }
-                    onUpdate(list)
                 }
         }
         #endif
@@ -957,8 +983,6 @@ final class FirebaseSyncService {
         photoUri: String = "",
         completion: @escaping (Bool) -> Void
     ) {
-        let f = DateFormatter()
-        f.dateFormat = "HH:mm"
         let resolvedText = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !photoUri.isEmpty
             ? "📷 사진을 전송했습니다."
             : text
@@ -967,7 +991,7 @@ final class FirebaseSyncService {
             senderName: sender,
             isDriver: isDriver,
             messageText: resolvedText,
-            timestamp: f.string(from: Date()),
+            timestamp: BaldongDateFormatters.timeHM(),
             photoUri: String(photoUri.prefix(145000))
         )
         sendChatMessage(orderId: orderId, message: msg, completion: completion)

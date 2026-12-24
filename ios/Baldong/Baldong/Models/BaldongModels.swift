@@ -177,13 +177,10 @@ struct PetProfile: Identifiable, Encodable, Hashable {
             return ("생년월일 미등록", "나이 미등록")
         }
         let date = Date(timeIntervalSince1970: Double(millis) / 1000.0)
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        f.dateFormat = "yyyy년 MM월 dd일"
         let cal = Calendar.current
         let ageComponents = cal.dateComponents([.year], from: date, to: Date())
         let age = max(0, ageComponents.year ?? 0)
-        return (f.string(from: date), "\(age)살")
+        return (BaldongDateFormatters.koreanYMD(date), "\(age)살")
     }
 }
 
@@ -252,11 +249,8 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     }
 
     static func generateOrderId() -> String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyyMMddHHmmss"
-        f.locale = Locale(identifier: "ko_KR")
         let suffix = UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(4).uppercased()
-        return "\(f.string(from: Date()))-\(suffix)"
+        return "\(BaldongDateFormatters.compactTimestamp(Date()))-\(suffix)"
     }
 }
 
@@ -315,17 +309,11 @@ struct VaccineScheduleItem: Identifiable, Codable, Hashable {
     /// 날짜 형식(yyyy.MM.dd / yyyy-MM-dd)이 있으면 오늘 기준으로 동적 D-Day 계산, 음수 시 D+N 표기
     var resolvedDDay: Int {
         let trimmed = targetDate.trimmingCharacters(in: .whitespacesAndNewlines)
-        let formats = ["yyyy-MM-dd", "yyyy.MM.dd", "yyyy/MM/dd"]
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "ko_KR")
-        for fmt in formats {
-            f.dateFormat = fmt
-            if let date = f.date(from: trimmed) {
-                let cal = Calendar.current
-                let startToday = cal.startOfDay(for: Date())
-                let startTarget = cal.startOfDay(for: date)
-                return cal.dateComponents([.day], from: startToday, to: startTarget).day ?? dDay
-            }
+        if let date = BaldongDateFormatters.parseYMD(trimmed) {
+            let cal = Calendar.current
+            let startToday = cal.startOfDay(for: Date())
+            let startTarget = cal.startOfDay(for: date)
+            return cal.dateComponents([.day], from: startToday, to: startTarget).day ?? dDay
         }
         return dDay
     }
@@ -529,10 +517,15 @@ enum BookingPricingEngine {
         return order.status.contains("대기") || order.status.contains("접수") || order.status == "예약 확정 (배차 완료)"
     }
 
+    private static let refundPointsRegex = try? NSRegularExpression(pattern: #"포인트\s*([\d,]+)\s*P"#)
+    private static let wonAmountRegex = try? NSRegularExpression(pattern: #"([0-9][0-9,]*)\s*원"#)
+    private static let bracketTagRegex = try? NSRegularExpression(pattern: #"\[[^\]]*\]"#)
+    private static let numberTokenRegex = try? NSRegularExpression(pattern: #"[0-9][0-9,]*"#)
+
     /// 예약 취소·환불 시 환원할 포인트 계산 (명시적 필드 우선, 레거시 메모 정규식 폴백 — Android 1:1)
     static func calculateRefundPoints(usedPoints: Int, symptomNote: String) -> Int {
         if usedPoints > 0 { return usedPoints }
-        if let regex = try? NSRegularExpression(pattern: #"포인트\s*([\d,]+)\s*P"#),
+        if let regex = refundPointsRegex,
            let match = regex.firstMatch(in: symptomNote, range: NSRange(symptomNote.startIndex..., in: symptomNote)),
            let r1 = Range(match.range(at: 1), in: symptomNote) {
             let cleaned = symptomNote[r1].replacingOccurrences(of: ",", with: "")
@@ -545,7 +538,7 @@ enum BookingPricingEngine {
     static func parseWonAmount(from estimatedPrice: String, fallback: Int = 33_000) -> Int {
         let trimmed = estimatedPrice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return fallback }
-        if let regex = try? NSRegularExpression(pattern: #"([0-9][0-9,]*)\s*원"#),
+        if let regex = wonAmountRegex,
            let match = regex.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
            let range = Range(match.range(at: 1), in: trimmed) {
             let digits = trimmed[range].filter { $0.isNumber }
@@ -554,8 +547,17 @@ enum BookingPricingEngine {
             }
         }
         // "원" 표기가 없는 레거시 문자열 폴백: 대괄호 태그 제거 후 마지막 숫자 토큰만 사용
-        let withoutBrackets = trimmed.replacingOccurrences(of: #"\[[^\]]*\]"#, with: " ", options: .regularExpression)
-        if let regex = try? NSRegularExpression(pattern: #"[0-9][0-9,]*"#),
+        let withoutBrackets: String
+        if let regex = bracketTagRegex {
+            withoutBrackets = regex.stringByReplacingMatches(
+                in: trimmed,
+                range: NSRange(trimmed.startIndex..., in: trimmed),
+                withTemplate: " "
+            )
+        } else {
+            withoutBrackets = trimmed
+        }
+        if let regex = numberTokenRegex,
            let match = regex.matches(in: withoutBrackets, range: NSRange(withoutBrackets.startIndex..., in: withoutBrackets)).last,
            let range = Range(match.range, in: withoutBrackets) {
             let digits = withoutBrackets[range].filter { $0.isNumber }

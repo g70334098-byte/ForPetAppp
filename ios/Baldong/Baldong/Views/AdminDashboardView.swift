@@ -482,21 +482,22 @@ struct AdminDashboardView: View {
 
     // MARK: - 🚘 탭 0: 전체 예약 및 배차 통제 목록 (Android 1:1)
     private var ordersSection: some View {
-        VStack(spacing: 10) {
+        let items = filteredOrders
+        return LazyVStack(spacing: 10) {
             HStack {
                 Text("🚘 전체 예약 및 배차 통제 목록")
                     .font(.system(size: 14.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
-                Text("표시 \(filteredOrders.count)건")
+                Text("표시 \(items.count)건")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BaldongTheme.accentSky)
             }
 
-            if filteredOrders.isEmpty {
+            if items.isEmpty {
                 emptyBox("표시할 예약/배차 건이 없습니다.")
             } else {
-                ForEach(filteredOrders) { order in
+                ForEach(items) { order in
                     adminOrderCard(order)
                 }
             }
@@ -613,29 +614,32 @@ struct AdminDashboardView: View {
             }
         }
         .padding(14)
-        .background(Color.white)
-        .cornerRadius(14)
-        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(hex: 0xE2E8F0), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color(hex: 0xE2E8F0), lineWidth: 1))
     }
 
     // MARK: - 👥 탭 1: 전체 가입 회원 DB 및 포인트 제어 (Android 1:1)
     private var membersSection: some View {
-        VStack(spacing: 10) {
+        let items = filteredMembers
+        return LazyVStack(spacing: 10) {
             HStack {
                 Text("👥 전체 가입 회원 DB 및 포인트 제어")
                     .font(.system(size: 14.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
-                Text("총 \(filteredMembers.count)명")
+                Text("총 \(items.count)명")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BaldongTheme.accentSky)
             }
 
-            if filteredMembers.isEmpty {
+            if items.isEmpty {
                 emptyBox("조회된 가입 회원이 없습니다.")
             } else {
-                ForEach(filteredMembers) { member in
+                ForEach(items) { member in
                     adminMemberCard(member)
                 }
             }
@@ -776,7 +780,7 @@ struct AdminDashboardView: View {
 
     // MARK: - 💸 탭 2: 가드 주간 정산 승인/반려 & 🚨 SOS 응급 호출 이력 (Android 1:1)
     private var settlementAndSosSection: some View {
-        VStack(spacing: 12) {
+        LazyVStack(spacing: 12) {
             // A. 가드 주간 정산 신청 목록
             HStack {
                 Text("💸 가드 주간 정산 입금 신청 승인")

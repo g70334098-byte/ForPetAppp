@@ -68,6 +68,12 @@ struct MyPageView: View {
         .onChange(of: store.profile.pickupAddress) { _ in
             syncProfileFields()
         }
+        .onChange(of: store.profile.ownerPhone) { _ in
+            syncProfileFields()
+        }
+        .onChange(of: store.profile.detailAddress) { _ in
+            syncProfileFields()
+        }
         .sheet(isPresented: $showAddressSearch) {
             KakaoAddressSearchSheet { zip, road in
                 pickupAddress = zip.isEmpty ? road : "[\(zip)] \(road)"
@@ -442,10 +448,12 @@ struct MyPageView: View {
             }
         }
         .padding(16)
-        .background(Color.white)
-        .cornerRadius(16)
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(BaldongTheme.accentAmber, lineWidth: 1.5))
-        .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white)
+                .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+        )
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(BaldongTheme.accentAmber, lineWidth: 1.5))
     }
 
     // MARK: - Card 4: 🎧 발자국동행 고객센터 (Android 1:1)
@@ -671,7 +679,7 @@ struct PointHistorySheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 12) {
+                LazyVStack(spacing: 12) {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("현재 사용 가능 포인트")
@@ -731,9 +739,7 @@ struct EventRewardsSheet: View {
     @State private var friendCodeInput: String = ""
 
     private var todayKey: String {
-        let f = DateFormatter()
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: Date())
+        BaldongDateFormatters.dashYMD()
     }
 
     private var alreadySpunToday: Bool {

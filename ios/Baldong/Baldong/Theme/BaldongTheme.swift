@@ -41,11 +41,18 @@ enum BaldongTheme {
     static let softSlateBorder = Color(hex: 0xCBD5E1)
     static let softCardBg = Color(hex: 0xF8FAFC)
 
-    static func formatNumber(_ amount: Int) -> String {
+    private static let numberFormatterLock = NSLock()
+    private static let decimalFormatter: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .decimal
         f.locale = Locale(identifier: "ko_KR")
-        return f.string(from: NSNumber(value: amount)) ?? "\(amount)"
+        return f
+    }()
+
+    static func formatNumber(_ amount: Int) -> String {
+        numberFormatterLock.lock()
+        defer { numberFormatterLock.unlock() }
+        return decimalFormatter.string(from: NSNumber(value: amount)) ?? "\(amount)"
     }
 
     static func formatWon(_ amount: Int) -> String {
@@ -54,6 +61,77 @@ enum BaldongTheme {
 
     static func formatPoints(_ amount: Int) -> String {
         "\(formatNumber(amount))P"
+    }
+}
+
+/// 앱 전역 스레드 세이프 DateFormatter 캐시 (렌더링/스크롤 중 반복 생성 방지)
+enum BaldongDateFormatters {
+    private static let lock = NSLock()
+    private static let koLocale = Locale(identifier: "ko_KR")
+
+    private static func make(_ format: String) -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = koLocale
+        f.dateFormat = format
+        return f
+    }
+
+    private static let dotYMDFmt = make("yyyy.MM.dd")
+    private static let dashYMDFmt = make("yyyy-MM-dd")
+    private static let slashYMDFmt = make("yyyy/MM/dd")
+    private static let koreanYMDFmt = make("yyyy년 MM월 dd일")
+    private static let compactTimestampFmt = make("yyyyMMddHHmmss")
+    private static let timeHMFmt = make("HH:mm")
+    private static let timeHMSFmt = make("HH:mm:ss")
+    private static let monthDayWeekdayFmt = make("M/d(E)")
+    private static let fullDateWeekdayFmt = make("yyyy-MM-dd (E)")
+
+    static func dotYMD(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return dotYMDFmt.string(from: date)
+    }
+
+    static func dashYMD(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return dashYMDFmt.string(from: date)
+    }
+
+    static func koreanYMD(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return koreanYMDFmt.string(from: date)
+    }
+
+    static func compactTimestamp(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return compactTimestampFmt.string(from: date)
+    }
+
+    static func timeHM(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return timeHMFmt.string(from: date)
+    }
+
+    static func timeHMS(_ date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return timeHMSFmt.string(from: date)
+    }
+
+    static func monthDayWeekday(_ date: Date) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return monthDayWeekdayFmt.string(from: date)
+    }
+
+    static func fullDateWeekday(_ date: Date) -> String {
+        lock.lock(); defer { lock.unlock() }
+        return fullDateWeekdayFmt.string(from: date)
+    }
+
+    static func parseYMD(_ raw: String) -> Date? {
+        lock.lock(); defer { lock.unlock() }
+        if let d = dashYMDFmt.date(from: raw) { return d }
+        if let d = dotYMDFmt.date(from: raw) { return d }
+        if let d = slashYMDFmt.date(from: raw) { return d }
+        return nil
     }
 }
 
@@ -72,15 +150,18 @@ struct BaldongCardModifier: ViewModifier {
     var paddingAmount: CGFloat = 14
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .padding(paddingAmount)
-            .background(BaldongTheme.surface)
-            .cornerRadius(cornerRadius)
+            .background(
+                shape
+                    .fill(BaldongTheme.surface)
+                    .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius)
+                shape
                     .stroke(borderColor, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.04), radius: 4, x: 0, y: 2)
     }
 }
 

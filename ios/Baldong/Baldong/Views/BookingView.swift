@@ -141,18 +141,10 @@ private final class BookingFormModel: ObservableObject {
         "금액 무관 진료 전 반드시 보호자 통화 후 진행"
     ]
 
-    // 14일 날짜 옵션 (Android BookingScheduleValidator 100% 동일)
-    var dateOptions: [DateOption] {
+    // 14일 날짜 옵션 (Android BookingScheduleValidator 100% 동일 — 폼 생성 시 1회만 생성하여 렌더링 지연 제거)
+    let dateOptions: [DateOption] = {
         let cal = Calendar.current
         let today = cal.startOfDay(for: Date())
-        let mdFmt = DateFormatter()
-        mdFmt.locale = Locale(identifier: "ko_KR")
-        mdFmt.dateFormat = "M/d(E)"
-
-        let fullFmt = DateFormatter()
-        fullFmt.locale = Locale(identifier: "ko_KR")
-        fullFmt.dateFormat = "yyyy-MM-dd (E)"
-
         return (0..<14).compactMap { offset in
             guard let d = cal.date(byAdding: .day, value: offset, to: today) else { return nil }
             let wd = cal.component(.weekday, from: d)
@@ -161,12 +153,12 @@ private final class BookingFormModel: ObservableObject {
             return DateOption(
                 id: offset,
                 date: d,
-                chipTitle: "\(prefix)\(mdFmt.string(from: d))",
-                fullLabel: fullFmt.string(from: d),
+                chipTitle: "\(prefix)\(BaldongDateFormatters.monthDayWeekday(d))",
+                fullLabel: BaldongDateFormatters.fullDateWeekday(d),
                 isWeekend: isWknd
             )
         }
-    }
+    }()
 
     var selectedDateOption: DateOption {
         let opts = dateOptions
