@@ -12,7 +12,6 @@ struct OrdersView: View {
     @State private var chatOrder: BookingItem? = nil
     @State private var editOrderTarget: BookingItem? = nil
     @State private var cancelOrderTarget: BookingItem? = nil
-    @State private var selectedCancelReason: String = "단순 일정 변경"
     @State private var receiptOrder: BookingItem? = nil
     @State private var proxyConsentOrder: BookingItem? = nil
     @State private var bodycamOrder: BookingItem? = nil
@@ -21,15 +20,14 @@ struct OrdersView: View {
     @State private var signatureOrder: BookingItem? = nil
     @State private var albumOrder: BookingItem? = nil
     @State private var insuranceOrder: BookingItem? = nil
-
-    private let cancelReasons = [
-        "단순 일정 변경",
-        "병원 예약이 변경/취소됨",
-        "보호자 직접 이동 가능",
-        "다른 서비스 트림으로 재예약 예정"
-    ]
+    @State private var extraFeePaymentOrder: BookingItem? = nil
 
     var body: some View {
+        applySecondarySheets(to: applyPrimarySheets(to: mainOrdersContent))
+    }
+
+    @ViewBuilder
+    private var mainOrdersContent: some View {
         let allMine = store.myOrders
         let activeList = allMine.filter { !$0.isCompleted && !$0.isCancelled }
         let pastList = allMine.filter { $0.isCompleted || $0.isCancelled }
@@ -103,122 +101,89 @@ struct OrdersView: View {
                 .background(BaldongTheme.background)
             }
         }
-        .sheet(item: $liveMapOrder) { order in
-            LiveGuardGpsMapSheet(order: order)
-                .environmentObject(store)
-        }
-        .sheet(item: $chatOrder) { order in
-            OrderChatSheet(
-                order: order,
-                isDriver: false,
-                senderName: store.profile.ownerName.isEmpty ? "보호자님" : store.profile.ownerName
-            )
-        }
-        .sheet(item: $editOrderTarget) { order in
-            EditBookingSheet(order: order) { updated in
-                store.editOrder(updated)
+    }
+
+    private func applyPrimarySheets<Content: View>(to content: Content) -> some View {
+        content
+            .sheet(item: $liveMapOrder) { order in
+                LiveGuardGpsMapSheet(order: order)
+                    .environmentObject(store)
             }
-            .environmentObject(store)
-        }
-        .sheet(item: $receiptOrder) { order in
-            DigitalReceiptSheet(order: store.liveOrder(for: order.id) ?? order)
-        }
-        .sheet(item: $proxyConsentOrder) { order in
-            ProxyConsentSheet(order: order)
-        }
-        .sheet(item: $bodycamOrder) { order in
-            BodycamInfoSheet(order: store.liveOrder(for: order.id) ?? order)
-                .environmentObject(store)
-        }
-        .sheet(item: $timelineOrder) { order in
-            TimelineProgressSheet(order: store.liveOrder(for: order.id) ?? order)
-        }
-        .sheet(item: $signatureOrder) { order in
-            PetHandOffSignatureSheet(order: store.liveOrder(for: order.id) ?? order) { signerName in
-                store.saveHandOffSignature(order: order, signerName: signerName)
+            .sheet(item: $chatOrder) { order in
+                OrderChatSheet(
+                    order: order,
+                    isDriver: false,
+                    senderName: store.profile.ownerName.isEmpty ? "보호자님" : store.profile.ownerName
+                )
             }
-        }
-        .sheet(item: $albumOrder) { order in
-            CareAlbumShareSheet(order: store.liveOrder(for: order.id) ?? order)
-        }
-        .sheet(item: $insuranceOrder) { order in
-            PetInsuranceClaimSheet(
-                order: store.liveOrder(for: order.id) ?? order,
-                ownerName: store.profile.ownerName,
-                ownerPhone: store.profile.ownerPhone,
-                petName: order.petName
-            )
-        }
-        .sheet(item: $sharePayload) { payload in
-            ShareSheet(items: payload.items)
-        }
-        .sheet(item: $cancelOrderTarget) { order in
-            NavigationStack {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("[\(order.petName)] \(order.hospitalName) 예약을 취소하시겠습니까?")
-                        .font(.headline)
-                        .foregroundColor(BaldongTheme.textPrimary)
-
-                    if order.usedPoints > 0 {
-                        Text("💰 사용하신 포인트 \(BaldongTheme.formatPoints(order.usedPoints))는 취소 즉시 100% 환원됩니다.")
-                            .font(.caption.bold())
-                            .foregroundColor(BaldongTheme.accentGreenDark)
-                            .padding(10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(BaldongTheme.softGreenBg)
-                            .cornerRadius(10)
-                    }
-
-                    Text("취소 사유 선택")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.textSecondary)
-
-                    ForEach(cancelReasons, id: \.self) { reason in
-                        let sel = selectedCancelReason == reason
-                        Button {
-                            selectedCancelReason = reason
-                        } label: {
-                            HStack {
-                                Image(systemName: sel ? "checkmark.circle.fill" : "circle")
-                                    .foregroundColor(sel ? BaldongTheme.accentRed : BaldongTheme.border)
-                                Text(reason)
-                                    .font(.subheadline)
-                                    .foregroundColor(BaldongTheme.textPrimary)
-                                Spacer()
-                            }
-                            .padding(12)
-                            .background(sel ? BaldongTheme.softRedBg : BaldongTheme.surface)
-                            .cornerRadius(10)
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentRed : BaldongTheme.border, lineWidth: 1))
-                        }
-                    }
-
-                    Spacer()
-
-                    Button {
-                        store.cancelOrder(order, reason: selectedCancelReason)
-                        cancelOrderTarget = nil
-                    } label: {
-                        Text("🗑️ 무료 취소 확정하기")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
-                            .background(BaldongTheme.accentRed)
-                            .foregroundColor(.white)
-                            .cornerRadius(12)
-                    }
+            .sheet(item: $editOrderTarget) { order in
+                EditBookingSheet(order: order) { updated in
+                    store.editOrder(updated)
                 }
-                .padding(16)
-                .background(BaldongTheme.background.ignoresSafeArea())
-                .navigationTitle("예약 무료 취소")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("닫기") { cancelOrderTarget = nil }
-                    }
+                .environmentObject(store)
+            }
+            .sheet(item: $receiptOrder) { order in
+                DigitalReceiptSheet(order: store.liveOrder(for: order.id) ?? order)
+            }
+            .sheet(item: $proxyConsentOrder) { order in
+                ProxyConsentSheet(order: order)
+            }
+            .sheet(item: $bodycamOrder) { order in
+                BodycamInfoSheet(order: store.liveOrder(for: order.id) ?? order)
+                    .environmentObject(store)
+            }
+            .sheet(item: $timelineOrder) { order in
+                TimelineProgressSheet(order: store.liveOrder(for: order.id) ?? order)
+            }
+    }
+
+    private func applySecondarySheets<Content: View>(to content: Content) -> some View {
+        content
+            .sheet(item: $signatureOrder) { order in
+                PetHandOffSignatureSheet(order: store.liveOrder(for: order.id) ?? order) { signerName in
+                    store.saveHandOffSignature(order: order, signerName: signerName)
                 }
             }
-        }
+            .sheet(item: $albumOrder) { order in
+                CareAlbumShareSheet(order: store.liveOrder(for: order.id) ?? order)
+            }
+            .sheet(item: $insuranceOrder) { order in
+                PetInsuranceClaimSheet(
+                    order: store.liveOrder(for: order.id) ?? order,
+                    ownerName: store.profile.ownerName,
+                    ownerPhone: store.profile.ownerPhone,
+                    petName: order.petName
+                )
+            }
+            .sheet(item: $sharePayload) { payload in
+                ShareSheet(items: payload.items)
+            }
+            .sheet(item: $extraFeePaymentOrder) { order in
+                PaymentGatewaySheet(
+                    orderName: "발자국동행 추가 요금 (\(order.petName) · \(order.extraFeeReason.isEmpty ? "현장 초과 정산" : order.extraFeeReason))",
+                    amount: order.extraFeeAmount,
+                    customerName: order.ownerName.isEmpty ? "보호자님" : order.ownerName,
+                    selectedMethod: "💙 토스페이",
+                    onPaymentSuccess: { result in
+                        store.completeExtraFeePayment(
+                            order: order,
+                            paymentKey: result.paymentKey,
+                            amount: order.extraFeeAmount
+                        )
+                        extraFeePaymentOrder = nil
+                    },
+                    onPaymentFail: { err in
+                        store.showToast("추가 요금 결제가 취소/실패되었습니다: \(err)")
+                        extraFeePaymentOrder = nil
+                    }
+                )
+            }
+            .sheet(item: $cancelOrderTarget) { order in
+                CancelOrderConfirmationSheet(order: order) { reason in
+                    store.cancelOrder(order, reason: reason)
+                    cancelOrderTarget = nil
+                }
+            }
     }
 
     private func filterChip(title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
@@ -236,6 +201,129 @@ struct OrdersView: View {
                     RoundedRectangle(cornerRadius: 10)
                         .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown, lineWidth: 1)
                 )
+        }
+    }
+
+    // MARK: - 👨‍✈️ 담당 가드 신뢰 프로필 카드
+    private func guardTrustProfileCard(for order: BookingItem) -> some View {
+        let g = AuthSecurityHelper.resolveGuardForBooking(
+            assignedGuardName: order.assignedGuardName,
+            vehicleInfo: order.vehicleInfo
+        )
+        let tripCount = store.verifiedTripCount(for: g.name)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Circle()
+                    .fill(BaldongTheme.accentSky)
+                    .frame(width: 40, height: 40)
+                    .overlay(
+                        Text(String(g.name.prefix(1)))
+                            .font(.system(size: 16, weight: .heavy))
+                            .foregroundColor(.white)
+                    )
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(g.name)
+                            .font(.system(size: 13.5, weight: .heavy))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text("✓ 신원·자격 인증")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentGreenDark)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(BaldongTheme.softGreenBg)
+                            .cornerRadius(5)
+                    }
+                    Text("★ 4.9 · 누적 안심 동행 \(tripCount)회 · \(g.vehicleLabel)")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Button {
+                    PhoneDialHelper.dial(g.phone)
+                } label: {
+                    Text("📞 직통")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(BaldongTheme.accentSky)
+                        .cornerRadius(9)
+                }
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(["🐾 동물운송업 정식 등록", "🩺 응급처치 수료", "📹 실시간 바디캠 착용", "🔒 도어락 자동 파기"], id: \.self) { badge in
+                        Text(badge)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 3)
+                            .background(Color.white)
+                            .cornerRadius(7)
+                            .overlay(RoundedRectangle(cornerRadius: 7).stroke(BaldongTheme.softSkyBorder, lineWidth: 0.8))
+                    }
+                }
+            }
+        }
+        .padding(11)
+        .background(BaldongTheme.softSkyBg)
+        .cornerRadius(12)
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+    }
+
+    // MARK: - 💳 보호자 현장 추가 요금 결제 요청 배너
+    private func extraFeeBanner(for order: BookingItem) -> some View {
+        Group {
+            if order.extraFeePaid {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("✅ 추가 요금 \(BaldongTheme.formatWon(order.extraFeeAmount)) 결제 완료")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                    if !order.extraFeeReason.isEmpty {
+                        Text(order.extraFeeReason)
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.accentTealDark)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BaldongTheme.softGreenBg)
+                .cornerRadius(10)
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("💳 현장 추가 요금 결제 요청")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentAmber)
+                        Spacer()
+                        Text(BaldongTheme.formatWon(order.extraFeeAmount))
+                            .font(.system(size: 14.5, weight: .heavy))
+                            .foregroundColor(BaldongTheme.accentRed)
+                    }
+                    Text(order.extraFeeReason.isEmpty ? "기본 대기 30분 초과 또는 왕복 거리 추가 정산" : order.extraFeeReason)
+                        .font(.caption2)
+                        .foregroundColor(BaldongTheme.textSecondary)
+                    Button {
+                        extraFeePaymentOrder = order
+                    } label: {
+                        Text("💳 추가 요금 \(BaldongTheme.formatWon(order.extraFeeAmount)) 바로 결제하기")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 9)
+                            .background(BaldongTheme.accentAmber)
+                            .foregroundColor(.white)
+                            .cornerRadius(9)
+                    }
+                }
+                .padding(11)
+                .background(BaldongTheme.softAmberBg)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.accentAmber, lineWidth: 1.4))
+            }
         }
     }
 
@@ -349,6 +437,16 @@ struct OrdersView: View {
                         .background(BaldongTheme.softGreenBg)
                         .cornerRadius(9)
                         .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+
+                // 👨‍✈️ 담당 가드 신뢰 프로필 카드 (신원·자격 인증 / 누적 건수 / 평점 / 직통 통화)
+                if isAccepted || !order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    guardTrustProfileCard(for: order)
+                }
+
+                // 💳 현장 초과 대기·거리 추가 요금 인앱 결제 요청 배너
+                if order.extraFeeAmount > 0 {
+                    extraFeeBanner(for: order)
                 }
 
                 // ✅ 실시간 한국어 Leaflet 미니 지도 (예약 즉시 지도 확인 가능!)
@@ -496,7 +594,6 @@ struct OrdersView: View {
                             }
 
                             Button {
-                                selectedCancelReason = cancelReasons[0]
                                 cancelOrderTarget = order
                             } label: {
                                 Text("🗑️ 예약 취소/삭제")
@@ -577,6 +674,89 @@ struct OrdersView: View {
                 .background(bg)
                 .foregroundColor(fg)
                 .cornerRadius(9)
+        }
+    }
+}
+
+// MARK: - 예약 무료 취소 확인 시트 (SwiftUI 타입체커 안전 분리)
+private struct CancelOrderConfirmationSheet: View {
+    let order: BookingItem
+    let onConfirmCancel: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var selectedReason: String = "단순 일정 변경"
+
+    private let reasons = [
+        "단순 일정 변경",
+        "병원 예약이 변경/취소됨",
+        "보호자 직접 이동 가능",
+        "다른 서비스 트림으로 재예약 예정"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("[\(order.petName)] \(order.hospitalName) 예약을 취소하시겠습니까?")
+                    .font(.headline)
+                    .foregroundColor(BaldongTheme.textPrimary)
+
+                if order.usedPoints > 0 {
+                    Text("💰 사용하신 포인트 \(BaldongTheme.formatPoints(order.usedPoints))는 취소 즉시 100% 환원됩니다.")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(BaldongTheme.softGreenBg)
+                        .cornerRadius(10)
+                }
+
+                Text("취소 사유 선택")
+                    .font(.caption.bold())
+                    .foregroundColor(BaldongTheme.textSecondary)
+
+                ForEach(reasons, id: \.self) { reason in
+                    let sel = selectedReason == reason
+                    Button {
+                        selectedReason = reason
+                    } label: {
+                        HStack {
+                            Image(systemName: sel ? "checkmark.circle.fill" : "circle")
+                                .foregroundColor(sel ? BaldongTheme.accentRed : BaldongTheme.border)
+                            Text(reason)
+                                .font(.subheadline)
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                        }
+                        .padding(12)
+                        .background(sel ? BaldongTheme.softRedBg : BaldongTheme.surface)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentRed : BaldongTheme.border, lineWidth: 1))
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    onConfirmCancel(selectedReason)
+                } label: {
+                    Text("🗑️ 무료 취소 확정하기")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(BaldongTheme.accentRed)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                }
+            }
+            .padding(16)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("예약 무료 취소")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
         }
     }
 }

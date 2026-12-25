@@ -10,6 +10,9 @@ import FirebaseAuth
 #if canImport(FirebaseFirestore)
 import FirebaseFirestore
 #endif
+#if canImport(FirebaseMessaging)
+import FirebaseMessaging
+#endif
 
 /// Firebase(forpetapp-c603e) 실시간 연동 서비스 (Android FirebaseSyncManager.kt 1:1 호환)
 final class FirebaseSyncService {
@@ -252,6 +255,12 @@ final class FirebaseSyncService {
             doorlockLiabilityAgreed: (d["doorlockLiabilityAgreed"] as? Bool) ?? false,
             doorlockSignatureDataUrl: (d["doorlockSignatureDataUrl"] as? String) ?? "",
             doorlockSignedAt: (d["doorlockSignedAt"] as? Int64) ?? Int64((d["doorlockSignedAt"] as? Int) ?? 0),
+            extraWaitingMinutes: Self.parseInt(d["extraWaitingMinutes"]),
+            extraFeeAmount: Self.parseInt(d["extraFeeAmount"]),
+            extraFeeReason: (d["extraFeeReason"] as? String) ?? "",
+            extraFeePaid: (d["extraFeePaid"] as? Bool) ?? false,
+            extraFeePaymentKey: (d["extraFeePaymentKey"] as? String) ?? "",
+            extraFeePaidAt: Self.parseInt64(d["extraFeePaidAt"]),
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -368,7 +377,7 @@ final class FirebaseSyncService {
             let safeDispatchStatus = String(order.dispatchStatus.prefix(40))
             let safeSymptomNote = String(order.symptomNote.prefix(1000))
 
-            let orderData: [String: Any] = [
+            var orderData: [String: Any] = [
                 "id": order.id,
                 "userId": order.userId.isEmpty ? (uid ?? "") : order.userId,
                 "userEmail": order.userEmail,
@@ -405,10 +414,16 @@ final class FirebaseSyncService {
                 "doorlockLiabilityAgreed": order.doorlockLiabilityAgreed,
                 "doorlockSignatureDataUrl": order.doorlockSignatureDataUrl,
                 "doorlockSignedAt": order.doorlockSignedAt,
+                "extraFeeAmount": order.extraFeeAmount,
+                "extraFeeReason": order.extraFeeReason,
+                "extraFeePaid": order.extraFeePaid,
                 "trackingToken": token,
                 "createdAt": order.createdAt > 0 ? order.createdAt : now,
                 "updatedAt": now
             ]
+            if let uid = uid, !uid.isEmpty {
+                orderData["ownerAuthUid"] = uid
+            }
 
             var trackingData: [String: Any] = [
                 "orderId": order.id,
@@ -1024,6 +1039,8 @@ final class FirebaseSyncService {
                         let bankAccount = ((d["bankAccount"] as? String) ?? "")
                             .trimmingCharacters(in: .whitespacesAndNewlines)
                         let netEarnings = (d["netEarnings"] as? Int) ?? (d["netEarnings"] as? NSNumber)?.intValue
+                        let isOnDuty = (d["isOnDuty"] as? Bool) ?? true
+                        let districts = (d["serviceDistricts"] as? [String]) ?? ["부산 전체"]
                         if name.isEmpty && !isDeleted && accountId.isEmpty { return nil }
                         let loginIds = Array(Set([doc.documentID, accountId].filter { !$0.isEmpty }))
                         return GuardAccountProfile(
@@ -1038,7 +1055,9 @@ final class FirebaseSyncService {
                             customPinPlain: customPin,
                             bankAccount: bankAccount,
                             netEarningsOverride: netEarnings,
-                            isDeleted: isDeleted
+                            isDeleted: isDeleted,
+                            isOnDuty: isOnDuty,
+                            serviceDistricts: districts.isEmpty ? ["부산 전체"] : districts
                         )
                     }
                     AuthSecurityHelper.mergeCloudGuards(parsed)
@@ -1952,6 +1971,338 @@ final class FirebaseSyncService {
         #else
         completion(false)
         #endif
+    }
+
+    // MARK: - 10. iOS 원격 푸시(APNs/FCM) 토큰 동기화 · 추가 요금 결제 · 권역별 출근 스마트 배차
+
+    private static let cachedFcmTokenKey = "baldong_ios_cached_fcm_token"
+    private(set) var cachedIosFcmToken: String = UserDefaults.standard.string(forKey: "baldong_ios_cached_fcm_token") ?? ""
+    private var lastSyncedUserId: String?
+    private var lastSyncedGuardSlot: GuardSlot?
+
+    func cacheAndSyncIosFcmToken(_ token: String) {
+        let clean = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        cachedIosFcmToken = clean
+        UserDefaults.standard.set(clean, forKey: Self.cachedFcmTokenKey)
+        syncCurrentIosFcmToken(userId: lastSyncedUserId, guardSlot: lastSyncedGuardSlot)
+    }
+
+    func syncCurrentIosFcmToken(userId: String? = nil, guardSlot: GuardSlot? = nil) {
+        if let userId = userId, !userId.isEmpty { lastSyncedUserId = userId }
+        if let guardSlot = guardSlot { lastSyncedGuardSlot = guardSlot }
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        let token = cachedIosFcmToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !token.isEmpty else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            if let uidDoc = self.lastSyncedUserId, AuthSecurityHelper.isSafeFirestoreDocumentId(uidDoc) {
+                db.collection("users").document(uidDoc).setData([
+                    "iosFcmToken": token,
+                    "fcmToken": token,
+                    "fcmPlatform": "iOS",
+                    "updatedAt": now
+                ], merge: true)
+            }
+            if let slot = self.lastSyncedGuardSlot, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) {
+                db.collection("guard_accounts").document(slot.rawValue).setData([
+                    "iosFcmToken": token,
+                    "fcmToken": token,
+                    "platform": "iOS",
+                    "updatedAt": now
+                ], merge: true)
+            }
+        }
+        #endif
+    }
+
+    func subscribeToGuardTopic(_ subscribe: Bool) {
+        #if canImport(FirebaseMessaging)
+        guard isConfigured else { return }
+        if subscribe {
+            Messaging.messaging().subscribe(toTopic: "guards") { _ in }
+        } else {
+            Messaging.messaging().unsubscribe(fromTopic: "guards") { _ in }
+        }
+        #endif
+    }
+
+    /// 💳 가드 현장 초과 대기·거리 추가 요금 청구 요청 (Cloud Functions onOrderStatusChanged → 보호자 푸시 자동 발송)
+    func requestExtraFee(
+        orderId: String,
+        amount: Int,
+        reason: String,
+        extraWaitingMinutes: Int? = nil,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, amount > 0, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            var patch: [String: Any] = [
+                "extraFeeAmount": min(amount, 500_000),
+                "extraFeeReason": String(reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200)),
+                "extraFeePaid": false,
+                "extraFeeRequestedAt": now,
+                "updatedAt": now
+            ]
+            if let mins = extraWaitingMinutes, mins >= 0 {
+                patch["extraWaitingMinutes"] = mins
+            }
+            Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// ✅ 보호자 추가 요금 결제 완료 기록 + 서버 PG 승인 검증 호출
+    func markExtraFeePaid(
+        orderId: String,
+        paymentKey: String,
+        amount: Int,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeKey = String(paymentKey.prefix(160))
+            let patch: [String: Any] = [
+                "extraFeePaid": true,
+                "extraFeePaymentKey": safeKey,
+                "extraFeePaidAt": now,
+                "updatedAt": now
+            ]
+            Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                completion(err == nil)
+            }
+            // 백그라운드 서버 PG 최종 승인/감사 로그 기록 (Cloud Functions 배포 시 자동 동작)
+            self.callCloudFunction(
+                name: "confirmPgPayment",
+                data: [
+                    "paymentKey": safeKey,
+                    "orderId": orderId,
+                    "amount": amount,
+                    "isExtraFee": true
+                ]
+            ) { _, _ in }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 📍 가드 출근 상태(isOnDuty) + 담당 권역(serviceDistricts) 동기화 (스마트 배차 알림용)
+    func syncGuardDispatchPreference(
+        slot: GuardSlot,
+        guardName: String,
+        carPlate: String,
+        isOnDuty: Bool,
+        serviceDistricts: [String],
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) else {
+            completion?(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeDistricts = Array((serviceDistricts.isEmpty ? ["부산 전체"] : serviceDistricts).prefix(20))
+            var payload: [String: Any] = [
+                "guardName": String(guardName.prefix(60)),
+                "carPlate": String(carPlate.prefix(40)),
+                "isOnDuty": isOnDuty,
+                "serviceDistricts": safeDistricts,
+                "platform": "iOS",
+                "updatedAt": now
+            ]
+            if !self.cachedIosFcmToken.isEmpty {
+                payload["iosFcmToken"] = self.cachedIosFcmToken
+                payload["fcmToken"] = self.cachedIosFcmToken
+            }
+            Firestore.firestore().collection("guard_accounts").document(slot.rawValue)
+                .setData(payload, merge: true) { err in
+                    completion?(err == nil)
+                }
+        }
+        #else
+        completion?(false)
+        #endif
+    }
+
+    /// ☁️ Firebase Cloud Functions v2 HTTP Callable 경량 클라이언트 (추가 SDK 의존성 없음)
+    func callCloudFunction(
+        name: String,
+        data: [String: Any],
+        completion: @escaping (Bool, [String: Any]?) -> Void
+    ) {
+        guard let url = URL(string: "https://asia-northeast3-forpetapp-c603e.cloudfunctions.net/\(name)") else {
+            completion(false, nil)
+            return
+        }
+        let invokeWithToken: (String?) -> Void = { idToken in
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = 12
+            request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+            if let token = idToken, !token.isEmpty {
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+            request.httpBody = try? JSONSerialization.data(withJSONObject: ["data": data])
+            URLSession.shared.dataTask(with: request) { body, response, error in
+                guard error == nil,
+                      let http = response as? HTTPURLResponse,
+                      (200...299).contains(http.statusCode),
+                      let body = body,
+                      let json = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {
+                    completion(false, nil)
+                    return
+                }
+                let result = (json["result"] as? [String: Any]) ?? json
+                completion(true, result)
+            }.resume()
+        }
+        #if canImport(FirebaseAuth)
+        if isConfigured, let user = Auth.auth().currentUser {
+            user.getIDToken { token, _ in invokeWithToken(token) }
+            return
+        }
+        #endif
+        invokeWithToken(nil)
+    }
+
+    /// 💳 PG 서버 결제 취소/환불 요청 (Cloud Functions cancelPgPayment — Android 1:1)
+    func cancelOrderPgPayment(
+        orderId: String,
+        cancelReason: String = "보호자 요청 취소",
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        let cleanOrderId = orderId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanOrderId.isEmpty else {
+            completion?(false)
+            return
+        }
+        let dispatchCancel: (String) -> Void = { resolvedKey in
+            self.callCloudFunction(
+                name: "cancelPgPayment",
+                data: [
+                    "orderId": cleanOrderId,
+                    "paymentKey": resolvedKey,
+                    "cancelReason": String(cancelReason.prefix(200))
+                ]
+            ) { ok, _ in
+                completion?(ok)
+            }
+        }
+        #if canImport(FirebaseFirestore)
+        if isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanOrderId) {
+            ensureAnonymousSession { _ in
+                Firestore.firestore().collection("orders").document(cleanOrderId).getDocument { snap, _ in
+                    let d = snap?.data() ?? [:]
+                    let storedKey = ((d["pgPaymentKey"] as? String) ?? (d["paymentKey"] as? String) ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    dispatchCancel(storedKey.isEmpty ? "SANDBOX_\(cleanOrderId)" : storedKey)
+                }
+            }
+            return
+        }
+        #endif
+        dispatchCancel("SANDBOX_\(cleanOrderId)")
+    }
+
+    /// 📱 서버 기반 본인확인 SMS OTP 발송 (Cloud Functions requestSmsVerification — Android SmsGatewayManager 1:1)
+    func requestSmsVerification(
+        phone: String,
+        completion: @escaping (_ ok: Bool, _ isSandbox: Bool, _ devCode: String?, _ message: String) -> Void
+    ) {
+        let cleanPhone = phone.filter { $0.isNumber }
+        guard cleanPhone.count >= 10 && cleanPhone.count <= 11 else {
+            DispatchQueue.main.async {
+                completion(false, false, nil, "올바른 휴대폰 번호(10~11자리)를 입력해 주세요.")
+            }
+            return
+        }
+        ensureAnonymousSession { _ in
+            self.callCloudFunction(name: "requestSmsVerification", data: ["phone": cleanPhone]) { ok, result in
+                DispatchQueue.main.async {
+                    guard ok, let result = result, (result["ok"] as? Bool) != false else {
+                        completion(false, false, nil, "서버 SMS 연결 불가")
+                        return
+                    }
+                    let isSandbox = (result["isSandbox"] as? Bool) ?? false
+                    let devCode = (result["devCode"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let msg = (result["message"] as? String) ?? (isSandbox
+                        ? "테스트 모드 인증번호가 발급되었습니다."
+                        : "인증번호가 휴대폰 문자로 발송되었습니다.")
+                    completion(true, isSandbox, (devCode?.isEmpty == false) ? devCode : nil, msg)
+                }
+            }
+        }
+    }
+
+    /// ✅ 서버 기반 본인확인 SMS OTP 검증 (Cloud Functions verifySmsCode — Android 1:1)
+    func verifySmsCode(
+        phone: String,
+        code: String,
+        completion: @escaping (_ verified: Bool, _ reason: String?) -> Void
+    ) {
+        let cleanPhone = phone.filter { $0.isNumber }
+        let cleanCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleanPhone.count >= 10 && cleanCode.count == 6 else {
+            DispatchQueue.main.async {
+                completion(false, "6자리 인증번호를 입력해 주세요.")
+            }
+            return
+        }
+        ensureAnonymousSession { _ in
+            self.callCloudFunction(name: "verifySmsCode", data: ["phone": cleanPhone, "code": cleanCode]) { ok, result in
+                DispatchQueue.main.async {
+                    guard ok, let result = result else {
+                        completion(false, nil)
+                        return
+                    }
+                    let verified = (result["verified"] as? Bool) ?? false
+                    let reason = result["reason"] as? String
+                    completion(verified, reason)
+                }
+            }
+        }
+    }
+
+    /// 🔑 서버 전용 도어락 복호화 & 열람 감사 로그 API (Cloud Functions decryptOrderDoorlock — Android 1:1)
+    func decryptOrderDoorlock(
+        orderId: String,
+        completion: @escaping (_ ok: Bool, _ plaintext: String) -> Void
+    ) {
+        let cleanOrderId = orderId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanOrderId.isEmpty else {
+            DispatchQueue.main.async { completion(false, "") }
+            return
+        }
+        ensureAnonymousSession { _ in
+            self.callCloudFunction(name: "decryptOrderDoorlock", data: ["orderId": cleanOrderId]) { ok, result in
+                DispatchQueue.main.async {
+                    guard ok, let result = result else {
+                        completion(false, "")
+                        return
+                    }
+                    let plaintext = ((result["plaintext"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                    completion(true, plaintext)
+                }
+            }
+        }
     }
 
     // MARK: - 숫자 파싱 헬퍼

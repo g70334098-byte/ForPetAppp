@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
+import kotlinx.coroutines.launch
 
 /**
  * ☁️ 발자국동행 실시간 Cloud Firestore 통합 동기화 매니저
@@ -109,7 +110,7 @@ object FirebaseSyncManager {
             } else {
                 oriented
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -140,7 +141,7 @@ object FirebaseSyncManager {
 
             val base64 = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
             "data:image/jpeg;base64,$base64"
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             uriStr
         }
     }
@@ -150,10 +151,16 @@ object FirebaseSyncManager {
         return try {
             if (uriOrData.startsWith("data:image")) {
                 val base64Part = uriOrData.substringAfter("base64,", "")
-                if (base64Part.isNotEmpty()) {
+                if (base64Part.isNotEmpty() && base64Part.length <= 2_500_000) {
                     val bytes = android.util.Base64.decode(base64Part, android.util.Base64.DEFAULT)
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    var sample = 1
+                    while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) {
+                        sample *= 2
+                    }
                     val options = android.graphics.BitmapFactory.Options().apply {
-                        inSampleSize = 1
+                        inSampleSize = sample
                     }
                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
                 } else null
@@ -161,7 +168,7 @@ object FirebaseSyncManager {
                 val uri = android.net.Uri.parse(uriOrData)
                 decodeSafeOrientedBitmap(context, uri, maxDim = 1280)
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             null
         }
     }
@@ -251,6 +258,11 @@ object FirebaseSyncManager {
                 put("doorlockLiabilityAgreed", booking.doorlockLiabilityAgreed)
                 put("doorlockSignatureDataUrl", booking.doorlockSignatureDataUrl)
                 put("doorlockSignedAt", booking.doorlockSignedAt)
+                put("extraFeeAmount", booking.extraFeeAmount)
+                put("extraFeeReason", booking.extraFeeReason)
+                put("extraFeePaid", booking.extraFeePaid)
+                put("extraFeePaymentKey", booking.extraFeePaymentKey)
+                put("extraFeePaidAt", booking.extraFeePaidAt)
             }
             array.put(obj)
             prefs.edit().putString(KEY_PENDING_ORDERS, array.toString()).apply()
@@ -345,7 +357,12 @@ object FirebaseSyncManager {
                         pickupSafetyCheckedAt = obj.optLong("pickupSafetyCheckedAt", 0L),
                         doorlockLiabilityAgreed = obj.optBoolean("doorlockLiabilityAgreed", false),
                         doorlockSignatureDataUrl = obj.optString("doorlockSignatureDataUrl", ""),
-                        doorlockSignedAt = obj.optLong("doorlockSignedAt", 0L)
+                        doorlockSignedAt = obj.optLong("doorlockSignedAt", 0L),
+                        extraFeeAmount = obj.optInt("extraFeeAmount", 0),
+                        extraFeeReason = obj.optString("extraFeeReason", ""),
+                        extraFeePaid = obj.optBoolean("extraFeePaid", false),
+                        extraFeePaymentKey = obj.optString("extraFeePaymentKey", ""),
+                        extraFeePaidAt = obj.optLong("extraFeePaidAt", 0L)
                     )
                     syncOrderToCloud(booking, context)
                 }
@@ -417,6 +434,7 @@ object FirebaseSyncManager {
                         val orderMap = hashMapOf(
                             "id" to booking.id,
                             "authUid" to authUid,
+                            "ownerAuthUid" to authUid,
                             "userId" to booking.userId,
                             "userEmail" to booking.userEmail,
                             "serviceTrim" to booking.serviceTrim,
@@ -481,6 +499,11 @@ object FirebaseSyncManager {
                             "doorlockLiabilityAgreed" to booking.doorlockLiabilityAgreed,
                             "doorlockSignatureDataUrl" to booking.doorlockSignatureDataUrl,
                             "doorlockSignedAt" to booking.doorlockSignedAt,
+                            "extraFeeAmount" to booking.extraFeeAmount,
+                            "extraFeeReason" to booking.extraFeeReason,
+                            "extraFeePaid" to booking.extraFeePaid,
+                            "extraFeePaymentKey" to booking.extraFeePaymentKey,
+                            "extraFeePaidAt" to booking.extraFeePaidAt,
                             "createdAt" to (if (booking.createdAt > 0L) booking.createdAt else System.currentTimeMillis()),
                             "updatedAt" to System.currentTimeMillis(),
                         )
@@ -1105,7 +1128,12 @@ object FirebaseSyncManager {
                 pickupSafetyCheckedAt = (doc.get("pickupSafetyCheckedAt") as? Number)?.toLong() ?: 0L,
                 doorlockLiabilityAgreed = doc.getBoolean("doorlockLiabilityAgreed") ?: false,
                 doorlockSignatureDataUrl = doc.getString("doorlockSignatureDataUrl") ?: "",
-                doorlockSignedAt = (doc.get("doorlockSignedAt") as? Number)?.toLong() ?: 0L
+                doorlockSignedAt = (doc.get("doorlockSignedAt") as? Number)?.toLong() ?: 0L,
+                extraFeeAmount = (doc.get("extraFeeAmount") as? Number)?.toInt() ?: 0,
+                extraFeeReason = doc.getString("extraFeeReason") ?: "",
+                extraFeePaid = doc.getBoolean("extraFeePaid") ?: false,
+                extraFeePaymentKey = doc.getString("extraFeePaymentKey") ?: "",
+                extraFeePaidAt = (doc.get("extraFeePaidAt") as? Number)?.toLong() ?: 0L
             )
         } catch (_: Exception) {
             null
@@ -3000,6 +3028,172 @@ object FirebaseSyncManager {
                 }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * 💳 가드 현장 초과 대기·거리 추가금 청구 요청 (Cloud Functions onOrderStatusChanged → 보호자 푸시 자동 발송)
+     */
+    fun requestExtraFeeToCloud(
+        orderId: String,
+        amount: Int,
+        reason: String,
+        extraWaitingMinutes: Int? = null,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (orderId.isBlank() || amount <= 0) {
+            onComplete?.invoke(false)
+            return
+        }
+        ensureFirebaseAuthSession {
+            try {
+                val now = System.currentTimeMillis()
+                val patch = hashMapOf<String, Any>(
+                    "extraFeeAmount" to amount.coerceAtMost(500_000),
+                    "extraFeeReason" to reason.trim().take(200),
+                    "extraFeePaid" to false,
+                    "extraFeeRequestedAt" to now,
+                    "updatedAt" to now
+                )
+                if (extraWaitingMinutes != null && extraWaitingMinutes >= 0) {
+                    patch["extraWaitingMinutes"] = extraWaitingMinutes
+                }
+                firestore.collection(ORDERS_COLLECTION)
+                    .document(orderId)
+                    .set(patch, SetOptions.merge())
+                    .addOnSuccessListener { onComplete?.invoke(true) }
+                    .addOnFailureListener { e ->
+                        logNonFatal("requestExtraFeeToCloud", e)
+                        onComplete?.invoke(false)
+                    }
+            } catch (e: Exception) {
+                logNonFatal("requestExtraFeeToCloud", e)
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
+     * ✅ 보호자 추가금 결제 완료 동기화 + 서버 PG 최종 승인 검증(confirmPgPayment) 백그라운드 호출
+     */
+    fun markExtraFeePaidToCloud(
+        orderId: String,
+        paymentKey: String,
+        amount: Int,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        if (orderId.isBlank()) {
+            onComplete?.invoke(false)
+            return
+        }
+        ensureFirebaseAuthSession {
+            try {
+                val now = System.currentTimeMillis()
+                val safeKey = paymentKey.trim().take(160)
+                val patch = hashMapOf<String, Any>(
+                    "extraFeePaid" to true,
+                    "extraFeePaymentKey" to safeKey,
+                    "extraFeePaidAt" to now,
+                    "updatedAt" to now
+                )
+                firestore.collection(ORDERS_COLLECTION)
+                    .document(orderId)
+                    .set(patch, SetOptions.merge())
+                    .addOnSuccessListener { onComplete?.invoke(true) }
+                    .addOnFailureListener { e ->
+                        logNonFatal("markExtraFeePaidToCloud", e)
+                        onComplete?.invoke(false)
+                    }
+                // Cloud Functions 배포 시 서버 PG 승인 + payment_audit_logs 기록 자동 수행
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    try {
+                        BaldongCloudFunctionsClient.confirmPgPayment(
+                            orderId = orderId,
+                            paymentKey = safeKey,
+                            amount = amount,
+                            provider = "TOSS_PAYMENTS",
+                            isExtraFee = true
+                        )
+                    } catch (_: Exception) {}
+                }
+            } catch (e: Exception) {
+                logNonFatal("markExtraFeePaidToCloud", e)
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
+     * 📍 가드 출근 ON/OFF + 담당 권역(serviceDistricts) 스마트 배차 설정 동기화
+     */
+    fun syncGuardDispatchPreferenceToCloud(
+        guardDocId: String,
+        guardName: String,
+        carPlate: String,
+        isOnDuty: Boolean,
+        serviceDistricts: List<String>,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
+        val cleanDocId = guardDocId.trim().ifEmpty { "guard1" }
+        ensureFirebaseAuthSession {
+            try {
+                val now = System.currentTimeMillis()
+                val safeDistricts = serviceDistricts
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .take(20)
+                    .ifEmpty { listOf("부산 전체") }
+                val payload = hashMapOf<String, Any>(
+                    "guardName" to guardName.trim().take(60),
+                    "carPlate" to carPlate.trim().take(40),
+                    "isOnDuty" to isOnDuty,
+                    "serviceDistricts" to safeDistricts,
+                    "updatedAt" to now
+                )
+                firestore.collection("guard_accounts")
+                    .document(cleanDocId)
+                    .set(payload, SetOptions.merge())
+                    .addOnSuccessListener { onComplete?.invoke(true) }
+                    .addOnFailureListener { e ->
+                        logNonFatal("syncGuardDispatchPreferenceToCloud", e)
+                        onComplete?.invoke(false)
+                    }
+            } catch (e: Exception) {
+                logNonFatal("syncGuardDispatchPreferenceToCloud", e)
+                onComplete?.invoke(false)
+            }
+        }
+    }
+
+    /**
+     * 📍 가드 출근 상태 및 담당 권역 초기 조회
+     */
+    fun fetchGuardDispatchPreference(
+        guardDocId: String,
+        onLoaded: (Boolean, List<String>) -> Unit
+    ) {
+        val cleanDocId = guardDocId.trim().ifEmpty { "guard1" }
+        ensureFirebaseAuthSession {
+            try {
+                firestore.collection("guard_accounts")
+                    .document(cleanDocId)
+                    .get()
+                    .addOnSuccessListener { doc ->
+                        val onDuty = doc.getBoolean("isOnDuty") ?: true
+                        @Suppress("UNCHECKED_CAST")
+                        val rawDistricts = (doc.get("serviceDistricts") as? List<*>)
+                            ?.mapNotNull { it?.toString()?.trim() }
+                            ?.filter { it.isNotEmpty() }
+                            .orEmpty()
+                        onLoaded(onDuty, rawDistricts.ifEmpty { listOf("부산 전체") })
+                    }
+                    .addOnFailureListener {
+                        onLoaded(true, listOf("부산 전체"))
+                    }
+            } catch (_: Exception) {
+                onLoaded(true, listOf("부산 전체"))
+            }
         }
     }
 }

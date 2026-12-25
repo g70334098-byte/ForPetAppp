@@ -45,9 +45,29 @@ object SmsGatewayManager {
         val cleanReceiver = receiverPhone.replace("-", "").trim()
         val smsContent = "[발자국동행] 본인확인 인증번호 [$code]를 입력해 주세요. (타인 노출 금지)"
 
-        // API Key가 등록되어 있지 않은 경우 테스트/개발용 가상 발송 모드로 즉시 응답
+        // 1순위: 서버 Cloud Functions(requestSmsVerification) 경유 발송 (API 키 앱 비노출)
         if (apiKey.isNullOrBlank() || userId.isNullOrBlank()) {
-            Log.d(TAG, "📱 [모의 SMS 모드] 발신: $senderNumber -> 수신: $cleanReceiver, 내용: $smsContent")
+            val serverRes = com.baldong.app.data.firebase.BaldongCloudFunctionsClient
+                .requestSmsVerification(cleanReceiver)
+            if (serverRes.ok && serverRes.result != null) {
+                val isSandbox = serverRes.result.optBoolean("isSandbox", true)
+                val serverCode = serverRes.result.optString("devCode").ifBlank { code }
+                val msg = serverRes.result.optString("message").ifBlank {
+                    if (isSandbox) "테스트 모드: 인증번호 [$serverCode]가 발급되었습니다."
+                    else "인증번호가 휴대폰 문자로 발송되었습니다."
+                }
+                return@withContext SmsResult(
+                    isSuccess = true,
+                    message = msg,
+                    verificationCode = serverCode
+                )
+            }
+
+            // 서버 미배포/오프라인 시 안전한 모의 SMS 폴백 보장 (릴리즈 로그에 인증번호·전화번호 평문 미노출)
+            if (com.baldong.app.BuildConfig.DEBUG) {
+                val maskedPhone = if (cleanReceiver.length >= 4) "***-${cleanReceiver.takeLast(4)}" else "***"
+                Log.d(TAG, "📱 [모의 SMS 폴백] 수신: $maskedPhone (개발 테스트 모드)")
+            }
             return@withContext SmsResult(
                 isSuccess = true,
                 message = "테스트 모드: 인증번호 [$code]가 생성되었습니다.",

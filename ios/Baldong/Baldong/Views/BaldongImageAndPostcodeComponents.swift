@@ -652,5 +652,35 @@ private struct PostalCodeWebView: UIViewRepresentable {
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             DispatchQueue.main.async { self.onError(error.localizedDescription) }
         }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            let scheme = (url.scheme ?? "").lowercased()
+            if scheme == "about" {
+                decisionHandler(.allow)
+                return
+            }
+            let host = (url.host ?? "").lowercased()
+            let allowed = scheme == "https" && (
+                host == "postcode.map.kakao.com" ||
+                host.hasSuffix(".kakao.com") ||
+                host.hasSuffix(".daum.net") ||
+                host.hasSuffix(".kakaocdn.net")
+            )
+            decisionHandler(allowed ? .allow : .cancel)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            DispatchQueue.main.async {
+                webView.reload()
+            }
+        }
     }
 }

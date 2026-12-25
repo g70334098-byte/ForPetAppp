@@ -233,6 +233,12 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var doorlockLiabilityAgreed: Bool = false
     var doorlockSignatureDataUrl: String = ""
     var doorlockSignedAt: Int64 = 0
+    var extraWaitingMinutes: Int = 0
+    var extraFeeAmount: Int = 0
+    var extraFeeReason: String = ""
+    var extraFeePaid: Bool = false
+    var extraFeePaymentKey: String = ""
+    var extraFeePaidAt: Int64 = 0
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -596,6 +602,8 @@ struct GuardAccountProfile: Identifiable, Hashable {
     var bankAccount: String = ""
     var netEarningsOverride: Int? = nil
     var isDeleted: Bool = false
+    var isOnDuty: Bool = true
+    var serviceDistricts: [String] = ["부산 전체"]
 }
 
 enum AuthSecurityHelper {
@@ -753,6 +761,8 @@ enum AuthSecurityHelper {
                 if !cloud.customPinPlain.isEmpty { base.customPinPlain = cloud.customPinPlain }
                 if !cloud.bankAccount.isEmpty { base.bankAccount = cloud.bankAccount }
                 if let net = cloud.netEarningsOverride { base.netEarningsOverride = net }
+                base.isOnDuty = cloud.isOnDuty
+                if !cloud.serviceDistricts.isEmpty { base.serviceDistricts = cloud.serviceDistricts }
                 merged[idx] = base
             } else if !cloud.name.isEmpty {
                 merged.append(cloud)
@@ -850,7 +860,9 @@ extension BookingItem: Decodable {
         case vetQuestions, vetAnswers, trackingToken, estimatedRoundTripKm, distanceSurcharge, proxyConsentAgreed
         case vetFeeApprovalLimit, pickupSafetyChecklist, pickupSafetyNote, cancelReason
         case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt
-        case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt, createdAt, updatedAt
+        case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt
+        case extraWaitingMinutes, extraFeeAmount, extraFeeReason, extraFeePaid, extraFeePaymentKey, extraFeePaidAt
+        case createdAt, updatedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -902,6 +914,12 @@ extension BookingItem: Decodable {
         doorlockLiabilityAgreed = try c.decodeIfPresent(Bool.self, forKey: .doorlockLiabilityAgreed) ?? false
         doorlockSignatureDataUrl = try c.decodeIfPresent(String.self, forKey: .doorlockSignatureDataUrl) ?? ""
         doorlockSignedAt = try c.decodeIfPresent(Int64.self, forKey: .doorlockSignedAt) ?? 0
+        extraWaitingMinutes = try c.decodeIfPresent(Int.self, forKey: .extraWaitingMinutes) ?? 0
+        extraFeeAmount = try c.decodeIfPresent(Int.self, forKey: .extraFeeAmount) ?? 0
+        extraFeeReason = try c.decodeIfPresent(String.self, forKey: .extraFeeReason) ?? ""
+        extraFeePaid = try c.decodeIfPresent(Bool.self, forKey: .extraFeePaid) ?? false
+        extraFeePaymentKey = try c.decodeIfPresent(String.self, forKey: .extraFeePaymentKey) ?? ""
+        extraFeePaidAt = try c.decodeIfPresent(Int64.self, forKey: .extraFeePaidAt) ?? 0
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? now
         updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? now

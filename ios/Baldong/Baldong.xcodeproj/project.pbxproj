@@ -30,6 +30,7 @@
 		B10000212D00000100000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000012D00000100000001 /* FirebaseCore */; };
 		B10000222D00000100000001 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000022D00000100000001 /* FirebaseAuth */; };
 		B10000232D00000100000001 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000032D00000100000001 /* FirebaseFirestore */; };
+		B10000352D00000100000001 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000062D00000100000001 /* FirebaseMessaging */; };
 		B10000242D00000100000001 /* leaflet.css in Resources */ = {isa = PBXBuildFile; fileRef = F10000222D00000100000001 /* leaflet.css */; };
 		B10000252D00000100000001 /* PaymentGatewaySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000232D00000100000001 /* PaymentGatewaySheet.swift */; };
 		B10000272D00000100000001 /* HaishinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 1C0000042D00000100000001 /* HaishinKit */; };
@@ -86,6 +87,7 @@
 				B10000212D00000100000001 /* FirebaseCore in Frameworks */,
 				B10000222D00000100000001 /* FirebaseAuth in Frameworks */,
 				B10000232D00000100000001 /* FirebaseFirestore in Frameworks */,
+				B10000352D00000100000001 /* FirebaseMessaging in Frameworks */,
 				B10000272D00000100000001 /* HaishinKit in Frameworks */,
 				B10000302D00000100000001 /* RTMPHaishinKit in Frameworks */,
 			);
@@ -216,6 +218,7 @@
 				1C0000012D00000100000001 /* FirebaseCore */,
 				1C0000022D00000100000001 /* FirebaseAuth */,
 				1C0000032D00000100000001 /* FirebaseFirestore */,
+				1C0000062D00000100000001 /* FirebaseMessaging */,
 				1C0000042D00000100000001 /* HaishinKit */,
 				1C0000052D00000100000001 /* RTMPHaishinKit */,
 			);
@@ -460,6 +463,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseFirestore;
+		};
+		1C0000062D00000100000001 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 1D0000012D00000100000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
 		};
 		1C0000042D00000100000001 /* HaishinKit */ = {
 			isa = XCSwiftPackageProductDependency;

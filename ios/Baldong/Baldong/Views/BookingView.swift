@@ -706,6 +706,16 @@ struct BookingView: View {
                     customerName: form.ownerName,
                     selectedMethod: form.selectedPaymentMethod,
                     onPaymentSuccess: { pgResult in
+                        FirebaseSyncService.shared.callCloudFunction(
+                            name: "confirmPgPayment",
+                            data: [
+                                "orderId": pgResult.orderId,
+                                "paymentKey": pgResult.paymentKey,
+                                "amount": pgResult.amount,
+                                "provider": pgResult.provider.rawValue,
+                                "isExtraFee": false
+                            ]
+                        ) { _, _ in }
                         form.finalizeOrderWithPayment(pgResult, store: store) { dismiss() }
                     },
                     onPaymentFail: { errMsg in
@@ -1609,7 +1619,7 @@ private struct BookingSection75WaitingPackageView: View {
                     .cornerRadius(6)
             }
 
-            waitingPackageOption(hours: 0, title: "선택 안 함 (기본 정산: 대기 30분당 7,000원)", priceLabel: "+0원")
+            waitingPackageOption(hours: 0, title: "선택 안 함 (기본 30분 무료 · 초과 30분당 7,000원 / 10분당 2,800원)", priceLabel: "+0원")
             waitingPackageOption(hours: 2, title: "⏱️ 2시간 안심 대기 패키지 (정가 대비 할인)", priceLabel: "+28,000원")
             waitingPackageOption(hours: 3, title: "⏱️ 3시간 집중 대기 패키지 (수술·정밀검사 추천)", priceLabel: "+40,000원")
 

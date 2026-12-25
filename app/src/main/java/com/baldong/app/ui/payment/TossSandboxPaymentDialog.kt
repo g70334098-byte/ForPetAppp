@@ -956,9 +956,25 @@ private fun TossPayWebViewCheckoutContent(
                         settings.domStorageEnabled = true
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                         settings.javaScriptCanOpenWindowsAutomatically = true
                         settings.setSupportMultipleWindows(false)
                         webViewClient = object : WebViewClient() {
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: android.webkit.RenderProcessGoneDetail?
+                            ): Boolean {
+                                try {
+                                    view?.let {
+                                        (it.parent as? android.view.ViewGroup)?.removeView(it)
+                                        it.destroy()
+                                    }
+                                } catch (_: Exception) {}
+                                paymentWebViewRef = null
+                                statusMessage = "결제 화면이 일시 중단되었습니다. 하단 버튼을 이용해 주세요."
+                                return true
+                            }
+
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isLoading = false
                                 statusMessage = "토스페이 테스트 결제창 준비 완료 (${formattedAmount}원 · 미결제 0원)"
@@ -996,7 +1012,24 @@ private fun TossPayWebViewCheckoutContent(
                                     return true
                                 }
 
-                                if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
+                                val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                                if (scheme == "javascript" || scheme == "file" || scheme == "content" || scheme == "data") {
+                                    return true
+                                }
+
+                                if (scheme != "http" && scheme != "https" && scheme != "about") {
+                                    val allowedPaymentSchemes = setOf(
+                                        "intent", "supertoss", "kakaotalk", "kakaopay", "kftc-bankpay",
+                                        "ispmobile", "kb-acp", "liivbank", "newsmartpib",
+                                        "shinhan-sr-ansimclick", "smshinhanansimclick",
+                                        "hdcardappcardansimclick", "mpocket.online.ansimclick",
+                                        "lotteappcard", "cloudpay", "nhallonepayansimclick",
+                                        "citimobileapp", "wooripay", "com.wooricard.wcard",
+                                        "payco", "naversearchapp", "lpayapp", "tswansimclick", "chai"
+                                    )
+                                    if (scheme !in allowedPaymentSchemes) {
+                                        return true
+                                    }
                                     try {
                                         val intent = if (urlStr.startsWith("intent://")) {
                                             Intent.parseUri(urlStr, Intent.URI_INTENT_SCHEME).apply {

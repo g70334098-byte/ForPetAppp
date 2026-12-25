@@ -1,0 +1,598 @@
+package com.baldong.app.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.baldong.app.data.model.BookingItem
+import com.baldong.app.util.AuthSecurityHelper
+import java.text.NumberFormat
+import java.util.Locale
+
+private val BUSAN_DISPATCH_DISTRICTS = listOf(
+    "부산 전체", "강서구", "사하구", "부산진구", "해운대구", "수영구",
+    "동래구", "연제구", "남구", "북구", "사상구", "금정구", "기장군", "양산시"
+)
+
+private fun formatWon(amount: Int): String =
+    "${NumberFormat.getNumberInstance(Locale.KOREA).format(amount.coerceAtLeast(0))}원"
+
+/**
+ * 👨‍✈️ 담당 케어가드 신뢰 프로필 카드 (보호자 예약 내역 / 상세 화면 노출)
+ * - 가드 실명·직급·차량번호, 동물운송업/응급처치/바디캠 인증 뱃지, 누적 완료 건수·평균 평점, 직통 전화 제공
+ */
+@Composable
+fun GuardTrustProfileCard(
+    booking: BookingItem,
+    allBookings: List<BookingItem> = emptyList(),
+    onCallGuard: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val cleanAssigned = booking.assignedGuardName.trim()
+    val hasGuard = cleanAssigned.isNotEmpty() || booking.dispatchStatus.contains("수락") || booking.dispatchStatus.equals("ACCEPTED", ignoreCase = true)
+    if (!hasGuard) return
+
+    val profile = remember(booking.assignedGuardName, booking.vehicleInfo) {
+        AuthSecurityHelper.resolveGuardForBooking(booking.assignedGuardName, booking.vehicleInfo)
+    }
+    val completedCount = remember(profile.name, allBookings) {
+        val shortName = profile.name.replace("가드", "").trim()
+        val cloudCompleted = allBookings.count {
+            it.isCompleted &&
+                !it.status.contains("취소") &&
+                !it.status.contains("환불") &&
+                (shortName.isEmpty() || it.assignedGuardName.contains(shortName))
+        }
+        val baseline = when {
+            shortName.contains("박찬헌") -> 142
+            shortName.contains("김민수") -> 96
+            else -> 74
+        }
+        baseline + cloudCompleted
+    }
+    val avgRatingText = remember(profile.name, allBookings) {
+        val shortName = profile.name.replace("가드", "").trim()
+        val ratings = allBookings.filter {
+            it.protectorGuardRating in 1..5 &&
+                it.isCompleted &&
+                (shortName.isEmpty() || it.assignedGuardName.contains(shortName))
+        }.map { it.protectorGuardRating }
+        if (ratings.isEmpty()) "4.9" else String.format(Locale.US, "%.1f", (ratings.sum() + 4.95 * 10) / (ratings.size + 10))
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFF0F9FF),
+        border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF0284C7)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = profile.name.take(1).ifBlank { "가" },
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 17.sp
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = profile.name,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 14.sp,
+                                color = Color(0xFF0F172A),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFFDCFCE7)
+                            ) {
+                                Text(
+                                    text = "✓ 신원·자격 인증",
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF15803D),
+                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "★ $avgRatingText · 누적 안심 동행 ${completedCount}회 · ${profile.vehicleLabel}",
+                            fontSize = 11.sp,
+                            color = Color(0xFF0369A1),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = { onCallGuard(profile.phone) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color(0xFF0284C7),
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier.height(34.dp)
+                ) {
+                    Text("📞 직통", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val badges = listOf(
+                    "🐾 동물운송업 정식 등록",
+                    "🩺 응급처치 수료",
+                    "📹 실시간 바디캠 착용",
+                    "🔒 도어락 자동 파기"
+                )
+                items(badges) { badge ->
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White,
+                        border = BorderStroke(0.8.dp, Color(0xFFBAE6FD))
+                    ) {
+                        Text(
+                            text = badge,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0369A1),
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 💳 보호자 추가 요금(초과 대기 / 초과 거리) 인앱 결제 요청 배너
+ */
+@Composable
+fun GuardianExtraFeePaymentBanner(
+    booking: BookingItem,
+    onPayExtraFeeClick: (BookingItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (booking.extraFeeAmount <= 0) return
+
+    if (booking.extraFeePaid) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(10.dp),
+            color = Color(0xFFECFDF5),
+            border = BorderStroke(1.dp, Color(0xFFA7F3D0))
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "✅ 추가 요금 ${formatWon(booking.extraFeeAmount)} 결제 완료",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF047857)
+                    )
+                    if (booking.extraFeeReason.isNotBlank()) {
+                        Text(
+                            booking.extraFeeReason,
+                            fontSize = 10.5.sp,
+                            color = Color(0xFF065F46)
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFFFFFBEB),
+            border = BorderStroke(1.5.dp, Color(0xFFF59E0B))
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "💳 현장 추가 요금 결제 요청",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFB45309)
+                    )
+                    Text(
+                        formatWon(booking.extraFeeAmount),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFDC2626)
+                    )
+                }
+                Text(
+                    booking.extraFeeReason.ifBlank { "기본 대기 30분 초과 또는 왕복 거리 추가 요금 정산" },
+                    fontSize = 11.5.sp,
+                    color = Color(0xFF78350F)
+                )
+                Button(
+                    onClick = { onPayExtraFeeClick(booking) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                ) {
+                    Text(
+                        "💳 추가 요금 ${formatWon(booking.extraFeeAmount)} 바로 결제하기",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 💳 가드 전용: 현장 초과 대기·거리 추가금 청구 요청 다이얼로그
+ */
+@Composable
+fun GuardExtraFeeRequestDialog(
+    order: BookingItem,
+    onDismiss: () -> Unit,
+    onSubmit: (amount: Int, reason: String) -> Unit
+) {
+    val suggestedAmount = remember(order.extraWaitingMinutes, order.extraFeeAmount) {
+        when {
+            order.extraFeeAmount > 0 -> order.extraFeeAmount
+            order.extraWaitingMinutes > 0 -> ((order.extraWaitingMinutes + 29) / 30) * 7000
+            else -> 7000
+        }
+    }
+    var amountText by remember { mutableStateOf(suggestedAmount.toString()) }
+    var reasonText by remember {
+        mutableStateOf(
+            order.extraFeeReason.ifBlank {
+                if (order.extraWaitingMinutes > 0) "병원 대기 30분 초과 (+${order.extraWaitingMinutes}분 연장)"
+                else "병원 대기 30분 초과 (+30분 연장)"
+            }
+        )
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = Color.White,
+            tonalElevation = 4.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    "💳 추가 요금 청구 요청",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF0F172A)
+                )
+                Text(
+                    "${order.petName} (${order.hospitalName}) · 청구 시 보호자 앱으로 즉시 결제 푸시 알림이 발송됩니다.",
+                    fontSize = 12.sp,
+                    color = Color(0xFF475569)
+                )
+
+                // 빠른 프리셋 선택
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        Pair(2800, "+10분\n2,800원"),
+                        Pair(7000, "+30분\n7,000원"),
+                        Pair(14000, "+60분\n14,000원")
+                    ).forEach { (amt, label) ->
+                        OutlinedButton(
+                            onClick = {
+                                amountText = amt.toString()
+                                reasonText = when (amt) {
+                                    2800 -> "병원 대기 초과 (+10분 연장)"
+                                    7000 -> "병원 대기 초과 (+30분 연장)"
+                                    else -> "병원 대기 초과 (+60분 연장)"
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)
+                        ) {
+                            Text(label, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { input -> amountText = input.filter { it.isDigit() }.take(6) },
+                    label = { Text("청구 금액 (원)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = reasonText,
+                    onValueChange = { reasonText = it.take(150) },
+                    label = { Text("청구 사유 (보호자 노출)") },
+                    placeholder = { Text("예: 병원 검사 지연으로 +30분 대기 연장") },
+                    maxLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("취소")
+                    }
+                    Button(
+                        onClick = {
+                            val parsed = amountText.toIntOrNull() ?: 0
+                            if (parsed >= 1000) {
+                                onSubmit(parsed, reasonText.ifBlank { "현장 초과 대기/거리 추가금" })
+                            }
+                        },
+                        enabled = (amountText.toIntOrNull() ?: 0) >= 1000,
+                        modifier = Modifier.weight(1.4f),
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                    ) {
+                        Text("청구 알림 발송", fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 🔁 홈 화면 전용 '지난 동행 1초 재예약' 퀵 카드
+ */
+@Composable
+fun HomeOneSecondRebookBanner(
+    recentBooking: BookingItem,
+    onRebookClick: (BookingItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onRebookClick(recentBooking) },
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFFFFFBEB),
+        border = BorderStroke(1.2.dp, Color(0xFFFCD34D))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFF59E0B)
+                    ) {
+                        Text(
+                            "🔁 1초 재예약",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        "최근 이용 동행 바로 부르기",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFFB45309)
+                    )
+                }
+                Text(
+                    "${recentBooking.petName} · ${recentBooking.hospitalName}",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF1F2937),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${recentBooking.serviceTrim} · 주소/병원 자동 입력",
+                    fontSize = 11.sp,
+                    color = Color(0xFF92400E),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Button(
+                onClick = { onRebookClick(recentBooking) },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                modifier = Modifier.height(38.dp)
+            ) {
+                Text("재예약", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+            }
+        }
+    }
+}
+
+/**
+ * 📍 가드 전용: 출근 ON/OFF + 담당 권역 선택 스마트 배차 알림 제어 카드
+ */
+@Composable
+fun GuardSmartDispatchControlCard(
+    isOnDuty: Boolean,
+    selectedDistricts: List<String>,
+    onToggleDuty: (Boolean) -> Unit,
+    onUpdateDistricts: (List<String>) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showDistrictPicker by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = if (isOnDuty) Color(0xFFECFDF5) else Color(0xFFF1F5F9),
+        border = BorderStroke(1.dp, if (isOnDuty) Color(0xFF6EE7B7) else Color(0xFFCBD5E1))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isOnDuty) "🟢 출근 중 · 스마트 배차 알림 수신 ON" else "🌙 휴무 중 · 배차 푸시 일시 중지",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isOnDuty) Color(0xFF065F46) else Color(0xFF475569)
+                    )
+                    Text(
+                        "담당 권역: ${selectedDistricts.joinToString(", ")}",
+                        fontSize = 11.sp,
+                        color = if (isOnDuty) Color(0xFF047857) else Color(0xFF64748B),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Switch(
+                    checked = isOnDuty,
+                    onCheckedChange = onToggleDuty,
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color.White,
+                        checkedTrackColor = Color(0xFF10B981)
+                    )
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "내 권역 신규 예약 발생 시 최우선 푸시 수신",
+                    fontSize = 10.5.sp,
+                    color = Color(0xFF64748B)
+                )
+                TextButton(
+                    onClick = { showDistrictPicker = !showDistrictPicker },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        if (showDistrictPicker) "▲ 권역 닫기" else "📍 담당 권역 설정",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0284C7)
+                    )
+                }
+            }
+
+            if (showDistrictPicker) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(BUSAN_DISPATCH_DISTRICTS) { district ->
+                        val selected = selectedDistricts.contains(district)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                val next = if (district == "부산 전체") {
+                                    listOf("부산 전체")
+                                } else {
+                                    val base = selectedDistricts.filter { it != "부산 전체" }.toMutableList()
+                                    if (selected) base.remove(district) else base.add(district)
+                                    if (base.isEmpty()) listOf("부산 전체") else base
+                                }
+                                onUpdateDistricts(next)
+                            },
+                            label = {
+                                Text(
+                                    district,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

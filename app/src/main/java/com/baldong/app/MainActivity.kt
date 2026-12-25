@@ -112,9 +112,10 @@ class MainActivity : ComponentActivity() {
 
     private fun extractTrackingDeepLink(incoming: Intent?): String? {
         val data = incoming?.data ?: return null
+        val scheme = data.scheme?.lowercase(Locale.ROOT) ?: return null
         val host = data.host?.lowercase(Locale.ROOT) ?: return null
         val path = data.path?.lowercase(Locale.ROOT) ?: ""
-        return if ((host == "baldong.com" || host == "www.baldong.com") && path.startsWith("/track")) {
+        return if (scheme == "https" && (host == "baldong.com" || host == "www.baldong.com") && path.startsWith("/track")) {
             data.toString()
         } else {
             null
@@ -585,7 +586,34 @@ fun BaldongApp(
                                     android.webkit.WebView(ctx).apply {
                                         settings.javaScriptEnabled = true
                                         settings.domStorageEnabled = true
-                                        webViewClient = android.webkit.WebViewClient()
+                                        settings.allowFileAccess = false
+                                        settings.allowContentAccess = false
+                                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                        webViewClient = object : android.webkit.WebViewClient() {
+                                            override fun onRenderProcessGone(
+                                                view: android.webkit.WebView?,
+                                                detail: android.webkit.RenderProcessGoneDetail?
+                                            ): Boolean {
+                                                try {
+                                                    view?.let {
+                                                        (it.parent as? android.view.ViewGroup)?.removeView(it)
+                                                        it.destroy()
+                                                    }
+                                                } catch (_: Exception) {}
+                                                trackedWebView = null
+                                                return true
+                                            }
+
+                                            override fun shouldOverrideUrlLoading(
+                                                view: android.webkit.WebView?,
+                                                request: android.webkit.WebResourceRequest?
+                                            ): Boolean {
+                                                val uri = request?.url ?: return true
+                                                val scheme = uri.scheme?.lowercase(Locale.ROOT).orEmpty()
+                                                val host = uri.host?.lowercase(Locale.ROOT).orEmpty()
+                                                return !(scheme == "https" && (host == "baldong.com" || host.endsWith(".baldong.com")))
+                                            }
+                                        }
                                         loadUrl(deepLinkTrackingUrl)
                                         trackedWebView = this
                                     }

@@ -498,9 +498,9 @@ fun LiveGpsMapDialog(
                                         try {
                                             val startLat = if (userLat > 1.0) userLat else 35.0830
                                             val startLng = if (userLng > 1.0) userLng else 128.8950
-                                            val addrSafe = booking.pickupAddress.replace("'", "\\'").replace("\n", " ")
-                                            val hospSafe = booking.hospitalName.replace("'", "\\'").replace("\n", " ")
-                                            view?.evaluateJavascript("if (typeof initMapEngine === 'function') { initMapEngine(); } if (typeof setBookedHospital === 'function') { setBookedHospital('$hospSafe'); } if (typeof setUserHomeLocation === 'function') { setUserHomeLocation($startLat, $startLng, '$addrSafe'); } if (typeof setMapCenter === 'function') { setMapCenter($startLat, $startLng, 14); } if ($guardLat > 1.0) { updateCarGps($guardLat, $guardLng); }", null)
+                                            val addrJson = org.json.JSONObject.quote(booking.pickupAddress.replace("\n", " "))
+                                            val hospJson = org.json.JSONObject.quote(booking.hospitalName.replace("\n", " "))
+                                            view?.evaluateJavascript("if (typeof initMapEngine === 'function') { initMapEngine(); } if (typeof setBookedHospital === 'function') { setBookedHospital($hospJson); } if (typeof setUserHomeLocation === 'function') { setUserHomeLocation($startLat, $startLng, $addrJson); } if (typeof setMapCenter === 'function') { setMapCenter($startLat, $startLng, 14); } if ($guardLat > 1.0) { updateCarGps($guardLat, $guardLng); }", null)
                                         } catch (_: Exception) {}
                                     }
                                 }
@@ -752,8 +752,8 @@ fun BodycamStreamDialog(
                                     settings.allowFileAccess = false
                                     settings.allowContentAccess = false
                                     settings.mediaPlaybackRequiresUserGesture = false
-                                    settings.javaScriptCanOpenWindowsAutomatically = true
-                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                    settings.javaScriptCanOpenWindowsAutomatically = false
+                                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                                     try {
                                         val cookieManager = android.webkit.CookieManager.getInstance()
@@ -800,11 +800,33 @@ fun BodycamStreamDialog(
                                     }
 
                                     webViewClient = object : android.webkit.WebViewClient() {
+                                        override fun onRenderProcessGone(
+                                            view: android.webkit.WebView?,
+                                            detail: android.webkit.RenderProcessGoneDetail?
+                                        ): Boolean {
+                                            try {
+                                                view?.let {
+                                                    (it.parent as? android.view.ViewGroup)?.removeView(it)
+                                                    it.destroy()
+                                                }
+                                            } catch (_: Exception) {}
+                                            bodycamWebViewRef = null
+                                            return true
+                                        }
+
                                         override fun shouldOverrideUrlLoading(
                                             view: android.webkit.WebView?,
                                             request: android.webkit.WebResourceRequest?
                                         ): Boolean {
-                                            return false
+                                            val uri = request?.url ?: return true
+                                            val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT).orEmpty()
+                                            if (scheme != "https") return true
+                                            val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
+                                            val allowed = host == "youtube.com" || host.endsWith(".youtube.com") ||
+                                                host == "youtu.be" || host == "youtube-nocookie.com" ||
+                                                host.endsWith(".youtube-nocookie.com") || host.endsWith(".googlevideo.com") ||
+                                                host == "baldong.com" || host.endsWith(".baldong.com")
+                                            return !allowed
                                         }
                                     }
 

@@ -1,7 +1,78 @@
 import SwiftUI
+import UIKit
+import UserNotifications
+#if canImport(FirebaseMessaging)
+import FirebaseMessaging
+#endif
+
+// MARK: - iOS APNs + Firebase Cloud Messaging (FCM) 원격 푸시 델리게이트
+final class BaldongAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        FirebaseSyncService.shared.configureIfAvailable()
+        UNUserNotificationCenter.current().delegate = self
+        #if canImport(FirebaseMessaging)
+        if FirebaseSyncService.shared.isConfigured {
+            Messaging.messaging().delegate = self
+        }
+        #endif
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, _ in
+            guard granted else { return }
+            DispatchQueue.main.async {
+                UIApplication.shared.registerForRemoteNotifications()
+            }
+        }
+        return true
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        #if canImport(FirebaseMessaging)
+        if FirebaseSyncService.shared.isConfigured {
+            Messaging.messaging().apnsToken = deviceToken
+            Messaging.messaging().token { token, _ in
+                if let token = token, !token.isEmpty {
+                    FirebaseSyncService.shared.cacheAndSyncIosFcmToken(token)
+                    Messaging.messaging().subscribe(toTopic: "all_users") { _ in }
+                }
+            }
+        }
+        #endif
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        // 시뮬레이터 또는 APNs 미설정 환경에서는 앱 실행에 영향 없이 무시
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .badge, .sound])
+    }
+}
+
+#if canImport(FirebaseMessaging)
+extension BaldongAppDelegate: MessagingDelegate {
+    func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
+        guard let token = fcmToken, !token.isEmpty else { return }
+        FirebaseSyncService.shared.cacheAndSyncIosFcmToken(token)
+        messaging.subscribe(toTopic: "all_users") { _ in }
+    }
+}
+#endif
 
 @main
 struct BaldongApp: App {
+    @UIApplicationDelegateAdaptor(BaldongAppDelegate.self) private var appDelegate
     @StateObject private var store = BaldongAppStore()
     @Environment(\.scenePhase) private var scenePhase
 

@@ -2801,6 +2801,8 @@ fun PostalCodeSearchDialog(
                                         settings.apply {
                                             javaScriptEnabled = true
                                             domStorageEnabled = true
+                                            allowFileAccess = false
+                                            allowContentAccess = false
                                             javaScriptCanOpenWindowsAutomatically = true
                                             setSupportMultipleWindows(false)
                                             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -2810,6 +2812,36 @@ fun PostalCodeSearchDialog(
                                         }
                                         webChromeClient = WebChromeClient()
                                         webViewClient = object : WebViewClient() {
+                                            override fun onRenderProcessGone(
+                                                view: WebView?,
+                                                detail: android.webkit.RenderProcessGoneDetail?
+                                            ): Boolean {
+                                                try {
+                                                    view?.let {
+                                                        (it.parent as? ViewGroup)?.removeView(it)
+                                                        it.destroy()
+                                                    }
+                                                } catch (_: Exception) {}
+                                                webViewRef = null
+                                                loadError = "주소 검색 화면이 재시작되었습니다. 다시 시도해 주세요."
+                                                return true
+                                            }
+
+                                            override fun shouldOverrideUrlLoading(
+                                                view: WebView?,
+                                                request: WebResourceRequest?
+                                            ): Boolean {
+                                                val uri = request?.url ?: return true
+                                                val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT).orEmpty()
+                                                if (scheme != "https") return true
+                                                val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
+                                                val allowed = host == "postcode.map.kakao.com" ||
+                                                    host.endsWith(".kakao.com") ||
+                                                    host.endsWith(".daum.net") ||
+                                                    host.endsWith(".kakaocdn.net")
+                                                return !allowed
+                                            }
+
                                             override fun onPageFinished(view: WebView?, url: String?) {
                                                 super.onPageFinished(view, url)
                                                 isLoading = false

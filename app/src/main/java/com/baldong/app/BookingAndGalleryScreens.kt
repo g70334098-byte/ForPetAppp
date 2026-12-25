@@ -124,6 +124,7 @@ fun BookingHistoryScreen(
     var showAlbumForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showReceiptForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showProxyCertForBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var extraFeePaymentBooking by remember { mutableStateOf<BookingItem?>(null) }
     var previewImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
 
     val activeList = bookingList.filter { !it.isCompleted }
@@ -433,6 +434,28 @@ fun BookingHistoryScreen(
                                             )
                                         }
                                     }
+
+                                    // 👨‍✈️ 담당 가드 신뢰 프로필 카드 (인증 뱃지 · 누적 완료 건수 · 평점 · 직통 통화)
+                                    com.baldong.app.ui.components.GuardTrustProfileCard(
+                                        booking = booking,
+                                        allBookings = bookingList,
+                                        onCallGuard = { phone ->
+                                            try {
+                                                val digits = phone.filter { it.isDigit() }
+                                                if (digits.isNotBlank()) {
+                                                    context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$digits".toUri()))
+                                                }
+                                            } catch (_: Exception) {}
+                                        }
+                                    )
+
+                                    // 💳 현장 초과 대기·거리 추가 요금 인앱 결제 요청 배너
+                                    com.baldong.app.ui.components.GuardianExtraFeePaymentBanner(
+                                        booking = booking,
+                                        onPayExtraFeeClick = { target ->
+                                            extraFeePaymentBooking = target
+                                        }
+                                    )
 
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -1448,6 +1471,36 @@ fun BookingHistoryScreen(
         com.baldong.app.ui.components.ProxyAuthorizationCertificateDialog(
             booking = booking,
             onDismiss = { showProxyCertForBooking = null }
+        )
+    }
+
+    // 💳 보호자 추가 요금(초과 대기·거리) 인앱 결제 다이얼로그
+    extraFeePaymentBooking?.let { feeBooking ->
+        com.baldong.app.ui.payment.TossSandboxPaymentDialog(
+            orderName = "발자국동행 추가 요금 (${feeBooking.petName} · ${feeBooking.extraFeeReason.ifBlank { "현장 초과 정산" }})",
+            amount = feeBooking.extraFeeAmount,
+            customerName = feeBooking.ownerName.ifBlank { "보호자님" },
+            selectedMethod = "💙 토스페이",
+            onPaymentSuccess = { pgResult ->
+                com.baldong.app.data.firebase.FirebaseSyncManager.markExtraFeePaidToCloud(
+                    orderId = feeBooking.id,
+                    paymentKey = pgResult.paymentKey,
+                    amount = feeBooking.extraFeeAmount
+                ) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) "✅ 추가 요금 ${java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(feeBooking.extraFeeAmount)}원 결제가 완료되었습니다!"
+                        else "⚠️ 결제가 접수되었으나 서버 반영을 재시도 중입니다.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                extraFeePaymentBooking = null
+            },
+            onPaymentFail = { errMsg ->
+                extraFeePaymentBooking = null
+                Toast.makeText(context, "추가 요금 결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
+            },
+            onDismiss = { extraFeePaymentBooking = null }
         )
     }
 

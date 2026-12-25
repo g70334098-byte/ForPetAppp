@@ -162,15 +162,46 @@ object ReportShareHelper {
     }
 
     private fun downloadBitmapFromUrl(urlStr: String): android.graphics.Bitmap? {
+        val trimmed = urlStr.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true) && !trimmed.startsWith("http://", ignoreCase = true)) {
+            return null
+        }
+        var conn: java.net.HttpURLConnection? = null
         return try {
-            val conn = (java.net.URL(urlStr).openConnection() as java.net.HttpURLConnection).apply {
+            conn = (java.net.URL(trimmed).openConnection() as? java.net.HttpURLConnection)?.apply {
                 connectTimeout = 8000
                 readTimeout = 10000
                 doInput = true
+                instanceFollowRedirects = true
+            } ?: return null
+            if (conn.responseCode !in 200..299) return null
+            val bytes = conn.inputStream.use { stream ->
+                val baos = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                val maxBytes = 10 * 1024 * 1024 // 10MB OOM 상한 보호
+                while (true) {
+                    val read = stream.read(buf)
+                    if (read <= 0) break
+                    total += read
+                    if (total > maxBytes) return null
+                    baos.write(buf, 0, read)
+                }
+                baos.toByteArray()
             }
-            conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) {
+                sample *= 2
+            }
+            val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        } catch (_: Throwable) {
             null
+        } finally {
+            try { conn?.disconnect() } catch (_: Exception) {}
         }
     }
 

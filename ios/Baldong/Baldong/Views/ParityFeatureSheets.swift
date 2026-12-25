@@ -738,7 +738,7 @@ private enum BaldongInsuranceClaimPDFBuilder {
     }
 }
 
-// MARK: - 5. 최초 1회 본인 실명·휴대폰 안심 인증 시트 (Android IdentityVerificationDialog 1:1)
+// MARK: - 5. 최초 1회 본인 실명·휴대폰 안심 인증 시트 (Android IdentityVerificationDialog + SmsGatewayManager 1:1)
 struct IdentityVerificationSheet: View {
     @Environment(\.dismiss) private var dismiss
     let initialName: String
@@ -751,6 +751,10 @@ struct IdentityVerificationSheet: View {
     @State private var inputCode: String = ""
     @State private var statusMessage: String = ""
     @State private var isError: Bool = false
+    @State private var isSendingCode: Bool = false
+    @State private var isVerifyingCode: Bool = false
+    @State private var usedServerOtp: Bool = false
+    @State private var codeRequested: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -787,27 +791,19 @@ struct IdentityVerificationSheet: View {
                                 .cornerRadius(10)
                                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.border, lineWidth: 1))
 
-                            Button("인증번호 발송") {
-                                let digits = phoneNumber.filter { $0.isNumber }
-                                guard digits.count >= 10 else {
-                                    isError = true
-                                    statusMessage = "휴대폰 번호 10~11자리를 정확히 입력해 주세요."
-                                    return
-                                }
-                                let code = String(format: "%06d", Int.random(in: 100000...999999))
-                                issuedCode = code
-                                isError = false
-                                statusMessage = "📩 [발자국동행] 본인인증 번호 [\(code)]가 발급되었습니다."
+                            Button(isSendingCode ? "발송 중..." : "인증번호 발송") {
+                                sendVerificationCode()
                             }
+                            .disabled(isSendingCode)
                             .font(.caption.bold())
                             .padding(.horizontal, 12)
                             .padding(.vertical, 12)
-                            .background(BaldongTheme.accentSky)
+                            .background(isSendingCode ? Color.gray : BaldongTheme.accentSky)
                             .foregroundColor(.white)
                             .cornerRadius(10)
                         }
 
-                        if !issuedCode.isEmpty {
+                        if codeRequested {
                             HStack(spacing: 8) {
                                 TextField("인증번호 6자리 입력", text: $inputCode)
                                     .keyboardType(.numberPad)
@@ -816,15 +812,17 @@ struct IdentityVerificationSheet: View {
                                     .cornerRadius(10)
                                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentSky, lineWidth: 1.2))
 
-                                Button("자동 입력") {
-                                    inputCode = issuedCode
+                                if !issuedCode.isEmpty {
+                                    Button("자동 입력") {
+                                        inputCode = issuedCode
+                                    }
+                                    .font(.caption.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 11)
+                                    .background(BaldongTheme.softSkyBg)
+                                    .foregroundColor(BaldongTheme.accentSkyDark)
+                                    .cornerRadius(10)
                                 }
-                                .font(.caption.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 11)
-                                .background(BaldongTheme.softSkyBg)
-                                .foregroundColor(BaldongTheme.accentSkyDark)
-                                .cornerRadius(10)
                             }
                         }
 
@@ -837,30 +835,17 @@ struct IdentityVerificationSheet: View {
                     .baldongCard(borderColor: BaldongTheme.border)
 
                     Button {
-                        let cleanName = realName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let cleanPhone = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !cleanName.isEmpty else {
-                            isError = true
-                            statusMessage = "보호자 실명을 입력해 주세요."
-                            return
-                        }
-                        guard !issuedCode.isEmpty && inputCode.trimmingCharacters(in: .whitespacesAndNewlines) == issuedCode else {
-                            isError = true
-                            statusMessage = "인증번호 6자리가 일치하지 않습니다."
-                            return
-                        }
-                        onVerified(cleanName, cleanPhone)
-                        dismiss()
+                        verifyAndComplete()
                     } label: {
-                        Text("✅ 본인 실명 안심 인증 완료")
+                        Text(isVerifyingCode ? "⏳ 서버 인증 확인 중..." : "✅ 본인 실명 안심 인증 완료")
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
-                            .background(issuedCode.isEmpty ? Color.gray : BaldongTheme.accentGreen)
+                            .background((!codeRequested || isVerifyingCode) ? Color.gray : BaldongTheme.accentGreen)
                             .foregroundColor(.white)
                             .cornerRadius(12)
                     }
-                    .disabled(issuedCode.isEmpty)
+                    .disabled(!codeRequested || isVerifyingCode)
                 }
                 .padding(16)
             }
@@ -876,6 +861,73 @@ struct IdentityVerificationSheet: View {
                 if realName.isEmpty { realName = initialName }
                 if phoneNumber.isEmpty { phoneNumber = initialPhone }
             }
+        }
+    }
+
+    private func sendVerificationCode() {
+        let digits = phoneNumber.filter { $0.isNumber }
+        guard digits.count >= 10 && digits.count <= 11 else {
+            isError = true
+            statusMessage = "휴대폰 번호 10~11자리를 정확히 입력해 주세요."
+            return
+        }
+        isSendingCode = true
+        isError = false
+        statusMessage = "📩 서버로 인증번호를 요청하고 있습니다..."
+        FirebaseSyncService.shared.requestSmsVerification(phone: digits) { ok, _, devCode, message in
+            isSendingCode = false
+            if ok {
+                usedServerOtp = true
+                codeRequested = true
+                issuedCode = devCode ?? ""
+                isError = false
+                statusMessage = "📩 \(message)"
+            } else {
+                // Cloud Functions 미배포/오프라인 환경에서는 기존 로컬 테스트 인증코드로 안전 폴백
+                let localCode = String(format: "%06d", Int.random(in: 100000...999999))
+                usedServerOtp = false
+                codeRequested = true
+                issuedCode = localCode
+                isError = false
+                statusMessage = "📩 [테스트 모드] 본인인증 번호 [\(localCode)]가 발급되었습니다."
+            }
+        }
+    }
+
+    private func verifyAndComplete() {
+        let cleanName = realName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPhone = phoneNumber.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanCode = inputCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty else {
+            isError = true
+            statusMessage = "보호자 실명을 입력해 주세요."
+            return
+        }
+        guard cleanCode.count == 6 else {
+            isError = true
+            statusMessage = "인증번호 6자리를 정확히 입력해 주세요."
+            return
+        }
+        if usedServerOtp {
+            isVerifyingCode = true
+            FirebaseSyncService.shared.verifySmsCode(phone: cleanPhone, code: cleanCode) { verified, reason in
+                isVerifyingCode = false
+                if verified || (!issuedCode.isEmpty && cleanCode == issuedCode && reason == nil) {
+                    onVerified(cleanName, cleanPhone)
+                    dismiss()
+                } else {
+                    isError = true
+                    statusMessage = reason ?? "인증번호 6자리가 일치하지 않습니다."
+                }
+            }
+        } else {
+            guard !issuedCode.isEmpty && cleanCode == issuedCode else {
+                isError = true
+                statusMessage = "인증번호 6자리가 일치하지 않습니다."
+                return
+            }
+            onVerified(cleanName, cleanPhone)
+            dismiss()
         }
     }
 }

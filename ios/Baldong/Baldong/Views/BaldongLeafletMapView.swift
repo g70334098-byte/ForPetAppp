@@ -229,6 +229,12 @@ struct BaldongLeafletMapView: UIViewRepresentable {
             decisionHandler(.allow)
         }
 
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            DispatchQueue.main.async {
+                webView.reload()
+            }
+        }
+
         private static func escapeJS(_ raw: String) -> String {
             raw
                 .replacingOccurrences(of: "\\", with: "\\\\")

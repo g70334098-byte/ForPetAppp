@@ -155,6 +155,10 @@ struct GuardModeView: View {
     @State private var chatOrder: BookingItem? = nil
     @State private var quickNotifyOrder: BookingItem? = nil
     @State private var reportOrder: BookingItem? = nil
+    @State private var extraFeeOrderTarget: BookingItem? = nil
+    @State private var extraFeeAmountText: String = "7000"
+    @State private var extraFeeReasonText: String = "병원 대기 30분 초과 (+30분 연장)"
+    @State private var showDistrictPicker: Bool = false
     @State private var rejectOrderTarget: BookingItem? = nil
     @State private var completeOrderTarget: BookingItem? = nil
     @State private var showEarningsSheet: Bool = false
@@ -167,6 +171,8 @@ struct GuardModeView: View {
     @State private var newlyArrivedOrderBanner: BookingItem? = nil
     @State private var isRefreshingOrders: Bool = false
     @State private var didInitializeGuardMode: Bool = false
+    @State private var unlockedDoorlockMap: [String: String] = [:]
+    @State private var loadingDoorlockOrderId: String? = nil
 
     @State private var mapCenterLat: Double = 35.1576
     @State private var mapCenterLng: Double = 129.0591
@@ -209,6 +215,13 @@ struct GuardModeView: View {
             return activeOrders.filter { isWaitingOrder($0) }
         case 2:
             return activeOrders.filter { isAssignedToMe($0) }
+        case 3:
+            let districts = store.guardServiceDistricts
+            if districts.isEmpty || districts.contains("부산 전체") { return activeOrders }
+            return activeOrders.filter { o in
+                let hay = "\(o.pickupAddress) \(o.hospitalName)"
+                return districts.contains(where: { hay.contains($0) })
+            }
         default:
             return activeOrders
         }
@@ -380,6 +393,20 @@ struct GuardModeView: View {
                     }
                 )
             }
+            .sheet(item: $extraFeeOrderTarget) { target in
+                GuardExtraFeeRequestSheet(
+                    order: target,
+                    initialAmountText: extraFeeAmountText,
+                    initialReasonText: extraFeeReasonText,
+                    onSubmit: { amount, reason in
+                        store.requestExtraFeeAsGuard(order: target, amount: amount, reason: reason)
+                        extraFeeOrderTarget = nil
+                    },
+                    onInvalidAmount: {
+                        store.showToast("1,000원 이상의 추가 요금을 입력해 주세요.")
+                    }
+                )
+            }
             .fullScreenCover(isPresented: $showBodycamBroadcaster) {
                 GuardBodycamBroadcasterView(
                     slot: selectedSlot,
@@ -455,6 +482,7 @@ struct GuardModeView: View {
     private func handleGuardModeAppear() {
         guard !didInitializeGuardMode else { return }
         didInitializeGuardMode = true
+        isOnDuty = store.guardIsOnDuty
         if let g = store.loggedGuardProfile {
             guardName = g.name
             carPlate = g.vehicleLabel
@@ -575,10 +603,19 @@ struct GuardModeView: View {
         let allActive = activeOrders
         let waitingCount = allActive.filter { isWaitingOrder($0) }.count
         let myAssignedCount = allActive.filter { isAssignedToMe($0) }.count
+        let myDistrictOrders: [BookingItem] = {
+            let districts = store.guardServiceDistricts
+            if districts.isEmpty || districts.contains("부산 전체") { return allActive }
+            return allActive.filter { o in
+                let hay = "\(o.pickupAddress) \(o.hospitalName)"
+                return districts.contains(where: { hay.contains($0) })
+            }
+        }()
         let visibleOrders: [BookingItem] = {
             switch orderFilter {
             case 1: return allActive.filter { isWaitingOrder($0) }
             case 2: return allActive.filter { isAssignedToMe($0) }
+            case 3: return myDistrictOrders
             default: return allActive
             }
         }()
@@ -606,11 +643,14 @@ struct GuardModeView: View {
                             .foregroundColor(BaldongTheme.accentTealDark)
                     }
 
-                    // 오더 필터 칩 (전체 / 대기 콜 / 내 배차)
-                    HStack(spacing: 6) {
-                        orderFilterChip(0, "전체 (\(allActive.count))")
-                        orderFilterChip(1, "대기 콜 (\(waitingCount))")
-                        orderFilterChip(2, "내 배차 (\(myAssignedCount))")
+                    // 오더 필터 칩 (전체 / 대기 콜 / 내 배차 / 내 담당 권역)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            orderFilterChip(0, "전체 (\(allActive.count))")
+                            orderFilterChip(1, "대기 콜 (\(waitingCount))")
+                            orderFilterChip(2, "내 배차 (\(myAssignedCount))")
+                            orderFilterChip(3, "📍 내 권역 (\(myDistrictOrders.count))")
+                        }
                     }
 
                     if visibleOrders.isEmpty {
@@ -739,14 +779,22 @@ struct GuardModeView: View {
                         if broadcaster.isBroadcasting {
                             broadcaster.stop()
                         }
-                        store.showToast("⚪ 퇴근(휴식) 상태로 전환되었습니다.")
+                        store.updateGuardDispatchPreferences(
+                            slot: selectedSlot,
+                            guardName: guardName,
+                            carPlate: carPlate,
+                            isOnDuty: false,
+                            districts: store.guardServiceDistricts
+                        )
                     } else {
                         let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                         isOnDuty = started
-                        store.showToast(
-                            started
-                                ? "🟢 출근 처리 및 GPS 관제가 시작되었습니다."
-                                : "⚠️ 위치 권한이 없어 GPS 관제를 시작할 수 없습니다."
+                        store.updateGuardDispatchPreferences(
+                            slot: selectedSlot,
+                            guardName: guardName,
+                            carPlate: carPlate,
+                            isOnDuty: started,
+                            districts: store.guardServiceDistricts
                         )
                     }
                 } label: {
@@ -759,6 +807,65 @@ struct GuardModeView: View {
                         .cornerRadius(16)
                 }
             }
+
+            // 📍 권역별 스마트 배차 수신 권역 설정 바
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("📍 스마트 배차 권역: \(store.guardServiceDistricts.joined(separator: ", "))")
+                        .font(.caption2.bold())
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(showDistrictPicker ? "접기 ▲" : "권역 설정 ▼") {
+                        withAnimation { showDistrictPicker.toggle() }
+                    }
+                    .font(.caption2.bold())
+                    .foregroundColor(BaldongTheme.accentSky)
+                }
+                if showDistrictPicker {
+                    let busanDistricts = ["부산 전체", "강서구", "사하구", "부산진구", "해운대구", "수영구", "동래구", "연제구", "남구", "북구", "사상구", "금정구", "기장군", "양산시"]
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(busanDistricts, id: \.self) { dist in
+                                let selected = store.guardServiceDistricts.contains(dist)
+                                Button {
+                                    var next: [String]
+                                    if dist == "부산 전체" {
+                                        next = ["부산 전체"]
+                                    } else {
+                                        next = store.guardServiceDistricts.filter { $0 != "부산 전체" }
+                                        if let idx = next.firstIndex(of: dist) {
+                                            next.remove(at: idx)
+                                        } else {
+                                            next.append(dist)
+                                        }
+                                        if next.isEmpty { next = ["부산 전체"] }
+                                    }
+                                    store.updateGuardDispatchPreferences(
+                                        slot: selectedSlot,
+                                        guardName: guardName,
+                                        carPlate: carPlate,
+                                        isOnDuty: isOnDuty,
+                                        districts: next
+                                    )
+                                } label: {
+                                    Text(dist)
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 9)
+                                        .padding(.vertical, 5)
+                                        .background(selected ? BaldongTheme.accentSky : Color.white)
+                                        .foregroundColor(selected ? .white : BaldongTheme.textPrimary)
+                                        .cornerRadius(8)
+                                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(selected ? BaldongTheme.accentSkyDark : BaldongTheme.border, lineWidth: 1))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(9)
+            .background(BaldongTheme.softSkyBg)
+            .cornerRadius(10)
 
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -839,10 +946,24 @@ struct GuardModeView: View {
                     if broadcaster.isBroadcasting {
                         broadcaster.stop()
                         isOnDuty = false
+                        store.updateGuardDispatchPreferences(
+                            slot: selectedSlot,
+                            guardName: guardName,
+                            carPlate: carPlate,
+                            isOnDuty: false,
+                            districts: store.guardServiceDistricts
+                        )
                         store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                     } else {
                         let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                         isOnDuty = started
+                        store.updateGuardDispatchPreferences(
+                            slot: selectedSlot,
+                            guardName: guardName,
+                            carPlate: carPlate,
+                            isOnDuty: started,
+                            districts: store.guardServiceDistricts
+                        )
                         store.showToast(
                             started
                                 ? "🟢 실시간 가드 GPS 송출을 시작했습니다."
@@ -979,14 +1100,27 @@ struct GuardModeView: View {
                 if broadcaster.isBroadcasting {
                     broadcaster.stop()
                     isOnDuty = false
+                    store.updateGuardDispatchPreferences(
+                        slot: selectedSlot,
+                        guardName: guardName,
+                        carPlate: carPlate,
+                        isOnDuty: false,
+                        districts: store.guardServiceDistricts
+                    )
                     store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                 } else {
                     let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                    isOnDuty = started
+                    store.updateGuardDispatchPreferences(
+                        slot: selectedSlot,
+                        guardName: guardName,
+                        carPlate: carPlate,
+                        isOnDuty: started,
+                        districts: store.guardServiceDistricts
+                    )
                     if started {
-                        isOnDuty = true
                         store.showToast("🟢 실시간 가드 GPS 송출을 시작했습니다.")
                     } else {
-                        isOnDuty = false
                         store.showToast("⚠️ 위치 권한을 허용해야 GPS 송출을 시작할 수 있습니다.")
                     }
                 }
@@ -1117,6 +1251,78 @@ struct GuardModeView: View {
                         .foregroundColor(.white)
                         .cornerRadius(9)
                 }
+            }
+
+            if isAssignedToMe(order) {
+                let hasDoorlockContext = order.doorlockLiabilityAgreed ||
+                    order.symptomNote.contains("도어락") ||
+                    order.symptomNote.contains("암호") ||
+                    order.symptomNote.contains("비번")
+                HStack(spacing: 6) {
+                    Button {
+                        extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "7000"
+                        extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
+                        extraFeeOrderTarget = order
+                    } label: {
+                        Text("💳 추가 요금 청구")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(BaldongTheme.softAmberBg)
+                            .foregroundColor(BaldongTheme.accentAmberDark)
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                    }
+
+                    if hasDoorlockContext {
+                        Button {
+                            loadingDoorlockOrderId = order.id
+                            FirebaseSyncService.shared.decryptOrderDoorlock(orderId: order.id) { ok, plaintext in
+                                loadingDoorlockOrderId = nil
+                                if ok && !plaintext.isEmpty {
+                                    unlockedDoorlockMap[order.id] = plaintext
+                                    store.showToast("🔓 서버 도어락 복호화가 완료되었습니다. (열람 감사 로그 기록)")
+                                } else if ok {
+                                    unlockedDoorlockMap[order.id] = "보호자 직접 인계 또는 메모 참조"
+                                    store.showToast("ℹ️ 별도 암호화 도어락이 등록되지 않은 오더입니다.")
+                                } else {
+                                    store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
+                                }
+                            }
+                        } label: {
+                            Text(loadingDoorlockOrderId == order.id ? "⏳ 복호화 중..." : "🔓 도어락 열람")
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(BaldongTheme.softSkyBg)
+                                .foregroundColor(BaldongTheme.accentSkyDark)
+                                .cornerRadius(9)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                        }
+                        .disabled(loadingDoorlockOrderId == order.id)
+                    }
+                }
+
+                if let decrypted = unlockedDoorlockMap[order.id], !decrypted.isEmpty {
+                    Text("🔑 복호화된 세대 출입 정보: \(decrypted)")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentAmberDark)
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(BaldongTheme.softAmberBg)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                }
+            }
+
+            if order.extraFeeAmount > 0 {
+                Text(
+                    order.extraFeePaid
+                        ? "✅ 추가 요금 \(BaldongTheme.formatWon(order.extraFeeAmount)) 보호자 결제 완료"
+                        : "⏳ 추가 요금 \(BaldongTheme.formatWon(order.extraFeeAmount)) 청구됨 (결제 대기 중)"
+                )
+                .font(.caption2.bold())
+                .foregroundColor(order.extraFeePaid ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmber)
             }
 
             // 픽업지 / 병원 길안내 (카카오맵 → 티맵 → 네이버지도 → 애플지도 자동 연동) + 배차 거절
@@ -1712,6 +1918,120 @@ private struct GuardEarningsSheet: View {
             Text(value)
                 .font(.subheadline.bold())
                 .foregroundColor(color)
+        }
+    }
+}
+
+// MARK: - 가드 현장 초과 대기/거리 추가 요금 청구 시트 (SwiftUI 타입체커 안전 분리)
+private struct GuardExtraFeePreset: Identifiable {
+    let id: Int
+    let amount: Int
+    let buttonLabel: String
+    let reason: String
+}
+
+private struct GuardExtraFeeRequestSheet: View {
+    let order: BookingItem
+    let initialAmountText: String
+    let initialReasonText: String
+    let onSubmit: (_ amount: Int, _ reason: String) -> Void
+    let onInvalidAmount: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var amountText: String = ""
+    @State private var reasonText: String = ""
+
+    private let presets: [GuardExtraFeePreset] = [
+        GuardExtraFeePreset(id: 2800, amount: 2800, buttonLabel: "+10분\n2,800원", reason: "병원 대기 초과 (+10분 연장)"),
+        GuardExtraFeePreset(id: 7000, amount: 7000, buttonLabel: "+30분\n7,000원", reason: "병원 대기 초과 (+30분 연장)"),
+        GuardExtraFeePreset(id: 14000, amount: 14000, buttonLabel: "+60분\n14,000원", reason: "병원 대기 초과 (+60분 연장)")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("\(order.petName) · \(order.hospitalName)")
+                    .font(.subheadline.bold())
+                    .foregroundColor(BaldongTheme.textPrimary)
+                Text("청구 즉시 보호자 앱으로 결제 요청 푸시 알림과 결제 버튼이 전송됩니다.")
+                    .font(.caption)
+                    .foregroundColor(BaldongTheme.textSecondary)
+
+                HStack(spacing: 8) {
+                    ForEach(presets) { preset in
+                        Button {
+                            amountText = String(preset.amount)
+                            reasonText = preset.reason
+                        } label: {
+                            Text(preset.buttonLabel)
+                                .font(.caption2.bold())
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(BaldongTheme.softAmberBg)
+                                .foregroundColor(BaldongTheme.accentAmber)
+                                .cornerRadius(9)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                        }
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("청구 금액 (원)")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.textSecondary)
+                    TextField("예: 7000", text: $amountText)
+                        .keyboardType(.numberPad)
+                        .padding(10)
+                        .background(Color.white)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.border, lineWidth: 1))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("청구 사유")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.textSecondary)
+                    TextField("예: 병원 검사 지연으로 +30분 연장", text: $reasonText)
+                        .padding(10)
+                        .background(Color.white)
+                        .cornerRadius(9)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.border, lineWidth: 1))
+                }
+
+                Spacer()
+
+                Button {
+                    let parsed = Int(amountText.filter { $0.isNumber }) ?? 0
+                    guard parsed >= 1000 else {
+                        onInvalidAmount()
+                        return
+                    }
+                    let cleanReason = reasonText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    onSubmit(parsed, cleanReason.isEmpty ? "현장 초과 대기/거리 추가 정산" : cleanReason)
+                } label: {
+                    Text("💳 보호자에게 추가금 청구 발송")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                        .background(BaldongTheme.accentAmber)
+                        .foregroundColor(.white)
+                        .cornerRadius(12)
+                }
+            }
+            .padding(16)
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("💳 추가 요금 청구")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .onAppear {
+                if amountText.isEmpty { amountText = initialAmountText }
+                if reasonText.isEmpty { reasonText = initialReasonText }
+            }
         }
     }
 }

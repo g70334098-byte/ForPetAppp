@@ -121,6 +121,11 @@ data class BookingItem(
     val doorlockLiabilityAgreed: Boolean = false,
     val doorlockSignatureDataUrl: String = "",
     val doorlockSignedAt: Long = 0L,
+    val extraFeeAmount: Int = 0,
+    val extraFeeReason: String = "",
+    val extraFeePaid: Boolean = false,
+    val extraFeePaymentKey: String = "",
+    val extraFeePaidAt: Long = 0L,
 )
 
 // 💬 1:1 안심 톡 메시지 데이터 클래스

@@ -1104,6 +1104,16 @@ private struct TossPayWKWebView: UIViewRepresentable {
                 return
             }
             if scheme != "http" && scheme != "https" && scheme != "about" && scheme != "blob" {
+                let allowedPaymentSchemes: Set<String> = [
+                    "supertoss", "kakaotalk", "kakaopay", "naversearchapp", "nidlogin",
+                    "ispmobile", "kftc-bankpay", "shinhan-sr-ansimclick", "hdcardappcardansimclick",
+                    "kb-acp", "mpocket.online.ansimclick", "lotteappcard", "nhallonepayansimclick",
+                    "cloudpay", "com.wooricard.wcard", "payco", "lpayapp", "wooripay", "liivbank"
+                ]
+                guard allowedPaymentSchemes.contains(scheme) else {
+                    decisionHandler(.cancel)
+                    return
+                }
                 UIApplication.shared.open(url, options: [:]) { opened in
                     if !opened {
                         DispatchQueue.main.async {
@@ -1116,6 +1126,13 @@ private struct TossPayWKWebView: UIViewRepresentable {
             }
 
             decisionHandler(.allow)
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            DispatchQueue.main.async {
+                self.parent.onStatusMessage("결제 화면이 일시 중단되었습니다. 하단 버튼을 이용해 주세요.")
+                webView.reload()
+            }
         }
 
         func webView(

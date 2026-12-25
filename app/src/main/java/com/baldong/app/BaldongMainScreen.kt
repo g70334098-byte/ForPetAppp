@@ -894,7 +894,7 @@ fun BaldongMainScreen(
                             pickupAddress = booking.pickupAddress.ifBlank { userAddress },
                             pickupDetailAddress = if (booking.pickupAddress.isBlank()) userDetailAddress else "",
                             symptomNote = booking.symptomNote,
-                            trimType = "📅 예약 진료 (예약 O)",
+                            trimType = booking.serviceTrim.ifBlank { "📅 예약 진료 (예약 O)" },
                             bannerMessage = "⚡ [${booking.hospitalName}] 이전 예약 정보로 1초 자동 입력되었습니다!"
                         )
                         selectedTab = 0

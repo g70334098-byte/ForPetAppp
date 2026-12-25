@@ -26,6 +26,11 @@ struct HomeView: View {
                 // 3. 핵심 서비스 카드 2종 (병원 진료 동행 / 장례식장 패키지 — Android 동일)
                 serviceCardsRow
 
+                // 3-2. 🔁 지난 동행 1초 재예약 퀵 카드 (최근 이용 내역이 있을 때 홈에서 바로 원터치 예약)
+                if let recentOrder = store.myOrders.first(where: { !$0.isCancelled && !$0.hospitalName.isEmpty }) {
+                    homeOneSecondRebookCard(recentOrder)
+                }
+
                 // 4. 🏷️ 서비스 표준 요금표 카드 (4개 요금 박스 — Android 동일)
                 standardPricingCard
 
@@ -211,6 +216,51 @@ struct HomeView: View {
         }
     }
 
+    // MARK: - 3-2. 🔁 홈 화면 지난 동행 1초 재예약 퀵 카드
+    private func homeOneSecondRebookCard(_ recent: BookingItem) -> some View {
+        Button {
+            store.openQuickRebook(from: recent)
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("🔁 1초 재예약")
+                            .font(.system(size: 10, weight: .heavy))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(BaldongTheme.accentAmber)
+                            .cornerRadius(6)
+                        Text("최근 이용 동행 바로 부르기")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentAmber)
+                    }
+                    Text("\(recent.petName) · \(recent.hospitalName)")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .lineLimit(1)
+                    Text("\(recent.serviceTrim) · 주소/병원 자동 입력")
+                        .font(.system(size: 11))
+                        .foregroundColor(BaldongTheme.textSecondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 6)
+                Text("재예약")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(BaldongTheme.accentAmber)
+                    .cornerRadius(10)
+            }
+            .padding(13)
+            .background(BaldongTheme.softAmberBg)
+            .cornerRadius(14)
+            .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.softAmberBorder, lineWidth: 1.2))
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - 4. 서비스 표준 요금표 카드 (Android 동일)
     private var standardPricingCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -282,7 +332,7 @@ struct HomeView: View {
                     HStack(spacing: 8) {
                         Text("⏱️").font(.system(size: 16))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("대기시간 30분당 7,000원 (10분당 2,800원)")
+                            Text("기본 대기 30분 무료 · 초과 30분당 7,000원")
                                 .font(.system(size: 11.5, weight: .bold))
                                 .foregroundColor(BaldongTheme.textPrimary)
                             Text("📏 왕복 총 10km 무료 · 편도 약 5km (초과 1km당 400원)")
@@ -815,13 +865,20 @@ struct PricingDetailSheet: View {
                             .foregroundColor(BaldongTheme.accentAmberDark)
                         Divider()
                         HStack {
-                            Text("• 표준 대기 요금:").font(.caption)
+                            Text("• 기본 병원 대기:").font(.caption)
+                            Spacer()
+                            Text("30분 무료 기본 포함 (+0원)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentGreenDark)
+                        }
+                        HStack {
+                            Text("• 30분 초과 요금:").font(.caption)
                             Spacer()
                             Text("30분당 7,000원 (10분당 2,800원)")
                                 .font(.caption.bold())
                                 .foregroundColor(BaldongTheme.accentAmber)
                         }
-                        Text("※ 병원 도착 후 접수부터 진료/처방 수납 완료 시점까지의 실제 가드 대기시간을 기준으로 투명하게 정산됩니다.")
+                        Text("※ 병원 도착 후 접수부터 진료/처방 수납 완료 시점까지의 실제 가드 대기시간 기준 (기본 30분 무료 초과분부터 투명하게 정산됩니다).")
                             .font(.caption2)
                             .foregroundColor(BaldongTheme.accentAmberDark)
                     }
@@ -927,6 +984,7 @@ struct FaqGuideSheet: View {
                         Text("• 🚗 미예약 당일 이동: 38,500원").font(.caption.bold()).foregroundColor(BaldongTheme.accentAmber)
                         Text("• 📅 예약 진료 (예약 O): 33,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentSky)
                         Text("• 📏 이동 거리: 왕복 총 10km 무료 (초과 1km당 400원)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                        Text("• ⏳ 병원 대기: 기본 30분 무료 (초과 30분당 7,000원 · 10분당 2,800원)").font(.caption).foregroundColor(BaldongTheme.textBody)
                     }
                     .padding(14)
                     .background(BaldongTheme.softSkyBg)

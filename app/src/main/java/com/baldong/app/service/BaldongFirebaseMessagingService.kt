@@ -24,7 +24,9 @@ class BaldongFirebaseMessagingService : FirebaseMessagingService() {
     @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
-        android.util.Log.d("BaldongFCM", "New FCM registration token: $token")
+        if (com.baldong.app.BuildConfig.DEBUG) {
+            android.util.Log.d("BaldongFCM", "New FCM registration token received (len=${token.length})")
+        }
         // 디바이스 로컬 설정에 FCM 토큰 저장 + 로그인 회원/가드 문서에 클라우드 동기화
         val prefs = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)
         prefs.edit { putString("fcm_device_token", token) }
