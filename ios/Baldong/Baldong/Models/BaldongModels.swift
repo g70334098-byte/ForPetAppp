@@ -148,7 +148,7 @@ enum GuardSlot: String, CaseIterable, Identifiable {
 }
 
 // MARK: - 다중 반려동물 프로필 (Android PetProfile 100% 동일)
-struct PetProfile: Identifiable, Encodable, Hashable {
+struct PetProfile: Identifiable, Hashable {
     var id: String = UUID().uuidString
     var species: String = "강아지" // "강아지" | "고양이"
     var name: String = ""
@@ -902,10 +902,10 @@ enum HospitalRepository {
 }
 
 
-// MARK: - 하위 호환 Decodable 확장 (신규 필드 추가 시 기존 UserDefaults 데이터 무손실 복원)
-extension PetProfile: Decodable {
+// MARK: - 하위 호환 Codable 확장 (신규 필드 추가 시 무손실 복원 + Android imageUriStr ↔ iOS photoDataUri 100% 양방향 호환)
+extension PetProfile: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, species, name, ownerRealName, type, gender, neutered, weight, hospital, symptoms, birthMillis, petTags, photoDataUri
+        case id, species, name, ownerRealName, type, gender, neutered, weight, hospital, symptoms, birthMillis, petTags, photoDataUri, imageUriStr
     }
 
     init(from decoder: Decoder) throws {
@@ -922,7 +922,26 @@ extension PetProfile: Decodable {
         symptoms = try c.decodeIfPresent(String.self, forKey: .symptoms) ?? ""
         birthMillis = try c.decodeIfPresent(Int64.self, forKey: .birthMillis)
         petTags = try c.decodeIfPresent(String.self, forKey: .petTags) ?? ""
-        photoDataUri = try c.decodeIfPresent(String.self, forKey: .photoDataUri) ?? ""
+        let iosPhoto = (try? c.decodeIfPresent(String.self, forKey: .photoDataUri)) ?? ""
+        let androidPhoto = (try? c.decodeIfPresent(String.self, forKey: .imageUriStr)) ?? ""
+        photoDataUri = !iosPhoto.isEmpty ? iosPhoto : androidPhoto
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(species, forKey: .species)
+        try c.encode(name, forKey: .name)
+        try c.encode(ownerRealName, forKey: .ownerRealName)
+        try c.encode(type, forKey: .type)
+        try c.encode(gender, forKey: .gender)
+        try c.encode(neutered, forKey: .neutered)
+        try c.encode(weight, forKey: .weight)
+        try c.encode(hospital, forKey: .hospital)
+        try c.encode(symptoms, forKey: .symptoms)
+        try c.encodeIfPresent(birthMillis, forKey: .birthMillis)
+        try c.encode(petTags, forKey: .petTags)
+        try c.encode(photoDataUri, forKey: .photoDataUri)
     }
 }
 

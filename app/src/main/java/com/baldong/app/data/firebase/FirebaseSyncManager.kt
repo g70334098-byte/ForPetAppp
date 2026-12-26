@@ -38,7 +38,58 @@ object FirebaseSyncManager {
     private var cloudStorageUnavailable: Boolean = false
 
     /**
-     * 📸 초고화소(12MP~50MP) OOM 방지 다운샘플링 + EXIF 세로/가로 정방향 회전 보정 공용 디코더
+     * 🔄 EXIF Orientation(1~8 전체)에 따라 비트맵을 정방향으로 회전/반전 보정
+     */
+    fun applyExifOrientation(
+        bitmap: android.graphics.Bitmap,
+        orientation: Int
+    ): android.graphics.Bitmap {
+        val matrix = android.graphics.Matrix()
+        when (orientation) {
+            android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            android.media.ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                matrix.setRotate(180f)
+                matrix.postScale(-1f, 1f)
+            }
+            android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            android.media.ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(-90f)
+                matrix.postScale(-1f, 1f)
+            }
+            android.media.ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(-90f)
+            else -> return bitmap
+        }
+        return try {
+            val rotated = android.graphics.Bitmap.createBitmap(
+                bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true
+            )
+            if (rotated !== bitmap) bitmap.recycle()
+            rotated
+        } catch (_: Throwable) {
+            bitmap
+        }
+    }
+
+    fun readExifOrientationFromBytes(bytes: ByteArray): Int {
+        return try {
+            java.io.ByteArrayInputStream(bytes).use { stream ->
+                android.media.ExifInterface(stream).getAttributeInt(
+                    android.media.ExifInterface.TAG_ORIENTATION,
+                    android.media.ExifInterface.ORIENTATION_NORMAL
+                )
+            }
+        } catch (_: Throwable) {
+            android.media.ExifInterface.ORIENTATION_NORMAL
+        }
+    }
+
+    /**
+     * 📸 초고화소(12MP~50MP) OOM 방지 다운샘플링 + EXIF/HEIC 세로/가로 정방향 회전 완벽 보정 공용 디코더
      */
     fun decodeSafeOrientedBitmap(
         context: Context,
@@ -46,6 +97,36 @@ object FirebaseSyncManager {
         maxDim: Int = 1280,
         useRgb565: Boolean = false
     ): android.graphics.Bitmap? {
+        // 1차 (Android 9+ API 28+): ImageDecoder가 JPEG/HEIC/HEIF/WebP EXIF 회전을 네이티브로 100% 정방향 보정
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            val decodedByImageDecoder = try {
+                val source = if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                    android.graphics.ImageDecoder.createSource(java.io.File(uri.path!!))
+                } else {
+                    android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+                }
+                android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                    decoder.allocator = android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE
+                    val srcW = info.size.width
+                    val srcH = info.size.height
+                    if (srcW > 0 && srcH > 0) {
+                        val ratio = minOf(maxDim.toFloat() / srcW, maxDim.toFloat() / srcH, 1.0f)
+                        val targetW = (srcW * ratio).toInt().coerceAtLeast(1)
+                        val targetH = (srcH * ratio).toInt().coerceAtLeast(1)
+                        if (targetW < srcW || targetH < srcH) {
+                            decoder.setTargetSize(targetW, targetH)
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                null
+            }
+            if (decodedByImageDecoder != null) {
+                return decodedByImageDecoder
+            }
+        }
+
+        // 2차 폴백 (API 24~27 또는 ImageDecoder 실패 시): FileDescriptor 우선 EXIF 판독 + BitmapFactory
         return try {
             val boundsOpts = android.graphics.BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
@@ -62,21 +143,34 @@ object FirebaseSyncManager {
                 sampleSize *= 2
             }
 
-            val rotationDegrees = try {
-                context.contentResolver.openInputStream(uri)?.use { exifStream ->
-                    val exif = android.media.ExifInterface(exifStream)
-                    when (exif.getAttributeInt(
+            val orientation = try {
+                if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                    android.media.ExifInterface(uri.path!!).getAttributeInt(
                         android.media.ExifInterface.TAG_ORIENTATION,
                         android.media.ExifInterface.ORIENTATION_NORMAL
-                    )) {
-                        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                        else -> 0f
+                    )
+                } else {
+                    var found = android.media.ExifInterface.ORIENTATION_UNDEFINED
+                    try {
+                        context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                            found = android.media.ExifInterface(pfd.fileDescriptor).getAttributeInt(
+                                android.media.ExifInterface.TAG_ORIENTATION,
+                                android.media.ExifInterface.ORIENTATION_NORMAL
+                            )
+                        }
+                    } catch (_: Throwable) {}
+                    if (found == android.media.ExifInterface.ORIENTATION_UNDEFINED) {
+                        context.contentResolver.openInputStream(uri)?.use { exifStream ->
+                            found = android.media.ExifInterface(exifStream).getAttributeInt(
+                                android.media.ExifInterface.TAG_ORIENTATION,
+                                android.media.ExifInterface.ORIENTATION_NORMAL
+                            )
+                        }
                     }
-                } ?: 0f
-            } catch (_: Exception) {
-                0f
+                    found
+                }
+            } catch (_: Throwable) {
+                android.media.ExifInterface.ORIENTATION_NORMAL
             }
 
             val decodeOpts = android.graphics.BitmapFactory.Options().apply {
@@ -89,16 +183,7 @@ object FirebaseSyncManager {
                 android.graphics.BitmapFactory.decodeStream(input, null, decodeOpts)
             } ?: return null
 
-            val oriented = if (rotationDegrees != 0f) {
-                val matrix = android.graphics.Matrix().apply { postRotate(rotationDegrees) }
-                val rotated = android.graphics.Bitmap.createBitmap(
-                    decoded, 0, 0, decoded.width, decoded.height, matrix, true
-                )
-                if (rotated !== decoded) decoded.recycle()
-                rotated
-            } else {
-                decoded
-            }
+            val oriented = applyExifOrientation(decoded, orientation)
 
             val ratio = minOf(maxDim.toFloat() / oriented.width, maxDim.toFloat() / oriented.height, 1.0f)
             val targetW = (oriented.width * ratio).toInt().coerceAtLeast(1)
@@ -116,33 +201,33 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 📸 스마트폰 로컬 URI 이미지를 압축된 Base64 Data URI로 변환 (가드 ↔ 보호자 ↔ PC 홈페이지 간 100% 사진 공유)
+     * 📸 스마트폰 로컬 URI 이미지를 정방향 회전 보정 + 압축된 Base64 Data URI로 변환 (가드 ↔ 보호자 ↔ PC 홈페이지 ↔ iOS 간 100% 사진 공유)
      */
     fun encodeImageUriToDataUrl(context: Context, uriStr: String?): String? {
         if (uriStr.isNullOrBlank()) return null
         if (uriStr.startsWith("data:image") || uriStr.startsWith("http://") || uriStr.startsWith("https://")) return uriStr
         return try {
             val uri = android.net.Uri.parse(uriStr)
-            val scaled = decodeSafeOrientedBitmap(context, uri, maxDim = 480, useRgb565 = true) ?: return uriStr
+            val scaled = decodeSafeOrientedBitmap(context, uri, maxDim = 512, useRgb565 = false) ?: return null
 
-            // 적응형 JPEG 압축 (장당 ~45KB 이하 유지 -> 다중 사진 오더 Firestore 1MB 한도 안전 보장)
+            // 적응형 JPEG 압축 (장당 ~50KB 이하 유지 -> 다중 사진 Firestore 1MB 한도 안전 보장)
             val baos = java.io.ByteArrayOutputStream()
-            val maxRawBytes = 46_000
-            var quality = 68
+            val maxRawBytes = 50_000
+            var quality = 74
             var jpegBytes: ByteArray
             while (true) {
                 baos.reset()
                 scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, quality, baos)
                 jpegBytes = baos.toByteArray()
                 if (jpegBytes.size <= maxRawBytes || quality <= 34) break
-                quality -= 12
+                quality -= 10
             }
             if (!scaled.isRecycled) scaled.recycle()
 
             val base64 = android.util.Base64.encodeToString(jpegBytes, android.util.Base64.NO_WRAP)
             "data:image/jpeg;base64,$base64"
         } catch (_: Throwable) {
-            uriStr
+            null
         }
     }
 
@@ -153,6 +238,7 @@ object FirebaseSyncManager {
                 val base64Part = uriOrData.substringAfter("base64,", "")
                 if (base64Part.isNotEmpty() && base64Part.length <= 2_500_000) {
                     val bytes = android.util.Base64.decode(base64Part, android.util.Base64.DEFAULT)
+                    val orientation = readExifOrientationFromBytes(bytes)
                     val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                     var sample = 1
@@ -162,7 +248,9 @@ object FirebaseSyncManager {
                     val options = android.graphics.BitmapFactory.Options().apply {
                         inSampleSize = sample
                     }
-                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    val decoded = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                        ?: return null
+                    applyExifOrientation(decoded, orientation)
                 } else null
             } else {
                 val uri = android.net.Uri.parse(uriOrData)
@@ -2320,7 +2408,34 @@ object FirebaseSyncManager {
                             val localVal = prefs.getString(targetLocalKey, null)
                             val localTs = prefs.getLong("${targetLocalKey}_ts", 0L)
                             if (cloudVal != null && (localVal == null || cloudTs > localTs)) {
-                                editor.putString(targetLocalKey, cloudVal)
+                                var finalVal = cloudVal
+                                if (key == "multi_pet_list_json" && !localVal.isNullOrBlank()) {
+                                    // 클라우드 백업 시 용량 제한으로 사진이 제외된 경우 로컬 반려동물 사진 보존
+                                    try {
+                                        val localArr = org.json.JSONArray(localVal)
+                                        val localPhotos = HashMap<String, String>()
+                                        for (i in 0 until localArr.length()) {
+                                            val lo = localArr.getJSONObject(i)
+                                            val lid = lo.optString("id")
+                                            val limg = lo.optString("imageUriStr").ifEmpty { lo.optString("photoDataUri") }
+                                            if (lid.isNotBlank() && limg.isNotBlank()) localPhotos[lid] = limg
+                                        }
+                                        if (localPhotos.isNotEmpty()) {
+                                            val cloudArr = org.json.JSONArray(cloudVal)
+                                            for (i in 0 until cloudArr.length()) {
+                                                val co = cloudArr.getJSONObject(i)
+                                                val cid = co.optString("id")
+                                                val cimg = co.optString("imageUriStr").ifEmpty { co.optString("photoDataUri") }
+                                                if (cimg.isBlank() && localPhotos.containsKey(cid)) {
+                                                    co.put("imageUriStr", localPhotos[cid])
+                                                    co.put("photoDataUri", localPhotos[cid])
+                                                }
+                                            }
+                                            finalVal = cloudArr.toString()
+                                        }
+                                    } catch (_: Exception) {}
+                                }
+                                editor.putString(targetLocalKey, finalVal)
                                 if (cloudTs > 0L) {
                                     editor.putLong("${targetLocalKey}_ts", cloudTs)
                                 }

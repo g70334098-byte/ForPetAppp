@@ -179,6 +179,7 @@ fun BaldongMainScreen(
     // 반려동물 프로필 정보 디스크 파일 초기화 로드
     val initialPetUri: Uri? = PersistentStorageManager.loadPetImageUri(context)?.let { try { it.toUri() } catch (_: Exception) { null } }
     var savedPetImageUri by remember { mutableStateOf(initialPetUri) }
+    var petCloudSyncRevision by remember { mutableIntStateOf(0) }
     var savedPetSpecies by remember { mutableStateOf(PersistentStorageManager.loadPetSpecies(context, "강아지")) }
     var savedPetName by remember { mutableStateOf(PersistentStorageManager.loadPetName(context, "")) }
     var savedOwnerRealName by remember { mutableStateOf(PersistentStorageManager.loadOwnerRealName(context, "")) }
@@ -530,6 +531,15 @@ fun BaldongMainScreen(
                 if (restoredPhone.isNotBlank()) userPhone = restoredPhone
                 if (restoredAddr.isNotBlank()) userAddress = restoredAddr
                 if (restoredDetail.isNotBlank() || restoredAddr.isNotBlank()) userDetailAddress = restoredDetail
+                val restoredPets = PersistentStorageManager.loadMultiPetList(context)
+                val activeId = PersistentStorageManager.loadActivePetId(context)
+                val restoredActivePet = restoredPets.firstOrNull { it.id == activeId } ?: restoredPets.firstOrNull()
+                val restoredPetImg = restoredActivePet?.imageUriStr?.takeIf { it.isNotBlank() }
+                    ?: PersistentStorageManager.loadPetImageUri(context)?.takeIf { it.isNotBlank() }
+                if (!restoredPetImg.isNullOrBlank()) {
+                    savedPetImageUri = try { restoredPetImg.toUri() } catch (_: Exception) { savedPetImageUri }
+                }
+                petCloudSyncRevision++
             }
             AdminOpsSyncManager.restoreWeightRecordsFromCloud(context, currentUserId)
         }
@@ -974,6 +984,7 @@ fun BaldongMainScreen(
                     savedPetHospital = savedPetHospital,
                     savedPetSymptoms = savedPetSymptoms,
                     savedBirthMillis = savedBirthMillis,
+                    cloudSyncRevision = petCloudSyncRevision,
                     onSavePetProfile = { imageUri, species, name, owner, type, gender, neutered, weight, hospital, symptoms, birthMillis ->
                         savedPetImageUri = imageUri
                         savedPetSpecies = species

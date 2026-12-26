@@ -1616,9 +1616,11 @@ fun MyPetDetailScreen(
     savedPetHospital: String = "",
     savedPetSymptoms: String = "",
     savedBirthMillis: Long? = null,
+    cloudSyncRevision: Int = 0,
     onSavePetProfile: (Uri?, String, String, String, String, String, Boolean, String, String, String, Long?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val petProfileList = remember {
         mutableStateListOf<PetProfile>().apply {
             addAll(PersistentStorageManager.loadMultiPetList(context))
@@ -1633,7 +1635,13 @@ fun MyPetDetailScreen(
     val currentActivePet = petProfileList.getOrNull(selectedPetIndex)
     val activePetKey = currentActivePet?.id ?: "empty"
 
-    var petImageUri by remember(activePetKey) { mutableStateOf(currentActivePet?.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } } ?: savedImageUri) }
+    var petImageUriStr by remember(activePetKey) {
+        mutableStateOf(
+            currentActivePet?.imageUriStr?.takeIf { it.isNotBlank() }
+                ?: if (selectedPetIndex == 0) savedImageUri?.toString()?.takeIf { it.isNotBlank() } else null
+        )
+    }
+    var isSavingPetPhoto by remember { mutableStateOf(false) }
     var petSpecies by remember(activePetKey) { mutableStateOf(currentActivePet?.species ?: savedPetSpecies) }
     var petName by remember(activePetKey) { mutableStateOf(currentActivePet?.name ?: savedPetName) }
     var ownerRealName by remember(activePetKey) { mutableStateOf(currentActivePet?.ownerRealName?.ifBlank { savedOwnerRealName } ?: savedOwnerRealName) }
@@ -1645,6 +1653,27 @@ fun MyPetDetailScreen(
     var petSymptoms by remember(activePetKey) { mutableStateOf(currentActivePet?.symptoms ?: savedPetSymptoms) }
     var selectedBirthMillis by remember(activePetKey) { mutableStateOf(currentActivePet?.birthMillis ?: savedBirthMillis) }
     var genderDropdownExpanded by remember { mutableStateOf(false) }
+
+    // ☁️ 클라우드 복원 완료 시 반려동물 목록 및 사진 자동 반영
+    LaunchedEffect(cloudSyncRevision) {
+        if (cloudSyncRevision > 0) {
+            val reloaded = PersistentStorageManager.loadMultiPetList(context)
+            if (reloaded.isNotEmpty()) {
+                val curId = petProfileList.getOrNull(selectedPetIndex)?.id ?: PersistentStorageManager.loadActivePetId(context)
+                petProfileList.clear()
+                petProfileList.addAll(reloaded)
+                val newIdx = petProfileList.indexOfFirst { it.id == curId }.takeIf { it >= 0 } ?: 0
+                selectedPetIndex = newIdx
+                val refreshed = petProfileList.getOrNull(newIdx)
+                if (refreshed != null) {
+                    if (petImageUriStr.isNullOrBlank() && !refreshed.imageUriStr.isNullOrBlank()) {
+                        petImageUriStr = refreshed.imageUriStr
+                    }
+                    if (petName.isBlank() && refreshed.name.isNotBlank()) petName = refreshed.name
+                }
+            }
+        }
+    }
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var showHospitalPickerDialog by remember { mutableStateOf(false) }
@@ -1661,29 +1690,78 @@ fun MyPetDetailScreen(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val encoded = FirebaseSyncManager.encodeImageUriToDataUrl(context, uri.toString())
-            val finalUriStr = encoded ?: uri.toString()
-            val finalUri = try { finalUriStr.toUri() } catch (_: Exception) { uri }
-            petImageUri = finalUri
-            if (selectedPetIndex in petProfileList.indices) {
-                val updated = petProfileList[selectedPetIndex].copy(imageUriStr = finalUriStr)
-                petProfileList[selectedPetIndex] = updated
-                PersistentStorageManager.saveMultiPetList(context, petProfileList)
+            isSavingPetPhoto = true
+            val targetIndex = selectedPetIndex
+            coroutineScope.launch {
+                val persistedUriStr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val encoded = FirebaseSyncManager.encodeImageUriToDataUrl(context, uri.toString())
+                    if (!encoded.isNullOrBlank() && encoded.startsWith("data:image")) {
+                        encoded
+                    } else {
+                        com.baldong.app.util.savePetImageToInternalStorage(context, uri)
+                    }
+                }
+                isSavingPetPhoto = false
+                if (persistedUriStr.isNullOrBlank()) {
+                    Toast.makeText(context, "⚠️ 사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                com.baldong.app.util.CloudBitmapCache.remove(persistedUriStr)
+                petImageUriStr = persistedUriStr
+                val finalUri = try { persistedUriStr.toUri() } catch (_: Exception) { null }
+                val trimmedName = petName.trim().ifBlank { "우리 아이" }
+                if (targetIndex in petProfileList.indices) {
+                    val updated = petProfileList[targetIndex].copy(
+                        imageUriStr = persistedUriStr,
+                        species = petSpecies,
+                        name = trimmedName,
+                        ownerRealName = ownerRealName,
+                        type = petType.trim(),
+                        gender = selectedGender,
+                        neutered = isNeutered,
+                        weight = petWeight.trim(),
+                        hospital = petHospital.trim(),
+                        symptoms = petSymptoms.trim(),
+                        birthMillis = selectedBirthMillis
+                    )
+                    petProfileList[targetIndex] = updated
+                    PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                    PersistentStorageManager.saveActivePetId(context, updated.id)
+                } else {
+                    val created = PetProfile(
+                        imageUriStr = persistedUriStr,
+                        species = petSpecies,
+                        name = trimmedName,
+                        ownerRealName = ownerRealName,
+                        type = petType.trim(),
+                        gender = selectedGender,
+                        neutered = isNeutered,
+                        weight = petWeight.trim(),
+                        hospital = petHospital.trim(),
+                        symptoms = petSymptoms.trim(),
+                        birthMillis = selectedBirthMillis
+                    )
+                    petProfileList.add(created)
+                    selectedPetIndex = petProfileList.lastIndex
+                    PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                    PersistentStorageManager.saveActivePetId(context, created.id)
+                }
+                onSavePetProfile(
+                    finalUri,
+                    petSpecies,
+                    trimmedName,
+                    ownerRealName,
+                    petType.trim(),
+                    selectedGender,
+                    isNeutered,
+                    petWeight.trim(),
+                    petHospital.trim(),
+                    petSymptoms.trim(),
+                    selectedBirthMillis
+                )
+                isSaved = true
+                Toast.makeText(context, "📸 반려동물 프로필 사진이 정방향으로 저장되었습니다.", Toast.LENGTH_SHORT).show()
             }
-            onSavePetProfile(
-                finalUri,
-                petSpecies,
-                petName.trim(),
-                ownerRealName,
-                petType.trim(),
-                selectedGender,
-                isNeutered,
-                petWeight.trim(),
-                petHospital.trim(),
-                petSymptoms.trim(),
-                selectedBirthMillis
-            )
-            Toast.makeText(context, "📸 반려동물 프로필 사진이 저장되었습니다.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1763,7 +1841,8 @@ fun MyPetDetailScreen(
                                 onClick = {
                                     selectedPetIndex = idx
                                     val targetPet = petProfileList[idx]
-                                    val targetUri = targetPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
+                                    val targetUriStr = targetPet.imageUriStr?.takeIf { it.isNotBlank() }
+                                    val targetUri = targetUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
                                     petName = targetPet.name
                                     petSpecies = targetPet.species
                                     petType = targetPet.type
@@ -1774,7 +1853,7 @@ fun MyPetDetailScreen(
                                     petSymptoms = targetPet.symptoms
                                     selectedBirthMillis = targetPet.birthMillis
                                     ownerRealName = targetPet.ownerRealName.ifBlank { savedOwnerRealName }
-                                    petImageUri = targetUri
+                                    petImageUriStr = targetUriStr
                                     isSaved = false
                                     PersistentStorageManager.saveActivePetId(context, targetPet.id)
                                     onSavePetProfile(
@@ -1819,11 +1898,11 @@ fun MyPetDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        val petPhotoBitmap = com.baldong.app.util.rememberCloudImageBitmap(petImageUri?.toString())
+                        val petPhotoBitmap = com.baldong.app.util.rememberCloudImageBitmap(petImageUriStr)
                         Surface(
                             modifier = Modifier
                                 .size(64.dp)
-                                .clickable { petPhotoPickerLauncher.launch("image/*") },
+                                .clickable(enabled = !isSavingPetPhoto) { petPhotoPickerLauncher.launch("image/*") },
                             shape = CircleShape,
                             color = Color(0xFFFEF3C7),
                             border = BorderStroke(
@@ -1832,7 +1911,13 @@ fun MyPetDetailScreen(
                             )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                if (petPhotoBitmap != null) {
+                                if (isSavingPetPhoto) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(24.dp),
+                                        strokeWidth = 2.5.dp,
+                                        color = Color(0xFF0284C7)
+                                    )
+                                } else if (petPhotoBitmap != null) {
                                     Image(
                                         bitmap = petPhotoBitmap.asImageBitmap(),
                                         contentDescription = "반려동물 프로필 사진",
@@ -1857,22 +1942,23 @@ fun MyPetDetailScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = { petPhotoPickerLauncher.launch("image/*") },
+                                    enabled = !isSavingPetPhoto,
                                     shape = RoundedCornerShape(8.dp),
                                     border = BorderStroke(1.dp, Color(0xFF0284C7)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                     modifier = Modifier.height(30.dp)
                                 ) {
                                     Text(
-                                        if (petImageUri == null) "📷 프로필 사진 등록" else "📷 사진 변경",
+                                        if (isSavingPetPhoto) "저장 중..." else if (petImageUriStr.isNullOrBlank()) "📷 프로필 사진 등록" else "📷 사진 변경",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFF0284C7)
                                     )
                                 }
-                                if (petImageUri != null) {
+                                if (!petImageUriStr.isNullOrBlank()) {
                                     TextButton(
                                         onClick = {
-                                            petImageUri = null
+                                            petImageUriStr = null
                                             if (selectedPetIndex in petProfileList.indices) {
                                                 petProfileList[selectedPetIndex] = petProfileList[selectedPetIndex].copy(imageUriStr = null)
                                                 PersistentStorageManager.saveMultiPetList(context, petProfileList)
@@ -1881,6 +1967,7 @@ fun MyPetDetailScreen(
                                                 null, petSpecies, petName.trim(), ownerRealName, petType.trim(),
                                                 selectedGender, isNeutered, petWeight.trim(), petHospital.trim(), petSymptoms.trim(), selectedBirthMillis
                                             )
+                                            Toast.makeText(context, "🗑️ 프로필 사진이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                         },
                                         contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
                                         modifier = Modifier.height(30.dp)
@@ -2127,7 +2214,7 @@ fun MyPetDetailScreen(
                                     hospital = trimmedHospital,
                                     symptoms = trimmedSymptoms,
                                     birthMillis = selectedBirthMillis,
-                                    imageUriStr = petImageUri?.toString()
+                                    imageUriStr = petImageUriStr
                                 )
                                 petProfileList[selectedPetIndex] = updatedPet
                                 PersistentStorageManager.saveMultiPetList(context, petProfileList)
@@ -2144,14 +2231,15 @@ fun MyPetDetailScreen(
                                     hospital = trimmedHospital,
                                     symptoms = trimmedSymptoms,
                                     birthMillis = selectedBirthMillis,
-                                    imageUriStr = petImageUri?.toString()
+                                    imageUriStr = petImageUriStr
                                 )
                                 petProfileList.add(createdPet)
                                 selectedPetIndex = petProfileList.lastIndex
                                 PersistentStorageManager.saveMultiPetList(context, petProfileList)
                                 PersistentStorageManager.saveActivePetId(context, createdPet.id)
                             }
-                            onSavePetProfile(petImageUri, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
+                            val savedUriObj = petImageUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
+                            onSavePetProfile(savedUriObj, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
                             Toast.makeText(context, "🐾 [$trimmedName] 프로필이 저장되었습니다.", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
@@ -2187,7 +2275,8 @@ fun MyPetDetailScreen(
                             }
                             if (petProfileList.isNotEmpty()) {
                                 val nextPet = petProfileList[selectedPetIndex]
-                                val nextUri = nextPet.imageUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
+                                val nextUriStr = nextPet.imageUriStr?.takeIf { it.isNotBlank() }
+                                val nextUri = nextUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
                                 petName = nextPet.name
                                 petSpecies = nextPet.species
                                 petType = nextPet.type
@@ -2198,7 +2287,7 @@ fun MyPetDetailScreen(
                                 petSymptoms = nextPet.symptoms
                                 selectedBirthMillis = nextPet.birthMillis
                                 ownerRealName = nextPet.ownerRealName.ifBlank { savedOwnerRealName }
-                                petImageUri = nextUri
+                                petImageUriStr = nextUriStr
                                 PersistentStorageManager.saveActivePetId(context, nextPet.id)
                                 onSavePetProfile(
                                     nextUri,
@@ -2297,7 +2386,7 @@ fun MyPetDetailScreen(
                             petHospital = ""
                             petSymptoms = ""
                             selectedBirthMillis = null
-                            petImageUri = null
+                            petImageUriStr = null
                             isSaved = false
                             onSavePetProfile(
                                 null,

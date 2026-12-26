@@ -2701,35 +2701,52 @@ object PersistentStorageManager {
         return list.ifEmpty { defaultList }
     }
 
-    // 다중 반려동물 프로필 리스트 영구 디스크 저장/로드 (.commit() 보장 + Cloud 자동 백업)
+    // 다중 반려동물 프로필 리스트 영구 디스크 저장/로드 (.commit() 보장 + Android↔iOS Cloud 자동 백업)
     fun saveMultiPetList(context: android.content.Context, pets: List<PetProfile>) {
-        val jsonArray = org.json.JSONArray()
-        pets.forEach { p ->
-            val rawImg = p.imageUriStr ?: ""
-            val encodedImg = com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, rawImg) ?: rawImg
-            val obj = org.json.JSONObject().apply {
-                put("id", p.id)
-                put("imageUriStr", if (encodedImg.isNotBlank()) encodedImg else rawImg)
-                put("species", p.species)
-                put("name", p.name)
-                put("ownerRealName", p.ownerRealName)
-                put("type", p.type)
-                put("gender", p.gender)
-                put("neutered", p.neutered)
-                put("weight", p.weight)
-                put("hospital", p.hospital)
-                put("symptoms", p.symptoms)
-                put("birthMillis", p.birthMillis ?: -1L)
+        fun buildJson(includePhotos: Boolean): String {
+            val jsonArray = org.json.JSONArray()
+            pets.forEach { p ->
+                val rawImg = p.imageUriStr?.trim().orEmpty()
+                val persistedImg = if (!includePhotos || rawImg.isBlank()) {
+                    ""
+                } else {
+                    val encoded = com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, rawImg)
+                    when {
+                        !encoded.isNullOrBlank() -> encoded
+                        rawImg.startsWith("file://") || rawImg.startsWith("http://") || rawImg.startsWith("https://") || rawImg.startsWith("data:image") -> rawImg
+                        else -> try {
+                            com.baldong.app.util.savePetImageToInternalStorage(context, android.net.Uri.parse(rawImg)) ?: ""
+                        } catch (_: Exception) { "" }
+                    }
+                }
+                val obj = org.json.JSONObject().apply {
+                    put("id", p.id)
+                    put("imageUriStr", persistedImg)
+                    put("species", p.species)
+                    put("name", p.name)
+                    put("ownerRealName", p.ownerRealName)
+                    put("type", p.type)
+                    put("gender", p.gender)
+                    put("neutered", p.neutered)
+                    put("weight", p.weight)
+                    put("hospital", p.hospital)
+                    put("symptoms", p.symptoms)
+                    put("birthMillis", p.birthMillis ?: -1L)
+                }
+                jsonArray.put(obj)
             }
-            jsonArray.put(obj)
+            return jsonArray.toString()
         }
-        val jsonStr = jsonArray.toString()
+
+        val localJsonStr = buildJson(includePhotos = true)
         val now = System.currentTimeMillis()
         getPrefs(context).edit(commit = true) {
-            putString("multi_pet_list_json", jsonStr)
+            putString("multi_pet_list_json", localJsonStr)
             putLong("multi_pet_list_json_ts", now)
         }
-        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserExtendedDataToCloud(loadUserId(context), "multi_pet_list_json", jsonStr, now)
+        // Firestore 단일 필드 용량 안전 한도(420KB) 초과 시에만 클라우드 복사본 사진 제외 (로컬 원본은 100% 보존)
+        val cloudJsonStr = if (localJsonStr.length > 420_000) buildJson(includePhotos = false) else localJsonStr
+        com.baldong.app.data.firebase.FirebaseSyncManager.syncUserExtendedDataToCloud(loadUserId(context), "multi_pet_list_json", cloudJsonStr, now)
     }
 
     fun loadMultiPetList(context: android.content.Context): MutableList<PetProfile> {
@@ -2746,10 +2763,11 @@ object PersistentStorageManager {
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 val bMillis = obj.optLong("birthMillis", -1L)
+                val resolvedPhoto = obj.optString("imageUriStr").ifEmpty { obj.optString("photoDataUri") }.ifEmpty { null }
                 list.add(
                     PetProfile(
                         id = obj.optString("id", System.currentTimeMillis().toString()),
-                        imageUriStr = obj.optString("imageUriStr").ifEmpty { null },
+                        imageUriStr = resolvedPhoto,
                         species = obj.optString("species", "강아지"),
                         name = obj.optString("name", "초코"),
                         ownerRealName = obj.optString("ownerRealName", "홍길동"),
@@ -2782,12 +2800,23 @@ object PersistentStorageManager {
         symptoms: String,
         birthMillis: Long?
     ) {
-        val encodedImg = if (imageUriStr != null) {
-            if (imageUriStr.isBlank()) ""
-            else com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, imageUriStr) ?: imageUriStr
-        } else null
+        val raw = imageUriStr?.trim().orEmpty()
+        val encodedImg = if (raw.isBlank()) {
+            ""
+        } else {
+            val encoded = com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, raw)
+            when {
+                !encoded.isNullOrBlank() -> encoded
+                raw.startsWith("file://") || raw.startsWith("http://") || raw.startsWith("https://") || raw.startsWith("data:image") -> raw
+                else -> try {
+                    com.baldong.app.util.savePetImageToInternalStorage(context, android.net.Uri.parse(raw)) ?: ""
+                } catch (_: Exception) { "" }
+            }
+        }
         getPrefs(context).edit(commit = true) {
-            if (encodedImg != null) {
+            if (encodedImg.isBlank()) {
+                remove("pet_image_uri")
+            } else {
                 putString("pet_image_uri", encodedImg)
             }
             putString("pet_species", species)

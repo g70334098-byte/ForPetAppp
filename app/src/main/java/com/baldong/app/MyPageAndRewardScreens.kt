@@ -175,15 +175,30 @@ fun MyPageScreen(
     var addressState by remember(userAddress) { mutableStateOf(userAddress) }
     var detailAddressState by remember(userDetailAddress) { mutableStateOf(userDetailAddress) }
     var profileImageState by remember(userProfileImage) { mutableStateOf(userProfileImage) }
+    val myPageCoroutineScope = rememberCoroutineScope()
 
     val profilePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            val encoded = com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, uri.toString())
-            profileImageState = encoded ?: uri.toString()
-            onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, profileImageState)
-            Toast.makeText(context, "📸 프로필 사진이 변경되었습니다! (저장 완료)", Toast.LENGTH_SHORT).show()
+            myPageCoroutineScope.launch {
+                val persisted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val encoded = com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, uri.toString())
+                    if (!encoded.isNullOrBlank() && encoded.startsWith("data:image")) {
+                        encoded
+                    } else {
+                        com.baldong.app.util.saveImageToInternalStorage(context, uri, prefix = "user_profile")
+                    }
+                }
+                if (!persisted.isNullOrBlank()) {
+                    com.baldong.app.util.CloudBitmapCache.remove(persisted)
+                    profileImageState = persisted
+                    onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, persisted)
+                    Toast.makeText(context, "📸 프로필 사진이 정방향으로 저장되었습니다!", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "⚠️ 사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 

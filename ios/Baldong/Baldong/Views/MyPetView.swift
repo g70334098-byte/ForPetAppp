@@ -68,8 +68,12 @@ struct MyPetView: View {
             loadActivePetIntoForm()
         }
         .onChange(of: store.pets) { _ in
-            if editingPet.id == store.activePet.id && editingPet.name.isEmpty {
-                loadActivePetIntoForm()
+            if editingPet.id == store.activePet.id {
+                if editingPet.name.isEmpty {
+                    loadActivePetIntoForm()
+                } else if editingPet.photoDataUri.isEmpty && !store.activePet.photoDataUri.isEmpty {
+                    editingPet.photoDataUri = store.activePet.photoDataUri
+                }
             }
         }
         .sheet(isPresented: $showAddPetSheet) {
@@ -276,12 +280,13 @@ struct MyPetView: View {
                         ) { uri in
                             editingPet.photoDataUri = uri
                             store.savePet(editingPet)
-                            store.showToast("📸 반려동물 프로필 사진이 저장되었습니다!")
+                            store.showToast("📸 반려동물 프로필 사진이 정방향으로 저장되었습니다!")
                         }
                         if !editingPet.photoDataUri.isEmpty {
                             Button("삭제") {
                                 editingPet.photoDataUri = ""
                                 store.savePet(editingPet)
+                                store.showToast("🗑️ 프로필 사진이 삭제되었습니다.")
                             }
                             .font(.caption2.bold())
                             .foregroundColor(BaldongTheme.accentRed)

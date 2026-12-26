@@ -92,7 +92,8 @@ enum BaldongImageCodec {
               let rawImg = UIImage(data: data) else {
             return nil
         }
-        let img = rawImg.preparingForDisplay() ?? rawImg
+        let upright = (rawImg.imageOrientation == .up) ? rawImg : normalizedUprightImage(rawImg, maxDimension: max(rawImg.size.width, rawImg.size.height))
+        let img = upright.preparingForDisplay() ?? upright
         let pixelCost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
         cache.setObject(img, forKey: cacheKey, cost: max(pixelCost, 1))
         return img
@@ -108,13 +109,24 @@ enum BaldongImageCodec {
     }
 
     private static func resizedImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
+        normalizedUprightImage(image, maxDimension: maxDimension)
+    }
+
+    /// 🔄 UIImage.imageOrientation(.right/.left/.down 등)을 픽셀 버퍼 자체에 정방향(.up)으로 렌더링하여 90° 회전 방지
+    private static func normalizedUprightImage(_ image: UIImage, maxDimension: CGFloat) -> UIImage {
         let width = image.size.width
         let height = image.size.height
         let longest = max(width, height)
-        guard longest > maxDimension, longest > 0 else { return image }
+        guard longest > 0 else { return image }
+        if image.imageOrientation == .up && longest <= maxDimension {
+            return image
+        }
 
-        let scale = maxDimension / longest
-        let targetSize = CGSize(width: floor(width * scale), height: floor(height * scale))
+        let scale = longest > maxDimension ? (maxDimension / longest) : 1.0
+        let targetSize = CGSize(
+            width: max(1, floor(width * scale)),
+            height: max(1, floor(height * scale))
+        )
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1.0
         let renderer = UIGraphicsImageRenderer(size: targetSize, format: format)

@@ -64,6 +64,7 @@ fun rememberCloudImageBitmap(uriOrUrl: String?): Bitmap? {
                     }
                     try {
                         val bytes = conn.inputStream.use { it.readBytes() }
+                        val orientation = FirebaseSyncManager.readExifOrientationFromBytes(bytes)
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                         var sample = 1
@@ -71,7 +72,8 @@ fun rememberCloudImageBitmap(uriOrUrl: String?): Bitmap? {
                             sample *= 2
                         }
                         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        if (decoded != null) FirebaseSyncManager.applyExifOrientation(decoded, orientation) else null
                     } finally {
                         conn.disconnect()
                     }
@@ -91,24 +93,31 @@ fun rememberCloudImageBitmap(uriOrUrl: String?): Bitmap? {
 }
 
 /**
- * 📸 갤러리 임시 content:// URI를 앱 내부 영구 저장소로 고유 파일명 복사 (다중 펫/영수증/후기 사진 보존)
+ * 📸 갤러리 임시 content:// URI를 정방향 회전 보정 후 앱 내부 영구 저장소로 고유 파일명 저장 (다중 펫/영수증/후기 사진 보존)
  */
 fun saveImageToInternalStorage(context: Context, uri: Uri, prefix: String = "img"): String? {
     return try {
-        val inputStream = context.contentResolver.openInputStream(uri) ?: return null
         val uniqueSuffix = "${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().take(6)}"
         val outputFile = File(context.filesDir, "${prefix}_${uniqueSuffix}.jpg")
-        val outputStream = FileOutputStream(outputFile)
-        inputStream.use { input ->
-            outputStream.use { output ->
-                input.copyTo(output)
+        val oriented = FirebaseSyncManager.decodeSafeOrientedBitmap(context, uri, maxDim = 960, useRgb565 = false)
+        if (oriented != null) {
+            FileOutputStream(outputFile).use { output ->
+                oriented.compress(Bitmap.CompressFormat.JPEG, 84, output)
+            }
+            if (!oriented.isRecycled) oriented.recycle()
+        } else {
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
+            inputStream.use { input ->
+                FileOutputStream(outputFile).use { output ->
+                    input.copyTo(output)
+                }
             }
         }
         val fileUri = Uri.fromFile(outputFile).toString()
         CloudBitmapCache.remove(fileUri)
         fileUri
     } catch (_: Exception) {
-        uri.toString()
+        null
     }
 }
 
