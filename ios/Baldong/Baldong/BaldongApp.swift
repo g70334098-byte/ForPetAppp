@@ -156,8 +156,8 @@ struct MainShellView: View {
             // 1. 상단 웜 베이지 TopAppBar (Android BaldongMainScreen TopAppBar 동일)
             topHeaderBar
 
-            // 2. 진행 중 예약이 있으면 가드 직통 긴급 통화 배너 표시 (Android 동일)
-            if let active = store.activeOrder {
+            // 2. 진행 중 예약이 있으면 가드 직통 긴급 통화 배너 표시 (예약 내역 탭에서는 카드 내 가드 프로필과 중복 방지)
+            if let active = store.activeOrder, store.selectedTab != .orders {
                 activeOrderDirectCallBanner(order: active)
             }
 
@@ -281,14 +281,6 @@ struct MainShellView: View {
                     Text("🔔")
                         .font(.system(size: 16))
                         .padding(6)
-                }
-                Button(action: { store.logout() }) {
-                    Text("로그아웃")
-                        .font(.system(size: 12.5, weight: .semibold))
-                        .foregroundColor(.red)
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 4)
                 }
             }
         }

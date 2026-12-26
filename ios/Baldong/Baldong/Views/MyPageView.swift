@@ -18,10 +18,13 @@ struct MyPageView: View {
     @State private var pickupAddress: String = ""
     @State private var detailAddress: String = ""
 
+    @State private var isEditingProfile: Bool = false
     @State private var showAddressSearch: Bool = false
     @State private var showPointHistory: Bool = false
+    @State private var showCouponWallet: Bool = false
     @State private var showEventRewards: Bool = false
     @State private var showTermsInfo: Bool = false
+    @State private var showLogoutConfirm: Bool = false
     @State private var showDeleteConfirm: Bool = false
 
     var body: some View {
@@ -116,12 +119,24 @@ struct MyPageView: View {
             PointHistorySheet()
                 .environmentObject(store)
         }
+        .sheet(isPresented: $showCouponWallet) {
+            CouponWalletSheet()
+                .environmentObject(store)
+        }
         .sheet(isPresented: $showEventRewards) {
             EventRewardsSheet()
                 .environmentObject(store)
         }
         .sheet(isPresented: $showTermsInfo) {
             TermsInfoSheet()
+        }
+        .alert("로그아웃", isPresented: $showLogoutConfirm) {
+            Button("취소", role: .cancel) {}
+            Button("로그아웃", role: .destructive) {
+                store.logout()
+            }
+        } message: {
+            Text("발자국동행 계정에서 로그아웃하시겠습니까?")
         }
         .alert("회원 탈퇴", isPresented: $showDeleteConfirm) {
             Button("취소", role: .cancel) {}
@@ -138,6 +153,10 @@ struct MyPageView: View {
         ownerPhone = store.profile.ownerPhone
         pickupAddress = store.profile.pickupAddress
         detailAddress = store.profile.detailAddress
+        if ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            isEditingProfile = true
+        }
     }
 
     private func persistProfileDraftIfChanged(showFeedback: Bool) {
@@ -156,109 +175,161 @@ struct MyPageView: View {
             store.profile.ownerPhone = cleanPhone
             store.profile.pickupAddress = cleanAddr
             store.profile.detailAddress = cleanDetail
-            store.saveProfile(syncCloud: true, syncAddressFields: true) { synced in
+            store.saveProfile(syncCloud: true, syncAddressFields: true) { _ in
                 if showFeedback {
-                    store.showToast(
-                        synced
-                            ? "💾 프로필·우편번호 주소가 앱과 서버 DB에 안전하게 저장되었습니다."
-                            : "💾 프로필 정보가 기기에 저장되었습니다."
-                    )
+                    isEditingProfile = false
+                    store.showToast("💾 보호자 프로필 및 주소가 안전하게 저장되었습니다.")
                 }
             }
         }
     }
 
-    // MARK: - Card 1: 👤 프로필 및 회원 정보 설정 (Android 1:1)
+    // MARK: - Card 1: 👤 내 프로필 요약 + 접기/펼치기 회원 정보 수정 (Android 1:1)
     private var profileAndAddressCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Text("👤 프로필 및 회원 정보 설정")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundColor(BaldongTheme.textPrimary)
+        let fullAddrSummary = [
+            pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines),
+            detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        ].filter { !$0.isEmpty }.joined(separator: " ")
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("보호자 실명")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textBody)
-                TextField("보호자 실명 입력", text: $ownerName)
-                    .focused($focusedField, equals: .ownerName)
-                    .font(.system(size: 14))
-                    .padding(11)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+        return VStack(alignment: .leading, spacing: 11) {
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Color(hex: 0xE0F2FE))
+                        .frame(width: 44, height: 44)
+                    Text("👤").font(.system(size: 20))
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ownerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "보호자님" : ownerName)
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .lineLimit(1)
+                    Text(ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "연락처 미등록" : ownerPhone)
+                        .font(.system(size: 12))
+                        .foregroundColor(BaldongTheme.accentSlate)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isEditingProfile.toggle()
+                    }
+                } label: {
+                    Text(isEditingProfile ? "접기 ▲" : "✏️ 정보 수정")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 6)
+                        .background(Color.white)
+                        .cornerRadius(20)
+                        .overlay(RoundedRectangle(cornerRadius: 20).stroke(BaldongTheme.accentSky, lineWidth: 1))
+                }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text("보호자 휴대폰 번호")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textBody)
-                TextField("010-0000-0000", text: $ownerPhone)
-                    .focused($focusedField, equals: .ownerPhone)
-                    .font(.system(size: 14))
-                    .keyboardType(.phonePad)
-                    .padding(11)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+            HStack(spacing: 6) {
+                Text("📍").font(.system(size: 13))
+                Text(fullAddrSummary.isEmpty ? "자택 주소를 등록하면 예약 시 자동 입력됩니다." : fullAddrSummary)
+                    .font(.system(size: 12))
+                    .foregroundColor(fullAddrSummary.isEmpty ? Color(hex: 0x94A3B8) : BaldongTheme.textBody)
+                    .lineLimit(2)
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(BaldongTheme.softCardBg)
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xE2E8F0), lineWidth: 1))
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text("📍 보호자 자택 주소 (도로명)")
-                        .font(.system(size: 12, weight: .bold))
+            if isEditingProfile {
+                Divider()
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("보호자 실명")
+                        .font(.system(size: 11.5, weight: .bold))
                         .foregroundColor(BaldongTheme.textBody)
+                    TextField("보호자 실명 입력", text: $ownerName)
+                        .focused($focusedField, equals: .ownerName)
+                        .font(.system(size: 14))
+                        .padding(11)
+                        .background(BaldongTheme.softCardBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("보호자 휴대폰 번호")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                    TextField("010-0000-0000", text: $ownerPhone)
+                        .focused($focusedField, equals: .ownerPhone)
+                        .font(.system(size: 14))
+                        .keyboardType(.phonePad)
+                        .padding(11)
+                        .background(BaldongTheme.softCardBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("📍 보호자 자택 주소 (도로명)")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(BaldongTheme.textBody)
+                        Spacer()
+                        Button {
+                            showAddressSearch = true
+                        } label: {
+                            Text("🔍 우편번호 · 주소 검색")
+                                .font(.system(size: 11, weight: .bold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(BaldongTheme.accentSky)
+                                .foregroundColor(.white)
+                                .cornerRadius(8)
+                        }
+                    }
+
+                    TextField("도로명 주소를 검색하거나 직접 입력하세요", text: $pickupAddress)
+                        .focused($focusedField, equals: .pickupAddress)
+                        .font(.system(size: 13.5))
+                        .padding(11)
+                        .background(BaldongTheme.softCardBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("🏢 자택 상세 주소 (동/호수)")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                    TextField("예: 101동 1203호", text: $detailAddress)
+                        .focused($focusedField, equals: .detailAddress)
+                        .font(.system(size: 13.5))
+                        .padding(11)
+                        .background(BaldongTheme.softCardBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                }
+
+                HStack {
                     Spacer()
                     Button {
-                        showAddressSearch = true
+                        persistProfileDraftIfChanged(showFeedback: true)
                     } label: {
-                        Text("🔍 우편번호 · 주소 검색")
-                            .font(.system(size: 11, weight: .bold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                        Text("프로필 정보 변경 저장")
+                            .font(.system(size: 13, weight: .bold))
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
                             .background(BaldongTheme.accentSky)
                             .foregroundColor(.white)
-                            .cornerRadius(8)
+                            .cornerRadius(10)
                     }
                 }
-
-                TextField("도로명 주소를 검색하거나 직접 입력하세요", text: $pickupAddress)
-                    .focused($focusedField, equals: .pickupAddress)
-                    .font(.system(size: 13.5))
-                    .padding(11)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                .padding(.top, 2)
             }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text("🏢 자택 상세 주소 (동/호수)")
-                    .font(.system(size: 11.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textBody)
-                TextField("예: 101동 1203호", text: $detailAddress)
-                    .focused($focusedField, equals: .detailAddress)
-                    .font(.system(size: 13.5))
-                    .padding(11)
-                    .background(BaldongTheme.softCardBg)
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
-            }
-
-            // 우측 정렬 파란 저장 버튼 (Android 1:1)
-            HStack {
-                Spacer()
-                Button {
-                    persistProfileDraftIfChanged(showFeedback: true)
-                } label: {
-                    Text("프로필 정보 변경 저장")
-                        .font(.system(size: 13, weight: .bold))
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(BaldongTheme.accentSky)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
-                }
-            }
-            .padding(.top, 2)
         }
         .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 16)
     }
@@ -294,11 +365,12 @@ struct MyPageView: View {
         .baldongCard(borderColor: Color(hex: 0xE2E8F0), cornerRadius: 16, padding: 16)
     }
 
-    // MARK: - Card 3: 💰 내 계정 적립 포인트 (1.5pt #D97706 앰버 보더 + 골드 배너 + 1년 소멸 안내 — Android 1:1)
+    // MARK: - Card 3: 💰 내 포인트 · 보유 쿠폰 (Android 1:1)
     private var pointsWalletCard: some View {
-        VStack(alignment: .leading, spacing: 11) {
+        let usableCoupons = store.coupons.filter { !$0.isUsed }
+        return VStack(alignment: .leading, spacing: 11) {
             HStack {
-                Text("💰 내 계정 적립 포인트")
+                Text("💰 내 포인트 · 보유 쿠폰")
                     .font(.system(size: 15.5, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
@@ -331,6 +403,36 @@ struct MyPageView: View {
             .background(Color(hex: 0xFEF3C7))
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xF59E0B), lineWidth: 1))
+
+            // 🎟️ 보유 할인 쿠폰 요약 배너 (터치 시 쿠폰함 시트 — Android 1:1)
+            Button {
+                showCouponWallet = true
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🎟️ 보유 할인 쿠폰")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(Color(hex: 0x3730A3))
+                        Text(usableCoupons.isEmpty ? "현재 사용 가능한 쿠폰이 없습니다" : "예약 시 터치 한 번으로 즉시 할인 적용")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color(hex: 0x4F46E5))
+                    }
+                    Spacer()
+                    Text("\(usableCoupons.count)장 보기 ➔")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(Color(hex: 0x4F46E5))
+                        .cornerRadius(8)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(Color(hex: 0xEEF2FF))
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xC7D2FE), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
 
             // 1년 유효기간 자동 소멸 안내 박스 (#FFFBEB bg, #FDE68A border)
             VStack(alignment: .leading, spacing: 4) {
@@ -543,6 +645,24 @@ struct MyPageView: View {
             Divider()
 
             Button {
+                showLogoutConfirm = true
+            } label: {
+                HStack {
+                    Text("🚪 로그아웃")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundColor(BaldongTheme.accentSlate)
+                    Spacer()
+                    Text("➔")
+                        .font(.system(size: 13))
+                        .foregroundColor(BaldongTheme.accentSlate)
+                }
+                .padding(.vertical, 5)
+            }
+            .buttonStyle(.plain)
+
+            Divider()
+
+            Button {
                 showDeleteConfirm = true
             } label: {
                 HStack {
@@ -599,6 +719,71 @@ struct MyPageView: View {
         .foregroundColor(BaldongTheme.textSecondary)
         .padding(.horizontal, 6)
         .padding(.top, 6)
+    }
+}
+
+// MARK: - 🎟️ 보유 쿠폰함 시트 (Android 1:1)
+struct CouponWalletSheet: View {
+    @EnvironmentObject var store: BaldongAppStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let usableCount = store.coupons.filter { !$0.isUsed }.count
+        NavigationStack {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    if store.coupons.isEmpty {
+                        Text("현재 보유 중인 쿠폰이 없습니다.")
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                            .padding(.top, 40)
+                    } else {
+                        ForEach(store.coupons) { coupon in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack {
+                                    Text("\(BaldongTheme.formatWon(coupon.discountAmount)) 할인")
+                                        .font(.system(size: 16, weight: .heavy))
+                                        .foregroundColor(coupon.isUsed ? Color(hex: 0x94A3B8) : Color(hex: 0x4338CA))
+                                    Spacer()
+                                    Text(coupon.isUsed ? "사용 완료" : "사용 가능")
+                                        .font(.system(size: 10.5, weight: .bold))
+                                        .foregroundColor(coupon.isUsed ? BaldongTheme.textSecondary : BaldongTheme.accentGreenDark)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 3)
+                                        .background(coupon.isUsed ? Color(hex: 0xE2E8F0) : Color(hex: 0xDCFCE7))
+                                        .cornerRadius(6)
+                                }
+                                Text(coupon.title)
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                if !coupon.validUntil.isEmpty {
+                                    Text("유효기간: ~\(coupon.validUntil) · 최소 주문 \(BaldongTheme.formatWon(coupon.minOrderAmount))")
+                                        .font(.system(size: 11))
+                                        .foregroundColor(BaldongTheme.textSecondary)
+                                }
+                            }
+                            .padding(14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(coupon.isUsed ? BaldongTheme.softSlateBg : Color(hex: 0xEEF2FF))
+                            .cornerRadius(12)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12)
+                                    .stroke(coupon.isUsed ? BaldongTheme.softSlateBorder : Color(hex: 0xA5B4FC), lineWidth: 1)
+                            )
+                        }
+                    }
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background)
+            .navigationTitle("🎟️ 내 보유 쿠폰 (\(usableCount)장)")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
     }
 }
 

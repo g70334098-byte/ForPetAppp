@@ -176,43 +176,98 @@ struct HomeView: View {
         .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 14, padding: 12)
     }
 
-    // MARK: - 3. 핵심 서비스 카드 2종 (Android DetailedServiceCard 100% 동일)
+    // MARK: - 3. 핵심 서비스 히어로 카드 (병원 진료 동행 풀와이드) + 장례식장 오픈 예정 슬림 안내 (Android 1:1)
     private var serviceCardsRow: some View {
-        EqualHeightHStackLayout(spacing: 12) {
-            DetailedServiceCardView(
-                badgeText: "🏥 케어 서비스",
-                title: "병원 진료 동행",
-                features: [
-                    "• 병원 예약자 1:1 안심 케어",
-                    "• 펫 전용 안심 시트탑재",
-                    "• 실시간 바디캠 라이브 연동",
-                    "• 수의사 정밀 진료 리포트"
-                ],
-                buttonText: "예약하기 ➔",
-                cardBgColor: BaldongTheme.accentTeal,
-                badgeBgColor: BaldongTheme.accentTealLight.opacity(0.45),
-                buttonTextColor: BaldongTheme.accentTealDark,
-                enabled: true,
-                onButtonTap: { showBookingNoticeSheet = true }
-            )
+        VStack(spacing: 8) {
+            Button(action: { showBookingNoticeSheet = true }) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("🏥 대표 케어 서비스")
+                            .font(.system(size: 10.5, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 4)
+                            .background(BaldongTheme.accentTealLight.opacity(0.45))
+                            .cornerRadius(20)
+                        Spacer()
+                        Text("부산·양산 1:1 전담 동행")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.88))
+                    }
 
-            DetailedServiceCardView(
-                badgeText: "⏳ 오픈 준비 중",
-                title: "반려동물 장례식장 패키지",
-                features: [
-                    "• 부산 전 지역/경남 장례식장 연계",
-                    "• 안심 전용 추모 운구 차량",
-                    "• 단독 개별 화장 & 스톤 연계"
-                ],
-                buttonText: "⏳ 오픈 예정",
-                cardBgColor: BaldongTheme.accentSlate,
-                badgeBgColor: Color(hex: 0x334155),
-                buttonTextColor: BaldongTheme.textSecondary,
-                enabled: false,
-                onButtonTap: {
-                    store.showToast("⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.")
+                    Text("병원 진료 동행")
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundColor(.white)
+
+                    VStack(spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text("• 병원 예약자 1:1 안심 케어")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.95))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("• 펫 전용 안심 시트 탑재")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.95))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        HStack(spacing: 8) {
+                            Text("• 실시간 바디캠 라이브 연동")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.95))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            Text("• 수의사 정밀 진료 리포트")
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.95))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+
+                    Text("진료 동행 예약하기 ➔")
+                        .font(.system(size: 14, weight: .heavy))
+                        .foregroundColor(BaldongTheme.accentTealDark)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Color.white)
+                        .cornerRadius(12)
                 }
-            )
+                .padding(16)
+                .background(BaldongTheme.accentTeal)
+                .cornerRadius(18)
+                .shadow(color: Color.black.opacity(0.08), radius: 5, x: 0, y: 2)
+            }
+            .buttonStyle(.plain)
+
+            // 장례식장 패키지 오픈 예정 슬림 배너
+            Button(action: {
+                store.showToast("⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.")
+            }) {
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 6) {
+                        Text("🕊️ 반려동물 장례식장 패키지")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(.white)
+                        Text("⏳ 오픈 예정")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(Color(hex: 0xE2E8F0))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: 0x334155))
+                            .cornerRadius(6)
+                        Spacer()
+                    }
+                    Text("부산·경남 장례식장 연계 · 전용 추모 운구 · 단독 개별 화장")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Color(hex: 0xCBD5E1))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(BaldongTheme.accentSlate)
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x334155), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -508,7 +563,8 @@ struct HomeView: View {
             }
             .padding(.top, 4)
 
-            ForEach(store.reviews) { review in
+            // 홈 화면에는 최신 후기 3건만 간결하게 표시 (전체보기로 모든 후기 확인)
+            ForEach(Array(store.reviews.prefix(3))) { review in
                 ReviewCardView(
                     review: review,
                     isAdmin: store.isAdminUser,
@@ -555,9 +611,9 @@ struct HomeView: View {
                     .font(.system(size: 10))
                     .foregroundColor(.gray)
             }
-            Text("Copyright © Baljaguk Corp. All rights reserved.")
+            Text("Copyright © 2026 (주)위드파우 발자국동행. All rights reserved.")
                 .font(.system(size: 9))
-                .foregroundColor(.gray.opacity(0.75))
+                .foregroundColor(BaldongTheme.textSecondary)
         }
         .padding(12)
         .background(BaldongTheme.softSlateBg)

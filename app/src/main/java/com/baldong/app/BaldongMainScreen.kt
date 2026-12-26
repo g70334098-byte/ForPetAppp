@@ -604,9 +604,6 @@ fun BaldongMainScreen(
                     IconButton(onClick = { showNotificationCenter = true }) {
                         Text("🔔", fontSize = 16.sp)
                     }
-                    TextButton(onClick = onLogout) {
-                        Text("로그아웃", color = Color.Red, fontSize = 13.sp)
-                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Color(0xFFEFE5D5)
@@ -751,8 +748,8 @@ fun BaldongMainScreen(
                 }
             }
 
-            // 🚨 운행/이송 중 실시간 가드 직통 긴급 통화 배너 (#10 동적 담당 가드 연락처 매칭)
-            if (activeOrder != null) {
+            // 🚨 운행/이송 중 실시간 가드 직통 긴급 통화 배너 (예약 내역 탭에서는 카드 내 가드 프로필에 직통 버튼이 있으므로 중복 노출 방지)
+            if (activeOrder != null && selectedTab != 1) {
                 val assignedGuardProfile = remember(activeOrder.assignedGuardName, activeOrder.vehicleInfo) {
                     AuthSecurityHelper.resolveGuardForBooking(activeOrder.assignedGuardName, activeOrder.vehicleInfo)
                 }
@@ -834,16 +831,6 @@ fun BaldongMainScreen(
                         }
                     }
                 }
-            }
-
-            // ⚡ #4/#5/#8 예약 탭 상단 빠른 실행 허브 (배차 전 예약 수정 · 펫보험 원클릭 묶음 · 1:1 안심톡)
-            if (selectedTab == 1 && bookingList.isNotEmpty()) {
-                BookingQuickActionsBar(
-                    bookingList = bookingList,
-                    unreadChatCountByOrder = unreadChatCountByOrder,
-                    onEditBooking = { editingBooking = it },
-                    onOpenChat = { openOrderChat(it) }
-                )
             }
 
             Box(
@@ -1101,6 +1088,7 @@ fun BaldongMainScreen(
                             syncAddressFields = true
                         )
                     },
+                    onLogout = onLogout,
                     onDeleteAccount = onLogout
                 )
             }

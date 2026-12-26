@@ -328,51 +328,137 @@ fun HomeScreenContent(
             }
         }
 
-        // 3. 핵심 서비스 카드 2종 (병원 진료 동행 / 장례식장 연계)
+        // 3. 핵심 서비스 히어로 카드 (병원 진료 동행 풀와이드) + 장례식장 오픈 예정 슬림 안내
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(260.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                DetailedServiceCard(
-                    modifier = Modifier.weight(1f),
-                    badgeText = "🏥 케어 서비스",
-                    title = "병원 진료 동행",
-                    carModelText = "",
-                    features = listOf(
-                        "• 병원 예약자 1:1 안심 케어",
-                        "• 펫 전용 안심 시트탑재",
-                        "• 실시간 바디캠 라이브 연동",
-                        "• 수의사 정밀 진료 리포트"
-                    ),
-                    buttonText = "예약하기 ➔",
-                    cardBgColor = Color(0xFF0D9488),
-                    badgeBgColor = Color(0xFF14B8A6).copy(alpha = 0.45f),
-                    buttonTextColor = Color(0xFF0F766E),
-                    onButtonClick = { showBookingNoticeDialog = true }
-                )
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showBookingNoticeDialog = true },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0D9488)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Color(0xFF14B8A6).copy(alpha = 0.45f)
+                            ) {
+                                Text(
+                                    "🏥 대표 케어 서비스",
+                                    fontSize = 10.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                            Text(
+                                "부산·양산 1:1 전담 동행",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                        }
 
-                DetailedServiceCard(
-                    modifier = Modifier.weight(1f),
-                    badgeText = "⏳ 오픈 준비 중",
-                    title = "반려동물 장례식장 패키지",
-                    carModelText = "",
-                    features = listOf(
-                        "• 부산 전 지역/경남 장례식장 연계",
-                        "• 안심 전용 추모 운구 차량",
-                        "• 단독 개별 화장 & 스톤 연계"
-                    ),
-                    buttonText = "⏳ 오픈 예정",
-                    cardBgColor = Color(0xFF475569),
-                    badgeBgColor = Color(0xFF334155),
-                    buttonTextColor = Color(0xFF64748B),
-                    enabled = false,
-                    onButtonClick = {
-                        Toast.makeText(context, "⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.", Toast.LENGTH_SHORT).show()
+                        Text(
+                            "병원 진료 동행",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("• 병원 예약자 1:1 안심 케어", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                Text("• 펫 전용 안심 시트 탑재", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("• 실시간 바디캠 라이브 연동", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                Text("• 수의사 정밀 진료 리포트", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                            }
+                        }
+
+                        Button(
+                            onClick = { showBookingNoticeDialog = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White,
+                                contentColor = Color(0xFF0F766E)
+                            )
+                        ) {
+                            Text("진료 동행 예약하기 ➔", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                        }
                     }
-                )
+                }
+
+                // 장례식장 패키지 오픈 준비 중 슬림 예고 배너
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            Toast.makeText(context, "⏳ 반려동물 장례식장 패키지 서비스는 현재 정식 오픈 준비 중입니다.", Toast.LENGTH_SHORT).show()
+                        },
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF475569),
+                    border = BorderStroke(1.dp, Color(0xFF334155))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text("🕊️ 반려동물 장례식장 패키지", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF334155)) {
+                                    Text(
+                                        "⏳ 오픈 예정",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFE2E8F0),
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                "부산·경남 장례식장 연계 · 전용 추모 운구 · 단독 개별 화장",
+                                fontSize = 10.5.sp,
+                                color = Color(0xFFCBD5E1),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -740,9 +826,10 @@ fun HomeScreenContent(
             }
         }
 
-        // 8. 이용 후기 피드 리스트 (홈 화면에는 최신 후기 수록, 브라운 테두리)
-        items(reviewsList.size) { index ->
-            val review = reviewsList[index]
+        // 8. 이용 후기 피드 미리보기 (홈 화면에는 최신 3건만 간결하게 표시, 전체보기로 모든 후기 확인)
+        val homePreviewReviews = reviewsList.take(3)
+        items(homePreviewReviews.size) { index ->
+            val review = homePreviewReviews[index]
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -886,7 +973,7 @@ fun HomeScreenContent(
                         Text("사업자등록번호: 등록 준비 중", fontSize = 10.sp, color = Color.Gray)
                         Text("고객센터: 010-3786-5394", fontSize = 10.sp, color = Color.Gray)
                     }
-                    Text("Copyright © Baljaguk Corp. All rights reserved.", fontSize = 9.sp, color = Color.LightGray)
+                    Text("Copyright © 2026 (주)위드파우 발자국동행. All rights reserved.", fontSize = 9.sp, color = Color(0xFF64748B))
                 }
             }
         }

@@ -179,7 +179,7 @@ fun BookingHistoryScreen(
                             Text("📅", fontSize = 48.sp)
                             Text("진행 중인 예약 내역이 없습니다.", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
                             Text(
-                                "홈 화면에서 '병원 진료 동행' 또는 '야간 응급 출동'을 신청하시면 이곳에서 픽업 드라이버 정보와 실시간 이동 위치를 확인하실 수 있습니다.",
+                                "홈 화면에서 '병원 진료 동행' 또는 '긴급출동'을 신청하시면 이곳에서 담당 가드 정보와 실시간 이동 위치를 확인하실 수 있습니다.",
                                 fontSize = 12.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center,
@@ -336,7 +336,7 @@ fun BookingHistoryScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                                         ) {
-                                            Text("📹 바디캠 영상", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                            Text("📹 바디캠", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
                                         }
 
                                         OutlinedButton(
@@ -345,7 +345,17 @@ fun BookingHistoryScreen(
                                             shape = RoundedCornerShape(8.dp),
                                             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
                                         ) {
-                                            Text("💬 가드 안심 톡", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                            Text("💬 안심톡", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
+                                        }
+
+                                        OutlinedButton(
+                                            onClick = { ReportShareHelper.shareFamilyLiveTrackingLink(context, booking) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, Color(0xFF0F766E)),
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+                                        ) {
+                                            Text("👨‍👩‍👧‍👦 가족공유", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E), maxLines = 1)
                                         }
                                     }
 
@@ -456,32 +466,6 @@ fun BookingHistoryScreen(
                                             extraFeePaymentBooking = target
                                         }
                                     )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Button(
-                                            onClick = {
-                                                ReportShareHelper.shareFamilyLiveTrackingLink(context, booking)
-                                            },
-                                            modifier = Modifier.weight(1.3f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("👨‍👩‍👧‍👦 가족 위치 링크 공유", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onOneSecondRebook(booking) },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, Color(0xFFD97706)),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("⚡ 1초 재예약", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706), maxLines = 1)
-                                        }
-                                    }
                                 }
 
                                 val isCancellable = com.baldong.app.domain.BookingPricingEngine.isFreeCancellationAllowed(
@@ -733,27 +717,6 @@ fun BookingHistoryScreen(
                                     }
                                 }
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = { showChatForBooking = booking },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp)
-                                    ) {
-                                        Text("💬 1:1 안심톡", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    }
-                                    Button(
-                                        onClick = { showAlbumForBooking = booking },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669))
-                                    ) {
-                                        Text("📸 동행 앨범/공유", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                    }
-                                }
-
                                 Button(
                                     onClick = { selectedReportBooking = booking },
                                     modifier = Modifier.fillMaxWidth(),
@@ -761,6 +724,38 @@ fun BookingHistoryScreen(
                                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                                 ) {
                                     Text("📄 수의사 진료 리포트 보기", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { showChatForBooking = booking },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("💬 안심톡", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { showAlbumForBooking = booking },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF059669)),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("📸 앨범", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF059669), maxLines = 1)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { ReportShareHelper.sharePetInsuranceBundle(context, booking) },
+                                        modifier = Modifier.weight(1.2f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, Color(0xFF047857)),
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                    ) {
+                                        Text("🧾 보험서류", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF047857), maxLines = 1)
+                                    }
                                 }
 
                                 Row(

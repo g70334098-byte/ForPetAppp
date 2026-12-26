@@ -498,17 +498,22 @@ struct OrdersView: View {
 
                 CareCarClimateAndCountdownBanner(order: order)
 
-                // ✅ Android 2열 아웃라인 버튼: 바디캠 영상 / 가드 안심 톡
-                HStack(spacing: 8) {
-                    outlinedActionBtn("📹 바디캠 영상", border: BaldongTheme.accentSky, fg: BaldongTheme.accentSkyDark) {
+                // ✅ 핵심 실시간 3열 아웃라인 버튼: 바디캠 / 안심톡 / 가족공유 (Android 1:1)
+                HStack(spacing: 6) {
+                    outlinedActionBtn("📹 바디캠", border: BaldongTheme.accentSky, fg: BaldongTheme.accentSkyDark) {
                         bodycamOrder = order
                     }
-                    outlinedActionBtn("💬 가드 안심 톡", border: BaldongTheme.accentGreen, fg: BaldongTheme.accentGreenDark) {
+                    outlinedActionBtn("💬 안심톡", border: BaldongTheme.accentGreen, fg: BaldongTheme.accentGreenDark) {
                         chatOrder = order
+                    }
+                    outlinedActionBtn("👨‍👩‍👧‍👦 가족공유", border: BaldongTheme.accentTealDark, fg: BaldongTheme.accentTealDark) {
+                        let link = order.familyTrackingURLString
+                        UIPasteboard.general.string = link
+                        sharePayload = ShareSheetPayload(items: ["🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"])
                     }
                 }
 
-                // ✅ 동행 상세 다이얼로그 3종 (Android 1:1)
+                // ✅ 동행 상세 다이얼로그 3종
                 HStack(spacing: 6) {
                     miniActionBtn("📍 타임라인", bg: BaldongTheme.softSkyBg, fg: BaldongTheme.accentSkyDark) {
                         timelineOrder = order
@@ -533,43 +538,6 @@ struct OrdersView: View {
                         .foregroundColor(Color(hex: 0x3730A3))
                         .cornerRadius(10)
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0x4338CA), lineWidth: 1))
-                }
-
-                // ✅ Android 2열: 가족 위치 링크 공유 (Teal #0F766E) + 1초 재예약 (Amber Outline)
-                HStack(spacing: 8) {
-                    Button {
-                        let link = order.familyTrackingURLString
-                        UIPasteboard.general.string = link
-                        sharePayload = ShareSheetPayload(items: ["🐾 [발자국동행 실시간 안심 위치 공유]\n\(order.petName) · \(order.hospitalName)\n실시간 이동 현황 확인: \(link)"])
-                    } label: {
-                        Text("👨‍👩‍👧‍👦 가족 위치 링크 공유")
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(BaldongTheme.accentTealDark)
-                            .foregroundColor(.white)
-                            .cornerRadius(10)
-                    }
-
-                    Button {
-                        let prefill = QuickBookingPrefill(
-                            hospitalName: order.hospitalName,
-                            pickupAddress: order.pickupAddress,
-                            symptomNote: order.symptomNote,
-                            trim: ServiceTrim.from(raw: order.serviceTrim),
-                            bannerMessage: "⚡ [1초 재예약] 이전 병원·주소·증상이 자동 입력되었습니다."
-                        )
-                        store.openBooking(trim: prefill.trim, prefill: prefill)
-                    } label: {
-                        Text("⚡ 1초 재예약")
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 10)
-                            .background(BaldongTheme.softAmberBg)
-                            .foregroundColor(BaldongTheme.accentAmberDark)
-                            .cornerRadius(10)
-                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.accentAmber, lineWidth: 1))
-                    }
                 }
 
                 // ✅ Android 레드 무료 취소/변경 박스

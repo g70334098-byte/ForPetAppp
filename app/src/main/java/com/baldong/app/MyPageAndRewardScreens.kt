@@ -138,19 +138,28 @@ fun MyPageScreen(
     userProfileImage: String? = null,
     onUpdateCard: (String?) -> Unit = {},
     onUpdateProfile: (String, String, String, String, String?) -> Unit = { _, _, _, _, _ -> },
+    onLogout: () -> Unit = {},
     onDeleteAccount: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentUserId = remember { PersistentStorageManager.loadUserId(context) }
     val currentUserEmail = remember { PersistentStorageManager.loadUserEmail(context) }
     var showPointHistoryDialog by remember { mutableStateOf(false) }
+    var showCouponDialog by remember { mutableStateOf(false) }
     var showEventDialog by remember { mutableStateOf(false) }
     var showMyPageReviewWriteDialog by remember { mutableStateOf(false) }
+    var showLogoutConfirmDialog by remember { mutableStateOf(false) }
     var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var pointLogRefreshKey by remember { mutableIntStateOf(0) }
 
     val pointLogs = remember(currentUserId, userPoints, pointLogRefreshKey, showPointHistoryDialog, showEventDialog) {
         PersistentStorageManager.loadPointLogs(context, currentUserId)
+    }
+    val couponList = remember(showCouponDialog, showEventDialog) {
+        PersistentStorageManager.loadCouponList(context)
+    }
+    val availableCoupons = remember(couponList) {
+        couponList.filter { !it.isUsed }
     }
 
     // State for Nickname, Owner Real Name, Phone Number & Address (Bound to user profile)
@@ -191,14 +200,17 @@ fun MyPageScreen(
     var showAddressSearchDialog by remember { mutableStateOf(false) }
     val detailAddressFocusRequester = remember { FocusRequester() }
 
+    var isEditingProfile by remember {
+        mutableStateOf(userPhone.isBlank() || userAddress.isBlank())
+    }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 0-2. 🔒 암호화 보안 안내 카드는 마이페이지 최하단(사업자 정보 위)으로 이동됨
-        // 1. 닉네임, 보호자 실명 및 휴대폰번호 설정
+        // 1. 내 프로필 요약 + 접기/펼치기 회원 정보 수정 카드
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -212,118 +224,200 @@ fun MyPageScreen(
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("👤 프로필 및 회원 정보 설정", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-
-                    OutlinedTextField(
-                        value = ownerRealNameState,
-                        onValueChange = {
-                            ownerRealNameState = it
-                            nickname = it
-                        },
-                        label = { Text("보호자 실명") },
-                        placeholder = { Text("예: 홍길동") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    OutlinedTextField(
-                        value = userPhoneState,
-                        onValueChange = { userPhoneState = it },
-                        label = { Text("보호자 휴대폰 번호") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Column(
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Text(
-                                "📍 보호자 자택 주소 (도로명)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF334155)
-                            )
-                            Button(
-                                onClick = { showAddressSearchDialog = true },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                modifier = Modifier.height(34.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = Color(0xFFE0F2FE),
+                                modifier = Modifier.size(44.dp)
                             ) {
-                                Text("🔍 우편번호 · 주소 검색", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text("👤", fontSize = 20.sp)
+                                }
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = ownerRealNameState.ifBlank { "보호자님" },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 16.sp,
+                                    color = Color(0xFF0F172A),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = userPhoneState.ifBlank { "연락처 미등록" },
+                                    fontSize = 12.sp,
+                                    color = Color(0xFF475569),
+                                    maxLines = 1
+                                )
                             }
                         }
 
-                        OutlinedTextField(
-                            value = addressState,
-                            onValueChange = { addressState = it },
-                            placeholder = { Text("위 [주소 검색] 버튼으로 도로명 주소를 검색해 주세요", fontSize = 12.sp) },
-                            maxLines = 2,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        OutlinedButton(
+                            onClick = { isEditingProfile = !isEditingProfile },
+                            shape = RoundedCornerShape(20.dp),
+                            border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.height(34.dp)
+                        ) {
+                            Text(
+                                text = if (isEditingProfile) "접기 ▲" else "✏️ 정보 수정",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0284C7)
+                            )
+                        }
                     }
 
-                    OutlinedTextField(
-                        value = detailAddressState,
-                        onValueChange = { detailAddressState = it },
-                        label = { Text("🏢 자택 상세 주소 (동/호수)") },
-                        placeholder = { Text("예: 101동 1502호") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(detailAddressFocusRequester)
-                    )
-
-                    Row(
+                    // 요약 주소 줄 (접혀 있을 때도 한눈에 확인)
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFF8FAFC),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                     ) {
-                        Button(
-                            onClick = {
-                                val cleanRealName = ownerRealNameState.trim().ifBlank { nickname.trim() }
-                                val cleanPhone = userPhoneState.trim()
-                                val cleanAddress = addressState.trim()
-                                val cleanDetail = detailAddressState.trim()
-                                ownerRealNameState = cleanRealName
-                                nickname = cleanRealName
-                                userPhoneState = cleanPhone
-                                addressState = cleanAddress
-                                detailAddressState = cleanDetail
-
-                                PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
-                                PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetail, PersistentStorageManager.loadRegisteredCard(context))
-                                val existingPetName = PersistentStorageManager.loadPetName(context, "")
-                                if (existingPetName.isNotBlank()) {
-                                    PersistentStorageManager.savePetProfile(
-                                        context = context,
-                                        imageUriStr = PersistentStorageManager.loadPetImageUri(context),
-                                        species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
-                                        name = existingPetName,
-                                        owner = cleanRealName,
-                                        type = PersistentStorageManager.loadPetType(context, ""),
-                                        gender = PersistentStorageManager.loadPetGender(context, "남아"),
-                                        neutered = PersistentStorageManager.loadPetNeutered(context, true),
-                                        weight = PersistentStorageManager.loadPetWeight(context, ""),
-                                        hospital = PersistentStorageManager.loadPetHospital(context, ""),
-                                        symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
-                                        birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
-                                    )
-                                }
-                                onUpdateProfile(cleanRealName, cleanPhone, cleanAddress, cleanDetail, profileImageState)
-                                Toast.makeText(context, "💾 보호자 실명 및 도로명 주소가 앱과 클라우드(관리자 DB)에 저장되었습니다!", Toast.LENGTH_LONG).show()
-                            },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                        val fullAddressSummary = listOf(addressState.trim(), detailAddressState.trim())
+                            .filter { it.isNotBlank() }
+                            .joinToString(" ")
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("프로필 정보 변경 저장", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("📍", fontSize = 13.sp)
+                            Text(
+                                text = fullAddressSummary.ifBlank { "자택 주소를 등록하면 예약 시 자동 입력됩니다." },
+                                fontSize = 12.sp,
+                                color = if (fullAddressSummary.isNotBlank()) Color(0xFF334155) else Color(0xFF94A3B8),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (isEditingProfile) {
+                        HorizontalDivider(color = Color(0xFFE2E8F0))
+
+                        OutlinedTextField(
+                            value = ownerRealNameState,
+                            onValueChange = {
+                                ownerRealNameState = it
+                                nickname = it
+                            },
+                            label = { Text("보호자 실명") },
+                            placeholder = { Text("예: 홍길동") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        OutlinedTextField(
+                            value = userPhoneState,
+                            onValueChange = { userPhoneState = it },
+                            label = { Text("보호자 휴대폰 번호") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "📍 보호자 자택 주소 (도로명)",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF334155)
+                                )
+                                Button(
+                                    onClick = { showAddressSearchDialog = true },
+                                    shape = RoundedCornerShape(8.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text("🔍 우편번호 · 주소 검색", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = addressState,
+                                onValueChange = { addressState = it },
+                                placeholder = { Text("위 [주소 검색] 버튼으로 도로명 주소를 검색해 주세요", fontSize = 12.sp) },
+                                maxLines = 2,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = detailAddressState,
+                            onValueChange = { detailAddressState = it },
+                            label = { Text("🏢 자택 상세 주소 (동/호수)") },
+                            placeholder = { Text("예: 101동 1502호") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(detailAddressFocusRequester)
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = {
+                                    val cleanRealName = ownerRealNameState.trim().ifBlank { nickname.trim() }
+                                    val cleanPhone = userPhoneState.trim()
+                                    val cleanAddress = addressState.trim()
+                                    val cleanDetail = detailAddressState.trim()
+                                    ownerRealNameState = cleanRealName
+                                    nickname = cleanRealName
+                                    userPhoneState = cleanPhone
+                                    addressState = cleanAddress
+                                    detailAddressState = cleanDetail
+
+                                    PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
+                                    PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetail, PersistentStorageManager.loadRegisteredCard(context))
+                                    val existingPetName = PersistentStorageManager.loadPetName(context, "")
+                                    if (existingPetName.isNotBlank()) {
+                                        PersistentStorageManager.savePetProfile(
+                                            context = context,
+                                            imageUriStr = PersistentStorageManager.loadPetImageUri(context),
+                                            species = PersistentStorageManager.loadPetSpecies(context, "강아지"),
+                                            name = existingPetName,
+                                            owner = cleanRealName,
+                                            type = PersistentStorageManager.loadPetType(context, ""),
+                                            gender = PersistentStorageManager.loadPetGender(context, "남아"),
+                                            neutered = PersistentStorageManager.loadPetNeutered(context, true),
+                                            weight = PersistentStorageManager.loadPetWeight(context, ""),
+                                            hospital = PersistentStorageManager.loadPetHospital(context, ""),
+                                            symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
+                                            birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
+                                        )
+                                    }
+                                    onUpdateProfile(cleanRealName, cleanPhone, cleanAddress, cleanDetail, profileImageState)
+                                    isEditingProfile = false
+                                    Toast.makeText(context, "💾 보호자 프로필 및 주소가 안전하게 저장되었습니다.", Toast.LENGTH_SHORT).show()
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                            ) {
+                                Text("프로필 정보 변경 저장", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
@@ -391,7 +485,7 @@ fun MyPageScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            "💰 내 계정 적립 포인트",
+                            "💰 내 포인트 · 보유 쿠폰",
                             fontWeight = FontWeight.Bold,
                             fontSize = 16.sp,
                             color = Color(0xFF0F172A),
@@ -461,6 +555,50 @@ fun MyPageScreen(
                                     modifier = Modifier.padding(bottom = 2.dp),
                                     maxLines = 1,
                                     softWrap = false
+                                )
+                            }
+                        }
+                    }
+
+                    // 🎟️ 보유 할인 쿠폰 요약 배너 (터치 시 쿠폰함 팝업)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCouponDialog = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFEEF2FF),
+                        border = BorderStroke(1.dp, Color(0xFFC7D2FE))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "🎟️ 보유 할인 쿠폰",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF3730A3)
+                                )
+                                Text(
+                                    if (availableCoupons.isNotEmpty()) "예약 시 터치 한 번으로 즉시 할인 적용" else "현재 사용 가능한 쿠폰이 없습니다",
+                                    fontSize = 10.5.sp,
+                                    color = Color(0xFF4F46E5)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF4F46E5)
+                            ) {
+                                Text(
+                                    "${availableCoupons.size}장 보기 ➔",
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
                                 )
                             }
                         }
@@ -685,6 +823,19 @@ fun MyPageScreen(
                     HorizontalDivider()
 
                     TextButton(
+                        onClick = { showLogoutConfirmDialog = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("🚪 로그아웃", color = Color(0xFF475569), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("➔", color = Color.Gray, fontSize = 13.sp)
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    TextButton(
                         onClick = { showDeleteAccountDialog = true },
                         modifier = Modifier.fillMaxWidth(),
                         contentPadding = PaddingValues(0.dp)
@@ -714,7 +865,7 @@ fun MyPageScreen(
                     Text("🔒", fontSize = 24.sp)
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text("AES-256 금융급 데이터베이스 암호화 적용 중", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF15803D))
-                        Text("보호자님의 자택 주소 및 결제 카드는 암호화 보관되며, 도어락 비번 등 민감 정보는 이송 완료 시 자동 100% 영구 파기됩니다.", fontSize = 10.sp, color = Color(0xFF166534), lineHeight = 14.sp)
+                        Text("보호자 개인정보 및 자택 도어락 출입 정보는 시한부 암호화 처리되며 이송 완료 즉시 시스템에서 영구 파기됩니다.", fontSize = 10.sp, color = Color(0xFF166534), lineHeight = 14.sp)
                     }
                 }
             }
@@ -785,6 +936,109 @@ fun MyPageScreen(
                 }
             }
         }
+    }
+
+    // 🎟️ 보유 쿠폰함 팝업 다이얼로그
+    if (showCouponDialog) {
+        AlertDialog(
+            onDismissRequest = { showCouponDialog = false },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("🎟️", fontSize = 18.sp)
+                    Text("내 보유 쿠폰함 (${availableCoupons.size}장 사용 가능)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+            },
+            text = {
+                if (couponList.isEmpty()) {
+                    Text("현재 보유 중인 쿠폰이 없습니다.", fontSize = 13.sp, color = Color.Gray)
+                } else {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
+                        couponList.forEach { c ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (c.isUsed) Color(0xFFF1F5F9) else Color(0xFFEEF2FF),
+                                border = BorderStroke(1.dp, if (c.isUsed) Color(0xFFCBD5E1) else Color(0xFFA5B4FC))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(c.discountAmount)}원 할인",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 15.sp,
+                                            color = if (c.isUsed) Color(0xFF94A3B8) else Color(0xFF4338CA)
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (c.isUsed) Color(0xFFE2E8F0) else Color(0xFFDCFCE7)
+                                        ) {
+                                            Text(
+                                                text = if (c.isUsed) "사용 완료" else "사용 가능",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (c.isUsed) Color(0xFF64748B) else Color(0xFF15803D),
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(c.title, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                    if (c.validUntil.isNotBlank()) {
+                                        Text(
+                                            "유효기간: ~${c.validUntil} · 최소 주문 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(c.minOrderAmount)}원",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF64748B)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showCouponDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                ) {
+                    Text("확인", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
+    }
+
+    // 🚪 로그아웃 확인 다이얼로그
+    if (showLogoutConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutConfirmDialog = false },
+            title = { Text("로그아웃", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = { Text("발자국동행 계정에서 로그아웃하시겠습니까?", fontSize = 13.5.sp, color = Color(0xFF334155)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLogoutConfirmDialog = false
+                        onLogout()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("로그아웃", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutConfirmDialog = false }) {
+                    Text("취소")
+                }
+            }
+        )
     }
 
     // 📮 보호자 자택 우편번호 · 도로명 주소 검색 다이얼로그 (카카오 우편번호 서비스)

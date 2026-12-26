@@ -1651,10 +1651,41 @@ fun MyPetDetailScreen(
     val hospitalList = remember { PersistentStorageManager.loadHospitalList(context) }
 
     var showAddPetModal by remember { mutableStateOf(false) }
+    var showDeletePetConfirmDialog by remember { mutableStateOf(false) }
     var newPetNameInput by remember { mutableStateOf("") }
     var newPetSpeciesInput by remember { mutableStateOf("강아지") }
 
     var isSaved by remember { mutableStateOf(false) }
+
+    val petPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            val encoded = FirebaseSyncManager.encodeImageUriToDataUrl(context, uri.toString())
+            val finalUriStr = encoded ?: uri.toString()
+            val finalUri = try { finalUriStr.toUri() } catch (_: Exception) { uri }
+            petImageUri = finalUri
+            if (selectedPetIndex in petProfileList.indices) {
+                val updated = petProfileList[selectedPetIndex].copy(imageUriStr = finalUriStr)
+                petProfileList[selectedPetIndex] = updated
+                PersistentStorageManager.saveMultiPetList(context, petProfileList)
+            }
+            onSavePetProfile(
+                finalUri,
+                petSpecies,
+                petName.trim(),
+                ownerRealName,
+                petType.trim(),
+                selectedGender,
+                isNeutered,
+                petWeight.trim(),
+                petHospital.trim(),
+                petSymptoms.trim(),
+                selectedBirthMillis
+            )
+            Toast.makeText(context, "📸 반려동물 프로필 사진이 저장되었습니다.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val bMillis = selectedBirthMillis
     val (birthDateText, ageText) = if (bMillis != null) {
@@ -1702,46 +1733,7 @@ fun MyPetDetailScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (petProfileList.size > 1) {
                                 TextButton(
-                                    onClick = {
-                                        if (selectedPetIndex < petProfileList.size) {
-                                            val removedName = petProfileList[selectedPetIndex].name
-                                            petProfileList.removeAt(selectedPetIndex)
-                                            if (selectedPetIndex >= petProfileList.size) {
-                                                selectedPetIndex = (petProfileList.size - 1).coerceAtLeast(0)
-                                            }
-                                            if (petProfileList.isNotEmpty()) {
-                                                val nextPet = petProfileList[selectedPetIndex]
-                                                val nextUri = nextPet.imageUriStr?.let { try { it.toUri() } catch(_: Exception) { null } }
-                                                petName = nextPet.name
-                                                petSpecies = nextPet.species
-                                                petType = nextPet.type
-                                                petWeight = nextPet.weight
-                                                selectedGender = nextPet.gender
-                                                isNeutered = nextPet.neutered
-                                                petHospital = nextPet.hospital
-                                                petSymptoms = nextPet.symptoms
-                                                selectedBirthMillis = nextPet.birthMillis
-                                                ownerRealName = nextPet.ownerRealName.ifBlank { savedOwnerRealName }
-                                                petImageUri = nextUri
-                                                PersistentStorageManager.saveActivePetId(context, nextPet.id)
-                                                onSavePetProfile(
-                                                    nextUri,
-                                                    nextPet.species,
-                                                    nextPet.name,
-                                                    ownerRealName,
-                                                    nextPet.type,
-                                                    nextPet.gender,
-                                                    nextPet.neutered,
-                                                    nextPet.weight,
-                                                    nextPet.hospital,
-                                                    nextPet.symptoms,
-                                                    nextPet.birthMillis
-                                                )
-                                            }
-                                            PersistentStorageManager.saveMultiPetList(context, petProfileList)
-                                            Toast.makeText(context, "🗑️ [${removedName}] 프로필이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
+                                    onClick = { showDeletePetConfirmDialog = true },
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
                                     Text("🗑️ 삭제", fontSize = 11.sp, color = Color.Red, fontWeight = FontWeight.Bold)
@@ -1822,10 +1814,83 @@ fun MyPetDetailScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("🐾 내 반려동물 상세 프로필", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                    Text("진료 동행 및 응급 출동 시 의료진에게 전달될 정보입니다.", fontSize = 11.sp, color = Color.Gray)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val petPhotoBitmap = com.baldong.app.util.rememberCloudImageBitmap(petImageUri?.toString())
+                        Surface(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clickable { petPhotoPickerLauncher.launch("image/*") },
+                            shape = CircleShape,
+                            color = Color(0xFFFEF3C7),
+                            border = BorderStroke(
+                                width = if (petPhotoBitmap != null) 2.dp else 1.5.dp,
+                                color = if (petPhotoBitmap != null) Color(0xFF0284C7) else Color(0xFFB08968)
+                            )
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                if (petPhotoBitmap != null) {
+                                    Image(
+                                        bitmap = petPhotoBitmap.asImageBitmap(),
+                                        contentDescription = "반려동물 프로필 사진",
+                                        modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                } else {
+                                    Text(if (petSpecies == "고양이") "🐱" else "🐶", fontSize = 28.sp)
+                                }
+                            }
+                        }
 
-                    Spacer(modifier = Modifier.height(2.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text("🐾 내 반려동물 상세 프로필", fontSize = 15.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text("진료 동행 시 의료진에게 전달되는 정보입니다.", fontSize = 11.sp, color = Color.Gray)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { petPhotoPickerLauncher.launch("image/*") },
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                    modifier = Modifier.height(30.dp)
+                                ) {
+                                    Text(
+                                        if (petImageUri == null) "📷 프로필 사진 등록" else "📷 사진 변경",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0284C7)
+                                    )
+                                }
+                                if (petImageUri != null) {
+                                    TextButton(
+                                        onClick = {
+                                            petImageUri = null
+                                            if (selectedPetIndex in petProfileList.indices) {
+                                                petProfileList[selectedPetIndex] = petProfileList[selectedPetIndex].copy(imageUriStr = null)
+                                                PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                                            }
+                                            onSavePetProfile(
+                                                null, petSpecies, petName.trim(), ownerRealName, petType.trim(),
+                                                selectedGender, isNeutered, petWeight.trim(), petHospital.trim(), petSymptoms.trim(), selectedBirthMillis
+                                            )
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(30.dp)
+                                    ) {
+                                        Text("삭제", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     Column {
                         Text("반려동물 구분", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
@@ -2087,7 +2152,7 @@ fun MyPetDetailScreen(
                                 PersistentStorageManager.saveActivePetId(context, createdPet.id)
                             }
                             onSavePetProfile(petImageUri, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
-                            Toast.makeText(context, "💾 반려동물('$trimmedName') 프로필 데이터가 상단 탭 및 디스크 파일에 영구 저장되었습니다!", Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, "🐾 [$trimmedName] 프로필이 저장되었습니다.", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2100,6 +2165,70 @@ fun MyPetDetailScreen(
                 }
             }
         }
+    }
+
+    if (showDeletePetConfirmDialog) {
+        val targetName = petProfileList.getOrNull(selectedPetIndex)?.name?.ifBlank { "반려동물" } ?: "반려동물"
+        AlertDialog(
+            onDismissRequest = { showDeletePetConfirmDialog = false },
+            title = { Text("반려동물 프로필 삭제", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Text("[$targetName] 프로필을 삭제하시겠습니까?", fontSize = 13.5.sp, color = Color(0xFF334155))
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeletePetConfirmDialog = false
+                        if (selectedPetIndex < petProfileList.size) {
+                            val removedName = petProfileList[selectedPetIndex].name
+                            petProfileList.removeAt(selectedPetIndex)
+                            if (selectedPetIndex >= petProfileList.size) {
+                                selectedPetIndex = (petProfileList.size - 1).coerceAtLeast(0)
+                            }
+                            if (petProfileList.isNotEmpty()) {
+                                val nextPet = petProfileList[selectedPetIndex]
+                                val nextUri = nextPet.imageUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
+                                petName = nextPet.name
+                                petSpecies = nextPet.species
+                                petType = nextPet.type
+                                petWeight = nextPet.weight
+                                selectedGender = nextPet.gender
+                                isNeutered = nextPet.neutered
+                                petHospital = nextPet.hospital
+                                petSymptoms = nextPet.symptoms
+                                selectedBirthMillis = nextPet.birthMillis
+                                ownerRealName = nextPet.ownerRealName.ifBlank { savedOwnerRealName }
+                                petImageUri = nextUri
+                                PersistentStorageManager.saveActivePetId(context, nextPet.id)
+                                onSavePetProfile(
+                                    nextUri,
+                                    nextPet.species,
+                                    nextPet.name,
+                                    ownerRealName,
+                                    nextPet.type,
+                                    nextPet.gender,
+                                    nextPet.neutered,
+                                    nextPet.weight,
+                                    nextPet.hospital,
+                                    nextPet.symptoms,
+                                    nextPet.birthMillis
+                                )
+                            }
+                            PersistentStorageManager.saveMultiPetList(context, petProfileList)
+                            Toast.makeText(context, "🗑️ [$removedName] 프로필이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626))
+                ) {
+                    Text("삭제", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeletePetConfirmDialog = false }) {
+                    Text("취소")
+                }
+            }
+        )
     }
 
 
