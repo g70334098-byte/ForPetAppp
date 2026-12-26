@@ -75,7 +75,7 @@ struct TimelineProgressSheet: View {
     private let steps: [StepInfo] = [
         StepInfo(id: 0, icon: "📝", title: "예약 접수 완료", detail: "보호자님의 동행 예약이 안전하게 등록되었습니다."),
         StepInfo(id: 1, icon: "🛡️", title: "전담 가드 배차 확정", detail: "반려동물 전문 케어 가드와 전용 케어카가 배정되었습니다."),
-        StepInfo(id: 2, icon: "🚐", title: "자택 픽업 및 병원 이동", detail: "안전 하네스·카시트 체결 후 병원으로 이동합니다."),
+        StepInfo(id: 2, icon: "🚐", title: "자택 픽업 및 병원 이동", detail: "안전 하네스·이동장 결속 후 병원으로 이동합니다."),
         StepInfo(id: 3, icon: "🏥", title: "병원 도착 · 수의사 진료", detail: "가드가 진료를 대리 동행하며 수의사 소견을 기록합니다."),
         StepInfo(id: 4, icon: "🏠", title: "진료 완료 · 안전 귀가", detail: "처방약과 영수증을 챙겨 보호자님 댁으로 이동합니다."),
         StepInfo(id: 5, icon: "✅", title: "동행 케어 완료", detail: "안전 인계 및 디지털 진료 리포트 발송이 완료되었습니다.")

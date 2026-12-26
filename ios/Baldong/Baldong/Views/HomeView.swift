@@ -104,10 +104,11 @@ struct HomeView: View {
                     .background(BaldongTheme.accentRed)
                     .cornerRadius(4)
 
-                Text("📢 발자국동행 운영시간 안내 (연중무휴 09:00~19:00 / 긴급출동 운영시간 내 지원)")
+                Text("📢 연중무휴 09:00~19:00 운영 · 긴급출동 지원")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(BaldongTheme.accentRedDark)
                     .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Spacer(minLength: 4)
 
@@ -153,14 +154,27 @@ struct HomeView: View {
                             store.selectActivePet(pet)
                             store.showToast("🐾 대표 반려동물이 [\(pet.name)] (으)로 변경되었습니다.")
                         }) {
-                            HStack(spacing: 4) {
-                                Text(pet.emoji).font(.system(size: 13))
+                            HStack(spacing: 6) {
+                                if !pet.photoDataUri.isEmpty {
+                                    BaldongCloudImageView(uri: pet.photoDataUri, contentMode: .fill, cornerRadius: 10)
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(Circle())
+                                        .overlay(
+                                            Circle().stroke(
+                                                isSelected ? Color.white.opacity(0.9) : BaldongTheme.warmBrown.opacity(0.6),
+                                                lineWidth: 1
+                                            )
+                                        )
+                                } else {
+                                    Text(pet.emoji).font(.system(size: 13))
+                                }
                                 Text("\(pet.name) (\(pet.type.isEmpty ? pet.species : pet.type))")
                                     .font(.system(size: 11.5, weight: isSelected ? .bold : .medium))
                                     .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
                             }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 6)
+                            .padding(.leading, 7)
+                            .padding(.trailing, 11)
+                            .padding(.vertical, 5)
                             .background(isSelected ? BaldongTheme.accentSky : Color.white)
                             .cornerRadius(20)
                             .overlay(

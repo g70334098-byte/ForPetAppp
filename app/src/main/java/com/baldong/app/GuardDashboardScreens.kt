@@ -2160,7 +2160,7 @@ fun DriverMainDashboardScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("오늘($todayDateKey) 안전한 펫 이송을 위해 4가지 항목을 확인해 주세요.", fontSize = 12.sp, color = Color(0xFF475569))
                     listOf(
-                        Triple("🧼 전용 카시트·켄넬 소독 완료", checkCarseat) { v: Boolean -> checkCarseat = v },
+                        Triple("🧼 차량 내부·전용 켄넬 소독 완료", checkCarseat) { v: Boolean -> checkCarseat = v },
                         Triple("🔒 안전벨트·이동장 고정 결속 확인", checkHarness) { v: Boolean -> checkHarness = v },
                         Triple("🧻 배변패드·물티슈·응급키트 비치", checkPad) { v: Boolean -> checkPad = v },
                         Triple("🌡️ 차량 실내 적정 온도(22~24°C) 점검", checkTemp) { v: Boolean -> checkTemp = v }
@@ -2309,7 +2309,7 @@ fun DriverMainDashboardScreen(
         )
     }
 
-    // 📸 2단계 카시트 안전 탑승 인증 사진 촬영/첨부 다이얼로그
+    // 📸 2단계 아이 안전 탑승 인증 사진 촬영/첨부 다이얼로그
     selectedOrderForPickupPhoto?.let { order ->
         var pickupUri by remember(order.id) {
             mutableStateOf(order.pickupPhotoUri?.takeIf { it.isNotBlank() }?.let { try { it.toUri() } catch (_: Exception) { null } })
@@ -2344,7 +2344,7 @@ fun DriverMainDashboardScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "'${order.petName}' 아이의 카시트 안전벨트/켄넬 탑승 사진을 등록하면 보호자 안심 타임라인에 즉시 공유됩니다.",
+                        "'${order.petName}' 아이의 안전 하네스·이동장(켄넬) 탑승 사진을 등록하면 보호자 안심 타임라인에 즉시 공유됩니다.",
                         fontSize = 12.sp,
                         color = Color(0xFF475569)
                     )

@@ -1099,7 +1099,7 @@ fun TimelineProgressDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("🍃 플라즈마 음이온 & 헤파필터 가동 중", fontSize = 9.sp, color = Color(0xFF94A3B8))
-                            Text("💺 카시트 벨트 체결 완료 ✓", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
+                            Text("🛡️ 안전 하네스·이동장 고정 완료 ✓", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = Color(0xFF38BDF8))
                         }
                     }
                 }

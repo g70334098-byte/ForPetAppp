@@ -375,8 +375,17 @@ fun HomeScreenContent(
                         ) {
                             Text("필독", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
-                        Text("📢 발자국동행 운영시간 안내 (연중무휴 09:00~19:00 / 긴급출동 운영시간 내 지원)", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF991B1B), maxLines = 1)
+                        Text(
+                            "📢 연중무휴 09:00~19:00 운영 · 긴급출동 지원",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF991B1B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text("더보기 ➔", fontSize = 11.sp, color = Color.Gray)
                 }
             }
@@ -419,29 +428,52 @@ fun HomeScreenContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         petList.forEach { pet ->
-                            val isSelected = pet.id == activePetId
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = if (isSelected) Color(0xFF0284C7) else Color.White,
-                                border = BorderStroke(1.dp, if (isSelected) Color(0xFF0369A1) else Color(0xFFB08968)),
-                                modifier = Modifier.clickable {
-                                    activePetId = pet.id
-                                    PersistentStorageManager.saveActivePetId(context, pet.id)
-                                    Toast.makeText(context, "🐾 대표 반려동물이 [${pet.name}] (으)로 변경되었습니다.", Toast.LENGTH_SHORT).show()
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            key(pet.id) {
+                                val isSelected = pet.id == activePetId
+                                val petThumbBitmap = com.baldong.app.util.rememberCloudImageBitmap(pet.imageUriStr)
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isSelected) Color(0xFF0284C7) else Color.White,
+                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFF0369A1) else Color(0xFFB08968)),
+                                    modifier = Modifier.clickable {
+                                        activePetId = pet.id
+                                        PersistentStorageManager.saveActivePetId(context, pet.id)
+                                        Toast.makeText(context, "🐾 대표 반려동물이 [${pet.name}] (으)로 변경되었습니다.", Toast.LENGTH_SHORT).show()
+                                    }
                                 ) {
-                                    Text(if (pet.species == "고양이") "🐱" else "🐶", fontSize = 13.sp)
-                                    Text(
-                                        text = "${pet.name} (${pet.type})",
-                                        fontSize = 11.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) Color.White else Color(0xFF334155)
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (petThumbBitmap != null) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (isSelected) Color.White.copy(alpha = 0.9f) else Color(0xFFB08968).copy(alpha = 0.6f)
+                                                ),
+                                                modifier = Modifier.size(20.dp)
+                                            ) {
+                                                Image(
+                                                    bitmap = petThumbBitmap.asImageBitmap(),
+                                                    contentDescription = "${pet.name} 프로필 사진",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                )
+                                            }
+                                        } else {
+                                            Text(if (pet.species == "고양이") "🐱" else "🐶", fontSize = 13.sp)
+                                        }
+                                        Text(
+                                            text = "${pet.name} (${pet.type})",
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) Color.White else Color(0xFF334155)
+                                        )
+                                    }
                                 }
                             }
                         }

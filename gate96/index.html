@@ -1154,7 +1154,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.296 (Code 296)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.297 (Code 297)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button type="button" onclick="if(window.openFcmBroadcastModal) window.openFcmBroadcastModal()" style="background:#7c3aed; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">📣 전체 푸시 공지</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
@@ -1361,7 +1361,7 @@
                         <span style="font-size: 20px;">📹</span>
                         <div>
                             <b style="font-size:16px; color:#fff;" id="bodycam-monitor-title">박찬헌 가드 - 안심 바디캠 라이브 실시간 수송 모니터링</b>
-                            <p style="font-size:11px; color:#94a3b8; margin-top:2px;" id="bodycam-monitor-sub">차내 발동 케어카 안심 세이프티 시트 및 아이 이송 상태 실시간 라이브 수신 중</p>
+                            <p style="font-size:11px; color:#94a3b8; margin-top:2px;" id="bodycam-monitor-sub">차내 발동 케어카 안심 이동 환경 및 아이 이송 상태 실시간 라이브 수신 중</p>
                         </div>
                     </div>
                     <span class="badge badge-active" style="font-size:12px; padding:6px 12px;">🔴 LIVE 바디캠 송출 중</span>
@@ -2553,7 +2553,7 @@
             const title = document.getElementById('bodycam-monitor-title');
             if (title) title.innerText = `${guard.name || '전담 가드'} - 안심 바디캠 라이브 실시간 수송 모니터링`;
             const sub = document.getElementById('bodycam-monitor-sub');
-            if (sub) sub.innerText = `차내 발동 케어카 안심 세이프티 시트 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
+            if (sub) sub.innerText = `차내 발동 케어카 안심 이동 환경 및 ${guard.assignedPet || '아이'} 이송 상태 실시간 라이브 수신 중`;
             const overlayCam = document.getElementById('bodycam-overlay-cam');
             if (overlayCam) overlayCam.innerText = `${guard.isBodycamLive ? '🔴' : '⚪'} ${guard.bodycamCam || 'CAM-01 [가드 바디캠]'}`;
             const overlayInfo = document.getElementById('bodycam-overlay-info');
@@ -3665,7 +3665,7 @@
                 if (!doc.exists) {
                     db.collection("app_config").doc("version_control").set({
                         minVersionCode: 273,
-                        latestVersionName: "1.0.296",
+                        latestVersionName: "1.0.297",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3741,8 +3741,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 296;
-                            const verName = data.latestVersionName || "1.0.296";
+                            const minCode = data.minVersionCode || 297;
+                            const verName = data.latestVersionName || "1.0.297";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -4177,8 +4177,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.296 (Code 296)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 296 이상으로 설정하면 295 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "296");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.297 (Code 297)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 297 이상으로 설정하면 296 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "297");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -4187,7 +4187,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.296):", "1.0.296") || "1.0.296";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.297):", "1.0.297") || "1.0.297";
 
             try {
                 const db = firebase.firestore();
