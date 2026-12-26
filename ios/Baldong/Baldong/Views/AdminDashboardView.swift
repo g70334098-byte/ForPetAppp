@@ -30,7 +30,10 @@ struct AdminDashboardView: View {
     private var validTotalAmount: Int {
         store.orders
             .filter { !isExcludedOrder($0) }
-            .reduce(0) { $0 + Self.parseWonAmount($1.estimatedPrice) }
+            .reduce(0) { acc, order in
+                acc + Self.parseWonAmount(order.estimatedPrice) +
+                    ((order.extraFeeAmount > 0 && order.extraFeePaid) ? order.extraFeeAmount : 0)
+            }
     }
 
     private var activeOrdersCount: Int {
@@ -353,9 +356,14 @@ struct AdminDashboardView: View {
                         .foregroundColor(Color(hex: 0x94A3B8))
 
                     ForEach(activeGuardDirectory) { profile in
-                        let isOn = isGuardOnline(profile)
+                        let live = findLiveGuard(profile)
+                        let isOn = live?.isOnline == true
                         let shortName = profile.name.components(separatedBy: " ").first ?? profile.name
-                        Text("\(isOn ? "🟢" : "⚫") \(shortName) · \(isOn ? "운행중" : "퇴근")")
+                        let dists = (live?.serviceDistricts.isEmpty == false) ? live!.serviceDistricts : ["부산 전체"]
+                        let distSummary = dists.count <= 2
+                            ? dists.joined(separator: "·")
+                            : "\(dists.prefix(2).joined(separator: "·")) 외 \(dists.count - 2)"
+                        Text("\(isOn ? "🟢" : "⚫") \(shortName) · \(isOn ? "운행중" : "퇴근") · 📍\(distSummary)")
                             .font(.system(size: 10, weight: .bold))
                             .foregroundColor(isOn ? Color(hex: 0x86EFAC) : Color(hex: 0xCBD5E1))
                             .padding(.horizontal, 8)
@@ -375,11 +383,15 @@ struct AdminDashboardView: View {
         .cornerRadius(16)
     }
 
-    private func isGuardOnline(_ profile: GuardAccountProfile) -> Bool {
+    private func findLiveGuard(_ profile: GuardAccountProfile) -> GuardLiveLocation? {
         let firstToken = profile.name.components(separatedBy: " ").first ?? profile.name
         return store.liveGuards.first(where: {
             $0.guardName == profile.name || $0.guardName.contains(firstToken)
-        })?.isOnline == true
+        })
+    }
+
+    private func isGuardOnline(_ profile: GuardAccountProfile) -> Bool {
+        findLiveGuard(profile)?.isOnline == true
     }
 
     // MARK: - 🗺️ 실시간 가드 위치 관제 지도 (확장 시 표시)
@@ -558,6 +570,20 @@ struct AdminDashboardView: View {
                     Text("⏰ 일시: \(order.time) | 💳 \(order.estimatedPrice)")
                         .font(.system(size: 11))
                         .foregroundColor(BaldongTheme.textSecondary)
+                    if order.extraFeeAmount > 0 {
+                        let extraReasonSuffix = order.extraFeeReason.isEmpty ? "" : " (\(order.extraFeeReason))"
+                        Text(
+                            order.extraFeePaid
+                                ? "💳 추가금 +\(BaldongTheme.formatWon(order.extraFeeAmount)) 완납\(extraReasonSuffix)"
+                                : "⏳ 추가금 +\(BaldongTheme.formatWon(order.extraFeeAmount)) 미결제\(extraReasonSuffix)"
+                        )
+                        .font(.system(size: 10.5, weight: .bold))
+                        .foregroundColor(order.extraFeePaid ? Color(hex: 0x15803D) : Color(hex: 0xB91C1C))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(order.extraFeePaid ? Color(hex: 0xDCFCE7) : Color(hex: 0xFEE2E2))
+                        .cornerRadius(6)
+                    }
                 }
             }
 

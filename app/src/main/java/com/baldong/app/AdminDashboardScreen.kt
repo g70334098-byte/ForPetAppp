@@ -151,7 +151,10 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
     }
     val todayTotalAmount = adminBookingOrders
         .filterNot(isExcludedOrder)
-        .sumOf { parseWonAmount(it.estimatedPrice) }
+        .sumOf { order ->
+            parseWonAmount(order.estimatedPrice) +
+                if (order.extraFeeAmount > 0 && order.extraFeePaid) order.extraFeeAmount else 0
+        }
     val formattedTotalAmount = NumberFormat.getNumberInstance(Locale.KOREA).format(todayTotalAmount)
     val activeOrdersCount = adminBookingOrders.count { !it.isCompleted && !isExcludedOrder(it) }
     val activeSosAlerts = sosAlerts.filter { it.isActive }
@@ -396,13 +399,16 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                 it.guardName == profile.name || it.guardName.contains(profile.name.substringBefore(" "))
                             }
                             val isOn = live?.isOnline == true
+                            val districts = live?.serviceDistricts?.takeIf { it.isNotEmpty() } ?: listOf("부산 전체")
+                            val distSummary = if (districts.size <= 2) districts.joinToString("·")
+                                else "${districts.take(2).joinToString("·")} 외 ${districts.size - 2}"
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = if (isOn) Color(0xFF14532D) else Color(0xFF1E293B),
                                 border = BorderStroke(1.dp, if (isOn) Color(0xFF22C55E) else Color(0xFF475569))
                             ) {
                                 Text(
-                                    "${if (isOn) "🟢" else "⚫"} ${profile.name.substringBefore(" ")} · ${if (isOn) "운행중" else "퇴근"}",
+                                    "${if (isOn) "🟢" else "⚫"} ${profile.name.substringBefore(" ")} · ${if (isOn) "운행중" else "퇴근"} · 📍$distSummary",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (isOn) Color(0xFF86EFAC) else Color(0xFFCBD5E1),
@@ -566,6 +572,23 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                                 Text("🏥 방문 병원: ${order.hospitalName}", fontSize = 12.sp, color = Color(0xFF334155))
                                                 Text("👨‍✈️ 배차 가드: ${order.assignedGuardName.ifBlank { resolvedGuard.name }} (${resolvedGuard.plateNumber})", fontSize = 11.5.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.SemiBold)
                                                 Text("⏰ 일시: ${order.time} | 💳 ${order.estimatedPrice}", fontSize = 11.sp, color = Color.Gray)
+                                                if (order.extraFeeAmount > 0) {
+                                                    val formattedExtra = NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)
+                                                    val extraReasonSuffix = if (order.extraFeeReason.isNotBlank()) " (${order.extraFeeReason})" else ""
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = if (order.extraFeePaid) Color(0xFFDCFCE7) else Color(0xFFFEE2E2)
+                                                    ) {
+                                                        Text(
+                                                            if (order.extraFeePaid) "💳 추가금 +${formattedExtra}원 완납$extraReasonSuffix"
+                                                            else "⏳ 추가금 +${formattedExtra}원 미결제$extraReasonSuffix",
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (order.extraFeePaid) Color(0xFF15803D) else Color(0xFFB91C1C),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
 

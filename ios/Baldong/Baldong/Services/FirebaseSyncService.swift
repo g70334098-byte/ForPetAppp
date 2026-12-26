@@ -1390,7 +1390,9 @@ final class FirebaseSyncService {
                             lng: resolvedLng,
                             isOnline: live.isOnline,
                             status: live.status,
-                            updatedAt: max(live.updatedAt, acct.updatedAt)
+                            updatedAt: max(live.updatedAt, acct.updatedAt),
+                            isOnDuty: acct.isOnDuty,
+                            serviceDistricts: acct.serviceDistricts
                         )
                     } else {
                         merged[key] = live
@@ -1417,7 +1419,12 @@ final class FirebaseSyncService {
                         let key = gName.lowercased()
                         let acctLat = (d["lat"] as? Double) ?? 0.0
                         let acctLng = (d["lng"] as? Double) ?? 0.0
-                        let isOn = (d["isOnline"] as? Bool) ?? false
+                        let onDuty = (d["isOnDuty"] as? Bool) ?? true
+                        let isOn = (d["isOnline"] as? Bool) ?? onDuty
+                        let rawDistricts = (d["serviceDistricts"] as? [String])?
+                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                            .filter { !$0.isEmpty } ?? []
+                        let districts = rawDistricts.isEmpty ? ["부산 전체"] : rawDistricts
                         let docTs = Self.parseInt64(d["updatedAt"])
                         freshAccounts[key] = GuardLiveLocation(
                             id: doc.documentID,
@@ -1427,7 +1434,9 @@ final class FirebaseSyncService {
                             lng: acctLng > 1.0 ? acctLng : 129.0591,
                             isOnline: isOn,
                             status: isOn ? "🟢 LIVE 운행" : "퇴근",
-                            updatedAt: docTs
+                            updatedAt: docTs,
+                            isOnDuty: onDuty,
+                            serviceDistricts: districts
                         )
                     }
                     accountsByKey = freshAccounts

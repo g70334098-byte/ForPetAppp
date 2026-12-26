@@ -437,6 +437,46 @@ struct GuardSettlementRequestItem: Identifiable, Hashable {
     }
 }
 
+// MARK: - 할인 쿠폰 모델 (Android CouponItem 1:1)
+struct CouponItem: Identifiable, Codable, Hashable {
+    var id: String
+    var title: String
+    var discountAmount: Int
+    var minOrderAmount: Int
+    var validUntil: String
+    var isUsed: Bool
+
+    init(
+        id: String = String(Int64(Date().timeIntervalSince1970 * 1000)),
+        title: String,
+        discountAmount: Int,
+        minOrderAmount: Int = 30000,
+        validUntil: String = "2027.12.31",
+        isUsed: Bool = false
+    ) {
+        self.id = id
+        self.title = title
+        self.discountAmount = discountAmount
+        self.minOrderAmount = minOrderAmount
+        self.validUntil = validUntil
+        self.isUsed = isUsed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, discountAmount, minOrderAmount, validUntil, isUsed
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "할인 쿠폰"
+        discountAmount = try c.decodeIfPresent(Int.self, forKey: .discountAmount) ?? 0
+        minOrderAmount = try c.decodeIfPresent(Int.self, forKey: .minOrderAmount) ?? 30000
+        validUntil = try c.decodeIfPresent(String.self, forKey: .validUntil) ?? "2027.12.31"
+        isUsed = try c.decodeIfPresent(Bool.self, forKey: .isUsed) ?? false
+    }
+}
+
 // MARK: - 가드 실시간 위치 모델
 struct GuardLiveLocation: Identifiable, Hashable {
     let id: String
@@ -447,6 +487,32 @@ struct GuardLiveLocation: Identifiable, Hashable {
     let isOnline: Bool
     let status: String
     let updatedAt: Int64
+    let isOnDuty: Bool
+    let serviceDistricts: [String]
+
+    init(
+        id: String,
+        guardName: String,
+        carPlate: String,
+        lat: Double,
+        lng: Double,
+        isOnline: Bool,
+        status: String,
+        updatedAt: Int64,
+        isOnDuty: Bool = true,
+        serviceDistricts: [String] = ["부산 전체"]
+    ) {
+        self.id = id
+        self.guardName = guardName
+        self.carPlate = carPlate
+        self.lat = lat
+        self.lng = lng
+        self.isOnline = isOnline
+        self.status = status
+        self.updatedAt = updatedAt
+        self.isOnDuty = isOnDuty
+        self.serviceDistricts = serviceDistricts.isEmpty ? ["부산 전체"] : serviceDistricts
+    }
 }
 
 // MARK: - 요금 계산 엔진 (Android BookingPricingEngine.kt 100% 동일)

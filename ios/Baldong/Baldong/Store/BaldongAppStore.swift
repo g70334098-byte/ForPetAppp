@@ -44,6 +44,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var medications: [MedicationItem] = []
     @Published var vaccines: [VaccineScheduleItem] = []
     @Published var expenses: [PetExpenseItem] = []
+    @Published var coupons: [CouponItem] = []
     @Published var favoriteHospitals: [String] = []
     @Published var favoriteAddresses: [String] = []
 
@@ -94,6 +95,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     private let kMedications = "baldong_ios_meds_v2"
     private let kVaccines = "baldong_ios_vaccines_v2"
     private let kExpenses = "baldong_ios_expenses_v2"
+    private let kCoupons = "baldong_ios_coupons_v2"
     private let kFavoriteHospitals = "baldong_ios_fav_hospitals_v2"
     private let kFavoriteAddresses = "baldong_ios_fav_addresses_v2"
     private let kLocalProfileTs = "baldong_ios_profile_ts_v2"
@@ -307,6 +309,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             medications = []
             vaccines = []
             expenses = []
+            coupons = []
             favoriteHospitals = []
             favoriteAddresses = []
             resetSyncTimestamps()
@@ -487,7 +490,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         defaults.removeObject(forKey: kLocalPointsTs)
         let extKeys = [
             "multi_pet_list_json", "point_logs_json", "medication_list_json",
-            "vaccine_list_json", "pet_expense_list_json",
+            "vaccine_list_json", "pet_expense_list_json", "coupon_list_json",
             "favorite_hospitals_json", "favorite_addresses_json", "reviews_json"
         ]
         for key in extKeys {
@@ -624,6 +627,12 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             if self.expenses != restored {
                 self.expenses = restored
                 self.writeLocalDataSync(restored, forKey: self.kExpenses)
+            }
+        }
+        restoreExtendedArray(d, key: "coupon_list_json", as: [CouponItem].self) { restored in
+            if !restored.isEmpty && self.coupons != restored {
+                self.coupons = restored
+                self.writeLocalDataSync(restored, forKey: self.kCoupons)
             }
         }
         restoreExtendedArray(d, key: "favorite_hospitals_json", as: [String].self) { restored in
@@ -783,6 +792,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         orders.insert(order, at: 0)
         saveLocalOrders()
 
+        if !order.couponId.isEmpty {
+            markCouponUsed(order.couponId)
+        }
+
         if usedPoints > 0 {
             let newPts = max(0, profile.points - usedPoints)
             updatePoints(
@@ -799,6 +812,26 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             DispatchQueue.main.async {
                 completion(synced)
             }
+        }
+    }
+
+    func markCouponUsed(_ couponId: String) {
+        let cleanId = couponId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanId.isEmpty, let idx = coupons.firstIndex(where: { $0.id == cleanId }) else { return }
+        if !coupons[idx].isUsed {
+            coupons[idx].isUsed = true
+            writeLocalDataSync(coupons, forKey: kCoupons)
+            syncExtendedJsonToCloud(fieldKey: "coupon_list_json", value: coupons)
+        }
+    }
+
+    func restoreCoupon(_ couponId: String) {
+        let cleanId = couponId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanId.isEmpty, let idx = coupons.firstIndex(where: { $0.id == cleanId }) else { return }
+        if coupons[idx].isUsed {
+            coupons[idx].isUsed = false
+            writeLocalDataSync(coupons, forKey: kCoupons)
+            syncExtendedJsonToCloud(fieldKey: "coupon_list_json", value: coupons)
         }
     }
 
@@ -835,6 +868,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             saveLocalOrders()
         }
         let isOwnOrder = isOrderOwnedByCurrentUser(liveOrder)
+        if !liveOrder.couponId.isEmpty && !isAdminUser && isOwnOrder {
+            restoreCoupon(liveOrder.couponId)
+        }
         if liveOrder.usedPoints > 0 {
             if !isAdminUser && isOwnOrder {
                 let restored = profile.points + liveOrder.usedPoints
@@ -1377,6 +1413,19 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 VaccineScheduleItem(vaccineName: "광견병 예방접종", targetDate: "연 1회 추가접종", cycle: "연 1회", dDay: 60, description: "법정 필수 예방접종")
             ]
         }
+
+        if coupons.isEmpty {
+            coupons = [
+                CouponItem(
+                    id: "welcome",
+                    title: "🎉 신규 가입 웰컴 3,000원 쿠폰",
+                    discountAmount: 3000,
+                    minOrderAmount: 30000,
+                    validUntil: "2027.12.31",
+                    isUsed: false
+                )
+            ]
+        }
     }
 
     /// 앱 백그라운드 전환·종료 직전 대기 중인 모든 로컬 데이터를 즉시 디스크에 기록 (유실 원천 차단)
@@ -1392,6 +1441,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         writeLocalDataSync(medications, forKey: kMedications)
         writeLocalDataSync(vaccines, forKey: kVaccines)
         writeLocalDataSync(expenses, forKey: kExpenses)
+        writeLocalDataSync(coupons, forKey: kCoupons)
         UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
         UserDefaults.standard.set(favoriteAddresses, forKey: kFavoriteAddresses)
     }
@@ -1520,6 +1570,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if let data = UserDefaults.standard.data(forKey: kExpenses),
            let decoded = try? JSONDecoder().decode([PetExpenseItem].self, from: data) {
             expenses = decoded
+        }
+        if let data = UserDefaults.standard.data(forKey: kCoupons),
+           let decoded = try? JSONDecoder().decode([CouponItem].self, from: data) {
+            coupons = decoded
         }
         if let favH = UserDefaults.standard.stringArray(forKey: kFavoriteHospitals) {
             favoriteHospitals = favH

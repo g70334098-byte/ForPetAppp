@@ -67,7 +67,8 @@ private final class BookingFormModel: ObservableObject {
     @Published var doorlockSignedAt: Int64 = 0
     @Published var homeEntryNote: String = ""
 
-    // 8-2. 포인트 / Step 2 위임장 & 서명 & 결제수단
+    // 8-2. 쿠폰 · 포인트 / Step 2 위임장 & 서명 & 결제수단
+    @Published var selectedCouponId: String? = nil
     @Published var usePointsAmount: Int = 0
     @Published var proxyConsentAgreed: Bool = false
     @Published var vetFeeApprovalLimit: String = "10만원 이하 사전 승인 (초과 시 보호자 통화)"
@@ -196,21 +197,38 @@ private final class BookingFormModel: ObservableObject {
         )
     }
 
-    func breakdown(availablePoints: Int) -> PriceBreakdown {
-        BookingPricingEngine.calculate(
+    func validSelectedCoupon(from coupons: [CouponItem]) -> CouponItem? {
+        guard let selId = selectedCouponId, !selId.isEmpty else { return nil }
+        guard let coupon = coupons.first(where: { $0.id == selId && !$0.isUsed }) else { return nil }
+        let preGross = BookingPricingEngine.calculate(
             trim: selectedTrim,
             petCount: effectivePetCount,
             waitingPackageHours: waitingHours,
             petWeightKg: petWeightKg,
             distanceSurcharge: distanceEstimate?.surchargeWon ?? 0,
             couponDiscount: 0,
+            requestedPoints: 0,
+            availablePoints: 0
+        ).grossTotal
+        return preGross >= coupon.minOrderAmount ? coupon : nil
+    }
+
+    func breakdown(availablePoints: Int, coupons: [CouponItem] = []) -> PriceBreakdown {
+        let validCoupon = validSelectedCoupon(from: coupons)
+        return BookingPricingEngine.calculate(
+            trim: selectedTrim,
+            petCount: effectivePetCount,
+            waitingPackageHours: waitingHours,
+            petWeightKg: petWeightKg,
+            distanceSurcharge: distanceEstimate?.surchargeWon ?? 0,
+            couponDiscount: validCoupon?.discountAmount ?? 0,
             requestedPoints: usePointsAmount,
             availablePoints: availablePoints
         )
     }
 
-    func maxUsablePoints(availablePoints: Int) -> Int {
-        let bd = breakdown(availablePoints: availablePoints)
+    func maxUsablePoints(availablePoints: Int, coupons: [CouponItem] = []) -> Int {
+        let bd = breakdown(availablePoints: availablePoints, coupons: coupons)
         return min(availablePoints, max(0, bd.grossTotal - bd.couponDiscount))
     }
 
@@ -428,7 +446,7 @@ private final class BookingFormModel: ObservableObject {
             errorAlert = "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!"
             return
         }
-        let bd = breakdown(availablePoints: store.profile.points)
+        let bd = breakdown(availablePoints: store.profile.points, coupons: store.coupons)
         // 포인트 전액 결제(최종 결제금액 0원) 시 PG SDK(0원 오류) 생략 후 즉시 예약 확정
         if bd.finalPayableAmount <= 0 {
             let pointOrderId = "BALDONG_PT_\(Int64(Date().timeIntervalSince1970 * 1000))"
@@ -453,7 +471,8 @@ private final class BookingFormModel: ObservableObject {
         guard let hospital = selectedHospital else { return }
         isFinalizingOrder = true
 
-        let bd = breakdown(availablePoints: store.profile.points)
+        let activeCoupon = validSelectedCoupon(from: store.coupons)
+        let bd = breakdown(availablePoints: store.profile.points, coupons: store.coupons)
         let orderId = BookingItem.generateOrderId()
         let fullAddr = "\(pickupAddress) \(detailAddress)".trimmingCharacters(in: .whitespacesAndNewlines)
         let symptomStr = selectedSymptoms.isEmpty ? "상세상담" : selectedSymptoms.sorted().joined(separator: ", ")
@@ -465,6 +484,9 @@ private final class BookingFormModel: ObservableObject {
                 ? " | 📏 예상거리(왕복 \(kmStr)km): +\(BaldongTheme.formatWon(est.surchargeWon))"
                 : " | 📏 예상거리(왕복 \(kmStr)km 무료)"
         }()
+        let couponNote = (activeCoupon != nil && bd.couponDiscount > 0)
+            ? " | 🎟️ 쿠폰(\(activeCoupon!.title)) -\(BaldongTheme.formatWon(bd.couponDiscount))"
+            : ""
         let pointNote = bd.appliedPoints > 0
             ? " | 💰 포인트 \(BaldongTheme.formatNumber(bd.appliedPoints))P 차감 적용"
             : ""
@@ -477,6 +499,7 @@ private final class BookingFormModel: ObservableObject {
             + insuranceNote
             + distNote
             + " | 📋 대리위임서명완료(\(vetFeeApprovalLimit))"
+            + couponNote
             + pointNote
             + pgNote
 
@@ -513,6 +536,7 @@ private final class BookingFormModel: ObservableObject {
             waitingPackageHours: waitingHours,
             isCompleted: false,
             usedPoints: bd.appliedPoints,
+            couponId: activeCoupon?.id ?? "",
             multiPetDiscountAmount: bd.multiPetAddOn,
             selectedPetList: petName,
             familyPhone: familyPhone.trimmingCharacters(in: .whitespaces),
@@ -699,7 +723,7 @@ struct BookingView: View {
                 DoorlockSecurityAgreementSheet(form: form)
             }
             .sheet(isPresented: $form.showPaymentGatewaySheet) {
-                let bd = form.breakdown(availablePoints: store.profile.points)
+                let bd = form.breakdown(availablePoints: store.profile.points, coupons: store.coupons)
                 PaymentGatewaySheet(
                     orderName: "\(form.selectedTrim.rawValue) (\(form.petName.isEmpty ? "반려동물" : form.petName) · \(form.selectedHospital?.name ?? "동물병원"))",
                     amount: bd.finalPayableAmount,
@@ -1118,25 +1142,6 @@ private struct BookingSection2BasicInfoAndAddressView: View {
             }
 
             BookingOutlinedField(label: "상세 주소 (동/호수/공동현관)", placeholder: "예: 101동 1203호", text: $form.detailAddress)
-
-            // 🏢 아파트/오피스텔 차단기 출입 등록 안내 (Android 동일)
-            HStack(alignment: .top, spacing: 8) {
-                Text("🏢").font(.system(size: 16))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("아파트/오피스텔 차단기 출입 등록 안내")
-                        .font(.system(size: 11.5, weight: .bold))
-                        .foregroundColor(Color(hex: 0x1E40AF))
-                    Text("배차 확정 시 담당 가드의 차량번호가 즉시 안내됩니다. 단지 내 방문차량 사전등록이 필요한 경우 관리실 또는 앱에 등록해 주시면 신속한 픽업이 가능합니다.")
-                        .font(.system(size: 10.5))
-                        .foregroundColor(Color(hex: 0x1E3A8A))
-                        .lineSpacing(2)
-                }
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(hex: 0xEFF6FF))
-            .cornerRadius(10)
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xBFDBFE), lineWidth: 1))
 
             // 🐾 펫보험 가입 유무 체크
             Button(action: { form.hasPetInsurance.toggle() }) {
@@ -1810,6 +1815,25 @@ private struct BookingSection8HomeEntryView: View {
                 BookingOutlinedField(label: "📦 경비실 / 열쇠 보관함 위치 및 비번", placeholder: "예: 101동 경비실에 맡겨둠 / 보관함 #04", text: $form.homeEntryNote)
             }
 
+            // 🏢 아파트/오피스텔 차단기 출입 등록 안내 (Android 동일 위치: 자택 출입 방식 하단)
+            HStack(alignment: .top, spacing: 8) {
+                Text("🏢").font(.system(size: 16))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("아파트/오피스텔 차단기 출입 등록 안내")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(Color(hex: 0x1E40AF))
+                    Text("배차 확정 시 담당 가드의 차량번호가 즉시 안내됩니다. 단지 내 방문차량 사전등록이 필요한 경우 관리실 또는 앱에 등록해 주시면 신속한 픽업이 가능합니다.")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(Color(hex: 0x1E3A8A))
+                        .lineSpacing(2)
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(hex: 0xEFF6FF))
+            .cornerRadius(10)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xBFDBFE), lineWidth: 1))
+
             HStack(alignment: .top, spacing: 8) {
                 Text("🔒").font(.system(size: 16))
                 Text("보안 보증: 입력하신 자택 출입 정보는 픽업 전담 가드 출동 시 시한부 암호화 제공되며, 이송 완료 즉시 시스템에서 영구 파기됩니다.")
@@ -1826,13 +1850,13 @@ private struct BookingSection8HomeEntryView: View {
     }
 }
 
-// MARK: - 예상 거리요금 및 예상 가결제 금액 (포인트 적용은 Step 2 결제 단계로 단일화)
+// MARK: - 예상 거리요금 및 예상 가결제 금액 (쿠폰·포인트 적용은 Step 2 결제 단계로 단일화)
 private struct BookingSection82PointsAndSummaryView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @ObservedObject var form: BookingFormModel
 
     var body: some View {
-        let bd = form.breakdown(availablePoints: store.profile.points)
+        let bd = form.breakdown(availablePoints: store.profile.points, coupons: store.coupons)
 
         VStack(alignment: .leading, spacing: 12) {
             // 예상 이동거리 & 거리요금 자동 계산 미리보기
@@ -1863,7 +1887,7 @@ private struct BookingSection82PointsAndSummaryView: View {
                     Text("💳 예상 가결제 금액")
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(BaldongTheme.accentAmberDark)
-                    Text("정찰제 기준 · 포인트 할인은 다음 결제 단계에서 적용")
+                    Text("정찰제 기준 · 쿠폰/포인트는 다음 결제 단계에서 적용")
                         .font(.system(size: 10.5))
                         .foregroundColor(Color(hex: 0xB45309))
                 }
@@ -1955,8 +1979,10 @@ private struct BookingStep2PriceCardView: View {
     @ObservedObject var form: BookingFormModel
 
     var body: some View {
-        let bd = form.breakdown(availablePoints: store.profile.points)
-        let maxPts = form.maxUsablePoints(availablePoints: store.profile.points)
+        let availableCoupons = store.coupons.filter { !$0.isUsed }
+        let activeCoupon = form.validSelectedCoupon(from: store.coupons)
+        let bd = form.breakdown(availablePoints: store.profile.points, coupons: store.coupons)
+        let maxPts = form.maxUsablePoints(availablePoints: store.profile.points, coupons: store.coupons)
 
         VStack(alignment: .leading, spacing: 7) {
             Text("💰 최종 결제 금액 산정")
@@ -1982,7 +2008,58 @@ private struct BookingStep2PriceCardView: View {
                     priceRow("📏 예상 이동거리 (왕복 약 \(String(format: "%.1f", est.roundTripKm))km)", value: "무료 (10km 이내)", color: BaldongTheme.accentGreenDark, bold: true)
                 }
             }
-            // 💰 보유 포인트 차감 사용 (결제 단계 단일화)
+
+            // 🎟️ 보유 할인 쿠폰 선택 (Android 1:1)
+            if !availableCoupons.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("🎟️ 보유 쿠폰 선택 (\(availableCoupons.count)장 사용 가능)")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(Color(hex: 0x047857))
+                        Spacer()
+                        if activeCoupon != nil && bd.couponDiscount > 0 {
+                            Text("-\(BaldongTheme.formatWon(bd.couponDiscount)) 적용")
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0x059669))
+                        }
+                    }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(availableCoupons) { coupon in
+                                let isSelected = activeCoupon?.id == coupon.id
+                                let eligible = bd.grossTotal >= coupon.minOrderAmount
+                                Button(action: {
+                                    guard eligible else {
+                                        store.showToast("⚠️ \(BaldongTheme.formatWon(coupon.minOrderAmount)) 이상 결제 시 사용 가능한 쿠폰입니다.")
+                                        return
+                                    }
+                                    if isSelected {
+                                        form.selectedCouponId = nil
+                                    } else {
+                                        form.selectedCouponId = coupon.id
+                                        store.showToast("🎟️ [\(coupon.title)] -\(BaldongTheme.formatWon(coupon.discountAmount)) 적용!")
+                                    }
+                                }) {
+                                    Text(isSelected ? "✓ \(coupon.title)" : "\(coupon.title) (-\(BaldongTheme.formatWon(coupon.discountAmount)))")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(isSelected ? Color(hex: 0x059669) : Color.white)
+                                        .foregroundColor(isSelected ? .white : (eligible ? Color(hex: 0x047857) : BaldongTheme.textSecondary))
+                                        .cornerRadius(14)
+                                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(isSelected ? Color(hex: 0x059669) : Color(hex: 0x6EE7B7), lineWidth: 1))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            if let sel = activeCoupon, bd.couponDiscount > 0 {
+                priceRow("🎟️ 쿠폰 할인 (\(sel.title))", value: "-\(BaldongTheme.formatWon(bd.couponDiscount))", color: Color(hex: 0x059669), bold: true)
+            }
+
+            // 💰 보유 포인트 차감 사용 (결제 단계 단일화 — 쿠폰과 함께 한 곳에서 적용)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("💰 보유 포인트 차감 (\(BaldongTheme.formatNumber(store.profile.points))P 보유)")
@@ -2294,7 +2371,7 @@ private struct BookingBottomActionBarView: View {
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
                 }
 
-                let bd = form.breakdown(availablePoints: store.profile.points)
+                let bd = form.breakdown(availablePoints: store.profile.points, coupons: store.coupons)
                 let activeProvider = PaymentGatewayProvider.fromSelectedMethod(form.selectedPaymentMethod)
                 let isActiveSandbox = TossPaymentsConfig.isProviderSandbox(activeProvider)
                 let isFullPointPay = bd.finalPayableAmount <= 0

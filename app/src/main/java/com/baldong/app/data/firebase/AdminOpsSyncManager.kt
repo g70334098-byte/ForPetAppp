@@ -46,6 +46,8 @@ object AdminOpsSyncManager {
         val guardName: String = "",
         val carPlate: String = "",
         val isOnline: Boolean = false,
+        val isOnDuty: Boolean = true,
+        val serviceDistricts: List<String> = listOf("부산 전체"),
         val lat: Double = 0.0,
         val lng: Double = 0.0,
         val updatedAt: Long = 0L
@@ -260,16 +262,27 @@ object AdminOpsSyncManager {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null || snapshot == null) return@addSnapshotListener
                     for (doc in snapshot.documents) {
+                        if (doc.getBoolean("deleted") == true || doc.getBoolean("isDeleted") == true) continue
                         val gName = doc.getString("guardName")?.trim().orEmpty()
                         if (gName.isBlank()) continue
                         val prev = byName[gName]
                         val acctLat = doc.getDouble("lat") ?: 0.0
                         val acctLng = doc.getDouble("lng") ?: 0.0
+                        val onDuty = doc.getBoolean("isOnDuty") ?: prev?.isOnDuty ?: true
+                        val resolvedOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: onDuty
+                        @Suppress("UNCHECKED_CAST")
+                        val rawDistricts = (doc.get("serviceDistricts") as? List<*>)
+                            ?.mapNotNull { it?.toString()?.trim() }
+                            ?.filter { it.isNotEmpty() }
+                            .orEmpty()
+                        val districts = rawDistricts.ifEmpty { prev?.serviceDistricts ?: listOf("부산 전체") }
                         byName[gName] = GuardLiveStatus(
                             docId = doc.id,
                             guardName = gName,
                             carPlate = doc.getString("carPlate") ?: prev?.carPlate.orEmpty(),
-                            isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,
+                            isOnline = resolvedOnline,
+                            isOnDuty = onDuty,
+                            serviceDistricts = districts,
                             lat = prev?.lat?.takeIf { it > 1.0 } ?: acctLat,
                             lng = prev?.lng?.takeIf { it > 1.0 } ?: acctLng,
                             updatedAt = maxOf(doc.getLong("updatedAt") ?: 0L, prev?.updatedAt ?: 0L)
@@ -293,6 +306,8 @@ object AdminOpsSyncManager {
                             guardName = gName,
                             carPlate = doc.getString("carPlate") ?: prev?.carPlate.orEmpty(),
                             isOnline = doc.getBoolean("isOnline") ?: prev?.isOnline ?: false,
+                            isOnDuty = prev?.isOnDuty ?: true,
+                            serviceDistricts = prev?.serviceDistricts ?: listOf("부산 전체"),
                             lat = doc.getDouble("lat") ?: prev?.lat ?: 0.0,
                             lng = doc.getDouble("lng") ?: prev?.lng ?: 0.0,
                             updatedAt = maxOf(docTs, prev?.updatedAt ?: 0L)
