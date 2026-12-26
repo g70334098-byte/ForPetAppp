@@ -550,6 +550,15 @@ enum BookingPricingEngine {
         }
     }
 
+    static func weightRangeLabel(for weightKg: Double) -> String {
+        switch weightKg {
+        case ...5.0: return "5.0kg 이하"
+        case ...8.0: return "5.1~8.0kg"
+        case ...12.0: return "8.1~12.0kg"
+        default: return "12.1kg 이상 · 중·대형견"
+        }
+    }
+
     static func calculate(
         trim: ServiceTrim,
         petCount: Int,

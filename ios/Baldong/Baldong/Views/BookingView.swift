@@ -336,6 +336,24 @@ private final class BookingFormModel: ObservableObject {
         if !pickupAddress.isEmpty {
             geocodePickupAddress(pickupAddress)
         }
+        ensurePickupBeforeHospitalTime()
+    }
+
+    /// 🏥 병원 예약 진료 시 가드 픽업 시각이 항상 병원 예약 시각보다 이전이 되도록 자동 보정
+    func ensurePickupBeforeHospitalTime(notifyStore: BaldongAppStore? = nil) {
+        guard selectedTrim == .reserved else { return }
+        let slots = BookingFormModel.timeSlots
+        var hospIdx = slots.firstIndex(of: selectedHospitalSlot) ?? -1
+        if hospIdx == 0, slots.count > 1 {
+            selectedHospitalSlot = slots[1]
+            hospIdx = 1
+        }
+        let pickupIdx = slots.firstIndex(of: selectedPickupSlot) ?? -1
+        if hospIdx > 0 && (pickupIdx < 0 || pickupIdx >= hospIdx) {
+            let adjustedSlot = slots[max(0, hospIdx - 2)]
+            selectedPickupSlot = adjustedSlot
+            notifyStore?.showToast("🚙 가드 픽업 시각이 병원 예약 전(\(adjustedSlot))으로 자동 조정되었습니다.")
+        }
     }
 
     func resolvedPrimaryHospitalName(from store: BaldongAppStore) -> String {
@@ -681,7 +699,11 @@ struct BookingView: View {
             .sheet(isPresented: $form.showPickupTimeSheet) {
                 BookingTimeSlotPickerSheet(
                     title: "🚗 가드 자택 픽업 시각 선택",
-                    subtitle: "운영시간 09:00 ~ 19:00 (30분 단위)",
+                    subtitle: form.selectedTrim == .reserved
+                        ? "🏥 병원 예약 시각(\(form.selectedHospitalSlot)) 이전 시간대만 선택할 수 있습니다."
+                        : "운영시간 09:00 ~ 18:30 (30분 단위)",
+                    availableSlots: BookingFormModel.timeSlots,
+                    maxExclusiveSlot: form.selectedTrim == .reserved ? form.selectedHospitalSlot : nil,
                     selected: $form.selectedPickupSlot,
                     isPresented: $form.showPickupTimeSheet
                 )
@@ -689,9 +711,14 @@ struct BookingView: View {
             .sheet(isPresented: $form.showHospitalTimeSheet) {
                 BookingTimeSlotPickerSheet(
                     title: "🏥 병원 진료 예약 시각 선택",
-                    subtitle: "병원에 미리 예약하신 진료 시각을 선택해 주세요.",
+                    subtitle: "병원에 미리 예약하신 진료 시각을 선택해 주세요. (09:30 ~ 18:30)",
+                    availableSlots: Array(BookingFormModel.timeSlots.dropFirst()),
+                    maxExclusiveSlot: nil,
                     selected: $form.selectedHospitalSlot,
-                    isPresented: $form.showHospitalTimeSheet
+                    isPresented: $form.showHospitalTimeSheet,
+                    onSelect: { _ in
+                        form.ensurePickupBeforeHospitalTime(notifyStore: store)
+                    }
                 )
             }
             .sheet(isPresented: $form.showExpandedRouteMap) {
@@ -976,6 +1003,9 @@ private struct BookingSection0TrimAndPetsView: View {
         let sel = form.selectedTrim == trim
         return Button(action: {
             form.selectedTrim = trim
+            if trim == .reserved {
+                form.ensurePickupBeforeHospitalTime()
+            }
             showTrimSelector = false
         }) {
             Text(label)
@@ -1593,6 +1623,12 @@ private struct BookingSection7HospitalAndScheduleView: View {
             }
             .buttonStyle(.plain)
 
+            if form.selectedTrim == .reserved {
+                Text("※ 병원 예약 시각(\(form.selectedHospitalSlot)) 이전 시간대만 선택할 수 있습니다.")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(BaldongTheme.accentSky)
+            }
+
             // 🗺️ 픽업지 ↔ 선택 병원 한국어 Leaflet 경로 지도 미리보기
             if let h = form.selectedHospital {
                 VStack(alignment: .leading, spacing: 6) {
@@ -1999,7 +2035,7 @@ private struct BookingStep2PriceCardView: View {
                 priceRow("⏱️ 대기시간 안심 패키지 (\(form.waitingHours)시간)", value: "+\(BaldongTheme.formatWon(bd.waitingPackagePrice))", color: BaldongTheme.accentSky, bold: true)
             }
             if bd.weightSurcharge > 0 {
-                priceRow("⚖️ 몸무게 구간 추가금 (\(BookingPricingEngine.weightSurchargeLabel(for: form.petWeightKg)))", value: "+\(BaldongTheme.formatWon(bd.weightSurcharge))", color: BaldongTheme.accentAmber, bold: true)
+                priceRow("⚖️ 반려견 몸무게 추가 (\(BookingPricingEngine.weightRangeLabel(for: form.petWeightKg)))", value: "+\(BaldongTheme.formatWon(bd.weightSurcharge))", color: BaldongTheme.accentAmber, bold: true)
             }
             if let est = form.distanceEstimate {
                 if est.surchargeWon > 0 {
@@ -2144,14 +2180,18 @@ private struct BookingStep2PriceCardView: View {
     }
 
     private func priceRow(_ label: String, value: String, color: Color, bold: Bool = false) -> some View {
-        HStack {
+        HStack(alignment: .center, spacing: 8) {
             Text(label)
                 .font(.system(size: 12, weight: bold ? .bold : .regular))
                 .foregroundColor(color)
-            Spacer()
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
             Text(value)
                 .font(.system(size: 12, weight: bold ? .bold : .medium))
                 .foregroundColor(color)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 }
@@ -2406,33 +2446,69 @@ private struct BookingBottomActionBarView: View {
 private struct BookingTimeSlotPickerSheet: View {
     let title: String
     let subtitle: String
+    var availableSlots: [String] = BookingFormModel.timeSlots
+    var maxExclusiveSlot: String? = nil
     @Binding var selected: String
     @Binding var isPresented: Bool
+    var onSelect: ((String) -> Void)? = nil
 
     var body: some View {
+        let maxIdx: Int? = maxExclusiveSlot.flatMap { BookingFormModel.timeSlots.firstIndex(of: $0) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(BaldongTheme.textSecondary)
+                    if maxExclusiveSlot != nil {
+                        Text(subtitle)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(BaldongTheme.softSkyBg)
+                            .cornerRadius(8)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                    } else {
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
 
                     LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                        ForEach(BookingFormModel.timeSlots, id: \.self) { slot in
+                        ForEach(availableSlots, id: \.self) { slot in
                             let sel = selected == slot
+                            let slotIdx = BookingFormModel.timeSlots.firstIndex(of: slot) ?? -1
+                            let isAllowed = (maxIdx == nil) || (slotIdx >= 0 && slotIdx < (maxIdx ?? Int.max))
                             Button(action: {
+                                guard isAllowed else { return }
                                 selected = slot
+                                onSelect?(slot)
                                 isPresented = false
                             }) {
                                 Text(slot)
                                     .font(.system(size: 12.5, weight: .bold))
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 12)
-                                    .background(sel ? BaldongTheme.accentSky : Color.white)
-                                    .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
+                                    .background(
+                                        !isAllowed
+                                            ? Color(hex: 0xF1F5F9)
+                                            : (sel ? BaldongTheme.accentSky : Color.white)
+                                    )
+                                    .foregroundColor(
+                                        !isAllowed
+                                            ? Color(hex: 0x94A3B8)
+                                            : (sel ? .white : BaldongTheme.textPrimary)
+                                    )
                                     .cornerRadius(10)
-                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown, lineWidth: 1))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10).stroke(
+                                            !isAllowed
+                                                ? Color(hex: 0xE2E8F0)
+                                                : (sel ? BaldongTheme.accentSkyDark : BaldongTheme.warmBrown),
+                                            lineWidth: 1
+                                        )
+                                    )
                             }
+                            .disabled(!isAllowed)
                             .buttonStyle(.plain)
                         }
                     }

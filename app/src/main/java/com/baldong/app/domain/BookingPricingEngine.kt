@@ -37,6 +37,15 @@ object BookingPricingEngine {
         }
     }
 
+    fun weightRangeLabel(petWeightKg: Double): String {
+        return when {
+            petWeightKg <= 5.0 -> "5.0kg 이하"
+            petWeightKg <= 8.0 -> "5.1~8.0kg"
+            petWeightKg <= 12.0 -> "8.1~12.0kg"
+            else -> "12.1kg 이상 · 중·대형견"
+        }
+    }
+
     fun calculatePrice(
         serviceTrim: String,
         isMultiPet: Boolean = false,

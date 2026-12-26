@@ -158,9 +158,33 @@ fun HomeScreenContent(
     var showPostalCodeSearchDialog by remember { mutableStateOf(false) }
     var userAddress by remember(initialAddress) { mutableStateOf(initialAddress) }
     var userDetailAddress by remember(initialDetailAddress) { mutableStateOf(initialDetailAddress) }
+    val allBookingTimeSlots = remember {
+        listOf(
+            "오전 09:00", "오전 09:30", "오전 10:00", "오전 10:30",
+            "오전 11:00", "오전 11:30", "오후 12:00", "오후 12:30",
+            "오후 01:00", "오후 01:30", "오후 02:00", "오후 02:30",
+            "오후 03:00", "오후 03:30", "오후 04:00", "오후 04:30",
+            "오후 05:00", "오후 05:30", "오후 06:00", "오후 06:30"
+        )
+    }
     var selectedBookingTime by remember { mutableStateOf("오전 10:30") }
     var hospitalReservedTime by remember { mutableStateOf("오전 11:30") }
     var selectedHospital by remember { mutableStateOf<HospitalInfo?>(null) }
+
+    // 🏥 병원 사전 예약 진료 시 가드 픽업 시각이 항상 병원 예약 시각보다 이전이 되도록 자동 보정
+    LaunchedEffect(isHospitalReserved, hospitalReservedTime) {
+        if (isHospitalReserved) {
+            var hospIdx = allBookingTimeSlots.indexOf(hospitalReservedTime)
+            if (hospIdx == 0) {
+                hospitalReservedTime = allBookingTimeSlots[1]
+                hospIdx = 1
+            }
+            val pickupIdx = allBookingTimeSlots.indexOf(selectedBookingTime)
+            if (hospIdx > 0 && (pickupIdx < 0 || pickupIdx >= hospIdx)) {
+                selectedBookingTime = allBookingTimeSlots[(hospIdx - 2).coerceAtLeast(0)]
+            }
+        }
+    }
 
     // ⚡ 1초 재예약 / 캘린더 원터치 동행 예약 요청 자동 수신
     LaunchedEffect(quickBookingPrefill?.id) {
@@ -2459,13 +2483,30 @@ fun HomeScreenContent(
                                         Text("시간 변경 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
                                     }
                                 }
+                                if (isHospitalReserved) {
+                                    Text(
+                                        text = "※ 병원 예약 시각($hospitalReservedTime) 이전 시간대만 선택할 수 있습니다.",
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFF0284C7)
+                                    )
+                                }
 
                                 // 🚨 병원 휴무·점심·접수마감 + 동시간대 배차 정원 자동 검증 배너
                                 com.baldong.app.ui.components.ScheduleValidationBanner(
                                     hoursResult = bookingHoursResult,
                                     slotResult = bookingSlotResult,
                                     onPickSuggestedSlot = { suggestedSlot ->
-                                        selectedBookingTime = suggestedSlot
+                                        val hospIdx = allBookingTimeSlots.indexOf(hospitalReservedTime)
+                                        val suggIdx = allBookingTimeSlots.indexOf(suggestedSlot)
+                                        if (isHospitalReserved && hospIdx > 0 && suggIdx >= hospIdx) {
+                                            Toast.makeText(
+                                                context,
+                                                "🏥 병원 예약 시각($hospitalReservedTime) 이전 시간만 선택 가능합니다. 병원 예약 시각을 먼저 변경해 주세요.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        } else {
+                                            selectedBookingTime = suggestedSlot
+                                        }
                                     }
                                 )
                             }
@@ -3189,53 +3230,143 @@ fun HomeScreenContent(
                             ) {
                                 Text("💰 최종 결제 금액 산정", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF92400E))
                                 HorizontalDivider(color = Color(0xFFFDE68A))
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("기본 케어 이동 요금", fontSize = 12.sp, color = Color(0xFF78350F))
-                                    Text("${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(basePrice)}원", fontSize = 12.sp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "기본 케어 이동 요금",
+                                        fontSize = 12.sp,
+                                        color = Color(0xFF78350F),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = "${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(basePrice)}원",
+                                        fontSize = 12.sp,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
                                 }
                                 if (multiPetAddOn > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("🐾 다둥이 추가 동행 (${multiPetCount}마리)", fontSize = 12.sp, color = Color(0xFF7C3AED), fontWeight = FontWeight.Bold)
-                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(multiPetAddOn)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7C3AED))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "🐾 다둥이 추가 동행 (${multiPetCount}마리)",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF7C3AED),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(multiPetAddOn)}원",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF7C3AED),
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 if (waitingPackagePrice > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF0284C7),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF0284C7),
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 if (weightSurcharge > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        val weightTag = com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)
-                                        Text("⚖️ 몸무게 구간 추가금 ($weightTag)", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
-                                        Text("+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        val weightRange = com.baldong.app.domain.BookingPricingEngine.weightRangeLabel(activePetWeightNum)
+                                        Text(
+                                            text = "⚖️ 반려견 몸무게 추가 ($weightRange)",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFFD97706),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFFD97706),
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 bookingDistanceEstimate?.let { est ->
                                     if (est.distanceSurcharge > 0) {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
-                                                "📏 예상 거리 추가금 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
+                                                text = "📏 예상 거리 추가금 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
                                                 fontSize = 12.sp,
                                                 color = Color(0xFFEA580C),
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.weight(1f)
                                             )
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
-                                                "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원",
+                                                text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원",
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFEA580C)
+                                                color = Color(0xFFEA580C),
+                                                softWrap = false,
+                                                maxLines = 1
                                             )
                                         }
                                     } else {
-                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Text(
-                                                "📏 예상 이동거리 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
+                                                text = "📏 예상 이동거리 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
                                                 fontSize = 11.5.sp,
-                                                color = Color(0xFF047857)
+                                                color = Color(0xFF047857),
+                                                modifier = Modifier.weight(1f)
                                             )
-                                            Text("무료 (10km 이내)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = "무료 (10km 이내)",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF047857),
+                                                softWrap = false,
+                                                maxLines = 1
+                                            )
                                         }
                                     }
                                 }
@@ -3310,9 +3441,27 @@ fun HomeScreenContent(
                                     }
                                 }
                                 if (couponDiscount > 0) {
-                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("🎟️ 쿠폰 할인 (${validSelectedCoupon?.title ?: "쿠폰"})", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
-                                        Text("-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "🎟️ 쿠폰 할인 (${validSelectedCoupon?.title ?: "쿠폰"})",
+                                            fontSize = 12.sp,
+                                            color = Color(0xFF059669),
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF059669),
+                                            softWrap = false,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                                 // 💰 보유 포인트 차감 사용 (결제 단계 단일화 — 쿠폰과 함께 한 곳에서 적용)
@@ -3326,14 +3475,18 @@ fun HomeScreenContent(
                                             text = "💰 보유 포인트 차감 (${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(userPoints)}P 보유)",
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E)
+                                            color = Color(0xFF92400E),
+                                            modifier = Modifier.weight(1f)
                                         )
                                         if (appliedPointsStep2 > 0) {
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Text(
                                                 text = "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep2)}원 적용",
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFFDC2626)
+                                                color = Color(0xFFDC2626),
+                                                softWrap = false,
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -3617,6 +3770,9 @@ fun HomeScreenContent(
                                 Toast.makeText(context, "${bookingHoursResult.title} — 다른 날짜 또는 시간을 선택해 주세요.", Toast.LENGTH_LONG).show()
                             } else if (bookingSlotResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
                                 Toast.makeText(context, "${bookingSlotResult.title} — 추천 빈 시간대를 선택해 주세요.", Toast.LENGTH_LONG).show()
+                            } else if (isHospitalReserved && allBookingTimeSlots.indexOf(hospitalReservedTime) > 0 && allBookingTimeSlots.indexOf(selectedBookingTime) >= allBookingTimeSlots.indexOf(hospitalReservedTime)) {
+                                Toast.makeText(context, "🕒 가드 픽업 시각($selectedBookingTime)은 병원 예약 시각($hospitalReservedTime)보다 이전이어야 합니다.", Toast.LENGTH_LONG).show()
+                                showTimeSlotPicker = true
                             } else if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
                                 Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
                                 showDoorlockAgreementDialog = true
@@ -3943,43 +4099,71 @@ fun HomeScreenContent(
     }
 
     if (showTimeSlotPicker) {
-        val timeList = listOf(
-            "오전 09:00", "오전 09:30", "오전 10:00", "오전 10:30",
-            "오전 11:00", "오전 11:30", "오후 12:00", "오후 12:30",
-            "오후 01:00", "오후 01:30", "오후 02:00", "오후 02:30",
-            "오후 03:00", "오후 03:30", "오후 04:00", "오후 04:30",
-            "오후 05:00", "오후 05:30", "오후 06:00", "오후 06:30"
-        )
+        val hospIdx = if (isHospitalReserved) allBookingTimeSlots.indexOf(hospitalReservedTime) else -1
         AlertDialog(
             onDismissRequest = { showTimeSlotPicker = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("⏰", fontSize = 20.sp)
-                    Text("가드 자택 픽업 시각 선택 (09:00 ~ 18:30)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("가드 자택 픽업 시각 선택", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             },
             text = {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(280.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(timeList.chunked(2).size) { idx ->
-                        val pair = timeList.chunked(2)[idx]
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            pair.forEach { slot ->
-                                FilterChip(
-                                    selected = (selectedBookingTime == slot),
-                                    onClick = {
-                                        selectedBookingTime = slot
-                                        showTimeSlotPicker = false
-                                    },
-                                    label = { Text(slot, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                    modifier = Modifier.weight(1f)
-                                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isHospitalReserved && hospIdx > 0) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFE0F2FE),
+                            border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+                        ) {
+                            Text(
+                                text = "🏥 병원 예약 시각($hospitalReservedTime) 이전 시간대만 선택할 수 있습니다.",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF0369A1),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(280.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val rows = allBookingTimeSlots.withIndex().toList().chunked(2)
+                        items(rows.size) { idx ->
+                            val pair = rows[idx]
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { (slotIdx, slot) ->
+                                    val isAllowed = !isHospitalReserved || hospIdx < 0 || slotIdx < hospIdx
+                                    FilterChip(
+                                        selected = (selectedBookingTime == slot),
+                                        enabled = isAllowed,
+                                        onClick = {
+                                            if (isAllowed) {
+                                                selectedBookingTime = slot
+                                                showTimeSlotPicker = false
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                text = slot,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp,
+                                                color = if (isAllowed) Color.Unspecified else Color(0xFF94A3B8)
+                                            )
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            disabledContainerColor = Color(0xFFF1F5F9),
+                                            disabledLabelColor = Color(0xFF94A3B8)
+                                        )
+                                    )
+                                }
+                                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
-                            if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -3991,19 +4175,13 @@ fun HomeScreenContent(
     }
 
     if (showHospitalTimePicker) {
-        val timeList = listOf(
-            "오전 09:00", "오전 09:30", "오전 10:00", "오전 10:30",
-            "오전 11:00", "오전 11:30", "오후 12:00", "오후 12:30",
-            "오후 01:00", "오후 01:30", "오후 02:00", "오후 02:30",
-            "오후 03:00", "오후 03:30", "오후 04:00", "오후 04:30",
-            "오후 05:00", "오후 05:30", "오후 06:00", "오후 06:30"
-        )
+        val hospitalTimeSlots = allBookingTimeSlots.drop(1) // 오전 09:30 ~ 오후 06:30 (최소 1개 이상 사전 픽업 슬롯 보장)
         AlertDialog(
             onDismissRequest = { showHospitalTimePicker = false },
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("🏥", fontSize = 20.sp)
-                    Text("병원 진료 예약 시각 선택 (09:00 ~ 18:30)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("병원 진료 예약 시각 선택 (09:30 ~ 18:30)", fontWeight = FontWeight.Bold, fontSize = 15.5.sp)
                 }
             },
             text = {
@@ -4013,14 +4191,26 @@ fun HomeScreenContent(
                         .height(280.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(timeList.chunked(2).size) { idx ->
-                        val pair = timeList.chunked(2)[idx]
+                    val rows = hospitalTimeSlots.chunked(2)
+                    items(rows.size) { idx ->
+                        val pair = rows[idx]
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             pair.forEach { slot ->
                                 FilterChip(
                                     selected = (hospitalReservedTime == slot),
                                     onClick = {
                                         hospitalReservedTime = slot
+                                        val newHospIdx = allBookingTimeSlots.indexOf(slot)
+                                        val curPickupIdx = allBookingTimeSlots.indexOf(selectedBookingTime)
+                                        if (newHospIdx > 0 && (curPickupIdx < 0 || curPickupIdx >= newHospIdx)) {
+                                            val adjustedSlot = allBookingTimeSlots[(newHospIdx - 2).coerceAtLeast(0)]
+                                            selectedBookingTime = adjustedSlot
+                                            Toast.makeText(
+                                                context,
+                                                "🚙 가드 픽업 시각이 병원 예약 전($adjustedSlot)으로 자동 조정되었습니다.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
                                         showHospitalTimePicker = false
                                     },
                                     label = { Text(slot, fontWeight = FontWeight.Bold, fontSize = 12.sp) },
