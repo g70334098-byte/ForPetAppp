@@ -28,7 +28,9 @@ object SmsGatewayManager {
     data class SmsResult(
         val isSuccess: Boolean,
         val message: String,
-        val verificationCode: String
+        val verificationCode: String,
+        val isServerManaged: Boolean = false,
+        val isSandbox: Boolean = true
     )
 
     /**
@@ -51,15 +53,18 @@ object SmsGatewayManager {
                 .requestSmsVerification(cleanReceiver)
             if (serverRes.ok && serverRes.result != null) {
                 val isSandbox = serverRes.result.optBoolean("isSandbox", true)
-                val serverCode = serverRes.result.optString("devCode").ifBlank { code }
+                // 실문자(LIVE) 모드에서는 서버가 devCode를 내려주지 않으므로 로컬 난수로 덮어쓰지 않고 서버 verifySmsCode로 검증합니다.
+                val devCode = serverRes.result.optString("devCode").trim()
                 val msg = serverRes.result.optString("message").ifBlank {
-                    if (isSandbox) "테스트 모드: 인증번호 [$serverCode]가 발급되었습니다."
+                    if (isSandbox && devCode.isNotBlank()) "테스트 모드: 인증번호 [$devCode]가 발급되었습니다."
                     else "인증번호가 휴대폰 문자로 발송되었습니다."
                 }
                 return@withContext SmsResult(
                     isSuccess = true,
                     message = msg,
-                    verificationCode = serverCode
+                    verificationCode = if (isSandbox) devCode else "",
+                    isServerManaged = true,
+                    isSandbox = isSandbox
                 )
             }
 
@@ -71,7 +76,9 @@ object SmsGatewayManager {
             return@withContext SmsResult(
                 isSuccess = true,
                 message = "테스트 모드: 인증번호 [$code]가 생성되었습니다.",
-                verificationCode = code
+                verificationCode = code,
+                isServerManaged = false,
+                isSandbox = true
             )
         }
 

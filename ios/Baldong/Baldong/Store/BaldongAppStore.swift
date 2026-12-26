@@ -154,7 +154,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let phoneDigits = profile.ownerPhone.filter { $0.isNumber }
-        let allowAll = uid.isEmpty && email.isEmpty && phoneDigits.count < 8
+        let hasIdentity = !uid.isEmpty || !email.isEmpty || phoneDigits.count >= 8
 
         var mine: [BookingItem] = []
         mine.reserveCapacity(orders.count)
@@ -162,9 +162,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         var activeCount = 0
 
         for item in orders {
+            // 식별자(uid/email/phone)가 모두 비어 있는 경우 오프라인 로컬 미귀속 건만 표시하고, 클라우드 타 회원 주문 노출을 원천 차단
             let owned: Bool
-            if allowAll {
-                owned = true
+            if !hasIdentity {
+                owned = !isCloudConnected && item.userId.isEmpty && item.userEmail.isEmpty
             } else {
                 owned = matchesOrderOwner(item, uid: uid, email: email, phoneDigits: phoneDigits)
             }
@@ -208,7 +209,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let phoneDigits = profile.ownerPhone.filter { $0.isNumber }
         if uid.isEmpty && email.isEmpty && phoneDigits.count < 8 {
-            return true
+            return !isCloudConnected && item.userId.isEmpty && item.userEmail.isEmpty
         }
         return matchesOrderOwner(item, uid: uid, email: email, phoneDigits: phoneDigits)
     }
@@ -421,6 +422,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     func deleteAccountAndReset() {
         let uid = profile.userId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let email = profile.userEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let phone = profile.ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalizeLocalReset: (Bool) -> Void = { [weak self] cloudDeleted in
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -439,14 +442,29 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 self.logout()
                 self.showToast(
                     cloudDeleted
-                        ? "회원 탈퇴 및 로컬/클라우드 계정 정보가 완전히 삭제되었습니다."
+                        ? "회원 탈퇴 및 로컬/클라우드 계정 정보·주문 개인정보가 완전히 파기되었습니다."
                         : "로컬 계정 정보가 초기화되었습니다. (클라우드 삭제는 네트워크 확인 후 재시도해 주세요.)"
                 )
             }
         }
-        // 반드시 인증 세션이 살아있는 상태에서 Firestore 계정 문서 삭제 완료 후 로그아웃 진행
-        FirebaseSyncService.shared.deleteUserAccount(userId: uid) { deleted in
+        // 반드시 인증 세션이 살아있는 상태에서 Firestore 계정 삭제 + orders PII 파기 완료 후 로그아웃 진행
+        FirebaseSyncService.shared.deleteUserAccount(userId: uid, email: email, phone: phone) { deleted in
             finalizeLocalReset(deleted)
+        }
+    }
+
+    func markOrdersSettledLocally(_ orderIds: [String]) {
+        let idSet = Set(orderIds)
+        guard !idSet.isEmpty else { return }
+        var changed = false
+        for i in orders.indices where idSet.contains(orders[i].id) {
+            if !orders[i].isSettled {
+                orders[i].isSettled = true
+                changed = true
+            }
+        }
+        if changed {
+            saveLocalOrders()
         }
     }
 

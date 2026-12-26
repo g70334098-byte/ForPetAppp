@@ -4044,8 +4044,22 @@ fun HomeScreenContent(
                                 }
                                 onAddBooking(newBooking)
 
-                                // ☁️ Cloud Firestore 실시간 연동 및 FCM 알림
-                                com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newBooking, context)
+                                // ☁️ Cloud Firestore 실시간 연동 및 FCM 알림 (오더 문서 생성 완료 후 서버 PG 승인 검증 호출)
+                                com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newBooking, context) { synced ->
+                                    if (synced && pgResult != null) {
+                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                            try {
+                                                com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
+                                                    orderId = newBooking.id,
+                                                    paymentKey = pgResult.paymentKey,
+                                                    amount = pgResult.amount,
+                                                    provider = pgResult.provider.name,
+                                                    isExtraFee = false
+                                                )
+                                            } catch (_: Exception) {}
+                                        }
+                                    }
+                                }
                                 com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
                                     context,
                                     "🚗 [예약 접수 완료] $bookingPetName",
@@ -4116,17 +4130,6 @@ fun HomeScreenContent(
                         customerName = pendingTossCustomerName,
                         selectedMethod = selectedPaymentMethod,
                         onPaymentSuccess = { pgResult ->
-                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                                try {
-                                    com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
-                                        orderId = pgResult.orderId,
-                                        paymentKey = pgResult.paymentKey,
-                                        amount = pgResult.amount,
-                                        provider = pgResult.provider.name,
-                                        isExtraFee = false
-                                    )
-                                } catch (_: Exception) {}
-                            }
                             val action = pendingTossSuccessAction
                             pendingTossSuccessAction = null
                             action?.invoke(pgResult)
@@ -5137,7 +5140,21 @@ fun HomeScreenContent(
                                 Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}이 완료되었습니다!", Toast.LENGTH_SHORT).show()
                             }
                             onAddBooking(newEmergencyBooking)
-                            com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context)
+                            com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context) { synced ->
+                                if (synced && pgRes != null) {
+                                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                        try {
+                                            com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
+                                                orderId = newEmergencyBooking.id,
+                                                paymentKey = pgRes.paymentKey,
+                                                amount = pgRes.amount,
+                                                provider = pgRes.provider.name,
+                                                isExtraFee = false
+                                            )
+                                        } catch (_: Exception) {}
+                                    }
+                                }
+                            }
                             Toast.makeText(context, "🚨 [$emergencySpecies] '$emergencyPetName' 아이의 긴급출동($aiGuardName 배차)이 접수되었습니다! (출동 전 무료 취소 가능)", Toast.LENGTH_LONG).show()
                             useEmergencyPoints = 0
                             showEmergencyPaymentDialog = false
@@ -5179,17 +5196,6 @@ fun HomeScreenContent(
                 customerName = emergencyOwnerName,
                 selectedMethod = selectedEmergencyPaymentMethod,
                 onPaymentSuccess = { pgResult ->
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                        try {
-                            com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
-                                orderId = pgResult.orderId,
-                                paymentKey = pgResult.paymentKey,
-                                amount = pgResult.amount,
-                                provider = pgResult.provider.name,
-                                isExtraFee = false
-                            )
-                        } catch (_: Exception) {}
-                    }
                     val action = pendingEmergencySubmit
                     pendingEmergencySubmit = null
                     action?.invoke(pgResult)

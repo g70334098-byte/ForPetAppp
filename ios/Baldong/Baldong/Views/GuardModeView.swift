@@ -242,10 +242,14 @@ struct GuardModeView: View {
         }
     }
 
+    private var unsettledCompletedOrders: [BookingItem] {
+        completedOrders.filter { !$0.isSettled }
+    }
+
     private var totalGrossWon: Int {
-        completedOrders.reduce(0) { acc, item in
+        unsettledCompletedOrders.reduce(0) { acc, item in
             let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
-            return acc + paidWon + max(0, item.usedPoints)
+            return acc + paidWon
         }
     }
 
@@ -253,7 +257,7 @@ struct GuardModeView: View {
         if let overrideVal = store.loggedGuardProfile?.netEarningsOverride, overrideVal > 0 {
             return overrideVal
         }
-        return Int(Double(totalGrossWon) * 0.8)
+        return Int(Double(totalGrossWon) * 0.85)
     }
 
     var body: some View {
@@ -371,21 +375,26 @@ struct GuardModeView: View {
                     guardName: guardName,
                     carPlate: carPlate,
                     defaultBankAccount: store.loggedGuardProfile?.bankAccount ?? "",
-                    completedOrders: completedOrders,
+                    completedOrders: unsettledCompletedOrders,
                     totalGrossWon: totalGrossWon,
                     netEarningsWon: netEarningsWon,
                     onSubmitSettlement: { bankAccount in
-                        let ids = completedOrders.map { $0.id }
+                        let ids = unsettledCompletedOrders.map { $0.id }
+                        guard !ids.isEmpty else { return }
+                        let requestedNet = netEarningsWon
                         FirebaseSyncService.shared.submitSettlementRequest(
                             guardName: guardName,
                             bankAccount: bankAccount,
-                            netAmount: netEarningsWon,
+                            netAmount: requestedNet,
                             orderIds: ids
                         ) { ok in
                             DispatchQueue.main.async {
+                                if ok {
+                                    store.markOrdersSettledLocally(ids)
+                                }
                                 store.showToast(
                                     ok
-                                        ? "💰 주간 정산 신청(\(BaldongTheme.formatWon(netEarningsWon)))이 관리자 페이지에 접수되었습니다!"
+                                        ? "💰 주간 정산 신청(\(BaldongTheme.formatWon(requestedNet)))이 관리자 페이지에 접수되었습니다!"
                                         : "💰 정산 신청이 기록되었습니다 (클라우드 연결을 확인해 주세요)."
                                 )
                             }
@@ -885,7 +894,7 @@ struct GuardModeView: View {
                     showEarningsSheet = true
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("예상 정산 순수익 (80%) ➔")
+                        Text("예상 정산 순수익 (85%) ➔")
                             .font(.caption2.bold())
                             .foregroundColor(BaldongTheme.accentAmberDark)
                         Text(BaldongTheme.formatWon(netEarningsWon))
@@ -1285,6 +1294,15 @@ struct GuardModeView: View {
                                 } else if ok {
                                     unlockedDoorlockMap[order.id] = "보호자 직접 인계 또는 메모 참조"
                                     store.showToast("ℹ️ 별도 암호화 도어락이 등록되지 않은 오더입니다.")
+                                } else if !order.doorlockPurged,
+                                          !order.encryptedDoorlock.isEmpty {
+                                    let localPlain = DoorlockSecurityHelper.decrypt(order.encryptedDoorlock)
+                                    if !localPlain.isEmpty {
+                                        unlockedDoorlockMap[order.id] = localPlain
+                                        store.showToast("🔓 로컬 안전 복호화로 도어락 정보를 확인했습니다.")
+                                    } else {
+                                        store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
+                                    }
                                 } else {
                                     store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
                                 }
@@ -1819,9 +1837,9 @@ private struct GuardEarningsSheet: View {
 
                         statRow("완료 동행 건수", "\(completedOrders.count)건", BaldongTheme.textPrimary)
                         statRow("완료 미정산 결제액 (100%)", BaldongTheme.formatWon(totalGrossWon), BaldongTheme.textBody)
-                        statRow("플랫폼 운영 수수료 (20%)", "-\(BaldongTheme.formatWon(Int(Double(totalGrossWon) * 0.2)))", BaldongTheme.accentRed)
+                        statRow("플랫폼 운영 수수료 (15%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
                         Divider()
-                        statRow("가드 최종 정산 예상액 (80%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
+                        statRow("가드 최종 정산 예상액 (85%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
                     }
                     .baldongCard(borderColor: BaldongTheme.accentAmber)
 
@@ -1868,14 +1886,15 @@ private struct GuardEarningsSheet: View {
                         } else {
                             ForEach(completedOrders) { item in
                                 let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
-                                let gross = paidWon + max(0, item.usedPoints)
-                                let fee = Int(Double(gross) * 0.2)
+                                let gross = paidWon
+                                let net = Int(Double(gross) * 0.85)
+                                let fee = max(0, gross - net)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {
                                         Text("🐾 \(item.petName) · \(item.hospitalName)")
                                             .font(.caption.bold())
                                         Spacer()
-                                        Text("+\(BaldongTheme.formatWon(gross - fee))")
+                                        Text("+\(BaldongTheme.formatWon(net))")
                                             .font(.caption.bold())
                                             .foregroundColor(BaldongTheme.accentGreenDark)
                                     }

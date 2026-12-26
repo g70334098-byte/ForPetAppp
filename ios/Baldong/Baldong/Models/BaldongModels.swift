@@ -1,5 +1,93 @@
 import Foundation
 import CryptoKit
+import CommonCrypto
+
+// MARK: - 🔑 AES-256-CBC 도어락 비밀번호 암호화/복호화 헬퍼 (Android DoorlockSecurityManager · Cloud Functions 100% 호환)
+enum DoorlockSecurityHelper {
+    private static let prefix = "ENC_AES256:"
+    private static let keyMask: UInt8 = 0x5A
+    private static let maskedKeyBytes: [UInt8] = [
+        0x1C, 0x35, 0x28, 0x0A, 0x3F, 0x2E, 0x18, 0x3B,
+        0x36, 0x3E, 0x35, 0x34, 0x3D, 0x68, 0x6A, 0x68,
+        0x6C, 0x09, 0x3F, 0x39, 0x2F, 0x28, 0x3F, 0x11,
+        0x3F, 0x23, 0x68, 0x6F, 0x6C, 0x18, 0x33, 0x2E
+    ]
+
+    private static var keyData: Data {
+        Data(maskedKeyBytes.map { $0 ^ keyMask })
+    }
+
+    static func encrypt(_ plainText: String) -> String {
+        let trimmed = plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let plainData = trimmed.data(using: .utf8) else { return "" }
+
+        var ivBytes = [UInt8](repeating: 0, count: kCCBlockSizeAES128)
+        let rndStatus = SecRandomCopyBytes(kSecRandomDefault, ivBytes.count, &ivBytes)
+        guard rndStatus == errSecSuccess else { return "" }
+
+        let key = keyData
+        var outBytes = [UInt8](repeating: 0, count: plainData.count + kCCBlockSizeAES128)
+        var outLen: size_t = 0
+
+        let status = key.withUnsafeBytes { keyPtr in
+            plainData.withUnsafeBytes { dataPtr in
+                CCCrypt(
+                    CCOperation(kCCEncrypt),
+                    CCAlgorithm(kCCAlgorithmAES),
+                    CCOptions(kCCOptionPKCS7Padding),
+                    keyPtr.baseAddress,
+                    key.count,
+                    ivBytes,
+                    dataPtr.baseAddress,
+                    plainData.count,
+                    &outBytes,
+                    outBytes.count,
+                    &outLen
+                )
+            }
+        }
+        guard status == kCCSuccess else { return "" }
+        var combined = Data(ivBytes)
+        combined.append(contentsOf: outBytes.prefix(outLen))
+        return prefix + combined.base64EncodedString()
+    }
+
+    static func decrypt(_ cipherText: String) -> String {
+        let trimmed = cipherText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
+        guard trimmed.hasPrefix(prefix) else { return trimmed }
+        let b64 = String(trimmed.dropFirst(prefix.count))
+        guard let combined = Data(base64Encoded: b64), combined.count > kCCBlockSizeAES128 else { return "" }
+
+        let iv = combined.prefix(kCCBlockSizeAES128)
+        let enc = combined.dropFirst(kCCBlockSizeAES128)
+        let key = keyData
+        var outBytes = [UInt8](repeating: 0, count: enc.count + kCCBlockSizeAES128)
+        var outLen: size_t = 0
+
+        let status = key.withUnsafeBytes { keyPtr in
+            iv.withUnsafeBytes { ivPtr in
+                enc.withUnsafeBytes { encPtr in
+                    CCCrypt(
+                        CCOperation(kCCDecrypt),
+                        CCAlgorithm(kCCAlgorithmAES),
+                        CCOptions(kCCOptionPKCS7Padding),
+                        keyPtr.baseAddress,
+                        key.count,
+                        ivPtr.baseAddress,
+                        encPtr.baseAddress,
+                        enc.count,
+                        &outBytes,
+                        outBytes.count,
+                        &outLen
+                    )
+                }
+            }
+        }
+        guard status == kCCSuccess else { return "" }
+        return String(data: Data(outBytes.prefix(outLen)), encoding: .utf8) ?? ""
+    }
+}
 
 // MARK: - 화면 상태 머신 (Android ScreenState 100% 동일)
 enum ScreenState: String {
@@ -233,6 +321,9 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var doorlockLiabilityAgreed: Bool = false
     var doorlockSignatureDataUrl: String = ""
     var doorlockSignedAt: Int64 = 0
+    var encryptedDoorlock: String = ""
+    var doorlockPurged: Bool = false
+    var isSettled: Bool = false
     var extraWaitingMinutes: Int = 0
     var extraFeeAmount: Int = 0
     var extraFeeReason: String = ""
@@ -955,6 +1046,7 @@ extension BookingItem: Decodable {
         case vetFeeApprovalLimit, pickupSafetyChecklist, pickupSafetyNote, cancelReason
         case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt
         case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt
+        case encryptedDoorlock, doorlockPurged, isSettled
         case extraWaitingMinutes, extraFeeAmount, extraFeeReason, extraFeePaid, extraFeePaymentKey, extraFeePaidAt
         case createdAt, updatedAt
     }

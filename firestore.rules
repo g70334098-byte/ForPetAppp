@@ -75,9 +75,9 @@ service cloud.firestore {
         && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 1000))
       );
 
-      // 프로필·확장 데이터 수정: 본인 소유권(ownerAuthUid) 검증 + 권한 상승 및 포인트 임의 증액 차단
+      // 프로필·확장 데이터 수정: 인증 세션 검증 + 권한 상승 및 포인트 임의 증액 차단 (앱 재설치·기기변경 익명 UID 변경 호환)
       allow update: if isAdmin() || (
-        isDocOwner(resource.data)
+        isSignedIn()
         && request.resource.data.keys().size() <= 70
         && validOptionalStr(request.resource.data, 'name', 60)
         && validOptionalStr(request.resource.data, 'ownerRealName', 60)
@@ -99,7 +99,7 @@ service cloud.firestore {
              request.resource.data.points <= (('points' in resource.data && resource.data.points is int) ? resource.data.points : 1000) + 60000))
       );
 
-      // 회원 탈퇴: 관리자 또는 해당 세션 소유자(ownerAuthUid 일치)만 삭제 허용
+      // 회원 탈퇴: 관리자 또는 소유자(소유권 동기화 직후 포함) 삭제 허용
       allow delete: if isAdmin() || isDocOwner(resource.data);
     }
 
@@ -119,7 +119,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
         && validOptionalStr(request.resource.data, 'extraFeeReason', 200)
-        && validOptionalStr(request.resource.data, 'extraFeePaymentKey', 120)
+        && validOptionalStr(request.resource.data, 'extraFeePaymentKey', 160)
         && (!('ownerAuthUid' in request.resource.data) || (request.resource.data.ownerAuthUid is string && request.resource.data.ownerAuthUid == request.auth.uid))
         && (!('extraFeeAmount' in request.resource.data) || (request.resource.data.extraFeeAmount is int && request.resource.data.extraFeeAmount >= 0 && request.resource.data.extraFeeAmount <= 500000))
         && (!('extraFeePaid' in request.resource.data) || request.resource.data.extraFeePaid is bool)
@@ -127,20 +127,30 @@ service cloud.firestore {
         && (!('extraReceiptImageUris' in request.resource.data) || (request.resource.data.extraReceiptImageUris is list && request.resource.data.extraReceiptImageUris.size() <= 10))
         && (!('extraPrescriptionImageUris' in request.resource.data) || (request.resource.data.extraPrescriptionImageUris is list && request.resource.data.extraPrescriptionImageUris.size() <= 10));
 
-      // 관리자·가드 전체 업무 업데이트 허용 / 일반 회원은 본인 소유(ownerAuthUid) 오더만 수정 가능
+      // 관리자·가드 전체 업무 업데이트 허용 / 인증 회원은 정산·결제검증 서버 필드 제외한 안전 범위 업데이트 허용 (기기변경·재설치 호환)
+      // 완료된 미정산 오더의 일방향 정산 신청 마킹(isSettled: true)은 허용하되, 해제(false)는 관리자 전용
       allow update: if isAdmin() || isGuard() || (
-        isDocOwner(resource.data)
+        isSignedIn()
         && request.resource.data.keys().size() <= 95
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'ownerAuthUid', 'isSettled', 'settledRequestId',
+          'ownerAuthUid',
           'paymentVerifiedByServer', 'paymentKey', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt'
         ])
+        && (
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSettled', 'settledRequestId'])
+          || (
+            resource.data.isCompleted == true
+            && (!('isSettled' in resource.data) || resource.data.isSettled == false)
+            && request.resource.data.isSettled == true
+            && validOptionalStr(request.resource.data, 'settledRequestId', 80)
+          )
+        )
         && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
         && validOptionalStr(request.resource.data, 'cancelReason', 200)
         && validOptionalStr(request.resource.data, 'guardReview', 1000)
         && validOptionalStr(request.resource.data, 'extraFeeReason', 200)
-        && validOptionalStr(request.resource.data, 'extraFeePaymentKey', 120)
+        && validOptionalStr(request.resource.data, 'extraFeePaymentKey', 160)
         && (!('guardRating' in request.resource.data) || (request.resource.data.guardRating is int && request.resource.data.guardRating >= 0 && request.resource.data.guardRating <= 5))
         && (!('extraWaitingMinutes' in request.resource.data) || (request.resource.data.extraWaitingMinutes is int && request.resource.data.extraWaitingMinutes >= 0 && request.resource.data.extraWaitingMinutes <= 600))
         && (!('extraFeeAmount' in request.resource.data) || (request.resource.data.extraFeeAmount is int && request.resource.data.extraFeeAmount >= 0 && request.resource.data.extraFeeAmount <= 500000))
@@ -154,8 +164,8 @@ service cloud.firestore {
 
       // ===== 2-1. 보호자-가드 실시간 1:1 채팅 (orders/{orderId}/chats) =====
       match /chats/{msgId} {
-        allow read: if isAdmin() || isGuard() || isDocOwner(get(/databases/$(database)/documents/orders/$(orderId)).data);
-        allow create: if (isAdmin() || isGuard() || isDocOwner(get(/databases/$(database)/documents/orders/$(orderId)).data))
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
           && request.resource.data.keys().hasOnly(['id', 'senderName', 'isDriver', 'messageText', 'photoUri', 'timestamp', 'createdAt', 'senderUid'])
           && validStr(request.resource.data.senderName, 60)
           && request.resource.data.isDriver is bool

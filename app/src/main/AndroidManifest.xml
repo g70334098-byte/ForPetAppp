@@ -120,6 +120,11 @@
             </intent-filter>
         </activity>
 
+        <!-- 💊 복약·예방접종 정시 로컬 알림 브로드캐스트 리시버 -->
+        <receiver
+            android:name=".service.CareReminderReceiver"
+            android:exported="false" />
+
         <!-- 🐾 실시간 동행 케어 홈 화면 위젯 프로바이더 -->
         <receiver
             android:name=".widget.BaldongAppWidgetProvider"

@@ -2286,10 +2286,16 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 기본 버전 설정 초기 생성/보장 (관리자 또는 최신 앱 실행 시 버전 동기화)
+     * 기본 버전 설정 초기 생성/보장 (관리자 계정으로 로그인된 세션에서만 쓰기 수행 — firestore.rules isAdmin() 준수)
      */
     fun initDefaultVersionConfigIfMissing(currentVersionCode: Long, currentVersionName: String) {
         try {
+            val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return
+            val email = currentUser.email?.lowercase(java.util.Locale.ROOT).orEmpty()
+            val isVerifiedAdminEmail = currentUser.isEmailVerified &&
+                (email == "g70334098@gmail.com" || email == "seonha2525@gmail.com")
+            if (!isVerifiedAdminEmail) return
+
             val docRef = firestore.collection("app_config").document("version_control")
             docRef.get().addOnSuccessListener { doc ->
                 val existingCode = if (doc.exists()) (doc.getLong("minVersionCode") ?: 0L) else 0L

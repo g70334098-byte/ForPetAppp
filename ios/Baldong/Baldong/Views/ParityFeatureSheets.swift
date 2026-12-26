@@ -1096,7 +1096,7 @@ struct GuardMyPageTabView: View {
 
         switch selectedPeriod {
         case .unsettled:
-            return myCompletedOrders
+            return myCompletedOrders.filter { !$0.isSettled }
         case .last7Days:
             return myCompletedOrders.filter { nowMs - $0.updatedAt <= sevenDaysMs }
         case .thisMonth:
@@ -1110,6 +1110,20 @@ struct GuardMyPageTabView: View {
         }
     }
 
+    private var claimableOrders: [BookingItem] {
+        myCompletedOrders.filter { !$0.isSettled }
+    }
+
+    private var claimableGrossWon: Int {
+        claimableOrders.reduce(0) { acc, item in
+            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+        }
+    }
+
+    private var claimableNetWon: Int {
+        Int(Double(claimableGrossWon) * 0.85)
+    }
+
     private var grossWon: Int {
         filteredOrders.reduce(0) { acc, item in
             acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
@@ -1117,11 +1131,11 @@ struct GuardMyPageTabView: View {
     }
 
     private var netWon: Int {
-        if selectedPeriod == .all || selectedPeriod == .unsettled,
-           let override = store.loggedGuardProfile?.netEarningsOverride {
+        if selectedPeriod == .all,
+           let override = store.loggedGuardProfile?.netEarningsOverride, override > 0 {
             return override
         }
-        return Int(Double(grossWon) * 0.8)
+        return Int(Double(grossWon) * 0.85)
     }
 
     private var feeWon: Int {
@@ -1187,7 +1201,7 @@ struct GuardMyPageTabView: View {
                             .font(.caption.bold())
                     }
                     HStack {
-                        Text("플랫폼 운영 수수료 (20%)")
+                        Text("플랫폼 운영 수수료 (15%)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Spacer()
@@ -1197,7 +1211,7 @@ struct GuardMyPageTabView: View {
                     }
                     Divider()
                     HStack {
-                        Text("예상 실수령액 (80%)")
+                        Text("예상 실수령액 (85%)")
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.textPrimary)
                         Spacer()
@@ -1254,18 +1268,21 @@ struct GuardMyPageTabView: View {
 
                         Button {
                             let clean = bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !clean.isEmpty, netWon > 0 else { return }
+                            let targetIds = claimableOrders.map { $0.id }
+                            let targetNet = claimableNetWon
+                            guard !clean.isEmpty, !targetIds.isEmpty, targetNet > 0 else { return }
                             isSubmittingSettlement = true
                             FirebaseSyncService.shared.submitSettlementRequest(
                                 guardName: guardName,
                                 bankAccount: clean,
-                                netAmount: netWon,
-                                orderIds: filteredOrders.map { $0.id }
+                                netAmount: targetNet,
+                                orderIds: targetIds
                             ) { ok in
                                 DispatchQueue.main.async {
                                     isSubmittingSettlement = false
                                     if ok {
-                                        settlementDoneMessage = "✅ \(BaldongTheme.formatWon(netWon)) 정산 신청이 관리자 대시보드에 접수되었습니다."
+                                        store.markOrdersSettledLocally(targetIds)
+                                        settlementDoneMessage = "✅ \(BaldongTheme.formatWon(targetNet)) (미정산 \(targetIds.count)건) 정산 신청이 관리자 대시보드에 접수되었습니다."
                                         store.showToast("💰 주간 정산 신청이 접수되었습니다.")
                                     } else {
                                         store.showToast("정산 신청 전송에 실패했습니다.")
@@ -1273,15 +1290,15 @@ struct GuardMyPageTabView: View {
                                 }
                             }
                         } label: {
-                            Text(isSubmittingSettlement ? "신청 중..." : "💰 정산 신청")
+                            Text(isSubmittingSettlement ? "신청 중..." : "💰 미정산 신청")
                                 .font(.caption.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background((netWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ? Color.gray : BaldongTheme.accentAmber)
+                                .background((claimableNetWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ? Color.gray : BaldongTheme.accentAmber)
                                 .foregroundColor(.white)
                                 .cornerRadius(10)
                         }
-                        .disabled(isSubmittingSettlement || netWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSubmittingSettlement || claimableNetWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
 
                     if let done = settlementDoneMessage {
@@ -1306,12 +1323,23 @@ struct GuardMyPageTabView: View {
                     } else {
                         ForEach(filteredOrders) { item in
                             let gross = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
-                            let net = Int(Double(gross) * 0.8)
+                            let net = Int(Double(gross) * 0.85)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("\(item.petName) · \(item.hospitalName)")
-                                        .font(.caption.bold())
-                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    HStack(spacing: 4) {
+                                        Text("\(item.petName) · \(item.hospitalName)")
+                                            .font(.caption.bold())
+                                            .foregroundColor(BaldongTheme.textPrimary)
+                                        if item.isSettled {
+                                            Text("정산완료")
+                                                .font(.system(size: 9, weight: .bold))
+                                                .padding(.horizontal, 5)
+                                                .padding(.vertical, 2)
+                                                .background(BaldongTheme.softGreenBg)
+                                                .foregroundColor(BaldongTheme.accentGreenDark)
+                                                .cornerRadius(4)
+                                        }
+                                    }
                                     Text("\(item.time) · 보호자 \(item.ownerName)")
                                         .font(.caption2)
                                         .foregroundColor(BaldongTheme.textSecondary)

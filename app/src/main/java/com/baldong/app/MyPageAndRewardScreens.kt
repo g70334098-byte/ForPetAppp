@@ -1938,10 +1938,14 @@ fun IdentityVerificationDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     var realName by remember { mutableStateOf(initialName) }
     var phoneNum by remember { mutableStateOf(initialPhone) }
     var otpCode by remember { mutableStateOf("") }
     var generatedOtp by remember { mutableStateOf<String?>(null) }
+    var isServerManagedOtp by remember { mutableStateOf(false) }
+    var isSendingOtp by remember { mutableStateOf(false) }
+    var isVerifyingOtp by remember { mutableStateOf(false) }
     var isCodeSent by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
 
@@ -1975,33 +1979,59 @@ fun IdentityVerificationDialog(
 
                 if (!isCodeSent) {
                     Button(
+                        enabled = !isSendingOtp,
                         onClick = {
                             if (realName.isBlank() || phoneNum.isBlank()) {
                                 errorMessage = "실명과 휴대폰 번호를 모두 입력해 주세요."
                                 return@Button
                             }
-                            val code = (100000..999999).random().toString()
-                            generatedOtp = code
-                            otpCode = code
-                            isCodeSent = true
+                            val digits = phoneNum.filter { it.isDigit() }
+                            if (digits.length < 10) {
+                                errorMessage = "올바른 휴대폰 번호(10~11자리)를 입력해 주세요."
+                                return@Button
+                            }
                             errorMessage = ""
-                            Toast.makeText(context, "📱 [발자국동행] 안심 인증번호 [$code]가 자동 발송 및 즉시 수신 채우기 되었습니다!", Toast.LENGTH_LONG).show()
+                            isSendingOtp = true
+                            val fallbackCode = (100000..999999).random().toString()
+                            coroutineScope.launch {
+                                val res = com.baldong.app.util.SmsGatewayManager.sendAuthCodeSms(
+                                    context = context,
+                                    receiverPhone = digits,
+                                    code = fallbackCode
+                                )
+                                isSendingOtp = false
+                                if (res.isSuccess) {
+                                    isServerManagedOtp = res.isServerManaged
+                                    generatedOtp = res.verificationCode.ifBlank { null }
+                                    if (res.isSandbox && res.verificationCode.isNotBlank()) {
+                                        otpCode = res.verificationCode
+                                    }
+                                    isCodeSent = true
+                                    Toast.makeText(context, res.message, Toast.LENGTH_LONG).show()
+                                } else {
+                                    errorMessage = res.message.ifBlank { "인증번호 발송에 실패했습니다." }
+                                }
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("📱 안심 인증번호 발송 & 자동 입력", fontWeight = FontWeight.Bold)
+                        Text(if (isSendingOtp) "⏳ 인증번호 발송 중..." else "📱 안심 인증번호 발송", fontWeight = FontWeight.Bold)
                     }
                 } else {
                     OutlinedTextField(
                         value = otpCode,
                         onValueChange = { otpCode = it },
-                        label = { Text("SMS 6자리 안심 인증번호 (자동 입력됨)") },
+                        label = { Text(if (!generatedOtp.isNullOrBlank()) "SMS 6자리 안심 인증번호 (자동 입력됨)" else "문자로 받은 6자리 인증번호 입력") },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
-                    Text("✨ 안심 인증번호 [$generatedOtp]가 자동 입력되었습니다. 아래 [인증 완료]를 눌러주세요.", fontSize = 11.sp, color = Color(0xFF166534), fontWeight = FontWeight.Bold)
+                    if (!generatedOtp.isNullOrBlank()) {
+                        Text("✨ 테스트 안심 인증번호 [$generatedOtp]가 자동 입력되었습니다. 아래 [인증 완료]를 눌러주세요.", fontSize = 11.sp, color = Color(0xFF166534), fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("📩 휴대폰 문자로 발송된 6자리 인증번호를 입력해 주세요.", fontSize = 11.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 if (errorMessage.isNotEmpty()) {
@@ -2012,8 +2042,37 @@ fun IdentityVerificationDialog(
         confirmButton = {
             if (isCodeSent) {
                 Button(
+                    enabled = !isVerifyingOtp,
                     onClick = {
-                        if (!generatedOtp.isNullOrBlank() && otpCode.trim() == generatedOtp) {
+                        val trimmedCode = otpCode.trim()
+                        if (trimmedCode.length != 6) {
+                            errorMessage = "❌ 6자리 인증번호를 입력해 주세요."
+                            return@Button
+                        }
+                        if (isServerManagedOtp) {
+                            isVerifyingOtp = true
+                            errorMessage = ""
+                            val digits = phoneNum.filter { it.isDigit() }
+                            coroutineScope.launch {
+                                val verifyRes = com.baldong.app.data.firebase.BaldongCloudFunctionsClient
+                                    .verifySmsCode(digits, trimmedCode)
+                                isVerifyingOtp = false
+                                if (verifyRes.ok && verifyRes.result != null) {
+                                    val verified = verifyRes.result.optBoolean("verified", false)
+                                    if (verified) {
+                                        Toast.makeText(context, "✅ 본인 실명 인증이 정상 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                                        onVerified(realName.trim(), phoneNum.trim())
+                                    } else {
+                                        errorMessage = verifyRes.result.optString("reason").ifBlank { "❌ 인증번호가 일치하지 않습니다." }
+                                    }
+                                } else if (!generatedOtp.isNullOrBlank() && trimmedCode == generatedOtp) {
+                                    Toast.makeText(context, "✅ 본인 실명 인증이 정상 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                                    onVerified(realName.trim(), phoneNum.trim())
+                                } else {
+                                    errorMessage = "❌ 인증번호 확인에 실패했습니다. 다시 시도해 주세요."
+                                }
+                            }
+                        } else if (!generatedOtp.isNullOrBlank() && trimmedCode == generatedOtp) {
                             Toast.makeText(context, "✅ 본인 실명 인증이 정상 완료되었습니다!", Toast.LENGTH_SHORT).show()
                             onVerified(realName.trim(), phoneNum.trim())
                         } else {
@@ -2022,7 +2081,7 @@ fun IdentityVerificationDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF166534))
                 ) {
-                    Text("인증 완료 & 예약 진행", fontWeight = FontWeight.Bold)
+                    Text(if (isVerifyingOtp) "⏳ 확인 중..." else "인증 완료 & 예약 진행", fontWeight = FontWeight.Bold)
                 }
             }
         },

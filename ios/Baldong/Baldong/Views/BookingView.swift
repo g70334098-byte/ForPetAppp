@@ -567,7 +567,11 @@ private final class BookingFormModel: ObservableObject {
             vetFeeApprovalLimit: vetFeeApprovalLimit,
             doorlockLiabilityAgreed: homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
             doorlockSignatureDataUrl: homeEntryType.contains("도어락") ? doorlockSignatureDataUrl : "",
-            doorlockSignedAt: homeEntryType.contains("도어락") ? doorlockSignedAt : 0
+            doorlockSignedAt: homeEntryType.contains("도어락") ? doorlockSignedAt : 0,
+            encryptedDoorlock: (homeEntryType.contains("도어락") && !combinedDoorlockText.isEmpty)
+                ? DoorlockSecurityHelper.encrypt(combinedDoorlockText)
+                : "",
+            doorlockPurged: false
         )
 
         store.profile.ownerName = cleanOwnerName
@@ -583,6 +587,18 @@ private final class BookingFormModel: ObservableObject {
             ? "\(pgResult.providerDisplayName) 미결제(0원) 승인"
             : "\(pgResult.providerDisplayName) 결제 승인"
         store.submitOrder(newOrder, usedPoints: bd.appliedPoints) { synced in
+            if synced && bd.finalPayableAmount > 0 && !pgResult.paymentKey.isEmpty {
+                FirebaseSyncService.shared.callCloudFunction(
+                    name: "confirmPgPayment",
+                    data: [
+                        "orderId": newOrder.id,
+                        "paymentKey": pgResult.paymentKey,
+                        "amount": pgResult.amount,
+                        "provider": pgResult.provider.rawValue,
+                        "isExtraFee": false
+                    ]
+                ) { _, _ in }
+            }
             store.selectedTab = .orders
             store.showToast(
                 synced
@@ -757,16 +773,6 @@ struct BookingView: View {
                     customerName: form.ownerName,
                     selectedMethod: form.selectedPaymentMethod,
                     onPaymentSuccess: { pgResult in
-                        FirebaseSyncService.shared.callCloudFunction(
-                            name: "confirmPgPayment",
-                            data: [
-                                "orderId": pgResult.orderId,
-                                "paymentKey": pgResult.paymentKey,
-                                "amount": pgResult.amount,
-                                "provider": pgResult.provider.rawValue,
-                                "isExtraFee": false
-                            ]
-                        ) { _, _ in }
                         form.finalizeOrderWithPayment(pgResult, store: store) { dismiss() }
                     },
                     onPaymentFail: { errMsg in

@@ -255,6 +255,9 @@ final class FirebaseSyncService {
             doorlockLiabilityAgreed: (d["doorlockLiabilityAgreed"] as? Bool) ?? false,
             doorlockSignatureDataUrl: (d["doorlockSignatureDataUrl"] as? String) ?? "",
             doorlockSignedAt: (d["doorlockSignedAt"] as? Int64) ?? Int64((d["doorlockSignedAt"] as? Int) ?? 0),
+            encryptedDoorlock: (d["encryptedDoorlock"] as? String) ?? "",
+            doorlockPurged: (d["doorlockPurged"] as? Bool) ?? false,
+            isSettled: (d["isSettled"] as? Bool) ?? false,
             extraWaitingMinutes: Self.parseInt(d["extraWaitingMinutes"]),
             extraFeeAmount: Self.parseInt(d["extraFeeAmount"]),
             extraFeeReason: (d["extraFeeReason"] as? String) ?? "",
@@ -414,6 +417,8 @@ final class FirebaseSyncService {
                 "doorlockLiabilityAgreed": order.doorlockLiabilityAgreed,
                 "doorlockSignatureDataUrl": order.doorlockSignatureDataUrl,
                 "doorlockSignedAt": order.doorlockSignedAt,
+                "doorlockPurged": order.doorlockPurged,
+                "isSettled": order.isSettled,
                 "extraFeeAmount": order.extraFeeAmount,
                 "extraFeeReason": order.extraFeeReason,
                 "extraFeePaid": order.extraFeePaid,
@@ -421,6 +426,9 @@ final class FirebaseSyncService {
                 "createdAt": order.createdAt > 0 ? order.createdAt : now,
                 "updatedAt": now
             ]
+            if !order.encryptedDoorlock.isEmpty {
+                orderData["encryptedDoorlock"] = order.encryptedDoorlock
+            }
             if let uid = uid, !uid.isEmpty {
                 orderData["ownerAuthUid"] = uid
             }
@@ -493,6 +501,17 @@ final class FirebaseSyncService {
             }
             if let reason = cancelReason, !reason.isEmpty {
                 orderPatch["cancelReason"] = String(reason.prefix(200))
+            }
+            let upperDispatch = safeDispatchStatus.uppercased()
+            let shouldPurgeDoorlock = isCompleted
+                || upperDispatch == "CANCELLED"
+                || upperDispatch == "REFUNDED"
+                || safeStatus.contains("취소")
+                || safeStatus.contains("환불")
+            if shouldPurgeDoorlock {
+                orderPatch["encryptedDoorlock"] = FieldValue.delete()
+                orderPatch["doorlockPassword"] = FieldValue.delete()
+                orderPatch["doorlockPurged"] = true
             }
 
             var trackPatch: [String: Any] = [
@@ -713,19 +732,31 @@ final class FirebaseSyncService {
             return
         }
         ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let reqId = "SETTLE_\(now)"
+            let validOrderIds = Array(Set(orderIds.filter { AuthSecurityHelper.isSafeFirestoreDocumentId($0) }).prefix(200))
             let data: [String: Any] = [
                 "id": reqId,
                 "guardName": String(guardName.prefix(60)),
                 "bankAccount": String(bankAccount.prefix(120)),
                 "netAmount": max(0, netAmount),
-                "orderCount": orderIds.count,
-                "orderIds": Array(orderIds.prefix(200)),
+                "orderCount": validOrderIds.count,
+                "orderIds": validOrderIds,
                 "status": "입금 대기",
-                "createdAt": now
+                "createdAt": now,
+                "requestedAt": now
             ]
-            Firestore.firestore().collection("settlement_requests").document(reqId).setData(data) { err in
+            let batch = db.batch()
+            batch.setData(data, forDocument: db.collection("settlement_requests").document(reqId))
+            for oid in validOrderIds {
+                batch.setData([
+                    "isSettled": true,
+                    "settledRequestId": reqId,
+                    "updatedAt": now
+                ], forDocument: db.collection("orders").document(oid), merge: true)
+            }
+            batch.commit { err in
                 completion(err == nil)
             }
         }
@@ -996,16 +1027,102 @@ final class FirebaseSyncService {
         #endif
     }
 
-    func deleteUserAccount(userId: String, completion: @escaping (Bool) -> Void) {
+    func deleteUserAccount(
+        userId: String,
+        email: String = "",
+        phone: String = "",
+        completion: @escaping (Bool) -> Void
+    ) {
         #if canImport(FirebaseFirestore)
         let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanPhone = phone.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, (!cleanId.isEmpty || !cleanEmail.isEmpty || !cleanPhone.isEmpty) else {
             completion(true)
             return
         }
-        ensureAnonymousSession { _ in
-            Firestore.firestore().collection("users").document(cleanId).delete { err in
-                completion(err == nil)
+        ensureAnonymousSession { authUid in
+            let db = Firestore.firestore()
+            let currentAuthUid = authUid?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let group = DispatchGroup()
+
+            func claimAndDeleteUserDoc(_ ref: DocumentReference) {
+                group.enter()
+                if !currentAuthUid.isEmpty {
+                    ref.setData(["ownerAuthUid": currentAuthUid], merge: true) { _ in
+                        ref.delete { _ in
+                            group.leave()
+                        }
+                    }
+                } else {
+                    ref.delete { _ in
+                        group.leave()
+                    }
+                }
+            }
+
+            // 1. users 컬렉션 직통 docId 삭제
+            let directDocIds = Array(Set([cleanId, cleanEmail, cleanPhone].filter {
+                !$0.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId($0)
+            }))
+            for docId in directDocIds {
+                claimAndDeleteUserDoc(db.collection("users").document(docId))
+            }
+
+            // 2. users 컬렉션 쿼리 일치 문서 삭제 (firestore.rules limit<=10 준수)
+            let userQueries: [(String, String)] = [
+                ("userId", cleanId),
+                ("phone", cleanPhone),
+                ("email", cleanEmail)
+            ].filter { !$0.1.isEmpty }
+            for (field, value) in userQueries {
+                group.enter()
+                db.collection("users").whereField(field, isEqualTo: value).limit(to: 10).getDocuments { snap, _ in
+                    if let docs = snap?.documents {
+                        for doc in docs {
+                            claimAndDeleteUserDoc(doc.reference)
+                        }
+                    }
+                    group.leave()
+                }
+            }
+
+            // 3. orders 컬렉션의 탈퇴 회원 개인정보(이름·연락처·이메일·주소·도어락) 즉시 익명화·파기
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let orderPiiPurgePayload: [String: Any] = [
+                "ownerName": "탈퇴회원",
+                "ownerPhone": "",
+                "userEmail": "",
+                "pickupAddress": "(회원탈퇴 파기)",
+                "encryptedDoorlock": FieldValue.delete(),
+                "doorlockPassword": FieldValue.delete(),
+                "doorlockPhotoUri": FieldValue.delete(),
+                "doorlockPurged": true,
+                "userWithdrawn": true,
+                "updatedAt": now
+            ]
+            let orderQueries: [(String, String)] = [
+                ("userId", cleanId),
+                ("userEmail", cleanEmail),
+                ("ownerPhone", cleanPhone)
+            ].filter { !$0.1.isEmpty }
+            for (field, value) in orderQueries {
+                group.enter()
+                db.collection("orders").whereField(field, isEqualTo: value).getDocuments { snap, _ in
+                    if let docs = snap?.documents {
+                        for doc in docs {
+                            group.enter()
+                            doc.reference.setData(orderPiiPurgePayload, merge: true) { _ in
+                                group.leave()
+                            }
+                        }
+                    }
+                    group.leave()
+                }
+            }
+
+            group.notify(queue: .main) {
+                completion(true)
             }
         }
         #else

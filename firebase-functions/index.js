@@ -95,6 +95,26 @@ function isCallerGuardOrAdmin(auth) {
   return email.endsWith("@baldong.com");
 }
 
+async function isCallerOrderOwner(auth, orderData, { allowLegacyWithoutOwnerUid = false } = {}) {
+  if (!auth || !auth.uid || !orderData) return false;
+  const orderOwnerUid = String(orderData.ownerAuthUid || "").trim();
+  if (orderOwnerUid && orderOwnerUid === auth.uid) return true;
+  if (!orderOwnerUid && allowLegacyWithoutOwnerUid) return true;
+  // 앱 재설치·기기 변경 후 users/{userId} 문서의 ownerAuthUid가 갱신된 본인 확인
+  const candidateUserIds = [orderData.userId, orderData.userEmail]
+    .map((v) => String(v || "").trim())
+    .filter((v) => v.length > 0 && !v.includes("/"));
+  for (const docId of candidateUserIds) {
+    try {
+      const uSnap = await db.collection("users").doc(docId).get();
+      if (uSnap.exists && String((uSnap.data() || {}).ownerAuthUid || "").trim() === auth.uid) {
+        return true;
+      }
+    } catch (_) {}
+  }
+  return false;
+}
+
 /**
  * 💛 카카오 알림톡 발송 헬퍼 (Solapi / 비즈엠 연동 + notification_logs 감사 적재)
  */
@@ -542,7 +562,7 @@ exports.confirmPgPayment = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("not-found", "결제 대상 주문 정보를 찾을 수 없습니다.");
   }
   const orderData = orderSnap.data() || {};
-  const isOwner = orderData.ownerAuthUid && orderData.ownerAuthUid === request.auth.uid;
+  const isOwner = await isCallerOrderOwner(request.auth, orderData, { allowLegacyWithoutOwnerUid: true });
   if (!isCallerAdmin(request.auth) && !isOwner) {
     throw new HttpsError("permission-denied", "본인 주문 또는 관리자만 결제를 확정할 수 있습니다.");
   }
@@ -636,7 +656,7 @@ exports.cancelPgPayment = onCall({ region: REGION }, async (request) => {
     throw new HttpsError("not-found", "주문 정보를 찾을 수 없습니다.");
   }
   const order = snap.data() || {};
-  const isOwner = order.ownerAuthUid && order.ownerAuthUid === request.auth.uid;
+  const isOwner = await isCallerOrderOwner(request.auth, order, { allowLegacyWithoutOwnerUid: true });
   if (!isCallerAdmin(request.auth) && !isOwner) {
     throw new HttpsError("permission-denied", "본인 주문 또는 관리자만 환불 취소할 수 있습니다.");
   }
@@ -803,16 +823,21 @@ exports.decryptOrderDoorlock = onCall({ region: REGION }, async (request) => {
   }
   const order = orderSnap.data() || {};
 
-  const isOwner = order.ownerAuthUid && order.ownerAuthUid === request.auth.uid;
+  const isOwner = await isCallerOrderOwner(request.auth, order, { allowLegacyWithoutOwnerUid: false });
   let isRegisteredGuard = false;
   if (isCallerGuardOrAdmin(request.auth) && !isCallerAdmin(request.auth)) {
     const callerEmail = String(request.auth.token.email || "").toLowerCase();
-    const guardAccountId = callerEmail.endsWith("@baldong.com") ? callerEmail.split("@")[0] : "";
+    const rawAccountId = callerEmail.endsWith("@baldong.com") ? callerEmail.split("@")[0] : "";
+    const guardAccountId = rawAccountId === "driver" ? "guard1" : rawAccountId;
     if (request.auth.token.guard === true) {
       isRegisteredGuard = true;
     } else if (guardAccountId) {
       const gSnap = await db.collection("guard_accounts").doc(guardAccountId).get();
-      const gData = gSnap.exists ? (gSnap.data() || {}) : null;
+      let gData = gSnap.exists ? (gSnap.data() || {}) : null;
+      if (!gData && rawAccountId) {
+        const qSnap = await db.collection("guard_accounts").where("accountId", "==", rawAccountId).limit(1).get();
+        if (!qSnap.empty) gData = qSnap.docs[0].data() || {};
+      }
       isRegisteredGuard = Boolean(gData && gData.deleted !== true && gData.isDeleted !== true);
     }
   }
