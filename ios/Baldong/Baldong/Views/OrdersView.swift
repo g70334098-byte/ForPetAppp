@@ -1532,8 +1532,27 @@ private struct BodycamInfoSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 14) {
-                    // 1. 실시간 유튜브 바디캠 플레이어 / 송출 대기 화면 (인앱 영상 + 오디오 정상 송출)
-                    ZStack(alignment: .topLeading) {
+                    // 1. 실시간 유튜브 바디캠 상태 바 + 플레이어 (WKWebView 위 오버레이/클리핑 0%)
+                    VStack(spacing: 0) {
+                        HStack {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(resolved.embedUrl.isEmpty ? Color.orange : Color.red)
+                                    .frame(width: 7, height: 7)
+                                Text(resolved.embedUrl.isEmpty ? "STANDBY" : "LIVE · YouTube")
+                                    .font(.system(size: 10.5, weight: .bold))
+                                    .foregroundColor(.white)
+                            }
+                            Spacer()
+                            Text(resolved.displayLabel)
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(Color.white.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background(Color(hex: 0x0F172A))
+
                         if !resolved.embedUrl.isEmpty {
                             YouTubeInlineWebView(embedUrl: resolved.embedUrl, reloadNonce: reloadNonce)
                                 .frame(height: 300)
@@ -1555,24 +1574,10 @@ private struct BodycamInfoSheet: View {
                             .frame(height: 260)
                             .background(Color(hex: 0x0F172A))
                         }
-
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(resolved.embedUrl.isEmpty ? Color.orange : Color.red)
-                                .frame(width: 7, height: 7)
-                            Text(resolved.embedUrl.isEmpty ? "STANDBY" : "LIVE · YouTube")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.black.opacity(0.65))
-                        .cornerRadius(6)
-                        .padding(10)
                     }
                     .background(Color.black)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 4)
+                        Rectangle()
                             .stroke(BaldongTheme.accentSky, lineWidth: 1)
                     )
 

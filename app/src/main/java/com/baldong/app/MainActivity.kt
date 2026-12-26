@@ -388,10 +388,14 @@ fun BaldongApp(
                             context.startActivity(marketIntent)
                         } catch (_: Exception) {
                             // 2. 플레이스토어 앱이 없을 경우 웹 브라우저로 구글 플레이 링크 연결
-                            val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri()).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                            try {
+                                val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri()).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                                }
+                                context.startActivity(webIntent)
+                            } catch (_: Exception) {
+                                Toast.makeText(context, "스토어나 브라우저를 열 수 없습니다. Play 스토어에서 직접 업데이트해 주세요.", Toast.LENGTH_LONG).show()
                             }
-                            context.startActivity(webIntent)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

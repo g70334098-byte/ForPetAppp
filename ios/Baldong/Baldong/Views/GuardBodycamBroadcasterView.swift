@@ -129,7 +129,12 @@ final class GuardRTMPSBroadcasterController: NSObject, ObservableObject {
         guard !Task.isCancelled else { return }
         let session = AVAudioSession.sharedInstance()
         do {
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            #if compiler(>=6.2)
+            let bluetoothOption: AVAudioSession.CategoryOptions = .allowBluetoothHFP
+            #else
+            let bluetoothOption: AVAudioSession.CategoryOptions = .allowBluetooth
+            #endif
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, bluetoothOption])
             try session.setActive(true)
         } catch {
             await MainActor.run {

@@ -433,9 +433,13 @@ object ReportShareHelper {
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                     }
-                    val chooser = Intent.createChooser(shareIntent, "🧾 펫보험 청구 서류 묶음 공유 (${uris.size}개 파일)")
-                    chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    context.startActivity(chooser)
+                    try {
+                        val chooser = Intent.createChooser(shareIntent, "🧾 펫보험 청구 서류 묶음 공유 (${uris.size}개 파일)")
+                        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        context.startActivity(chooser)
+                    } catch (e: Exception) {
+                        Toast.makeText(context, "공유할 앱을 찾을 수 없습니다: ${e.message}", Toast.LENGTH_SHORT).show()
+                    }
                 }
             } catch (e: Exception) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post {

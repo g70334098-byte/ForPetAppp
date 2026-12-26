@@ -303,11 +303,15 @@ fun GuardQuickNotificationDialog(
                                             }
                                             context.startActivity(smsIntent)
                                         } catch (_: Exception) {
-                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, text)
+                                            try {
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_TEXT, text)
+                                                }
+                                                context.startActivity(Intent.createChooser(shareIntent, "안심 문자 발송"))
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "문자 또는 공유 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
                                             }
-                                            context.startActivity(Intent.createChooser(shareIntent, "안심 문자 발송"))
                                         }
                                         onDismiss()
                                     },

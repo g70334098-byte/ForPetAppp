@@ -816,8 +816,12 @@ fun EmergencyHotlineGuideDialog(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
-                                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:01037865394"))
-                                    context.startActivity(dialIntent)
+                                    try {
+                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:01037865394"))
+                                        context.startActivity(dialIntent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "전화 앱을 열 수 없습니다. (관제센터: 010-3786-5394)", Toast.LENGTH_LONG).show()
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
@@ -831,8 +835,12 @@ fun EmergencyHotlineGuideDialog(
                             }
                             Button(
                                 onClick = {
-                                    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:0518087582"))
-                                    context.startActivity(dialIntent)
+                                    try {
+                                        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:0518087582"))
+                                        context.startActivity(dialIntent)
+                                    } catch (_: Exception) {
+                                        Toast.makeText(context, "전화 앱을 열 수 없습니다. (응급병원: 051-808-7582)", Toast.LENGTH_LONG).show()
+                                    }
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C)),

@@ -542,8 +542,12 @@ fun LiveGpsMapDialog(
                                         .firstOrNull { assignedGuardName.contains(it.name.substringBefore(" ")) }?.phone
                                         ?: com.baldong.app.util.AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE
                                 ).filter { it.isDigit() }
-                                val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
-                                context.startActivity(intent)
+                                try {
+                                    val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
+                                    context.startActivity(intent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "전화 앱을 열 수 없습니다. ($dialDigits)", Toast.LENGTH_LONG).show()
+                                }
                             },
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(8.dp),
@@ -617,6 +621,15 @@ private fun BodycamLiveClockOverlay(
     }
 }
 
+private fun Context.findActivityForBodycam(): Activity? {
+    var cur: Context? = this
+    while (cur is android.content.ContextWrapper) {
+        if (cur is Activity) return cur
+        cur = cur.baseContext
+    }
+    return null
+}
+
 // 1번: 📹 실시간 바디캠 라이브 스트리밍 & 차내 안심 상태 다이얼로그 (인앱 YouTube 영상 + 소리 정상 송출)
 @Composable
 fun BodycamStreamDialog(
@@ -624,6 +637,7 @@ fun BodycamStreamDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var reloadNonce by remember { mutableIntStateOf(0) }
 
     val bodycamBmp = remember(booking.bodycamPhotoUri) {
@@ -642,17 +656,82 @@ fun BodycamStreamDialog(
             decorFitsSystemWindows = true
         )
     ) {
-        Surface(
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        val dialogWindow = remember(dialogView) {
+            (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        }
+
+        // ⚠️ Dialog 전용 윈도우에 하드웨어 가속 및 전체 영역 레이아웃 강제 적용
+        // (Chromium 하드웨어 비디오 디코더 서피스 검은 화면 방지 + 유튜브 전체화면 정상 표시)
+        SideEffect {
+            dialogWindow?.apply {
+                addFlags(android.view.WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
+                setLayout(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            }
+        }
+
+        var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
+        var customFullscreenView by remember { mutableStateOf<android.view.View?>(null) }
+        var customViewCallback by remember { mutableStateOf<android.webkit.WebChromeClient.CustomViewCallback?>(null) }
+
+        fun exitFullscreenVideo() {
+            try {
+                customFullscreenView?.let { fsView ->
+                    (fsView.parent as? android.view.ViewGroup)?.removeView(fsView)
+                }
+                customViewCallback?.onCustomViewHidden()
+            } catch (_: Exception) {}
+            customFullscreenView = null
+            customViewCallback = null
+        }
+
+        BackHandler(enabled = customFullscreenView != null) {
+            exitFullscreenVideo()
+        }
+
+        DisposableEffect(lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                when (event) {
+                    androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                        try { bodycamWebViewRef?.onResume() } catch (_: Exception) {}
+                    }
+                    androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                        try { bodycamWebViewRef?.onPause() } catch (_: Exception) {}
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+            }
+        }
+
+        // ⚠️ 중요: WebView 조상 컨테이너에 RoundedCornerShape clip / Surface(shape)를 씌우면
+        // 일부 안드로이드 기기에서 Chromium 하드웨어 비디오 서피스가 깨져 '소리만 나고 검은 화면'이
+        // 발생하므로, 조상 트리에 일체 둥근 클리핑이 없는 직사각형 컨테이너로 구성합니다.
+        Box(
             modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .wrapContentHeight(),
-            shape = RoundedCornerShape(18.dp),
-            color = Color.White,
-            tonalElevation = 6.dp
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.65f))
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() },
+            contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxWidth(0.95f)
+                    .wrapContentHeight()
+                    .background(Color.White)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {}
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -688,37 +767,43 @@ fun BodycamStreamDialog(
                     }
                 }
 
-                // 1. 바디캠 실시간 비디오 화면
-                // ⚠️ 중요: WebView 위에 RoundedCornerShape clip / LAYER_TYPE_HARDWARE를 씌우면
-                // Chromium 하드웨어 비디오 서피스 합성이 깨져 '소리만 나고 영상이 검은 화면'이 발생하므로
-                // 클리핑 없는 순수 Box + 기본 LAYER_TYPE_NONE 으로 렌더링합니다.
+                // 상단 상태 바: 시계 오버레이를 WebView 밖으로 분리하여 1초 재그리기로 인한 비디오 레이어 간섭 차단
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF0F172A))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BodycamLiveClockOverlay(isLive = resolvedStream.embedUrl.isNotBlank())
+                    Text(
+                        text = resolvedStream.displayLabel,
+                        fontSize = 10.5.sp,
+                        color = Color(0xFFCBD5E1),
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // 1. 바디캠 실시간 비디오 화면 (조상 클리핑 0% · 오버레이 0% · 기본 LAYER_TYPE_NONE)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp)
+                        .height(320.dp)
                         .background(Color.Black)
                 ) {
                     if (resolvedStream.embedUrl.isNotBlank()) {
                         val iframeHtml = remember(resolvedStream.embedUrl) {
                             com.baldong.app.streaming.YouTubeStreamHelper.buildEmbedIframeHtml(resolvedStream.embedUrl)
                         }
-                        var bodycamWebViewRef by remember { mutableStateOf<android.webkit.WebView?>(null) }
                         var loadedKey by remember { mutableStateOf("") }
                         val targetKey = "${resolvedStream.embedUrl}#$reloadNonce"
 
-                        var customFullscreenView by remember { mutableStateOf<android.view.View?>(null) }
-                        var customViewCallback by remember { mutableStateOf<android.webkit.WebChromeClient.CustomViewCallback?>(null) }
-
                         DisposableEffect(Unit) {
                             onDispose {
-                                try {
-                                    customFullscreenView?.let { fsView ->
-                                        (fsView.parent as? android.view.ViewGroup)?.removeView(fsView)
-                                    }
-                                    customViewCallback?.onCustomViewHidden()
-                                    customFullscreenView = null
-                                    customViewCallback = null
-                                } catch (_: Exception) {}
+                                exitFullscreenVideo()
                                 try {
                                     bodycamWebViewRef?.apply {
                                         onPause()
@@ -766,13 +851,23 @@ fun BodycamStreamDialog(
                                             return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888)
                                         }
 
+                                        override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
+                                            val resources = request?.resources ?: return
+                                            if (resources.contains(android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
+                                                request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID))
+                                            } else {
+                                                request.deny()
+                                            }
+                                        }
+
                                         override fun onShowCustomView(view: android.view.View?, callback: CustomViewCallback?) {
-                                            val activity = ctx as? Activity
-                                            val decor = activity?.window?.decorView as? android.widget.FrameLayout
+                                            val decor = (dialogWindow?.decorView as? android.widget.FrameLayout)
+                                                ?: (ctx.findActivityForBodycam()?.window?.decorView as? android.widget.FrameLayout)
                                             if (view != null && decor != null) {
                                                 customFullscreenView?.let { prev ->
                                                     (prev.parent as? android.view.ViewGroup)?.removeView(prev)
                                                 }
+                                                view.setBackgroundColor(android.graphics.Color.BLACK)
                                                 customFullscreenView = view
                                                 customViewCallback = callback
                                                 decor.addView(
@@ -788,14 +883,7 @@ fun BodycamStreamDialog(
                                         }
 
                                         override fun onHideCustomView() {
-                                            try {
-                                                customFullscreenView?.let { fsView ->
-                                                    (fsView.parent as? android.view.ViewGroup)?.removeView(fsView)
-                                                }
-                                                customViewCallback?.onCustomViewHidden()
-                                            } catch (_: Exception) {}
-                                            customFullscreenView = null
-                                            customViewCallback = null
+                                            exitFullscreenVideo()
                                         }
                                     }
 
@@ -821,10 +909,14 @@ fun BodycamStreamDialog(
                                             val uri = request?.url ?: return true
                                             val scheme = uri.scheme?.lowercase(java.util.Locale.ROOT).orEmpty()
                                             if (scheme != "https") return true
+                                            // YouTube iframe 내부 리다이렉트·동의·CDN 서브프레임은 차단하지 않음
+                                            if (!request.isForMainFrame) return false
                                             val host = uri.host?.lowercase(java.util.Locale.ROOT).orEmpty()
                                             val allowed = host == "youtube.com" || host.endsWith(".youtube.com") ||
                                                 host == "youtu.be" || host == "youtube-nocookie.com" ||
                                                 host.endsWith(".youtube-nocookie.com") || host.endsWith(".googlevideo.com") ||
+                                                host == "ytimg.com" || host.endsWith(".ytimg.com") ||
+                                                host == "twitch.tv" || host.endsWith(".twitch.tv") ||
                                                 host == "baldong.com" || host.endsWith(".baldong.com")
                                             return !allowed
                                         }
@@ -885,14 +977,6 @@ fun BodycamStreamDialog(
                             )
                         }
                     }
-
-                    // 상단 좌측: REC 배너 및 실시간 시계 (독립 Composable로 분리하여 WebView 재합성 방지)
-                    BodycamLiveClockOverlay(
-                        isLive = resolvedStream.embedUrl.isNotBlank(),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                    )
                 }
 
                 // 2. 실시간 조작 버튼: 영상 새로고침 · 순간 캡처 · 유튜브 크게 보기
@@ -1855,13 +1939,17 @@ fun CareAlbumShareDialog(
                             www.baldong.com
                         """.trimIndent()
 
-                        val sendIntent = android.content.Intent().apply {
-                            action = android.content.Intent.ACTION_SEND
-                            putExtra(android.content.Intent.EXTRA_TEXT, shareSummaryText)
-                            type = "text/plain"
+                        try {
+                            val sendIntent = android.content.Intent().apply {
+                                action = android.content.Intent.ACTION_SEND
+                                putExtra(android.content.Intent.EXTRA_TEXT, shareSummaryText)
+                                type = "text/plain"
+                            }
+                            val shareIntent = android.content.Intent.createChooser(sendIntent, "📸 오늘의 안심 동행 앨범 카톡/인스타 공유")
+                            context.startActivity(shareIntent)
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "공유할 앱을 찾을 수 없습니다.", Toast.LENGTH_SHORT).show()
                         }
-                        val shareIntent = android.content.Intent.createChooser(sendIntent, "📸 오늘의 안심 동행 앨범 카톡/인스타 공유")
-                        context.startActivity(shareIntent)
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
