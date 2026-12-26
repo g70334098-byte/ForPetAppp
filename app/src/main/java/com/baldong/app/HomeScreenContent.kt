@@ -79,6 +79,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -111,6 +116,99 @@ data class ReviewItem(
     val imageUri: Uri? = null,
     val dateText: String = "방금 전"
 )
+
+@Composable
+private fun VetHospitalVectorIllustration(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // 지붕
+        val roofPath = Path().apply {
+            moveTo(w * 0.14f, h * 0.30f)
+            lineTo(w * 0.50f, h * 0.11f)
+            lineTo(w * 0.86f, h * 0.30f)
+            close()
+        }
+        drawPath(roofPath, color = Color(0xFFCCFBF1))
+
+        // 병원 본체
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.18f, h * 0.28f),
+            size = Size(w * 0.64f, h * 0.58f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
+        )
+
+        // 상단 중앙 의료 십자가 배지
+        drawCircle(
+            color = Color(0xFF0D9488),
+            radius = w * 0.145f,
+            center = Offset(w * 0.50f, h * 0.45f)
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.465f, h * 0.365f),
+            size = Size(w * 0.07f, h * 0.17f),
+            cornerRadius = CornerRadius(3f, 3f)
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.415f, h * 0.415f),
+            size = Size(w * 0.17f, h * 0.07f),
+            cornerRadius = CornerRadius(3f, 3f)
+        )
+
+        // 좌우 창문
+        drawRoundRect(
+            color = Color(0xFF99F6E4),
+            topLeft = Offset(w * 0.24f, h * 0.64f),
+            size = Size(w * 0.12f, h * 0.12f),
+            cornerRadius = CornerRadius(4f, 4f)
+        )
+        drawRoundRect(
+            color = Color(0xFF99F6E4),
+            topLeft = Offset(w * 0.64f, h * 0.64f),
+            size = Size(w * 0.12f, h * 0.12f),
+            cornerRadius = CornerRadius(4f, 4f)
+        )
+
+        // 병원 출입문
+        drawRoundRect(
+            color = Color(0xFF0F766E),
+            topLeft = Offset(w * 0.42f, h * 0.66f),
+            size = Size(w * 0.16f, h * 0.20f),
+            cornerRadius = CornerRadius(5f, 5f)
+        )
+
+        // 우하단 반려동물 발바닥 포인트 배지
+        drawCircle(
+            color = Color(0xFFF59E0B),
+            radius = w * 0.14f,
+            center = Offset(w * 0.80f, h * 0.78f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = w * 0.048f,
+            center = Offset(w * 0.80f, h * 0.805f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = w * 0.023f,
+            center = Offset(w * 0.755f, h * 0.75f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = w * 0.024f,
+            center = Offset(w * 0.80f, h * 0.732f)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = w * 0.023f,
+            center = Offset(w * 0.845f, h * 0.75f)
+        )
+    }
+}
 
 @Composable
 fun HomeScreenContent(
@@ -363,76 +461,106 @@ fun HomeScreenContent(
                         .fillMaxWidth()
                         .clickable { showBookingNoticeDialog = true },
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0D9488)),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
-                    Column(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = Color(0xFF14B8A6).copy(alpha = 0.45f)
-                            ) {
-                                Text(
-                                    "🏥 대표 케어 서비스",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(Color(0xFF0D9488), Color(0xFF0F766E))
                                 )
-                            }
-                            Text(
-                                "부산·양산 1:1 전담 동행",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White.copy(alpha = 0.88f)
                             )
-                        }
-
-                        Text(
-                            "병원 진료 동행",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White
+                    ) {
+                        // 우측 상단 은은한 대형 동물병원 워터마크
+                        VetHospitalVectorIllustration(
+                            modifier = Modifier
+                                .size(124.dp)
+                                .align(Alignment.TopEnd)
+                                .offset(x = 14.dp, y = (-8).dp)
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("• 병원 예약자 1:1 안심 케어", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                Text("• 펫 전용 안심 시트 탑재", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text("• 실시간 바디캠 라이브 연동", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                Text("• 수의사 정밀 진료 리포트", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                            }
-                        }
+                        // 텍스트 가독성을 지켜주는 부드러운 가로 그라데이션 스크림
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            Color(0xFF0D9488),
+                                            Color(0xFF0D9488).copy(alpha = 0.88f),
+                                            Color(0xFF0D9488).copy(alpha = 0.55f)
+                                        )
+                                    )
+                                )
+                        )
 
-                        Button(
-                            onClick = { showBookingNoticeDialog = true },
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(44.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = Color(0xFF0F766E)
-                            )
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("진료 동행 예약하기 ➔", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.22f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    VetHospitalVectorIllustration(modifier = Modifier.size(38.dp))
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "부산·양산 1:1 전담 케어",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFCCFBF1)
+                                    )
+                                    Text(
+                                        "병원 진료 동행",
+                                        fontSize = 21.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("• 병원 예약자 1:1 안심 케어", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                    Text("• 펫 전용 안심 시트 탑재", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("• 실시간 바디캠 라이브 연동", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                    Text("• 수의사 정밀 진료 리포트", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
+                                }
+                            }
+
+                            Button(
+                                onClick = { showBookingNoticeDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = Color(0xFF0F766E)
+                                )
+                            ) {
+                                Text("진료 동행 예약하기 ➔", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                            }
                         }
                     }
                 }

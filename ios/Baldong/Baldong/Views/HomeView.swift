@@ -176,64 +176,89 @@ struct HomeView: View {
         .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 14, padding: 12)
     }
 
-    // MARK: - 3. 핵심 서비스 히어로 카드 (병원 진료 동행 풀와이드) + 장례식장 오픈 예정 슬림 안내 (Android 1:1)
+    // MARK: - 3. 핵심 서비스 히어로 카드 (병원 진료 동행 풀와이드 · 원형 병원 배지 + 워터마크) + 장례식장 오픈 예정 슬림 안내 (Android 1:1)
     private var serviceCardsRow: some View {
         VStack(spacing: 8) {
             Button(action: { showBookingNoticeSheet = true }) {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
-                        Text("🏥 대표 케어 서비스")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(BaldongTheme.accentTealLight.opacity(0.45))
-                            .cornerRadius(20)
-                        Spacer()
-                        Text("부산·양산 1:1 전담 동행")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundColor(.white.opacity(0.88))
-                    }
+                ZStack(alignment: .topTrailing) {
+                    // 배경 수직 틸 그라데이션
+                    LinearGradient(
+                        colors: [Color(hex: 0x0D9488), Color(hex: 0x0F766E)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
 
-                    Text("병원 진료 동행")
-                        .font(.system(size: 20, weight: .heavy))
-                        .foregroundColor(.white)
+                    // 우측 상단 은은한 대형 동물병원 워터마크
+                    VetHospitalIllustrationView()
+                        .frame(width: 124, height: 124)
+                        .offset(x: 14, y: -8)
 
-                    VStack(spacing: 4) {
-                        HStack(spacing: 8) {
-                            Text("• 병원 예약자 1:1 안심 케어")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.95))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("• 펫 전용 안심 시트 탑재")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.95))
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    // 텍스트 가독성을 지켜주는 가로 그라데이션 스크림
+                    LinearGradient(
+                        colors: [
+                            Color(hex: 0x0D9488),
+                            Color(hex: 0x0D9488).opacity(0.88),
+                            Color(hex: 0x0D9488).opacity(0.55)
+                        ],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.white.opacity(0.22))
+                                    .frame(width: 50, height: 50)
+                                VetHospitalIllustrationView()
+                                    .frame(width: 38, height: 38)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("부산·양산 1:1 전담 케어")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(Color(hex: 0xCCFBF1))
+                                Text("병원 진료 동행")
+                                    .font(.system(size: 21, weight: .heavy))
+                                    .foregroundColor(.white)
+                            }
+                            Spacer()
                         }
-                        HStack(spacing: 8) {
-                            Text("• 실시간 바디캠 라이브 연동")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.95))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Text("• 수의사 정밀 진료 리포트")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.white.opacity(0.95))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
 
-                    Text("진료 동행 예약하기 ➔")
-                        .font(.system(size: 14, weight: .heavy))
-                        .foregroundColor(BaldongTheme.accentTealDark)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Color.white)
-                        .cornerRadius(12)
+                        VStack(spacing: 4) {
+                            HStack(spacing: 8) {
+                                Text("• 병원 예약자 1:1 안심 케어")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white.opacity(0.95))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text("• 펫 전용 안심 시트 탑재")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white.opacity(0.95))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            HStack(spacing: 8) {
+                                Text("• 실시간 바디캠 라이브 연동")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white.opacity(0.95))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                Text("• 수의사 정밀 진료 리포트")
+                                    .font(.system(size: 11.5))
+                                    .foregroundColor(.white.opacity(0.95))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+
+                        Text("진료 동행 예약하기 ➔")
+                            .font(.system(size: 14, weight: .heavy))
+                            .foregroundColor(BaldongTheme.accentTealDark)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color.white)
+                            .cornerRadius(12)
+                    }
+                    .padding(16)
                 }
-                .padding(16)
-                .background(BaldongTheme.accentTeal)
                 .cornerRadius(18)
-                .shadow(color: Color.black.opacity(0.08), radius: 5, x: 0, y: 2)
+                .shadow(color: Color.black.opacity(0.10), radius: 5, x: 0, y: 2)
             }
             .buttonStyle(.plain)
 
@@ -1205,6 +1230,79 @@ struct AllReviewsSheet: View {
                         .fontWeight(.bold)
                 }
             }
+        }
+    }
+}
+
+// MARK: - 동물병원 + 반려동물 발바닥 커스텀 벡터 일러스트 (Android VetHospitalVectorIllustration 1:1)
+private struct VetHospitalIllustrationView: View {
+    var body: some View {
+        Canvas { context, size in
+            let w = size.width
+            let h = size.height
+
+            // 지붕
+            var roofPath = Path()
+            roofPath.move(to: CGPoint(x: w * 0.14, y: h * 0.30))
+            roofPath.addLine(to: CGPoint(x: w * 0.50, y: h * 0.11))
+            roofPath.addLine(to: CGPoint(x: w * 0.86, y: h * 0.30))
+            roofPath.closeSubpath()
+            context.fill(roofPath, with: .color(Color(hex: 0xCCFBF1)))
+
+            // 병원 본체
+            let bodyRect = CGRect(x: w * 0.18, y: h * 0.28, width: w * 0.64, height: h * 0.58)
+            context.fill(Path(roundedRect: bodyRect, cornerRadius: w * 0.08), with: .color(.white))
+
+            // 상단 중앙 의료 십자가 배지
+            let crossBadge = CGRect(
+                x: w * (0.50 - 0.145),
+                y: h * (0.45 - 0.145),
+                width: w * 0.29,
+                height: h * 0.29
+            )
+            context.fill(Path(ellipseIn: crossBadge), with: .color(Color(hex: 0x0D9488)))
+            context.fill(
+                Path(roundedRect: CGRect(x: w * 0.465, y: h * 0.365, width: w * 0.07, height: h * 0.17), cornerRadius: 2),
+                with: .color(.white)
+            )
+            context.fill(
+                Path(roundedRect: CGRect(x: w * 0.415, y: h * 0.415, width: w * 0.17, height: h * 0.07), cornerRadius: 2),
+                with: .color(.white)
+            )
+
+            // 좌우 창문
+            context.fill(
+                Path(roundedRect: CGRect(x: w * 0.24, y: h * 0.64, width: w * 0.12, height: h * 0.12), cornerRadius: 2.5),
+                with: .color(Color(hex: 0x99F6E4))
+            )
+            context.fill(
+                Path(roundedRect: CGRect(x: w * 0.64, y: h * 0.64, width: w * 0.12, height: h * 0.12), cornerRadius: 2.5),
+                with: .color(Color(hex: 0x99F6E4))
+            )
+
+            // 병원 출입문
+            context.fill(
+                Path(roundedRect: CGRect(x: w * 0.42, y: h * 0.66, width: w * 0.16, height: h * 0.20), cornerRadius: 3),
+                with: .color(Color(hex: 0x0F766E))
+            )
+
+            // 우하단 반려동물 발바닥 포인트 배지
+            let pawBadge = CGRect(
+                x: w * (0.80 - 0.14),
+                y: h * (0.78 - 0.14),
+                width: w * 0.28,
+                height: h * 0.28
+            )
+            context.fill(Path(ellipseIn: pawBadge), with: .color(Color(hex: 0xF59E0B)))
+
+            func drawDot(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat) {
+                let rect = CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2)
+                context.fill(Path(ellipseIn: rect), with: .color(.white))
+            }
+            drawDot(w * 0.80, h * 0.805, w * 0.048)
+            drawDot(w * 0.755, h * 0.75, w * 0.023)
+            drawDot(w * 0.80, h * 0.732, w * 0.024)
+            drawDot(w * 0.845, h * 0.75, w * 0.023)
         }
     }
 }
