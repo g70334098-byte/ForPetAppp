@@ -174,14 +174,14 @@ fun MedicationVaccineCalendarDialog(
                             title = "🔔 투약·예방접종 알림 예약 완료!",
                             body = "복약 ${medications.size}건 · 예방접종 ${vaccines.size}건이 정시 휴대폰 알림으로 자동 예약되었습니다."
                         )
-                        Toast.makeText(context, "🔔 정시 폰 알림 예약 및 테스트 알림이 발송되었습니다!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "🔔 정시 폰 알림이 예약되었으며, 미리보기 알림이 발송되었습니다!", Toast.LENGTH_SHORT).show()
                     },
                     shape = RoundedCornerShape(8.dp),
                     color = Color(0xFFFEF3C7),
                     border = BorderStroke(1.dp, Color(0xFFF59E0B))
                 ) {
                     Text(
-                        "🔔 알림 테스트",
+                        "🔔 알림 미리보기",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFB45309),
@@ -1833,9 +1833,11 @@ fun MyPetDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(petProfileList.size) { idx ->
+                        items(petProfileList.size, key = { petProfileList[it].id }) { idx ->
                             val pet = petProfileList[idx]
                             val isSelected = (selectedPetIndex == idx)
+                            val chipPhotoUri = if (isSelected) petImageUriStr else pet.imageUriStr
+                            val chipThumbBitmap = com.baldong.app.util.rememberCloudImageBitmap(chipPhotoUri)
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
@@ -1870,7 +1872,35 @@ fun MyPetDetailScreen(
                                         targetPet.birthMillis
                                     )
                                 },
-                                label = { Text("${if (pet.species == "강아지") "🐶" else "🐱"} ${pet.name}", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                                label = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (chipThumbBitmap != null) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (isSelected) Color.White.copy(alpha = 0.9f) else Color(0xFFB08968).copy(alpha = 0.6f)
+                                                ),
+                                                modifier = Modifier.size(20.dp)
+                                            ) {
+                                                Image(
+                                                    bitmap = chipThumbBitmap.asImageBitmap(),
+                                                    contentDescription = "${pet.name} 프로필 사진",
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .clip(CircleShape)
+                                                )
+                                            }
+                                        } else {
+                                            Text(if (pet.species == "강아지") "🐶" else "🐱", fontSize = 13.sp)
+                                        }
+                                        Text(pet.name, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    }
+                                },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color(0xFF0284C7),
                                     selectedLabelColor = Color.White

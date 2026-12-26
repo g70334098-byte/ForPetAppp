@@ -348,7 +348,7 @@ struct LoginView: View {
                                     .font(.system(size: 13, weight: .bold))
                                     .foregroundColor(BaldongTheme.textPrimary)
 
-                                TextField("아이디 (예: guard1 / driver / k7turbo)", text: $staffId)
+                                TextField("가드 · 관리자 아이디 입력", text: $staffId)
                                     .textInputAutocapitalization(.never)
                                     .autocorrectionDisabled()
                                     .padding(10)
@@ -765,7 +765,7 @@ private struct AppleFallbackAuthSheet: View {
                         Text("Apple ID로 로그인")
                             .font(.system(size: 18, weight: .heavy))
                             .foregroundColor(BaldongTheme.textPrimary)
-                        Text("유료 Apple Developer 계정의 'Sign in with Apple' 권한이 없는 테스트 빌드에서도 Apple 계정으로 바로 로그인할 수 있습니다.")
+                        Text("Apple 계정 이메일로 간편하고 안전하게 발자국동행에 로그인할 수 있습니다.")
                             .font(.system(size: 11.5))
                             .foregroundColor(BaldongTheme.textSecondary)
                             .multilineTextAlignment(.center)
@@ -1172,7 +1172,7 @@ struct StaffQuickLoginSheet: View {
                             .font(.system(size: 13.5, weight: .bold))
                             .foregroundColor(BaldongTheme.textPrimary)
 
-                        TextField("아이디 (예: guard1 / driver / k7turbo)", text: $staffId)
+                        TextField("가드 · 관리자 아이디 입력", text: $staffId)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .padding(11)

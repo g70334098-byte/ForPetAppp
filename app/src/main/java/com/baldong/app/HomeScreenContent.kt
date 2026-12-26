@@ -1144,7 +1144,19 @@ fun HomeScreenContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text("사업자등록번호: 등록 준비 중", fontSize = 10.sp, color = Color.Gray)
-                        Text("고객센터: 010-3786-5394", fontSize = 10.sp, color = Color.Gray)
+                        Text(
+                            "📞 고객센터: 010-3786-5394",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0284C7),
+                            modifier = Modifier.clickable {
+                                try {
+                                    context.startActivity(Intent(Intent.ACTION_DIAL, "tel:01037865394".toUri()))
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "고객센터: 010-3786-5394", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
                     }
                     Text("Copyright © 2026 (주)위드파우 발자국동행. All rights reserved.", fontSize = 9.sp, color = Color(0xFF64748B))
                 }

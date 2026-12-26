@@ -220,23 +220,40 @@ struct MyPetView: View {
                 HStack(spacing: 8) {
                     ForEach(store.pets) { pet in
                         let isSelected = pet.id == store.activePet.id
+                        let photoUri = isSelected ? editingPet.photoDataUri : pet.photoDataUri
                         Button {
                             if pet.id != store.activePet.id {
                                 autoSavePetIfChanged()
                                 store.selectActivePet(pet)
                             }
                         } label: {
-                            Text("\(pet.emoji) \(pet.name.isEmpty ? "이름없음" : pet.name)")
-                                .font(.system(size: 12, weight: .bold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
-                                .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
-                                .cornerRadius(16)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1)
-                                )
+                            HStack(spacing: 6) {
+                                if !photoUri.isEmpty {
+                                    BaldongCloudImageView(uri: photoUri, contentMode: .fill, cornerRadius: 10)
+                                        .frame(width: 20, height: 20)
+                                        .clipShape(Circle())
+                                        .overlay(
+                                            Circle().stroke(
+                                                isSelected ? Color.white.opacity(0.9) : BaldongTheme.warmBrown.opacity(0.6),
+                                                lineWidth: 1
+                                            )
+                                        )
+                                } else {
+                                    Text(pet.emoji).font(.system(size: 13))
+                                }
+                                Text(pet.name.isEmpty ? "이름없음" : pet.name)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
+                            }
+                            .padding(.leading, 7)
+                            .padding(.trailing, 12)
+                            .padding(.vertical, 6)
+                            .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
+                            .cornerRadius(16)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1)
+                            )
                         }
                         .buttonStyle(.plain)
                     }
@@ -655,14 +672,14 @@ struct MedicationVaccineSheet: View {
                             if ok {
                                 store.syncCareReminders()
                                 reminderStatusText = "✅ 알림 허용됨 · 투약/접종 자동 예약 완료"
-                                store.showToast("🔔 3초 뒤 아이폰 테스트 알림이 울립니다!")
+                                store.showToast("🔔 3초 뒤 아이폰 미리보기 알림이 울립니다!")
                             } else {
                                 reminderStatusText = "⚠️ 설정 > 알림에서 발자국동행 알림을 허용해 주세요"
                                 store.showToast("⚠️ 알림 권한이 거부되어 있습니다. 아이폰 설정에서 허용해 주세요.")
                             }
                         }
                     } label: {
-                        Text("알림 허용·테스트")
+                        Text("🔔 알림 미리보기")
                             .font(.caption2.bold())
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
@@ -681,7 +698,7 @@ struct MedicationVaccineSheet: View {
                             reminderStatusText = "✅ 알림 허용됨 · 매일 투약 & 접종 D-1/당일 자동 알림"
                             store.syncCareReminders()
                         case .denied:
-                            reminderStatusText = "⚠️ 알림 차단됨 · 설정에서 허용 후 테스트를 눌러주세요"
+                            reminderStatusText = "⚠️ 알림 차단됨 · 설정에서 허용 후 미리보기를 눌러주세요"
                         default:
                             reminderStatusText = "버튼을 눌러 투약·접종 푸시 알림을 활성화하세요"
                         }

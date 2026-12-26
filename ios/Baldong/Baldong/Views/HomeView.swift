@@ -635,9 +635,16 @@ struct HomeView: View {
                     .font(.system(size: 10))
                     .foregroundColor(.gray)
                 Spacer()
-                Text("고객센터: 010-3786-5394")
-                    .font(.system(size: 10))
-                    .foregroundColor(.gray)
+                Button {
+                    if let url = URL(string: "tel://01037865394") {
+                        UIApplication.shared.open(url)
+                    }
+                } label: {
+                    Text("📞 고객센터: 010-3786-5394")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentSky)
+                }
+                .buttonStyle(.plain)
             }
             Text("Copyright © 2026 (주)위드파우 발자국동행. All rights reserved.")
                 .font(.system(size: 9))

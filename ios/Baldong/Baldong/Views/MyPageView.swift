@@ -712,7 +712,7 @@ struct MyPageView: View {
             Text("고객센터: \(AuthSecurityHelper.officialSupportPhone) (연중무휴 09:00 ~ 19:00)")
             Text("이메일: k7turbo@naver.com | 서비스 지역: 부산광역시 · 양산시 전 지역")
             Text("개인정보보호책임자: 최지훈 | 클라우드 연동: \(store.cloudStatusText)")
-            Text("Copyright © (주)위드파우 발자국동행. All rights reserved.")
+            Text("Copyright © 2026 (주)위드파우 발자국동행. All rights reserved.")
                 .padding(.top, 2)
         }
         .font(.system(size: 10.5))
