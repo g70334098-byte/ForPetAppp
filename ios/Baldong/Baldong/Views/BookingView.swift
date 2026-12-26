@@ -816,10 +816,10 @@ private struct BookingStep1View: View {
             BookingSection1SpeciesAndTagsView(form: form)
             BookingSection2BasicInfoAndAddressView(form: form)
             BookingSection25HospitalSelectionView(form: form)
+            BookingSection7HospitalAndScheduleView(form: form)
             BookingSection3PurposeView(form: form)
             BookingSection4And5SymptomsView(form: form)
             BookingSection6NotesAndQuestionsView(form: form)
-            BookingSection7HospitalAndScheduleView(form: form)
             BookingSection75WaitingPackageView(form: form)
             BookingSection8HomeEntryView(form: form)
             BookingSection82PointsAndSummaryView(form: form)
@@ -831,20 +831,45 @@ private struct BookingStep1View: View {
 private struct BookingSection0TrimAndPetsView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @ObservedObject var form: BookingFormModel
+    @State private var showTrimSelector: Bool = false
+
+    private var trimSummaryLabel: String {
+        switch form.selectedTrim {
+        case .reserved: return "📅 예약 진료 · 33,000원"
+        case .walkIn: return "🚗 당일 미예약 · 38,500원"
+        case .emergency: return "🚨 긴급 출동 · 55,000원"
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            // 0. 서비스 트림 구분 선택 🏥
+            // 선택한 서비스 트림 1줄 요약 바 (중복 제거 · 필요 시 터치해 변경)
             BookingSectionCard {
-                Text("0. 서비스 트림 구분 선택 🏥")
-                    .font(.system(size: 13.5, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
+                Button(action: { showTrimSelector.toggle() }) {
+                    HStack {
+                        Text(trimSummaryLabel)
+                            .font(.system(size: 13, weight: .heavy))
+                            .foregroundColor(form.trimAccentColor)
+                        Spacer()
+                        Text(showTrimSelector ? "접기 ▴" : "서비스 변경 ▾")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(form.trimAccentColor)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(form.trimAccentColor.opacity(0.09))
+                    .cornerRadius(10)
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(form.trimAccentColor.opacity(0.35), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        trimChip(.reserved, label: "📅 예약 진료 (33,000원)", activeColor: BaldongTheme.accentSky)
-                        trimChip(.walkIn, label: "🚗 당일 미예약 (38,500원)", activeColor: BaldongTheme.accentAmber)
-                        trimChip(.emergency, label: "🚨 긴급 출동 (55,000원)", activeColor: BaldongTheme.accentRed)
+                if showTrimSelector {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            trimChip(.reserved, label: "📅 예약 진료 (33,000원)", activeColor: BaldongTheme.accentSky)
+                            trimChip(.walkIn, label: "🚗 당일 미예약 (38,500원)", activeColor: BaldongTheme.accentAmber)
+                            trimChip(.emergency, label: "🚨 긴급 출동 (55,000원)", activeColor: BaldongTheme.accentRed)
+                        }
                     }
                 }
             }
@@ -925,7 +950,10 @@ private struct BookingSection0TrimAndPetsView: View {
 
     private func trimChip(_ trim: ServiceTrim, label: String, activeColor: Color) -> some View {
         let sel = form.selectedTrim == trim
-        return Button(action: { form.selectedTrim = trim }) {
+        return Button(action: {
+            form.selectedTrim = trim
+            showTrimSelector = false
+        }) {
             Text(label)
                 .font(.system(size: 12, weight: .bold))
                 .padding(.horizontal, 12)
@@ -945,7 +973,7 @@ private struct BookingSection1SpeciesAndTagsView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("1. 반려동물 구분 선택 🐾")
+            Text("🐾 반려동물 구분")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -956,7 +984,7 @@ private struct BookingSection1SpeciesAndTagsView: View {
 
             Divider()
 
-            Text("1-1. 우리 아이 성격 & 케어 주의 태그 (가드 맞춤 수속) 🏷️")
+            Text("🏷️ 우리 아이 성격 & 케어 주의 태그 (가드 맞춤 수속)")
                 .font(.system(size: 12.5, weight: .bold))
                 .foregroundColor(BaldongTheme.accentTealDark)
 
@@ -1006,7 +1034,7 @@ private struct BookingSection2BasicInfoAndAddressView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("2. 기본 정보 📝")
+            Text("📝 보호자 · 아이 기본 정보")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1315,7 +1343,7 @@ private struct BookingSection3PurposeView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("3. 서비스 이용 목적 (중복 선택 가능) 🎯")
+            Text("🎯 서비스 이용 목적 (중복 선택 가능)")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1351,7 +1379,7 @@ private struct BookingSection4And5SymptomsView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("4. 희망 진료 과목 / 센터 선택 🏥")
+            Text("🏥 희망 진료 과목 / 센터")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1381,7 +1409,7 @@ private struct BookingSection4And5SymptomsView: View {
 
             Divider()
 
-            Text("5. [\(form.selectedDepartment)] 대표 세부 증상 체크 (다중 선택) 🩺")
+            Text("🩺 [\(form.selectedDepartment)] 대표 세부 증상 (다중 선택)")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1423,7 +1451,7 @@ private struct BookingSection6NotesAndQuestionsView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("6. 기타 상세 증상 및 요청사항 직접 작성 ✍️")
+            Text("✍️ 기타 상세 증상 및 요청사항")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1439,7 +1467,7 @@ private struct BookingSection6NotesAndQuestionsView: View {
             Divider()
 
             HStack {
-                Text("6-1. 수의사 사전 진료 질문함 📝")
+                Text("📝 수의사 사전 진료 질문함")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
                 Spacer()
@@ -1495,7 +1523,7 @@ private struct BookingSection7HospitalAndScheduleView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("7. 방문 날짜 · 픽업 시각 & 경로 지도 📅")
+            Text("📅 방문 날짜 · 픽업 시각 & 경로 지도")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1606,7 +1634,7 @@ private struct BookingSection75WaitingPackageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("7.5. ⏱️ 병원 대기시간 안심 패키지 (선택)")
+                Text("⏱️ 병원 대기시간 안심 패키지 (선택)")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.accentSkyDark)
                 Spacer()
@@ -1675,7 +1703,7 @@ private struct BookingSection8HomeEntryView: View {
 
     var body: some View {
         BookingSectionCard {
-            Text("8. 자택 안심 출입 & 도어락 보안 설정 🔑")
+            Text("🔑 자택 안심 출입 & 도어락 보안 설정")
                 .font(.system(size: 13.5, weight: .bold))
                 .foregroundColor(BaldongTheme.textPrimary)
 
@@ -1798,88 +1826,16 @@ private struct BookingSection8HomeEntryView: View {
     }
 }
 
-// MARK: - 섹션 8-2, 8.5, 9: 포인트 차감, 예상 거리요금, 예상 가결제 금액
+// MARK: - 예상 거리요금 및 예상 가결제 금액 (포인트 적용은 Step 2 결제 단계로 단일화)
 private struct BookingSection82PointsAndSummaryView: View {
     @EnvironmentObject private var store: BaldongAppStore
     @ObservedObject var form: BookingFormModel
 
     var body: some View {
         let bd = form.breakdown(availablePoints: store.profile.points)
-        let maxPts = form.maxUsablePoints(availablePoints: store.profile.points)
 
-        VStack(alignment: .leading, spacing: 14) {
-            // 8-2. 💰 내 계정 포인트 차감 사용 (Android #FEF3C7 카드 1:1)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    HStack(spacing: 6) {
-                        Text("💰").font(.system(size: 16))
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("내 계정 포인트 차감 사용")
-                                .font(.system(size: 12.5, weight: .bold))
-                                .foregroundColor(BaldongTheme.accentAmberDark)
-                            Text("보유 포인트: \(BaldongTheme.formatNumber(store.profile.points)) P")
-                                .font(.system(size: 11.5, weight: .bold))
-                                .foregroundColor(BaldongTheme.accentAmber)
-                        }
-                    }
-                    Spacer()
-                    if bd.appliedPoints > 0 {
-                        Text("-\(BaldongTheme.formatNumber(bd.appliedPoints)) P 차감 적용")
-                            .font(.system(size: 10.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(BaldongTheme.accentRed)
-                            .cornerRadius(6)
-                    }
-                }
-
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        pointChip(title: "미사용", amount: 0, appliedPoints: bd.appliedPoints)
-                        if store.profile.points >= 1000 && maxPts >= 1000 {
-                            pointChip(title: "1,000P", amount: 1000, appliedPoints: bd.appliedPoints)
-                        }
-                        if store.profile.points >= 2000 && maxPts >= 2000 {
-                            pointChip(title: "2,000P", amount: 2000, appliedPoints: bd.appliedPoints)
-                        }
-                        if store.profile.points >= 3000 && maxPts >= 3000 {
-                            pointChip(title: "3,000P", amount: 3000, appliedPoints: bd.appliedPoints)
-                        }
-                        if maxPts > 0 {
-                            pointChip(title: "전액 사용 (\(BaldongTheme.formatNumber(maxPts))P)", amount: maxPts, appliedPoints: bd.appliedPoints)
-                        }
-                    }
-                }
-
-                if bd.appliedPoints > 0 {
-                    HStack {
-                        Text("✅ \(BaldongTheme.formatNumber(bd.appliedPoints))P 차감 결제 적용 중")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentRed)
-                        Spacer()
-                        Text("차감 후 금액: \(BaldongTheme.formatWon(bd.finalPayableAmount))")
-                            .font(.system(size: 11.5, weight: .heavy))
-                            .foregroundColor(BaldongTheme.accentRedDark)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background(BaldongTheme.softRedBg)
-                    .cornerRadius(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xFCA5A5), lineWidth: 1))
-                }
-
-                Text("※ 예약 결제 확정 시 사용한 포인트가 즉시 차감되며, [내 포인트 적립/차감 내역]에 사용한 서비스 및 병원명이 상세히 기록됩니다. (미사용 포인트는 적립 1년 뒤 자동 소멸)")
-                    .font(.system(size: 10))
-                    .foregroundColor(Color(hex: 0xB45309))
-                    .lineSpacing(2)
-            }
-            .padding(12)
-            .background(Color(hex: 0xFEF3C7))
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
-
-            // 8.5 예상 이동거리 & 거리요금 자동 계산 미리보기
+        VStack(alignment: .leading, spacing: 12) {
+            // 예상 이동거리 & 거리요금 자동 계산 미리보기
             if let est = form.distanceEstimate {
                 VStack(alignment: .leading, spacing: 5) {
                     HStack {
@@ -1901,13 +1857,13 @@ private struct BookingSection82PointsAndSummaryView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
             }
 
-            // 9. 예상 가결제 금액 미리보기 카드 (Android #FFFBEB 카드 1:1)
+            // 예상 가결제 금액 미리보기 카드
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("💳 예상 가결제 금액")
                         .font(.system(size: 13.5, weight: .bold))
                         .foregroundColor(BaldongTheme.accentAmberDark)
-                    Text("가드 안심 동행 픽업 기준 (정찰제)")
+                    Text("정찰제 기준 · 포인트 할인은 다음 결제 단계에서 적용")
                         .font(.system(size: 10.5))
                         .foregroundColor(Color(hex: 0xB45309))
                 }
@@ -1926,26 +1882,6 @@ private struct BookingSection82PointsAndSummaryView: View {
             .cornerRadius(12)
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softAmberBorder, lineWidth: 1.2))
         }
-    }
-
-    private func pointChip(title: String, amount: Int, appliedPoints: Int) -> some View {
-        let sel = appliedPoints == amount
-        return Button(action: {
-            form.usePointsAmount = amount
-            if amount > 0 {
-                store.showToast("💰 \(BaldongTheme.formatNumber(amount))P 포인트 차감이 적용되었습니다!")
-            }
-        }) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .bold))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(sel ? BaldongTheme.accentAmber : Color.white)
-                .foregroundColor(sel ? .white : BaldongTheme.accentAmberDark)
-                .cornerRadius(14)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.accentAmber, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
     }
 }
 
@@ -2046,29 +1982,40 @@ private struct BookingStep2PriceCardView: View {
                     priceRow("📏 예상 이동거리 (왕복 약 \(String(format: "%.1f", est.roundTripKm))km)", value: "무료 (10km 이내)", color: BaldongTheme.accentGreenDark, bold: true)
                 }
             }
-            if bd.appliedPoints > 0 {
-                priceRow("포인트 차감 할인 (\(BaldongTheme.formatNumber(bd.appliedPoints))P 사용)", value: "-\(BaldongTheme.formatWon(bd.appliedPoints))", color: BaldongTheme.accentRed, bold: true)
-            } else if maxPts > 0 {
-                Button(action: {
-                    form.usePointsAmount = maxPts
-                    store.showToast("💰 보유 포인트 \(BaldongTheme.formatNumber(maxPts))P 차감이 적용되었습니다!")
-                }) {
-                    HStack {
-                        Text("💰 보유 포인트 \(BaldongTheme.formatNumber(store.profile.points))P 중 \(BaldongTheme.formatNumber(maxPts))P 즉시 차감")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentAmberDark)
-                        Spacer()
-                        Text("차감 적용 >")
-                            .font(.system(size: 11, weight: .heavy))
-                            .foregroundColor(BaldongTheme.accentAmber)
+            // 💰 보유 포인트 차감 사용 (결제 단계 단일화)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("💰 보유 포인트 차감 (\(BaldongTheme.formatNumber(store.profile.points))P 보유)")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.accentAmberDark)
+                    Spacer()
+                    if bd.appliedPoints > 0 {
+                        Text("-\(BaldongTheme.formatWon(bd.appliedPoints)) 적용")
+                            .font(.system(size: 11.5, weight: .heavy))
+                            .foregroundColor(BaldongTheme.accentRed)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Color(hex: 0xFEF3C7))
-                    .cornerRadius(8)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xF59E0B), lineWidth: 1))
                 }
-                .buttonStyle(.plain)
+                if maxPts > 0 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            step2PointChip(title: "미사용", amount: 0, appliedPoints: bd.appliedPoints)
+                            if store.profile.points >= 1000 && maxPts >= 1000 {
+                                step2PointChip(title: "1,000P", amount: 1000, appliedPoints: bd.appliedPoints)
+                            }
+                            if store.profile.points >= 2000 && maxPts >= 2000 {
+                                step2PointChip(title: "2,000P", amount: 2000, appliedPoints: bd.appliedPoints)
+                            }
+                            if store.profile.points >= 3000 && maxPts >= 3000 {
+                                step2PointChip(title: "3,000P", amount: 3000, appliedPoints: bd.appliedPoints)
+                            }
+                            step2PointChip(title: "전액 사용 (\(BaldongTheme.formatNumber(maxPts))P)", amount: maxPts, appliedPoints: bd.appliedPoints)
+                        }
+                    }
+                    Text("※ 결제 확정 시 사용한 포인트가 즉시 차감되며 포인트 내역에 기록됩니다. (적립 후 1년 뒤 자동 소멸)")
+                        .font(.system(size: 10))
+                        .foregroundColor(Color(hex: 0xB45309))
+                        .lineSpacing(2)
+                }
             }
 
             Divider()
@@ -2097,6 +2044,26 @@ private struct BookingStep2PriceCardView: View {
         .background(BaldongTheme.softAmberBg)
         .cornerRadius(12)
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+    }
+
+    private func step2PointChip(title: String, amount: Int, appliedPoints: Int) -> some View {
+        let sel = appliedPoints == amount
+        return Button(action: {
+            form.usePointsAmount = amount
+            if amount > 0 {
+                store.showToast("💰 \(BaldongTheme.formatNumber(amount))P 포인트 차감이 적용되었습니다!")
+            }
+        }) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .bold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(sel ? BaldongTheme.accentAmber : Color.white)
+                .foregroundColor(sel ? .white : BaldongTheme.accentAmberDark)
+                .cornerRadius(14)
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(BaldongTheme.accentAmber, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
     }
 
     private func priceRow(_ label: String, value: String, color: Color, bold: Bool = false) -> some View {

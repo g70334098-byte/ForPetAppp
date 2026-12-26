@@ -1125,7 +1125,7 @@
                 assignedGuardId: resolvedGuardId,
                 vehicleInfo: resolvedVehicleInfo,
                 trackingToken: trackingToken,
-                price: document.getElementById('form-order-price').value || '35,000원',
+                price: document.getElementById('form-order-price').value || '33,000원',
                 doctorNote: existingOrder ? existingOrder.doctorNote : '',
                 prescription: existingOrder ? existingOrder.prescription : '',
                 createdAt: preservedCreatedAt,
@@ -1538,7 +1538,9 @@
                 accountId: g.accountId || '',
                 guardName: g.name || '전담 가드',
                 carPlate: g.carPlate || g.plate || g.car || '',
-                isOnline: false,
+                isOnline: g.isOnDuty === true ? true : false,
+                isOnDuty: typeof g.isOnDuty === 'boolean' ? g.isOnDuty : null,
+                serviceDistricts: Array.isArray(g.serviceDistricts) && g.serviceDistricts.length > 0 ? g.serviceDistricts : ['부산 전체'],
                 updatedAt: 0
             };
             orderedKeys.push(key);
@@ -1553,15 +1555,24 @@
                 var target = merged[key];
                 if (target) {
                     var itemTs = Number(item.updatedAt) || 0;
+                    if (Array.isArray(item.serviceDistricts) && item.serviceDistricts.length > 0) {
+                        target.serviceDistricts = item.serviceDistricts;
+                    }
+                    if (typeof item.isOnDuty === 'boolean') {
+                        target.isOnDuty = item.isOnDuty;
+                    }
+                    var effectiveOnline = (typeof item.isOnline === 'boolean')
+                        ? item.isOnline
+                        : (item.isOnDuty === true);
                     if (itemTs >= (target.updatedAt || 0)) {
-                        target.isOnline = Boolean(item.isOnline);
+                        target.isOnline = Boolean(effectiveOnline);
                         target.updatedAt = itemTs;
-                    } else if (item.isOnline === true && target.updatedAt === 0) {
+                    } else if (effectiveOnline === true && target.updatedAt === 0) {
                         target.isOnline = true;
                     }
                     target.guardName = matchedGuard.name || target.guardName;
                 }
-            } else if (item.isOnline === true && item.guardName) {
+            } else if ((item.isOnline === true || item.isOnDuty === true) && item.guardName) {
                 var extraKey = 'extra_' + (item.docId || item.guardName);
                 if (!merged[extraKey]) {
                     merged[extraKey] = {
@@ -1569,6 +1580,8 @@
                         guardName: item.guardName,
                         carPlate: item.carPlate || '',
                         isOnline: true,
+                        isOnDuty: typeof item.isOnDuty === 'boolean' ? item.isOnDuty : true,
+                        serviceDistricts: Array.isArray(item.serviceDistricts) && item.serviceDistricts.length > 0 ? item.serviceDistricts : ['부산 전체'],
                         updatedAt: Number(item.updatedAt) || 0
                     };
                     orderedKeys.push(extraKey);
@@ -1585,8 +1598,10 @@
             var border = on ? '#22c55e' : '#475569';
             var color = on ? '#86efac' : '#cbd5e1';
             var badge = on ? '🟢 출근·운행 중' : '⚫ 퇴근/대기';
+            var distList = Array.isArray(g.serviceDistricts) && g.serviceDistricts.length > 0 ? g.serviceDistricts : ['부산 전체'];
+            var distSummary = distList.length <= 2 ? distList.join('·') : (distList.slice(0, 2).join('·') + ' 외 ' + (distList.length - 2));
             return '<span style="display:inline-flex;align-items:center;gap:6px;background:' + bg + ';border:1px solid ' + border + ';color:' + color + ';padding:5px 11px;border-radius:20px;font-size:12px;font-weight:700;">' +
-                escHtml(g.guardName) + ' · ' + badge + (g.updatedAt ? ' <span style="opacity:0.7;font-size:10px;">(' + fmtTime(g.updatedAt) + ')</span>' : '') +
+                escHtml(g.guardName) + ' · ' + badge + ' <span style="opacity:0.85;font-size:10.5px;">📍' + escHtml(distSummary) + '</span>' + (g.updatedAt ? ' <span style="opacity:0.7;font-size:10px;">(' + fmtTime(g.updatedAt) + ')</span>' : '') +
                 '</span>';
         }).join('');
 
@@ -1767,6 +1782,12 @@
                 if (typeof d.netEarnings === 'number') target.net = d.netEarnings;
                 if (typeof d.companyFee === 'number') target.fee = d.companyFee;
                 if (typeof d.grossRevenue === 'number') target.gross = d.grossRevenue;
+                if (typeof d.isOnDuty === 'boolean') target.isOnDuty = d.isOnDuty;
+                if (Array.isArray(d.serviceDistricts) && d.serviceDistricts.length > 0) {
+                    target.serviceDistricts = d.serviceDistricts.map(String);
+                } else if (!Array.isArray(target.serviceDistricts) || target.serviceDistricts.length === 0) {
+                    target.serviceDistricts = ['부산 전체'];
+                }
                 changed = true;
             } else if (gName) {
                 var nextIdx = guardsData.length;
@@ -1797,7 +1818,9 @@
                     lng: (typeof d.lng === 'number' && d.lng > 1) ? d.lng : 129.0500,
                     gross: typeof d.grossRevenue === 'number' ? d.grossRevenue : 0,
                     fee: typeof d.companyFee === 'number' ? d.companyFee : 0,
-                    net: typeof d.netEarnings === 'number' ? d.netEarnings : 0
+                    net: typeof d.netEarnings === 'number' ? d.netEarnings : 0,
+                    isOnDuty: typeof d.isOnDuty === 'boolean' ? d.isOnDuty : true,
+                    serviceDistricts: (Array.isArray(d.serviceDistricts) && d.serviceDistricts.length > 0) ? d.serviceDistricts.map(String) : ['부산 전체']
                 };
                 guardsData.push(newGuard);
                 changed = true;
@@ -1961,12 +1984,17 @@
                     if (d.deleted === true) return;
                     var name = (d.guardName || '').trim();
                     var mapKey = 'acct:' + doc.id;
+                    var resolvedOnline = (typeof d.isOnline === 'boolean')
+                        ? d.isOnline
+                        : (typeof d.isOnDuty === 'boolean' ? d.isOnDuty : false);
                     guardOnlineMap[mapKey] = {
                         docId: doc.id,
                         accountId: d.accountId || '',
                         guardName: name,
                         carPlate: d.carPlate || '',
-                        isOnline: typeof d.isOnline === 'boolean' ? d.isOnline : false,
+                        isOnline: resolvedOnline,
+                        isOnDuty: typeof d.isOnDuty === 'boolean' ? d.isOnDuty : null,
+                        serviceDistricts: (Array.isArray(d.serviceDistricts) && d.serviceDistricts.length > 0) ? d.serviceDistricts.map(String) : ['부산 전체'],
                         updatedAt: Number(d.updatedAt) || 0
                     };
                 });
@@ -2501,6 +2529,11 @@
             bHtml.push('<span class="badge ' + (order.isCancelled ? 'badge-red' : (order.isCompleted ? 'badge-active' : 'badge-pending')) + '">' + escHtml(order.status || '진행중') + '</span>');
             if (order.isTestOrder) bHtml.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;border:1px solid #d8b4fe;">🧪 테스트(0원)</span>');
             if (Number(order.extraWaitingMinutes) > 0) bHtml.push('<span class="badge" style="background:#fef3c7;color:#92400e;">⏱️ 초과대기 +' + Number(order.extraWaitingMinutes) + '분</span>');
+            if (Number(order.extraFeeAmount) > 0) {
+                bHtml.push(order.extraFeePaid
+                    ? '<span class="badge" style="background:#dcfce7;color:#15803d;border:1px solid #86efac;">💳 추가금 +' + Number(order.extraFeeAmount).toLocaleString() + '원 결제완료</span>'
+                    : '<span class="badge" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;">⏳ 추가금 +' + Number(order.extraFeeAmount).toLocaleString() + '원 결제대기</span>');
+            }
             if (Number(order.distanceSurcharge) > 0) bHtml.push('<span class="badge" style="background:#e0f2fe;color:#0369a1;">📏 거리요금 +' + Number(order.distanceSurcharge).toLocaleString() + '원</span>');
             if (order.proxyConsentAgreed || order.proxySignatureDataUrl) bHtml.push('<span class="badge" style="background:#eef2ff;color:#3730a3;border:1px solid #c7d2fe;">📋 위임장 전자서명 완료</span>');
             if (order.pickupSafetyChecklist) {
@@ -2521,12 +2554,16 @@
                 ? '<a href="tel:' + escHtml(phoneDigits) + '" style="color:#0284c7;text-decoration:none;">' + escHtml(order.phone) + ' 📞</a>'
                 : escHtml(order.phone || '-');
             var arrivedText = Number(order.hospitalArrivedAt) > 0 ? fmtTime(order.hospitalArrivedAt) : '미도착/미기록';
-            var extraWaitText = Number(order.extraWaitingMinutes) > 0 ? ('+' + Number(order.extraWaitingMinutes) + '분') : '없음 (기본 40분 내)';
+            var extraWaitText = Number(order.extraWaitingMinutes) > 0 ? ('+' + Number(order.extraWaitingMinutes) + '분') : '없음 (기본 30분 내)';
             var distKm = Number(order.estimatedRoundTripKm) || 0;
             var distFee = Number(order.distanceSurcharge) || 0;
             var distText = distKm > 0
                 ? ('왕복 약 ' + distKm.toFixed(1) + 'km · ' + (distFee > 0 ? ('+' + distFee.toLocaleString() + '원') : '무료 10km 이내'))
                 : '미측정';
+            var extraFeeAmt = Number(order.extraFeeAmount) || 0;
+            var extraFeeHtml = extraFeeAmt > 0
+                ? ('<span style="color:' + (order.extraFeePaid ? '#15803d' : '#dc2626') + ';font-weight:800;">+' + extraFeeAmt.toLocaleString() + '원 (' + (order.extraFeePaid ? ('✅ 결제완료' + (Number(order.extraFeePaidAt) > 0 ? ' · ' + fmtTime(order.extraFeePaidAt) : '')) : '⏳ 결제 대기중') + ')</span>' + (order.extraFeeReason ? ' — ' + escHtml(order.extraFeeReason) : ''))
+                : '없음';
             sumEl.innerHTML =
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">보호자 연락처</span><span class="inspect-summary-val">' + phoneHtml + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">배차 가드 / 차량</span><span class="inspect-summary-val">' + escHtml(order.guard || '-') + (order.vehicleInfo ? ' · ' + escHtml(order.vehicleInfo) : '') + '</span></div>' +
@@ -2534,6 +2571,7 @@
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">목적지 (병원)</span><span class="inspect-summary-val">' + escHtml(order.hospital || '-') + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">병원 도착 / 초과대기</span><span class="inspect-summary-val">' + escHtml(arrivedText) + ' / ' + escHtml(extraWaitText) + '</span></div>' +
                 '<div class="inspect-summary-item"><span class="inspect-summary-label">예상 왕복거리 / 추가요금</span><span class="inspect-summary-val">' + escHtml(distText) + '</span></div>' +
+                '<div class="inspect-summary-item" style="grid-column:1 / -1;"><span class="inspect-summary-label">현장 추가 요금 청구·결제</span><span class="inspect-summary-val">' + extraFeeHtml + '</span></div>' +
                 '<div class="inspect-summary-item" style="grid-column:1 / -1;"><span class="inspect-summary-label">픽업 출발지</span><span class="inspect-summary-val">' + escHtml(order.pickup || '-') + '</span></div>';
         }
 

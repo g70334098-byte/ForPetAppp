@@ -3595,6 +3595,11 @@
                                 extraPrescriptionImageUris: extraPrescriptions,
                                 doorlockPhotoUri: d.doorlockPhotoUri || "",
                                 extraWaitingMinutes: Number(d.extraWaitingMinutes) || 0,
+                                extraFeeAmount: Number(d.extraFeeAmount) || 0,
+                                extraFeeReason: d.extraFeeReason || "",
+                                extraFeePaid: Boolean(d.extraFeePaid),
+                                extraFeePaymentKey: d.extraFeePaymentKey || "",
+                                extraFeePaidAt: Number(d.extraFeePaidAt) || 0,
                                 hospitalArrivedAt: Number(d.hospitalArrivedAt) || 0,
                                 isSettled: Boolean(d.isSettled),
                                 settledRequestId: d.settledRequestId || "",
@@ -3614,15 +3619,23 @@
                             // 📊 실제 유료 접수/완료 오더만 매출 관리 & 정산 내역에 반영 (취소/환불 및 미결제 0원 테스트 주문 제외)
                             if (!isCancelled && !isTestOrder) {
                                 const usedPts = Number(d.usedPoints) || 0;
+                                const extraFeeAmt = Number(d.extraFeeAmount) || 0;
+                                const paidExtraFee = (extraFeeAmt > 0 && Boolean(d.extraFeePaid)) ? extraFeeAmt : 0;
+                                const totalFinal = numericPrice + paidExtraFee;
+                                const priceLabel = paidExtraFee > 0
+                                    ? `${numericPrice.toLocaleString()}원 + 추가 ${paidExtraFee.toLocaleString()}원`
+                                    : (numericPrice.toLocaleString() + " 원");
                                 autoSales.push({
                                     date: d.time || new Date().toISOString().slice(0, 16).replace('T', ' '),
                                     id: orderId,
                                     type: d.serviceType || "🏥 병원 진료 동행",
                                     owner: `${d.ownerName || "보호자"} (${d.petName || "아이"})`,
-                                    price: numericPrice.toLocaleString() + " 원",
+                                    price: priceLabel,
                                     discount: usedPts > 0 ? ("-" + usedPts.toLocaleString() + " P") : "0 원",
-                                    final: numericPrice,
-                                    method: "💳 카드 자동 가결제",
+                                    final: totalFinal,
+                                    extraFeeAmount: extraFeeAmt,
+                                    extraFeePaid: Boolean(d.extraFeePaid),
+                                    method: paidExtraFee > 0 ? "💳 기본 + 추가금 결제" : "💳 카드 자동 가결제",
                                     status: (d.isCompleted || statusStr.includes("귀가 완료") || statusStr.includes("정산 완료")) ? "정산 완료" : "가결제 승인",
                                     createdAt: createdAtMs
                                 });
@@ -3916,11 +3929,19 @@
                 const formattedFee = Number(g.fee || 0).toLocaleString();
                 const formattedNet = Number(g.net || 0).toLocaleString();
 
+                const districtsArr = Array.isArray(g.serviceDistricts) && g.serviceDistricts.length > 0
+                    ? g.serviceDistricts
+                    : ['부산 전체'];
+                const dutyBadge = g.isOnDuty === false
+                    ? '<span class="badge" style="background:#f1f5f9;color:#475569;font-size:10px;margin-left:4px;">🌙 휴무(배차OFF)</span>'
+                    : '<span class="badge" style="background:#dcfce7;color:#15803d;font-size:10px;margin-left:4px;">🟢 배차ON</span>';
+
                 tr.innerHTML = `
                     <td>
-                        <b>${escapeHtml(g.name)}</b><br>
+                        <b>${escapeHtml(g.name)}</b>${dutyBadge}<br>
                         <span style="font-size:11px;color:#64748b;">ID: ${escapeHtml(g.accountId || '-')} | 📞 ${escapeHtml(g.phone || '-')}</span><br>
-                        <span style="font-size:10.5px;color:#0284c7;">📍 ${escapeHtml(g.address || '거점 미지정')}</span>
+                        <span style="font-size:10.5px;color:#0284c7;">📍 ${escapeHtml(g.address || '거점 미지정')}</span><br>
+                        <span style="font-size:10.5px;color:#0f766e;font-weight:700;">🗺️ 담당 권역: ${escapeHtml(districtsArr.join(', '))}</span>
                     </td>
                     <td>${escapeHtml(g.carPlate || '차량 미지정')}<br><span style="font-size:10px;color:#166534;">📺 트위치: ${escapeHtml(g.twitchChannel || 'baldong001')}</span></td>
                     <td><b style="color:#0284c7;">${escapeHtml(g.bankAccount || '계좌 미등록')}</b></td>
@@ -4356,6 +4377,7 @@
                 "오더 ID", "서비스 구분", "반려동물", "보호자", "연락처",
                 "픽업 출발지", "목적지 병원", "예약 시각", "진행 상태",
                 "배차 가드", "차량 정보", "결제 금액",
+                "추가 요금(원)", "추가 요금 결제", "추가 요금 사유",
                 "예상 왕복거리(km)", "추가 거리요금(원)", "초과 대기(분)",
                 "진료비 사전승인 상한", "위임장 전자서명",
                 "픽업 사전 안전점검", "픽업 사전 메모"
@@ -4373,6 +4395,9 @@
                 item.guard || '',
                 item.vehicleInfo || '',
                 item.price || '',
+                Number(item.extraFeeAmount) || 0,
+                Number(item.extraFeeAmount) > 0 ? (item.extraFeePaid ? '결제 완료' : '미결제') : '없음',
+                item.extraFeeReason || '',
                 Number(item.estimatedRoundTripKm) > 0 ? Number(item.estimatedRoundTripKm).toFixed(1) : '',
                 Number(item.distanceSurcharge) || 0,
                 Number(item.extraWaitingMinutes) || 0,
@@ -4464,6 +4489,11 @@
                 const extraBadges = [];
                 if (item.isTestOrder) extraBadges.push('<span class="badge" style="background:#f3e8ff;color:#7e22ce;font-size:10px;">🧪 테스트</span>');
                 if (item.extraWaitingMinutes > 0) extraBadges.push(`<span class="badge" style="background:#fef3c7;color:#b45309;font-size:10px;">⏱️ +${item.extraWaitingMinutes}분</span>`);
+                if (Number(item.extraFeeAmount) > 0) {
+                    extraBadges.push(item.extraFeePaid
+                        ? `<span class="badge" style="background:#dcfce7;color:#15803d;font-size:10px;">💳 추가 +${Number(item.extraFeeAmount).toLocaleString()}원 완납</span>`
+                        : `<span class="badge" style="background:#fee2e2;color:#b91c1c;font-size:10px;">⏳ 추가 +${Number(item.extraFeeAmount).toLocaleString()}원 미결제</span>`);
+                }
                 if (item.proxyConsentAgreed || item.proxySignatureDataUrl) extraBadges.push('<span class="badge" style="background:#eef2ff;color:#3730a3;font-size:10px;">📋 위임장</span>');
                 if (item.pickupSafetyChecklist) {
                     const hasWarn = item.pickupSafetyChecklist.includes('⚠️') || Boolean(item.pickupSafetyNote);
@@ -4492,6 +4522,10 @@
                     `;
                 }
 
+                const extraFeePriceNote = Number(item.extraFeeAmount) > 0
+                    ? `<br><span style="font-size:10.5px;font-weight:700;color:${item.extraFeePaid ? '#15803d' : '#dc2626'};">+추가 ${Number(item.extraFeeAmount).toLocaleString()}원 (${item.extraFeePaid ? '완납' : '미결제'})</span>`
+                    : '';
+
                 const tr = document.createElement('tr');
                 if (item.isTestOrder) tr.style.background = '#faf5ff';
                 tr.innerHTML = `
@@ -4504,7 +4538,7 @@
                     <td>${escapeHtml(item.time || '시간미정')}</td>
                     <td><span class="badge ${statusBadgeClass}">${escapeHtml(statusStr)}</span></td>
                     <td>${guardSelectHtml}</td>
-                    <td><b style="color:${item.isTestOrder ? '#7e22ce' : '#d97706'};">${escapeHtml(item.price || '33,000원')}</b></td>
+                    <td><b style="color:${item.isTestOrder ? '#7e22ce' : '#d97706'};">${escapeHtml(item.price || '33,000원')}</b>${extraFeePriceNote}</td>
                     <td>
                         <div style="display:flex; flex-wrap:wrap; gap:4px;">
                             <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0f766e;" data-order-id="${safeId}" onclick="if(window.openOrderInspectModal) window.openOrderInspectModal(this.dataset.orderId)">📸 사진·톡${photoCount > 0 ? '(' + photoCount + ')' : ''}</button>
@@ -5498,7 +5532,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=291"></script>
+    <script src="admin_ops_live.js?v=292"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>
