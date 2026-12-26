@@ -532,20 +532,9 @@ fun HomeScreenContent(
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("• 병원 예약자 1:1 안심 케어", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                    Text("• 펫 전용 안심 시트 탑재", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("• 실시간 바디캠 라이브 연동", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                    Text("• 수의사 정밀 진료 리포트", fontSize = 11.5.sp, color = Color.White.copy(alpha = 0.95f), modifier = Modifier.weight(1f))
-                                }
+                                Text("• 병원 예약자 1:1 안심 케어", fontSize = 12.sp, color = Color.White.copy(alpha = 0.95f))
+                                Text("• 실시간 바디캠 라이브 연동", fontSize = 12.sp, color = Color.White.copy(alpha = 0.95f))
+                                Text("• 수의사 정밀 진료 리포트", fontSize = 12.sp, color = Color.White.copy(alpha = 0.95f))
                             }
 
                             Button(

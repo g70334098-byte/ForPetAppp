@@ -224,27 +224,16 @@ struct HomeView: View {
                             Spacer()
                         }
 
-                        VStack(spacing: 4) {
-                            HStack(spacing: 8) {
-                                Text("• 병원 예약자 1:1 안심 케어")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(.white.opacity(0.95))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Text("• 펫 전용 안심 시트 탑재")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(.white.opacity(0.95))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            HStack(spacing: 8) {
-                                Text("• 실시간 바디캠 라이브 연동")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(.white.opacity(0.95))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                Text("• 수의사 정밀 진료 리포트")
-                                    .font(.system(size: 11.5))
-                                    .foregroundColor(.white.opacity(0.95))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("• 병원 예약자 1:1 안심 케어")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.95))
+                            Text("• 실시간 바디캠 라이브 연동")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.95))
+                            Text("• 수의사 정밀 진료 리포트")
+                                .font(.system(size: 12))
+                                .foregroundColor(.white.opacity(0.95))
                         }
 
                         Text("진료 동행 예약하기 ➔")
