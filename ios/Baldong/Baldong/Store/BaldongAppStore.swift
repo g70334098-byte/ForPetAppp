@@ -610,6 +610,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         var profileChanged = false
         var updatedProfile = profile
 
+        if updatedProfile.ownerName.trimmingCharacters(in: .whitespacesAndNewlines) == "홍길동" {
+            updatedProfile.ownerName = ""
+            profileChanged = true
+        }
         let cloudName = ((d["ownerRealName"] as? String) ?? (d["name"] as? String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if !cloudName.isEmpty && cloudName != "홍길동" && (updatedProfile.ownerName.isEmpty || (isCloudProfileNewer && updatedProfile.ownerName != cloudName)) {
@@ -1569,6 +1573,18 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         completion: ((Bool) -> Void)? = nil
     ) {
         profile.isLargeFontMode = isLargeFontMode
+        if profile.ownerName.trimmingCharacters(in: .whitespacesAndNewlines) == "홍길동" {
+            profile.ownerName = ""
+        }
+        let cleanOwner = profile.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanOwner.isEmpty && pets.contains(where: { $0.ownerRealName != cleanOwner }) {
+            pets = pets.map { pet in
+                var copy = pet
+                copy.ownerRealName = cleanOwner
+                return copy
+            }
+            saveLocalPets()
+        }
         let snapshot = profile
         let ts = nowMillis()
         setLocalTimestamp(ts, for: kLocalProfileTs)

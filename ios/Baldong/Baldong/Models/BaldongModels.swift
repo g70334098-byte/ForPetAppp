@@ -253,6 +253,7 @@ struct PetProfile: Identifiable, Hashable {
     var type: String = ""
     var gender: String = "남아"
     var neutered: Bool = true
+    var isRegistered: Bool = false
     var weight: String = ""
     var hospital: String = ""
     var symptoms: String = ""
@@ -1015,7 +1016,7 @@ enum HospitalRepository {
 // MARK: - 하위 호환 Codable 확장 (신규 필드 추가 시 무손실 복원 + Android imageUriStr ↔ iOS photoDataUri 100% 양방향 호환)
 extension PetProfile: Codable {
     private enum CodingKeys: String, CodingKey {
-        case id, species, name, ownerRealName, type, gender, neutered, weight, hospital, symptoms, birthMillis, petTags, photoDataUri, imageUriStr
+        case id, species, name, ownerRealName, type, gender, neutered, isRegistered, weight, hospital, symptoms, birthMillis, petTags, photoDataUri, imageUriStr
     }
 
     init(from decoder: Decoder) throws {
@@ -1023,10 +1024,12 @@ extension PetProfile: Codable {
         id = try c.decodeIfPresent(String.self, forKey: .id) ?? UUID().uuidString
         species = try c.decodeIfPresent(String.self, forKey: .species) ?? "강아지"
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        ownerRealName = try c.decodeIfPresent(String.self, forKey: .ownerRealName) ?? ""
+        let rawOwner = (try c.decodeIfPresent(String.self, forKey: .ownerRealName) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        ownerRealName = rawOwner == "홍길동" ? "" : rawOwner
         type = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
         gender = try c.decodeIfPresent(String.self, forKey: .gender) ?? "남아"
         neutered = try c.decodeIfPresent(Bool.self, forKey: .neutered) ?? true
+        isRegistered = try c.decodeIfPresent(Bool.self, forKey: .isRegistered) ?? false
         weight = try c.decodeIfPresent(String.self, forKey: .weight) ?? ""
         hospital = try c.decodeIfPresent(String.self, forKey: .hospital) ?? ""
         symptoms = try c.decodeIfPresent(String.self, forKey: .symptoms) ?? ""
@@ -1042,10 +1045,11 @@ extension PetProfile: Codable {
         try c.encode(id, forKey: .id)
         try c.encode(species, forKey: .species)
         try c.encode(name, forKey: .name)
-        try c.encode(ownerRealName, forKey: .ownerRealName)
+        try c.encode(ownerRealName == "홍길동" ? "" : ownerRealName, forKey: .ownerRealName)
         try c.encode(type, forKey: .type)
         try c.encode(gender, forKey: .gender)
         try c.encode(neutered, forKey: .neutered)
+        try c.encode(isRegistered, forKey: .isRegistered)
         try c.encode(weight, forKey: .weight)
         try c.encode(hospital, forKey: .hospital)
         try c.encode(symptoms, forKey: .symptoms)

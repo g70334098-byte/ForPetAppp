@@ -1620,13 +1620,14 @@ fun MyPetDetailScreen(
     savedPetType: String = "",
     savedGender: String = "남아",
     savedIsNeutered: Boolean = true,
+    savedIsRegistered: Boolean = false,
     savedPetWeight: String = "",
     savedPetHospital: String = "",
     savedPetSymptoms: String = "",
     savedBirthMillis: Long? = null,
     cloudSyncRevision: Int = 0,
     isGuestMode: Boolean = false,
-    onSavePetProfile: (Uri?, String, String, String, String, String, Boolean, String, String, String, Long?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> }
+    onSavePetProfile: (Uri?, String, String, String, String, String, Boolean, Boolean, String, String, String, Long?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -1653,10 +1654,20 @@ fun MyPetDetailScreen(
     var isSavingPetPhoto by remember { mutableStateOf(false) }
     var petSpecies by remember(activePetKey) { mutableStateOf(currentActivePet?.species ?: savedPetSpecies) }
     var petName by remember(activePetKey) { mutableStateOf(currentActivePet?.name ?: savedPetName) }
-    var ownerRealName by remember(activePetKey) { mutableStateOf(currentActivePet?.ownerRealName?.ifBlank { savedOwnerRealName } ?: savedOwnerRealName) }
+    val canonicalOwnerRealName = savedOwnerRealName.trim().takeUnless { it.isBlank() || it == "홍길동" }
+        ?: PersistentStorageManager.loadOwnerRealName(context, "").trim().takeUnless { it.isBlank() || it == "홍길동" }
+        ?: ""
+    var ownerRealName by remember(activePetKey, canonicalOwnerRealName) {
+        mutableStateOf(
+            canonicalOwnerRealName.ifBlank {
+                currentActivePet?.ownerRealName?.trim()?.takeUnless { it.isBlank() || it == "홍길동" } ?: ""
+            }
+        )
+    }
     var petType by remember(activePetKey) { mutableStateOf(currentActivePet?.type ?: savedPetType) }
     var selectedGender by remember(activePetKey) { mutableStateOf(currentActivePet?.gender ?: savedGender) }
     var isNeutered by remember(activePetKey) { mutableStateOf(currentActivePet?.neutered ?: savedIsNeutered) }
+    var isRegistered by remember(activePetKey) { mutableStateOf(currentActivePet?.isRegistered ?: savedIsRegistered) }
     var petWeight by remember(activePetKey) { mutableStateOf(currentActivePet?.weight ?: savedPetWeight) }
     var petHospital by remember(activePetKey) { mutableStateOf(currentActivePet?.hospital ?: savedPetHospital) }
     var petSymptoms by remember(activePetKey) { mutableStateOf(currentActivePet?.symptoms ?: savedPetSymptoms) }
@@ -1728,6 +1739,7 @@ fun MyPetDetailScreen(
                         type = petType.trim(),
                         gender = selectedGender,
                         neutered = isNeutered,
+                        isRegistered = isRegistered,
                         weight = petWeight.trim(),
                         hospital = petHospital.trim(),
                         symptoms = petSymptoms.trim(),
@@ -1745,6 +1757,7 @@ fun MyPetDetailScreen(
                         type = petType.trim(),
                         gender = selectedGender,
                         neutered = isNeutered,
+                        isRegistered = isRegistered,
                         weight = petWeight.trim(),
                         hospital = petHospital.trim(),
                         symptoms = petSymptoms.trim(),
@@ -1763,6 +1776,7 @@ fun MyPetDetailScreen(
                     petType.trim(),
                     selectedGender,
                     isNeutered,
+                    isRegistered,
                     petWeight.trim(),
                     petHospital.trim(),
                     petSymptoms.trim(),
@@ -1913,10 +1927,13 @@ fun MyPetDetailScreen(
                                     petWeight = targetPet.weight
                                     selectedGender = targetPet.gender
                                     isNeutered = targetPet.neutered
+                                    isRegistered = targetPet.isRegistered
                                     petHospital = targetPet.hospital
                                     petSymptoms = targetPet.symptoms
                                     selectedBirthMillis = targetPet.birthMillis
-                                    ownerRealName = targetPet.ownerRealName.ifBlank { savedOwnerRealName }
+                                    ownerRealName = canonicalOwnerRealName.ifBlank {
+                                        targetPet.ownerRealName.trim().takeUnless { it.isBlank() || it == "홍길동" } ?: ""
+                                    }
                                     petImageUriStr = targetUriStr
                                     isSaved = false
                                     PersistentStorageManager.saveActivePetId(context, targetPet.id)
@@ -1928,6 +1945,7 @@ fun MyPetDetailScreen(
                                         targetPet.type,
                                         targetPet.gender,
                                         targetPet.neutered,
+                                        targetPet.isRegistered,
                                         targetPet.weight,
                                         targetPet.hospital,
                                         targetPet.symptoms,
@@ -2058,7 +2076,7 @@ fun MyPetDetailScreen(
                                             }
                                             onSavePetProfile(
                                                 null, petSpecies, petName.trim(), ownerRealName, petType.trim(),
-                                                selectedGender, isNeutered, petWeight.trim(), petHospital.trim(), petSymptoms.trim(), selectedBirthMillis
+                                                selectedGender, isNeutered, isRegistered, petWeight.trim(), petHospital.trim(), petSymptoms.trim(), selectedBirthMillis
                                             )
                                             Toast.makeText(context, "🗑️ 프로필 사진이 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                         },
@@ -2119,20 +2137,32 @@ fun MyPetDetailScreen(
                     )
 
                     Column {
-                        Text("성별 및 중성화 여부", fontSize = 12.sp, color = Color.Gray, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (petSpecies == "강아지") "성별 · 중성화 · 동물등록 여부" else "성별 및 중성화 여부",
+                            fontSize = 12.sp,
+                            color = Color.Gray,
+                            fontWeight = FontWeight.Bold
+                        )
                         Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Box(modifier = Modifier.weight(1f)) {
                                 OutlinedButton(
                                     onClick = { genderDropdownExpanded = true },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp)
+                                    shape = RoundedCornerShape(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
                                 ) {
-                                    Text("$selectedGender ▼", color = Color(0xFF0F172A), fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "$selectedGender ▼",
+                                        color = Color(0xFF0F172A),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        maxLines = 1
+                                    )
                                 }
                                 DropdownMenu(
                                     expanded = genderDropdownExpanded,
@@ -2156,13 +2186,33 @@ fun MyPetDetailScreen(
                             }
 
                             Row(
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { isNeutered = !isNeutered }
+                                    .padding(end = 4.dp)
                             ) {
                                 Checkbox(
                                     checked = isNeutered,
                                     onCheckedChange = { isNeutered = it }
                                 )
-                                Text("중성화", fontSize = 13.sp)
+                                Text("중성화", fontSize = 12.5.sp, maxLines = 1)
+                            }
+
+                            if (petSpecies == "강아지") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { isRegistered = !isRegistered }
+                                        .padding(end = 4.dp)
+                                ) {
+                                    Checkbox(
+                                        checked = isRegistered,
+                                        onCheckedChange = { isRegistered = it }
+                                    )
+                                    Text("등록여부", fontSize = 12.5.sp, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -2303,6 +2353,7 @@ fun MyPetDetailScreen(
                                     type = trimmedType,
                                     gender = selectedGender,
                                     neutered = isNeutered,
+                                    isRegistered = isRegistered,
                                     weight = trimmedWeight,
                                     hospital = trimmedHospital,
                                     symptoms = trimmedSymptoms,
@@ -2320,6 +2371,7 @@ fun MyPetDetailScreen(
                                     type = trimmedType,
                                     gender = selectedGender,
                                     neutered = isNeutered,
+                                    isRegistered = isRegistered,
                                     weight = trimmedWeight,
                                     hospital = trimmedHospital,
                                     symptoms = trimmedSymptoms,
@@ -2332,7 +2384,7 @@ fun MyPetDetailScreen(
                                 PersistentStorageManager.saveActivePetId(context, createdPet.id)
                             }
                             val savedUriObj = petImageUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
-                            onSavePetProfile(savedUriObj, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
+                            onSavePetProfile(savedUriObj, petSpecies, trimmedName, ownerRealName, trimmedType, selectedGender, isNeutered, isRegistered, trimmedWeight, trimmedHospital, trimmedSymptoms, selectedBirthMillis)
                             Toast.makeText(context, "🐾 [$trimmedName] 프로필이 저장되었습니다.", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
@@ -2376,10 +2428,13 @@ fun MyPetDetailScreen(
                                 petWeight = nextPet.weight
                                 selectedGender = nextPet.gender
                                 isNeutered = nextPet.neutered
+                                isRegistered = nextPet.isRegistered
                                 petHospital = nextPet.hospital
                                 petSymptoms = nextPet.symptoms
                                 selectedBirthMillis = nextPet.birthMillis
-                                ownerRealName = nextPet.ownerRealName.ifBlank { savedOwnerRealName }
+                                ownerRealName = canonicalOwnerRealName.ifBlank {
+                                    nextPet.ownerRealName.trim().takeUnless { it.isBlank() || it == "홍길동" } ?: ""
+                                }
                                 petImageUriStr = nextUriStr
                                 PersistentStorageManager.saveActivePetId(context, nextPet.id)
                                 onSavePetProfile(
@@ -2390,6 +2445,7 @@ fun MyPetDetailScreen(
                                     nextPet.type,
                                     nextPet.gender,
                                     nextPet.neutered,
+                                    nextPet.isRegistered,
                                     nextPet.weight,
                                     nextPet.hospital,
                                     nextPet.symptoms,
@@ -2456,10 +2512,11 @@ fun MyPetDetailScreen(
                             val newPet = PetProfile(
                                 name = newPetNameInput.trim(),
                                 species = newPetSpeciesInput,
-                                ownerRealName = ownerRealName.ifBlank { savedOwnerRealName },
+                                ownerRealName = canonicalOwnerRealName.ifBlank { ownerRealName.trim().takeUnless { it == "홍길동" } ?: "" },
                                 type = if (newPetSpeciesInput == "강아지") "푸들" else "코리안숏헤어",
                                 gender = "남아",
                                 neutered = true,
+                                isRegistered = false,
                                 weight = "",
                                 hospital = "",
                                 symptoms = "",
@@ -2475,6 +2532,7 @@ fun MyPetDetailScreen(
                             petType = newPet.type
                             selectedGender = newPet.gender
                             isNeutered = newPet.neutered
+                            isRegistered = newPet.isRegistered
                             petWeight = ""
                             petHospital = ""
                             petSymptoms = ""
@@ -2489,6 +2547,7 @@ fun MyPetDetailScreen(
                                 newPet.type,
                                 newPet.gender,
                                 newPet.neutered,
+                                newPet.isRegistered,
                                 "",
                                 "",
                                 "",

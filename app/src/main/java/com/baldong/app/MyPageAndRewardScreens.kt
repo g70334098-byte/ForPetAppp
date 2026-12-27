@@ -163,19 +163,84 @@ fun MyPageScreen(
     }
 
     // State for Nickname, Owner Real Name, Phone Number & Address (Bound to user profile)
-    var nickname by remember(userNickname) { mutableStateOf(userNickname) }
-    var ownerRealNameState by remember(userNickname) {
-        mutableStateOf(
-            PersistentStorageManager.loadOwnerRealName(context, "")
-                .takeIf { it.isNotBlank() && it != "홍길동" }
-                ?: userNickname
-        )
+    val initialSafeOwnerName = remember(userNickname) {
+        PersistentStorageManager.loadOwnerRealName(context, "")
+            .takeIf { it.isNotBlank() && it != "홍길동" }
+            ?: userNickname.takeIf { it.isNotBlank() && it != "홍길동" && it != "발자국동행보호자" }
+            ?: ""
     }
+    var nickname by remember { mutableStateOf(initialSafeOwnerName.ifBlank { userNickname.takeUnless { it == "홍길동" } ?: "" }) }
+    var ownerRealNameState by remember { mutableStateOf(initialSafeOwnerName) }
     var userPhoneState by remember(userPhone) { mutableStateOf(userPhone) }
     var addressState by remember(userAddress) { mutableStateOf(userAddress) }
     var detailAddressState by remember(userDetailAddress) { mutableStateOf(userDetailAddress) }
     var profileImageState by remember(userProfileImage) { mutableStateOf(userProfileImage) }
+    var isEditingProfile by remember {
+        mutableStateOf(userPhone.isBlank() || userAddress.isBlank())
+    }
     val myPageCoroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(userNickname) {
+        val syncedName = PersistentStorageManager.loadOwnerRealName(context, "")
+            .takeIf { it.isNotBlank() && it != "홍길동" }
+            ?: userNickname.takeIf { it.isNotBlank() && it != "홍길동" && it != "발자국동행보호자" }
+            ?: ""
+        if (!isEditingProfile && syncedName.isNotBlank()) {
+            ownerRealNameState = syncedName
+            nickname = syncedName
+        }
+    }
+
+    val latestOwnerDraft = rememberUpdatedState(ownerRealNameState)
+    val latestPhoneDraft = rememberUpdatedState(userPhoneState)
+    val latestAddrDraft = rememberUpdatedState(addressState)
+    val latestDetailDraft = rememberUpdatedState(detailAddressState)
+    val latestProfileImgDraft = rememberUpdatedState(profileImageState)
+    val latestOnUpdateProfile = rememberUpdatedState(onUpdateProfile)
+    val latestSavedNick = rememberUpdatedState(userNickname)
+    val latestSavedPhone = rememberUpdatedState(userPhone)
+    val latestSavedAddr = rememberUpdatedState(userAddress)
+    val latestSavedDetail = rememberUpdatedState(userDetailAddress)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val draftName = latestOwnerDraft.value.trim().takeUnless { it == "홍길동" }.orEmpty()
+            val draftPhone = latestPhoneDraft.value.trim()
+            val draftAddr = latestAddrDraft.value.trim()
+            val draftDetail = latestDetailDraft.value.trim()
+            val changed = (draftName.isNotBlank() && draftName != latestSavedNick.value.trim()) ||
+                draftPhone != latestSavedPhone.value.trim() ||
+                draftAddr != latestSavedAddr.value.trim() ||
+                draftDetail != latestSavedDetail.value.trim()
+            if (changed) {
+                val resolvedName = draftName.ifBlank {
+                    PersistentStorageManager.loadOwnerRealName(context, "").trim().takeUnless { it == "홍길동" }.orEmpty()
+                }
+                val nowTs = System.currentTimeMillis()
+                if (resolvedName.isNotBlank()) {
+                    PersistentStorageManager.saveOwnerRealName(context, resolvedName, nowTs)
+                    PersistentStorageManager.syncOwnerNameToMultiPetList(context, resolvedName)
+                }
+                PersistentStorageManager.saveUserProfile(
+                    context = context,
+                    nickname = resolvedName.ifBlank { latestSavedNick.value.trim() },
+                    phone = draftPhone,
+                    address = draftAddr,
+                    detailAddress = draftDetail,
+                    card = PersistentStorageManager.loadRegisteredCard(context),
+                    profileImage = latestProfileImgDraft.value,
+                    updatedAt = nowTs
+                )
+                latestOnUpdateProfile.value(
+                    resolvedName.ifBlank { latestSavedNick.value.trim() },
+                    draftPhone,
+                    draftAddr,
+                    draftDetail,
+                    latestProfileImgDraft.value
+                )
+            }
+        }
+    }
 
     val profilePhotoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -193,7 +258,10 @@ fun MyPageScreen(
                 if (!persisted.isNullOrBlank()) {
                     com.baldong.app.util.CloudBitmapCache.remove(persisted)
                     profileImageState = persisted
-                    onUpdateProfile(nickname, userPhoneState, addressState, detailAddressState, persisted)
+                    val safeName = ownerRealNameState.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                        ?: nickname.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                        ?: ""
+                    onUpdateProfile(safeName, userPhoneState, addressState, detailAddressState, persisted)
                     Toast.makeText(context, "📸 프로필 사진이 정방향으로 저장되었습니다!", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "⚠️ 사진을 불러오지 못했습니다. 다른 사진을 선택해 주세요.", Toast.LENGTH_SHORT).show()
@@ -214,10 +282,6 @@ fun MyPageScreen(
     var showTermsDialog by remember { mutableStateOf(false) }
     var showAddressSearchDialog by remember { mutableStateOf(false) }
     val detailAddressFocusRequester = remember { FocusRequester() }
-
-    var isEditingProfile by remember {
-        mutableStateOf(userPhone.isBlank() || userAddress.isBlank())
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -395,18 +459,32 @@ fun MyPageScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    val cleanRealName = ownerRealNameState.trim().ifBlank { nickname.trim() }
+                                    val cleanRealName = ownerRealNameState.trim()
+                                        .takeUnless { it.isBlank() || it == "홍길동" }
+                                        ?: nickname.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                                        ?: ""
                                     val cleanPhone = userPhoneState.trim()
                                     val cleanAddress = addressState.trim()
                                     val cleanDetail = detailAddressState.trim()
+                                    val nowTs = System.currentTimeMillis()
                                     ownerRealNameState = cleanRealName
                                     nickname = cleanRealName
                                     userPhoneState = cleanPhone
                                     addressState = cleanAddress
                                     detailAddressState = cleanDetail
 
-                                    PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
-                                    PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetail, PersistentStorageManager.loadRegisteredCard(context))
+                                    PersistentStorageManager.saveOwnerRealName(context, cleanRealName, nowTs)
+                                    PersistentStorageManager.saveUserProfile(
+                                        context = context,
+                                        nickname = cleanRealName,
+                                        phone = cleanPhone,
+                                        address = cleanAddress,
+                                        detailAddress = cleanDetail,
+                                        card = PersistentStorageManager.loadRegisteredCard(context),
+                                        profileImage = profileImageState,
+                                        updatedAt = nowTs
+                                    )
+                                    PersistentStorageManager.syncOwnerNameToMultiPetList(context, cleanRealName)
                                     val existingPetName = PersistentStorageManager.loadPetName(context, "")
                                     if (existingPetName.isNotBlank()) {
                                         PersistentStorageManager.savePetProfile(
@@ -421,7 +499,8 @@ fun MyPageScreen(
                                             weight = PersistentStorageManager.loadPetWeight(context, ""),
                                             hospital = PersistentStorageManager.loadPetHospital(context, ""),
                                             symptoms = PersistentStorageManager.loadPetSymptoms(context, ""),
-                                            birthMillis = PersistentStorageManager.loadPetBirthMillis(context)
+                                            birthMillis = PersistentStorageManager.loadPetBirthMillis(context),
+                                            isRegistered = PersistentStorageManager.loadPetRegistered(context, false)
                                         )
                                     }
                                     onUpdateProfile(cleanRealName, cleanPhone, cleanAddress, cleanDetail, profileImageState)

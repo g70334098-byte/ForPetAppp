@@ -29,6 +29,7 @@ data class PetProfile(
     val type: String = "",
     val gender: String = "남아",
     val neutered: Boolean = true,
+    val isRegistered: Boolean = false,
     val weight: String = "",
     val hospital: String = "",
     val symptoms: String = "",

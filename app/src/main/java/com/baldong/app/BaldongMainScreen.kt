@@ -187,6 +187,7 @@ fun BaldongMainScreen(
     var savedPetType by remember { mutableStateOf(PersistentStorageManager.loadPetType(context, "")) }
     var savedGender by remember { mutableStateOf(PersistentStorageManager.loadPetGender(context, "남아")) }
     var savedIsNeutered by remember { mutableStateOf(PersistentStorageManager.loadPetNeutered(context, true)) }
+    var savedIsRegistered by remember { mutableStateOf(PersistentStorageManager.loadPetRegistered(context, false)) }
     var savedPetWeight by remember { mutableStateOf(PersistentStorageManager.loadPetWeight(context, "")) }
     var savedPetHospital by remember { mutableStateOf(PersistentStorageManager.loadPetHospital(context, "")) }
     var savedPetSymptoms by remember { mutableStateOf(PersistentStorageManager.loadPetSymptoms(context, "")) }
@@ -566,14 +567,17 @@ fun BaldongMainScreen(
                 val restoredPhone = PersistentStorageManager.loadUserPhone(context, userPhone)
                 val restoredAddr = PersistentStorageManager.loadUserAddress(context, userAddress)
                 val restoredDetail = PersistentStorageManager.loadUserDetailAddress(context, userDetailAddress)
-                if (restoredNick.isNotBlank()) userNickname = restoredNick
-                if (restoredRealName.isNotBlank()) savedOwnerRealName = restoredRealName
+                if (restoredNick.isNotBlank() && restoredNick != "홍길동") userNickname = restoredNick
+                if (restoredRealName.isNotBlank() && restoredRealName != "홍길동") savedOwnerRealName = restoredRealName
                 if (restoredPhone.isNotBlank()) userPhone = restoredPhone
                 if (restoredAddr.isNotBlank()) userAddress = restoredAddr
                 if (restoredDetail.isNotBlank() || restoredAddr.isNotBlank()) userDetailAddress = restoredDetail
                 val restoredPets = PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode)
                 val activeId = PersistentStorageManager.loadActivePetId(context)
                 val restoredActivePet = restoredPets.firstOrNull { it.id == activeId } ?: restoredPets.firstOrNull()
+                if (restoredActivePet != null) {
+                    savedIsRegistered = restoredActivePet.isRegistered
+                }
                 val restoredPetImg = restoredActivePet?.imageUriStr?.takeIf { it.isNotBlank() }
                     ?: PersistentStorageManager.loadPetImageUri(context)?.takeIf { it.isNotBlank() }
                 if (!restoredPetImg.isNullOrBlank()) {
@@ -1315,20 +1319,30 @@ fun BaldongMainScreen(
                     savedPetType = savedPetType,
                     savedGender = savedGender,
                     savedIsNeutered = savedIsNeutered,
+                    savedIsRegistered = savedIsRegistered,
                     savedPetWeight = savedPetWeight,
                     savedPetHospital = savedPetHospital,
                     savedPetSymptoms = savedPetSymptoms,
                     savedBirthMillis = savedBirthMillis,
                     cloudSyncRevision = petCloudSyncRevision,
                     isGuestMode = isGuestMode,
-                    onSavePetProfile = { imageUri, species, name, owner, type, gender, neutered, weight, hospital, symptoms, birthMillis ->
+                    onSavePetProfile = { imageUri, species, name, owner, type, gender, neutered, registered, weight, hospital, symptoms, birthMillis ->
+                        val canonicalOwner = savedOwnerRealName.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: PersistentStorageManager.loadOwnerRealName(context, "").trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: userNickname.trim().takeUnless { it.isBlank() || it == "홍길동" || it == "발자국동행보호자" }
+                            ?: owner.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: ""
+
                         savedPetImageUri = imageUri
                         savedPetSpecies = species
                         savedPetName = name
-                        savedOwnerRealName = owner
+                        if (canonicalOwner.isNotBlank()) {
+                            savedOwnerRealName = canonicalOwner
+                        }
                         savedPetType = type
                         savedGender = gender
                         savedIsNeutered = neutered
+                        savedIsRegistered = registered
                         savedPetWeight = weight
                         savedPetHospital = hospital
                         savedPetSymptoms = symptoms
@@ -1340,22 +1354,25 @@ fun BaldongMainScreen(
                             imageUriStr = imageUri?.toString(),
                             species = species,
                             name = name,
-                            owner = owner,
+                            owner = canonicalOwner,
                             type = type,
                             gender = gender,
                             neutered = neutered,
                             weight = weight,
                             hospital = hospital,
                             symptoms = symptoms,
-                            birthMillis = birthMillis
+                            birthMillis = birthMillis,
+                            isRegistered = registered
                         )
 
                         // ☁️ Cloud Firestore 및 홈페이지(관리자 포털)에 반려동물 프로필·보호자 실명 즉시 동기화
-                        val resolvedOwner = owner.trim().ifBlank { userNickname }
-                        if (resolvedOwner.isNotBlank()) {
+                        val resolvedOwner = canonicalOwner.ifBlank { userNickname.takeUnless { it == "홍길동" } ?: "" }
+                        val nowTs = System.currentTimeMillis()
+                        if (resolvedOwner.isNotBlank() && resolvedOwner != "홍길동") {
                             userNickname = resolvedOwner
-                            PersistentStorageManager.saveOwnerRealName(context, resolvedOwner)
-                            PersistentStorageManager.saveUserProfile(context, resolvedOwner, userPhone, userAddress, userDetailAddress, savedRegisteredCard, userProfileImage)
+                            savedOwnerRealName = resolvedOwner
+                            PersistentStorageManager.saveOwnerRealName(context, resolvedOwner, nowTs)
+                            PersistentStorageManager.saveUserProfile(context, resolvedOwner, userPhone, userAddress, userDetailAddress, savedRegisteredCard, userProfileImage, updatedAt = nowTs)
                         }
                         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
                             userId = currentUserId,
@@ -1368,7 +1385,8 @@ fun BaldongMainScreen(
                             detailAddress = userDetailAddress,
                             points = -1,
                             petSummary = "$name ($type, ${weight}kg)",
-                            syncAddressFields = true
+                            syncAddressFields = true,
+                            updatedAt = nowTs
                         )
                     }
                 )
@@ -1398,15 +1416,19 @@ fun BaldongMainScreen(
                         PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, userAddress, userDetailAddress, newCard, userProfileImage)
                     },
                     onUpdateProfile = { newNick, newPhone, newAddress, newDetailAddress, newProfileImage ->
-                        val cleanRealName = newNick.trim().ifBlank {
-                            PersistentStorageManager.loadOwnerRealName(context, "").trim().ifBlank { userNickname }
-                        }
+                        val cleanRealName = newNick.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: PersistentStorageManager.loadOwnerRealName(context, "").trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: userNickname.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                            ?: ""
                         val cleanPhone = newPhone.trim()
                         val cleanAddress = newAddress.trim()
                         val cleanDetailAddress = newDetailAddress.trim()
+                        val nowTs = System.currentTimeMillis()
 
-                        userNickname = cleanRealName
-                        savedOwnerRealName = cleanRealName
+                        if (cleanRealName.isNotBlank()) {
+                            userNickname = cleanRealName
+                            savedOwnerRealName = cleanRealName
+                        }
                         userPhone = cleanPhone
                         userAddress = cleanAddress
                         userDetailAddress = cleanDetailAddress
@@ -1414,9 +1436,21 @@ fun BaldongMainScreen(
                             userProfileImage = newProfileImage
                         }
 
-                        // 디스크 파일(SharedPreferences)에 영구 보존
-                        PersistentStorageManager.saveOwnerRealName(context, cleanRealName)
-                        PersistentStorageManager.saveUserProfile(context, cleanRealName, cleanPhone, cleanAddress, cleanDetailAddress, savedRegisteredCard, userProfileImage)
+                        // 디스크 파일(SharedPreferences)에 영구 보존 + 다중 반려동물 프로필 내 보호자 실명 일괄 동기화
+                        if (cleanRealName.isNotBlank()) {
+                            PersistentStorageManager.saveOwnerRealName(context, cleanRealName, nowTs)
+                            PersistentStorageManager.syncOwnerNameToMultiPetList(context, cleanRealName)
+                        }
+                        PersistentStorageManager.saveUserProfile(
+                            context = context,
+                            nickname = cleanRealName.ifBlank { userNickname },
+                            phone = cleanPhone,
+                            address = cleanAddress,
+                            detailAddress = cleanDetailAddress,
+                            card = savedRegisteredCard,
+                            profileImage = userProfileImage,
+                            updatedAt = nowTs
+                        )
 
                         // ☁️ Cloud Firestore 및 관리자 포털(gate96)에 보호자 실명·도로명 주소·상세 주소 즉시 동기화
                         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
@@ -1432,7 +1466,8 @@ fun BaldongMainScreen(
                             petSummary = "$savedPetName ($savedPetType, ${savedPetWeight}kg)",
                             profileImageUrl = userProfileImage,
                             referralCode = userReferralCode,
-                            syncAddressFields = true
+                            syncAddressFields = true,
+                            updatedAt = nowTs
                         )
                     },
                     onLogout = onLogout,

@@ -391,12 +391,12 @@ struct MyPetView: View {
                 text: $editingPet.type
             )
 
-            // 성별 및 중성화 여부 (Android: 좌측 드롭다운 버튼 + 우측 체크박스)
+            // 성별 · 중성화 · 동물등록 여부 (Android 1:1)
             VStack(alignment: .leading, spacing: 6) {
-                Text("성별 및 중성화 여부")
+                Text(editingPet.species == "강아지" ? "성별 · 중성화 · 동물등록 여부" : "성별 및 중성화 여부")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(.gray)
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     Menu {
                         Button("남아") { editingPet.gender = "남아" }
                         Button("여아") { editingPet.gender = "여아" }
@@ -404,8 +404,9 @@ struct MyPetView: View {
                         HStack {
                             Spacer()
                             Text("\(editingPet.gender) ▼")
-                                .font(.system(size: 13.5, weight: .bold))
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundColor(BaldongTheme.textPrimary)
+                                .lineLimit(1)
                             Spacer()
                         }
                         .padding(.vertical, 10)
@@ -418,17 +419,36 @@ struct MyPetView: View {
                     Button {
                         editingPet.neutered.toggle()
                     } label: {
-                        HStack(spacing: 6) {
+                        HStack(spacing: 4) {
                             Image(systemName: editingPet.neutered ? "checkmark.square.fill" : "square")
-                                .font(.system(size: 18))
+                                .font(.system(size: 17))
                                 .foregroundColor(editingPet.neutered ? BaldongTheme.accentSky : .gray)
                             Text("중성화")
-                                .font(.system(size: 13.5, weight: .medium))
+                                .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(BaldongTheme.textPrimary)
+                                .lineLimit(1)
                         }
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 4)
                     }
                     .buttonStyle(.plain)
+
+                    if editingPet.species == "강아지" {
+                        Button {
+                            editingPet.isRegistered.toggle()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: editingPet.isRegistered ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 17))
+                                    .foregroundColor(editingPet.isRegistered ? BaldongTheme.accentSky : .gray)
+                                Text("등록여부")
+                                    .font(.system(size: 12.5, weight: .medium))
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 4)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
 

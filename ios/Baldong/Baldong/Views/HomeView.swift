@@ -373,7 +373,7 @@ struct HomeView: View {
                             .cornerRadius(6)
                         Spacer()
                     }
-                    Text("부산·경남 장례식장 연계 · 전용 추모 운구 · 단독 개별 화장")
+                    Text("부산·경남 장례식장 연계 · 전용 추모 운구")
                         .font(.system(size: 10.5))
                         .foregroundColor(Color(hex: 0xCBD5E1))
                         .lineLimit(1)

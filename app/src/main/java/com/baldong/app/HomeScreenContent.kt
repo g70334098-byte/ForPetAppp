@@ -752,7 +752,7 @@ fun HomeScreenContent(
                                 }
                             }
                             Text(
-                                "부산·경남 장례식장 연계 · 전용 추모 운구 · 단독 개별 화장",
+                                "부산·경남 장례식장 연계 · 전용 추모 운구",
                                 fontSize = 10.5.sp,
                                 color = Color(0xFFCBD5E1),
                                 maxLines = 1

@@ -1795,6 +1795,7 @@ object FirebaseSyncManager {
         ownerRealName: String = "",
         syncAddressFields: Boolean = false,
         referralCode: String = "",
+        updatedAt: Long = System.currentTimeMillis(),
         onComplete: ((Boolean) -> Unit)? = null
     ) {
         val targetId = userId.ifBlank { email.ifBlank { phone } }.trim()
@@ -1807,12 +1808,12 @@ object FirebaseSyncManager {
                 val authUid = try {
                     com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
                 } catch (_: Exception) { "" }
-                val trimmedRealName = ownerRealName.trim()
-                val trimmedName = name.trim()
+                val trimmedRealName = ownerRealName.trim().takeUnless { it == "홍길동" }.orEmpty()
+                val trimmedName = name.trim().takeUnless { it == "홍길동" }.orEmpty()
                 val resolvedName = trimmedRealName.ifBlank { trimmedName }
                 val trimmedAddress = address.trim()
                 val trimmedDetail = detailAddress.trim()
-                val nowTs = System.currentTimeMillis()
+                val nowTs = if (updatedAt > 0L) updatedAt else System.currentTimeMillis()
 
                 val userMap = hashMapOf<String, Any>(
                     "userId" to targetId,
@@ -2465,31 +2466,66 @@ object FirebaseSyncManager {
                             )
                             syncUserPointsAtomicallyToCloud(context, userId, localPts, localPointsTs)
                         }
+                        val cloudUpdatedAt = (doc.get("updatedAt") as? Number)?.toLong() ?: 0L
+                        val localProfileTs = prefs.getLong("user_profile_updated_ts", 0L)
+                        val isCloudProfileNewer = localProfileTs == 0L || cloudUpdatedAt > localProfileTs
+
                         val cloudProfileImg = doc.getString("profileImageUrl") ?: doc.getString("photoUrl") ?: doc.getString("profile_image")
                         if (!cloudProfileImg.isNullOrBlank()) {
                             editor.putString("user_profile_image", cloudProfileImg)
                             changed = true
                         }
+                        val localRealName = prefs.getString("owner_real_name", "")?.trim().orEmpty()
+                        val localNickname = prefs.getString("user_nickname", "")?.trim().orEmpty()
+                        val isLocalNamePlaceholder = localRealName.isBlank() || localRealName == "홍길동" || localRealName == "발자국동행보호자" || localRealName == "보호자"
                         val cloudRealName = (doc.getString("ownerRealName") ?: doc.getString("name"))?.trim()
-                        if (!cloudRealName.isNullOrBlank() && cloudRealName != "홍길동") {
+                        if (!cloudRealName.isNullOrBlank() && cloudRealName != "홍길동" && (isLocalNamePlaceholder || isCloudProfileNewer)) {
                             editor.putString("owner_real_name", cloudRealName)
                             editor.putString("user_nickname", cloudRealName)
                             changed = true
+                        } else if (localRealName == "홍길동" || localNickname == "홍길동") {
+                            if (localRealName == "홍길동") editor.remove("owner_real_name")
+                            if (localNickname == "홍길동") editor.remove("user_nickname")
+                            changed = true
                         }
+                        val localPhone = prefs.getString("user_phone", "")?.trim().orEmpty()
                         val cloudPhone = doc.getString("phone")?.trim()
-                        if (!cloudPhone.isNullOrBlank()) {
+                        if (!cloudPhone.isNullOrBlank() && (localPhone.isBlank() || isCloudProfileNewer)) {
                             editor.putString("user_phone", cloudPhone)
                             changed = true
                         }
+                        val localAddress = prefs.getString("user_address", "")?.trim().orEmpty()
                         val cloudAddress = doc.getString("address")?.trim()
-                        if (!cloudAddress.isNullOrBlank()) {
+                        if (!cloudAddress.isNullOrBlank() && (localAddress.isBlank() || isCloudProfileNewer)) {
                             editor.putString("user_address", cloudAddress)
                             changed = true
                         }
+                        val localDetailAddress = prefs.getString("user_detail_address", "")?.trim().orEmpty()
                         val cloudDetailAddress = doc.getString("detailAddress")?.trim()
-                        if (cloudDetailAddress != null && (cloudDetailAddress.isNotBlank() || !cloudAddress.isNullOrBlank())) {
+                        if (cloudDetailAddress != null && ((cloudDetailAddress.isNotBlank() && localDetailAddress.isBlank()) || (isCloudProfileNewer && (cloudDetailAddress.isNotBlank() || !cloudAddress.isNullOrBlank())))) {
                             editor.putString("user_detail_address", cloudDetailAddress)
                             changed = true
+                        }
+                        if (isCloudProfileNewer && cloudUpdatedAt > 0L) {
+                            editor.putLong("user_profile_updated_ts", cloudUpdatedAt)
+                        } else if (localProfileTs > 0L && localProfileTs > cloudUpdatedAt) {
+                            // 로컬에서 방금 수정한 프로필(보호자 실명/연락처/주소)이 클라우드보다 최신이면 클라우드로 재동기화
+                            val pushName = localRealName.takeUnless { it.isBlank() || it == "홍길동" }
+                                ?: localNickname.takeUnless { it.isBlank() || it == "홍길동" }
+                                ?: ""
+                            if (pushName.isNotBlank() || localPhone.isNotBlank() || localAddress.isNotBlank()) {
+                                syncUserProfileToCloud(
+                                    userId = userId,
+                                    name = pushName,
+                                    ownerRealName = pushName,
+                                    phone = localPhone,
+                                    address = localAddress,
+                                    detailAddress = localDetailAddress,
+                                    points = -1,
+                                    syncAddressFields = localAddress.isNotBlank() || localDetailAddress.isNotBlank(),
+                                    updatedAt = localProfileTs
+                                )
+                            }
                         }
                         listOf(
                             "multi_pet_list_json",

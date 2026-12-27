@@ -149,7 +149,8 @@ struct MyPageView: View {
     }
 
     private func syncProfileFields() {
-        ownerName = store.profile.ownerName
+        let rawName = store.profile.ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        ownerName = rawName == "홍길동" ? "" : rawName
         ownerPhone = store.profile.ownerPhone
         pickupAddress = store.profile.pickupAddress
         detailAddress = store.profile.detailAddress
@@ -160,7 +161,8 @@ struct MyPageView: View {
     }
 
     private func persistProfileDraftIfChanged(showFeedback: Bool) {
-        let cleanName = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rawCleanName = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanName = rawCleanName == "홍길동" ? "" : rawCleanName
         let cleanPhone = ownerPhone.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAddr = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanDetail = detailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -171,6 +173,7 @@ struct MyPageView: View {
             || cleanDetail != store.profile.detailAddress
 
         if changed || showFeedback {
+            ownerName = cleanName
             store.profile.ownerName = cleanName
             store.profile.ownerPhone = cleanPhone
             store.profile.pickupAddress = cleanAddr

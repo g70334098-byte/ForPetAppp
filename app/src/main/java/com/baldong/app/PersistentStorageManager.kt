@@ -442,22 +442,46 @@ object PersistentStorageManager {
         }
     }
 
+    private fun sanitizeOwnerRealName(raw: String?): String {
+        val trimmed = raw?.trim().orEmpty()
+        return if (trimmed == "홍길동") "" else trimmed
+    }
+
     // 마이페이지 회원 정보 저장/로드 (.commit() 보장)
-    fun saveUserProfile(context: android.content.Context, nickname: String, phone: String, address: String, detailAddress: String, card: String?, profileImage: String? = null) {
+    fun saveUserProfile(
+        context: android.content.Context,
+        nickname: String,
+        phone: String,
+        address: String,
+        detailAddress: String,
+        card: String?,
+        profileImage: String? = null,
+        updatedAt: Long = System.currentTimeMillis()
+    ) {
+        val safeNickname = sanitizeOwnerRealName(nickname)
         val encodedImg = if (!profileImage.isNullOrBlank()) {
             com.baldong.app.data.firebase.FirebaseSyncManager.encodeImageUriToDataUrl(context, profileImage) ?: profileImage
         } else null
         getPrefs(context).edit(commit = true) {
-            putString("user_nickname", nickname)
+            if (safeNickname.isNotBlank()) {
+                putString("user_nickname", safeNickname)
+                if (safeNickname != "발자국동행보호자" && safeNickname != "보호자") {
+                    putString("owner_real_name", safeNickname)
+                }
+            }
             putString("user_phone", phone)
             putString("user_address", address)
             putString("user_detail_address", detailAddress)
             putString("registered_card", card)
+            putLong("user_profile_updated_ts", updatedAt)
             if (encodedImg != null) {
                 putString("user_profile_image", encodedImg)
             }
         }
     }
+
+    fun loadUserProfileUpdatedTs(context: android.content.Context): Long =
+        getPrefs(context).getLong("user_profile_updated_ts", 0L)
 
     fun saveUserProfileImage(context: android.content.Context, imageUriOrBase64: String?) {
         val encoded = if (!imageUriOrBase64.isNullOrBlank()) {
@@ -510,8 +534,10 @@ object PersistentStorageManager {
         return getPrefs(context).getBoolean("referral_redeemed_$sanitized", false)
     }
 
-    fun loadUserNickname(context: android.content.Context, defaultVal: String) =
-        getPrefs(context).getString("user_nickname", defaultVal) ?: defaultVal
+    fun loadUserNickname(context: android.content.Context, defaultVal: String): String {
+        val stored = sanitizeOwnerRealName(getPrefs(context).getString("user_nickname", null))
+        return stored.ifBlank { sanitizeOwnerRealName(defaultVal).ifBlank { defaultVal } }
+    }
 
     fun loadUserPhone(context: android.content.Context, defaultVal: String): String {
         val phone = getPrefs(context).getString("user_phone", defaultVal) ?: defaultVal
@@ -551,6 +577,7 @@ object PersistentStorageManager {
             remove("user_points")
             remove("user_profile_image")
             remove("owner_real_name")
+            remove("user_profile_updated_ts")
             remove("is_user_verified_global")
             remove("referral_redeemed")
             remove("pet_image_uri")
@@ -559,6 +586,7 @@ object PersistentStorageManager {
             remove("pet_type")
             remove("pet_gender")
             remove("pet_neutered")
+            remove("pet_is_registered")
             remove("pet_weight")
             remove("pet_hospital")
             remove("pet_symptoms")
@@ -2727,10 +2755,11 @@ object PersistentStorageManager {
                     put("imageUriStr", persistedImg)
                     put("species", p.species)
                     put("name", p.name)
-                    put("ownerRealName", p.ownerRealName)
+                    put("ownerRealName", sanitizeOwnerRealName(p.ownerRealName))
                     put("type", p.type)
                     put("gender", p.gender)
                     put("neutered", p.neutered)
+                    put("isRegistered", p.isRegistered)
                     put("weight", p.weight)
                     put("hospital", p.hospital)
                     put("symptoms", p.symptoms)
@@ -2752,14 +2781,25 @@ object PersistentStorageManager {
         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserExtendedDataToCloud(loadUserId(context), "multi_pet_list_json", cloudJsonStr, now)
     }
 
+    fun syncOwnerNameToMultiPetList(context: android.content.Context, realName: String) {
+        val safeName = sanitizeOwnerRealName(realName)
+        if (safeName.isBlank()) return
+        val currentList = loadMultiPetList(context, includeDemoFallback = false)
+        if (currentList.isEmpty()) return
+        val needsUpdate = currentList.any { sanitizeOwnerRealName(it.ownerRealName) != safeName }
+        if (!needsUpdate) return
+        val updated = currentList.map { it.copy(ownerRealName = safeName) }
+        saveMultiPetList(context, updated)
+    }
+
     fun loadMultiPetList(
         context: android.content.Context,
         includeDemoFallback: Boolean = false
     ): MutableList<PetProfile> {
         val demoList = mutableListOf(
-            PetProfile(id = "1", name = "초코", species = "강아지", type = "토이푸들", gender = "남아", neutered = true, weight = "4.2", hospital = "명지24시온누리메디컬센터", symptoms = "슬개골 탈구 2기, 관절 주의"),
-            PetProfile(id = "2", name = "보리", species = "강아지", type = "말티즈", gender = "여아", neutered = true, weight = "3.1", hospital = "24시센텀동물메디컬센터", symptoms = "소화기 민감, 정기 스케일링 필요"),
-            PetProfile(id = "3", name = "나비", species = "고양이", type = "코리안숏헤어", gender = "남아", neutered = true, weight = "4.8", hospital = "24시부산동물의료원", symptoms = "이동 스트레스 민감, 펠리웨이 안심 케어")
+            PetProfile(id = "1", name = "초코", species = "강아지", type = "토이푸들", gender = "남아", neutered = true, isRegistered = true, weight = "4.2", hospital = "명지24시온누리메디컬센터", symptoms = "슬개골 탈구 2기, 관절 주의"),
+            PetProfile(id = "2", name = "보리", species = "강아지", type = "말티즈", gender = "여아", neutered = true, isRegistered = true, weight = "3.1", hospital = "24시센텀동물메디컬센터", symptoms = "소화기 민감, 정기 스케일링 필요"),
+            PetProfile(id = "3", name = "나비", species = "고양이", type = "코리안숏헤어", gender = "남아", neutered = true, isRegistered = false, weight = "4.8", hospital = "24시부산동물의료원", symptoms = "이동 스트레스 민감, 펠리웨이 안심 케어")
         )
         val jsonStr = getPrefs(context).getString("multi_pet_list_json", null)
             ?: return if (includeDemoFallback) demoList else mutableListOf()
@@ -2779,10 +2819,11 @@ object PersistentStorageManager {
                         imageUriStr = resolvedPhoto,
                         species = obj.optString("species", "강아지"),
                         name = obj.optString("name", ""),
-                        ownerRealName = obj.optString("ownerRealName", ""),
+                        ownerRealName = sanitizeOwnerRealName(obj.optString("ownerRealName", "")),
                         type = obj.optString("type", ""),
                         gender = obj.optString("gender", "남아"),
                         neutered = obj.optBoolean("neutered", true),
+                        isRegistered = obj.optBoolean("isRegistered", false),
                         weight = obj.optString("weight", "4.2"),
                         hospital = obj.optString("hospital", ""),
                         symptoms = obj.optString("symptoms", ""),
@@ -2807,7 +2848,8 @@ object PersistentStorageManager {
         weight: String,
         hospital: String,
         symptoms: String,
-        birthMillis: Long?
+        birthMillis: Long?,
+        isRegistered: Boolean = false
     ) {
         val raw = imageUriStr?.trim().orEmpty()
         val encodedImg = if (raw.isBlank()) {
@@ -2822,6 +2864,7 @@ object PersistentStorageManager {
                 } catch (_: Exception) { "" }
             }
         }
+        val safeOwner = sanitizeOwnerRealName(owner)
         getPrefs(context).edit(commit = true) {
             if (encodedImg.isBlank()) {
                 remove("pet_image_uri")
@@ -2830,10 +2873,13 @@ object PersistentStorageManager {
             }
             putString("pet_species", species)
             putString("pet_name", name)
-            putString("owner_real_name", owner)
+            if (safeOwner.isNotBlank()) {
+                putString("owner_real_name", safeOwner)
+            }
             putString("pet_type", type)
             putString("pet_gender", gender)
             putBoolean("pet_neutered", neutered)
+            putBoolean("pet_is_registered", isRegistered)
             putString("pet_weight", weight)
             putString("pet_hospital", hospital)
             putString("pet_symptoms", symptoms)
@@ -2850,15 +2896,19 @@ object PersistentStorageManager {
     fun loadPetName(context: android.content.Context, defaultVal: String) =
         getPrefs(context).getString("pet_name", defaultVal) ?: defaultVal
 
-    fun saveOwnerRealName(context: android.content.Context, realName: String) {
-        if (realName.isBlank()) return
+    fun saveOwnerRealName(context: android.content.Context, realName: String, updatedAt: Long = System.currentTimeMillis()) {
+        val safeName = sanitizeOwnerRealName(realName)
+        if (safeName.isBlank()) return
         getPrefs(context).edit(commit = true) {
-            putString("owner_real_name", realName.trim())
+            putString("owner_real_name", safeName)
+            putLong("user_profile_updated_ts", updatedAt)
         }
     }
 
-    fun loadOwnerRealName(context: android.content.Context, defaultVal: String) =
-        getPrefs(context).getString("owner_real_name", defaultVal) ?: defaultVal
+    fun loadOwnerRealName(context: android.content.Context, defaultVal: String): String {
+        val stored = sanitizeOwnerRealName(getPrefs(context).getString("owner_real_name", null))
+        return stored.ifBlank { sanitizeOwnerRealName(defaultVal) }
+    }
 
     fun loadPetType(context: android.content.Context, defaultVal: String) =
         getPrefs(context).getString("pet_type", defaultVal) ?: defaultVal
@@ -2868,6 +2918,9 @@ object PersistentStorageManager {
 
     fun loadPetNeutered(context: android.content.Context, defaultVal: Boolean) =
         getPrefs(context).getBoolean("pet_neutered", defaultVal)
+
+    fun loadPetRegistered(context: android.content.Context, defaultVal: Boolean = false) =
+        getPrefs(context).getBoolean("pet_is_registered", defaultVal)
 
     fun loadPetWeight(context: android.content.Context, defaultVal: String) =
         getPrefs(context).getString("pet_weight", defaultVal) ?: defaultVal
