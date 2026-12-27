@@ -1,5 +1,6 @@
 package com.baldong.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -65,6 +66,7 @@ fun QuickFareEstimatorCard(
             }
         )
     }
+    var isExpanded by remember { mutableStateOf(false) }
     var showHospitalPicker by remember { mutableStateOf(false) }
     var hospitalQuery by remember { mutableStateOf("") }
 
@@ -126,262 +128,305 @@ fun QuickFareEstimatorCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // 헤더
+            // 접기/펼치기 헤더 (기본 접힘 상태 — 터치 시 부드럽게 열림/닫힘)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { isExpanded = !isExpanded },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "10초 예상 요금 계산기",
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 15.sp,
-                        color = Color(0xFF0F172A)
-                    )
-                    Text(
-                        "출발 지역과 병원을 고르면 왕복 거리·총 요금을 바로 알려드려요",
-                        fontSize = 11.sp,
-                        color = Color(0xFF64748B)
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xFFDCFCE7)
-                ) {
-                    Text(
-                        "왕복 10km 무료",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF15803D),
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            // 1) 출발 지역 선택 (저장 주소 우선 + 부산·양산 빠른 권역 칩)
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("1. 출발 지역", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (hasSavedAddress) {
-                        val isSavedSelected = selectedOriginLabel == savedPickupAddress
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSavedSelected) Color(0xFF0284C7) else Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, if (isSavedSelected) Color(0xFF0369A1) else Color(0xFFCBD5E1)),
-                            modifier = Modifier.clickable { selectedOriginLabel = savedPickupAddress }
-                        ) {
-                            Text(
-                                "내 기본 주소",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isSavedSelected) Color.White else Color(0xFF334155),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                    quickDistricts.forEach { district ->
-                        val isSelected = selectedOriginLabel == district
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (isSelected) Color(0xFF0284C7) else Color(0xFFF8FAFC),
-                            border = BorderStroke(1.dp, if (isSelected) Color(0xFF0369A1) else Color(0xFFE2E8F0)),
-                            modifier = Modifier.clickable { selectedOriginLabel = district }
-                        ) {
-                            Text(
-                                district,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isSelected) Color.White else Color(0xFF475569),
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2) 방문할 동물병원 선택
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("2. 방문할 동물병원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFFF8FAFC),
-                    border = BorderStroke(1.dp, if (selectedHospital != null) Color(0xFF0284C7) else Color(0xFFCBD5E1)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showHospitalPicker = true }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 11.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = selectedHospital?.name ?: "제휴 동물병원을 선택해 주세요 (부산·양산 ${hospitals.size}곳)",
-                                fontSize = 12.5.sp,
-                                fontWeight = if (selectedHospital != null) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selectedHospital != null) Color(0xFF0F172A) else Color(0xFF94A3B8),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            selectedHospital?.let { h ->
-                                Text(
-                                    text = "${h.region} · ${h.address}",
-                                    fontSize = 10.5.sp,
-                                    color = Color(0xFF64748B),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("선택 ➔", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                    }
-                }
-            }
-
-            // 3) 서비스 트림 3종
-            val trimOptions = remember {
-                listOf(
-                    "📅 예약 진료 (예약 O)" to "예약 진료",
-                    "🚗 당일 이동 (미예약)" to "미예약 당일",
-                    "🚨 긴급 출동 (응급)" to "긴급출동"
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                trimOptions.forEach { (trimValue, shortLabel) ->
-                    val isSelected = selectedTrimType == trimValue
-                    val accent = when {
-                        trimValue.contains("긴급") -> Color(0xFFDC2626)
-                        trimValue.contains("미예약") -> Color(0xFFD97706)
-                        else -> Color(0xFF0284C7)
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) accent else Color(0xFFF1F5F9),
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { selectedTrimType = trimValue }
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = shortLabel,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else Color(0xFF475569),
-                            modifier = Modifier.padding(vertical = 8.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            "10초 예상 요금 계산기",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.5.sp,
+                            color = Color(0xFF0F172A)
                         )
-                    }
-                }
-            }
-
-            // 4) 실시간 계산 결과 요약 박스
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFFF0F9FF),
-                border = BorderStroke(1.dp, Color(0xFFBAE6FD)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val est = distanceEstimate
-                    if (selectedHospital != null && est != null) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFECFDF5)
                         ) {
                             Text(
-                                "예상 왕복 약 ${String.format(Locale.US, "%.1f", est.roundTripRoadKm)}km (편도 약 ${est.estimatedOneWayMinutes}분)",
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF0369A1)
-                            )
-                            Text(
-                                text = if (est.distanceSurcharge > 0) "거리 +${nf.format(est.distanceSurcharge)}원" else "거리요금 무료",
-                                fontSize = 11.sp,
+                                "왕복 10km 무료",
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (est.distanceSurcharge > 0) Color(0xFFEA580C) else Color(0xFF15803D)
+                                color = Color(0xFF0F766E),
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                softWrap = false,
+                                maxLines = 1
                             )
                         }
-                    } else {
-                        Text(
-                            "병원을 선택하시면 왕복 거리와 거리 추가 요금까지 정확히 계산됩니다.",
-                            fontSize = 11.sp,
-                            color = Color(0xFF0369A1)
-                        )
+                    }
+                    Text(
+                        if (isExpanded) "출발 지역과 병원을 고르면 왕복 거리·총 요금을 바로 알려드려요"
+                        else "출발지·병원별 왕복 거리와 예상 요금을 미리 계산해 보세요",
+                        fontSize = 11.sp,
+                        color = Color(0xFF64748B),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (isExpanded) Color(0xFFF1F5F9) else Color(0xFFF0FDFA),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isExpanded) Color(0xFFCBD5E1) else Color(0xFF99F6E4)
+                    )
+                ) {
+                    Text(
+                        text = if (isExpanded) "접기 ▴" else "계산기 열기 ▾",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isExpanded) Color(0xFF475569) else Color(0xFF0F766E),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        softWrap = false,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            AnimatedVisibility(visible = isExpanded) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    HorizontalDivider(color = Color(0xFFE2E8F0))
+
+                    // 1) 출발 지역 선택 (저장 주소 우선 + 부산·양산 빠른 권역 칩)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("1. 출발 지역", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (hasSavedAddress) {
+                                val isSavedSelected = selectedOriginLabel == savedPickupAddress
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isSavedSelected) Color(0xFF0F766E) else Color(0xFFF1F5F9),
+                                    border = BorderStroke(1.dp, if (isSavedSelected) Color(0xFF0F766E) else Color(0xFFCBD5E1)),
+                                    modifier = Modifier.clickable { selectedOriginLabel = savedPickupAddress }
+                                ) {
+                                    Text(
+                                        "내 기본 주소",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSavedSelected) Color.White else Color(0xFF334155),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                            quickDistricts.forEach { district ->
+                                val isSelected = selectedOriginLabel == district
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = if (isSelected) Color(0xFF0F766E) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFF0F766E) else Color(0xFFE2E8F0)),
+                                    modifier = Modifier.clickable { selectedOriginLabel = district }
+                                ) {
+                                    Text(
+                                        district,
+                                        fontSize = 11.sp,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) Color.White else Color(0xFF475569),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    HorizontalDivider(color = Color(0xFFBAE6FD).copy(alpha = 0.7f))
+                    // 2) 방문할 동물병원 선택
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("2. 방문할 동물병원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, if (selectedHospital != null) Color(0xFF0F766E) else Color(0xFFCBD5E1)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showHospitalPicker = true }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = selectedHospital?.name ?: "제휴 동물병원을 선택해 주세요 (부산·양산 ${hospitals.size}곳)",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selectedHospital != null) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selectedHospital != null) Color(0xFF0F172A) else Color(0xFF94A3B8),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    selectedHospital?.let { h ->
+                                        Text(
+                                            text = "${h.region} · ${h.address}",
+                                            fontSize = 10.5.sp,
+                                            color = Color(0xFF64748B),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("선택 ➔", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
+                            }
+                        }
+                    }
 
+                    // 3) 서비스 트림 3종
+                    val trimOptions = remember {
+                        listOf(
+                            "📅 예약 진료 (예약 O)" to "예약 진료",
+                            "🚗 당일 이동 (미예약)" to "미예약 당일",
+                            "🚨 긴급 출동 (응급)" to "긴급출동"
+                        )
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column {
-                            Text(
-                                "예상 총 동행 요금",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F172A)
-                            )
-                            Text(
-                                "기본 ${nf.format(breakdown.basePrice)}원" +
-                                    (if (breakdown.weightSurcharge > 0) " + 체중 ${nf.format(breakdown.weightSurcharge)}원" else "") +
-                                    (if (breakdown.distanceSurcharge > 0) " + 거리 ${nf.format(breakdown.distanceSurcharge)}원" else ""),
-                                fontSize = 10.sp,
-                                color = Color(0xFF64748B)
-                            )
-                        }
-                        Text(
-                            "${nf.format(breakdown.grossTotal)}원",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFF0284C7)
-                        )
-                    }
-
-                    Button(
-                        onClick = {
-                            val targetHospital = selectedHospital
-                            if (targetHospital == null) {
-                                showHospitalPicker = true
-                            } else {
-                                onBookWithEstimate(
-                                    if (selectedOriginLabel == savedPickupAddress) savedPickupAddress else "부산 $selectedOriginLabel",
-                                    targetHospital,
-                                    selectedTrimType
+                        trimOptions.forEach { (trimValue, shortLabel) ->
+                            val isSelected = selectedTrimType == trimValue
+                            val accent = when {
+                                trimValue.contains("긴급") -> Color(0xFFDC2626)
+                                trimValue.contains("미예약") -> Color(0xFFD97706)
+                                else -> Color(0xFF0F766E)
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) accent else Color(0xFFF1F5F9),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedTrimType = trimValue }
+                            ) {
+                                Text(
+                                    text = shortLabel,
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color.White else Color(0xFF475569),
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                             }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(42.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                        }
+                    }
+
+                    // 4) 실시간 계산 결과 요약 박스
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFFF0FDFA),
+                        border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = if (selectedHospital != null) "이 조건으로 바로 예약하기 ➔" else "동물병원 선택하고 견적 확인하기",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val est = distanceEstimate
+                            if (selectedHospital != null && est != null) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "예상 왕복 약 ${String.format(Locale.US, "%.1f", est.roundTripRoadKm)}km (편도 약 ${est.estimatedOneWayMinutes}분)",
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF0F766E)
+                                    )
+                                    Text(
+                                        text = if (est.distanceSurcharge > 0) "거리 +${nf.format(est.distanceSurcharge)}원" else "거리요금 무료",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (est.distanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF0F766E)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "병원을 선택하시면 왕복 거리와 거리 추가 요금까지 정확히 계산됩니다.",
+                                    fontSize = 11.sp,
+                                    color = Color(0xFF0F766E)
+                                )
+                            }
+
+                            HorizontalDivider(color = Color(0xFF99F6E4).copy(alpha = 0.7f))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text(
+                                        "예상 총 동행 요금",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                    Text(
+                                        "기본 ${nf.format(breakdown.basePrice)}원" +
+                                            (if (breakdown.weightSurcharge > 0) " + 체중 ${nf.format(breakdown.weightSurcharge)}원" else "") +
+                                            (if (breakdown.distanceSurcharge > 0) " + 거리 ${nf.format(breakdown.distanceSurcharge)}원" else ""),
+                                        fontSize = 10.sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                }
+                                Text(
+                                    "${nf.format(breakdown.grossTotal)}원",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0F766E)
+                                )
+                            }
+
+                            Button(
+                                onClick = {
+                                    val targetHospital = selectedHospital
+                                    if (targetHospital == null) {
+                                        showHospitalPicker = true
+                                    } else {
+                                        onBookWithEstimate(
+                                            if (selectedOriginLabel == savedPickupAddress) savedPickupAddress else "부산 $selectedOriginLabel",
+                                            targetHospital,
+                                            selectedTrimType
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                            ) {
+                                Text(
+                                    text = if (selectedHospital != null) "이 조건으로 바로 예약하기 ➔" else "동물병원 선택하고 견적 확인하기",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
+                        }
                     }
                 }
             }

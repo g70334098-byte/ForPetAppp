@@ -2752,14 +2752,17 @@ object PersistentStorageManager {
         com.baldong.app.data.firebase.FirebaseSyncManager.syncUserExtendedDataToCloud(loadUserId(context), "multi_pet_list_json", cloudJsonStr, now)
     }
 
-    fun loadMultiPetList(context: android.content.Context): MutableList<PetProfile> {
-        val defaultList = mutableListOf(
+    fun loadMultiPetList(
+        context: android.content.Context,
+        includeDemoFallback: Boolean = false
+    ): MutableList<PetProfile> {
+        val demoList = mutableListOf(
             PetProfile(id = "1", name = "초코", species = "강아지", type = "토이푸들", gender = "남아", neutered = true, weight = "4.2", hospital = "명지24시온누리메디컬센터", symptoms = "슬개골 탈구 2기, 관절 주의"),
             PetProfile(id = "2", name = "보리", species = "강아지", type = "말티즈", gender = "여아", neutered = true, weight = "3.1", hospital = "24시센텀동물메디컬센터", symptoms = "소화기 민감, 정기 스케일링 필요"),
             PetProfile(id = "3", name = "나비", species = "고양이", type = "코리안숏헤어", gender = "남아", neutered = true, weight = "4.8", hospital = "24시부산동물의료원", symptoms = "이동 스트레스 민감, 펠리웨이 안심 케어")
         )
         val jsonStr = getPrefs(context).getString("multi_pet_list_json", null)
-            ?: return defaultList
+            ?: return if (includeDemoFallback) demoList else mutableListOf()
         val list = mutableListOf<PetProfile>()
         try {
             val jsonArray = org.json.JSONArray(jsonStr)
@@ -2775,20 +2778,20 @@ object PersistentStorageManager {
                         id = uniqueId,
                         imageUriStr = resolvedPhoto,
                         species = obj.optString("species", "강아지"),
-                        name = obj.optString("name", "초코"),
-                        ownerRealName = obj.optString("ownerRealName", "홍길동"),
-                        type = obj.optString("type", "토이푸들"),
+                        name = obj.optString("name", ""),
+                        ownerRealName = obj.optString("ownerRealName", ""),
+                        type = obj.optString("type", ""),
                         gender = obj.optString("gender", "남아"),
                         neutered = obj.optBoolean("neutered", true),
                         weight = obj.optString("weight", "4.2"),
-                        hospital = obj.optString("hospital", "명지24시온누리메디컬센터"),
+                        hospital = obj.optString("hospital", ""),
                         symptoms = obj.optString("symptoms", ""),
                         birthMillis = if (bMillis == -1L) null else bMillis
                     )
                 )
             }
         } catch (_: Exception) {}
-        return list.ifEmpty { defaultList }
+        return if (list.isNotEmpty()) list else if (includeDemoFallback) demoList else mutableListOf()
     }
 
     // 반려동물 프로필 정보 저장/로드 (.commit() 보장 + 이미지 Base64 압축 지원)

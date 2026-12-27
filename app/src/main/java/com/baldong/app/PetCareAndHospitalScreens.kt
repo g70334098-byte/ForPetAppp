@@ -1625,13 +1625,14 @@ fun MyPetDetailScreen(
     savedPetSymptoms: String = "",
     savedBirthMillis: Long? = null,
     cloudSyncRevision: Int = 0,
+    isGuestMode: Boolean = false,
     onSavePetProfile: (Uri?, String, String, String, String, String, Boolean, String, String, String, Long?) -> Unit = { _, _, _, _, _, _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val petProfileList = remember {
         mutableStateListOf<PetProfile>().apply {
-            addAll(PersistentStorageManager.loadMultiPetList(context))
+            addAll(PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode))
         }
     }
     val initialActiveId = remember { PersistentStorageManager.loadActivePetId(context) }
@@ -1646,7 +1647,7 @@ fun MyPetDetailScreen(
     var petImageUriStr by remember(activePetKey) {
         mutableStateOf(
             currentActivePet?.imageUriStr?.takeIf { it.isNotBlank() }
-                ?: if (selectedPetIndex == 0) savedImageUri?.toString()?.takeIf { it.isNotBlank() } else null
+                ?: if (selectedPetIndex == 0 && petProfileList.isNotEmpty()) savedImageUri?.toString()?.takeIf { it.isNotBlank() } else null
         )
     }
     var isSavingPetPhoto by remember { mutableStateOf(false) }
@@ -1662,24 +1663,24 @@ fun MyPetDetailScreen(
     var selectedBirthMillis by remember(activePetKey) { mutableStateOf(currentActivePet?.birthMillis ?: savedBirthMillis) }
     var genderDropdownExpanded by remember { mutableStateOf(false) }
 
-    // ☁️ 클라우드 복원 완료 시 반려동물 목록 및 사진 자동 반영
-    LaunchedEffect(cloudSyncRevision) {
-        if (cloudSyncRevision > 0) {
-            val reloaded = PersistentStorageManager.loadMultiPetList(context)
-            if (reloaded.isNotEmpty()) {
-                val curId = petProfileList.getOrNull(selectedPetIndex)?.id ?: PersistentStorageManager.loadActivePetId(context)
-                petProfileList.clear()
-                petProfileList.addAll(reloaded)
-                val newIdx = petProfileList.indexOfFirst { it.id == curId }.takeIf { it >= 0 } ?: 0
-                selectedPetIndex = newIdx
-                val refreshed = petProfileList.getOrNull(newIdx)
-                if (refreshed != null) {
-                    if (petImageUriStr.isNullOrBlank() && !refreshed.imageUriStr.isNullOrBlank()) {
-                        petImageUriStr = refreshed.imageUriStr
-                    }
-                    if (petName.isBlank() && refreshed.name.isNotBlank()) petName = refreshed.name
+    // 클라우드 복원 또는 게스트 전환 시 반려동물 목록 및 사진 자동 반영
+    LaunchedEffect(cloudSyncRevision, isGuestMode) {
+        val reloaded = PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode)
+        val curId = petProfileList.getOrNull(selectedPetIndex)?.id ?: PersistentStorageManager.loadActivePetId(context)
+        petProfileList.clear()
+        petProfileList.addAll(reloaded)
+        if (petProfileList.isNotEmpty()) {
+            val newIdx = petProfileList.indexOfFirst { it.id == curId }.takeIf { it >= 0 } ?: 0
+            selectedPetIndex = newIdx
+            val refreshed = petProfileList.getOrNull(newIdx)
+            if (refreshed != null) {
+                if (petImageUriStr.isNullOrBlank() && !refreshed.imageUriStr.isNullOrBlank()) {
+                    petImageUriStr = refreshed.imageUriStr
                 }
+                if (petName.isBlank() && refreshed.name.isNotBlank()) petName = refreshed.name
             }
+        } else {
+            selectedPetIndex = 0
         }
     }
 
@@ -1815,28 +1816,81 @@ fun MyPetDetailScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("🐾 내 반려동물 프로필 (${petProfileList.size}마리)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("내 반려동물 프로필 (${petProfileList.size}마리)", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
+                            if (isGuestMode && petProfileList.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFFFEF3C7)
+                                ) {
+                                    Text(
+                                        "체험 예시",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             if (petProfileList.size > 1) {
                                 TextButton(
                                     onClick = { showDeletePetConfirmDialog = true },
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("🗑️ 삭제", fontSize = 11.sp, color = Color.Red, fontWeight = FontWeight.Bold)
+                                    Text("삭제", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
                                 }
                             }
 
                             Button(
                                 onClick = { showAddPetModal = true },
                                 shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
-                                Text("➕ 아이 추가", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("+ 아이 추가", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
 
+                    if (petProfileList.isEmpty()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF0FDFA),
+                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    "우리 아이를 등록해 주세요",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.5.sp,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    "이름·품종·체중을 한 번만 등록해 두면 병원 동행 예약과 건강 수첩에 자동으로 연동됩니다.",
+                                    fontSize = 11.5.sp,
+                                    color = Color(0xFF475569),
+                                    lineHeight = 16.sp
+                                )
+                                Button(
+                                    onClick = { showAddPetModal = true },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                                ) {
+                                    Text("+ 우리 아이 등록하기", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color.White)
+                                }
+                            }
+                        }
+                    } else {
                     androidx.compose.foundation.lazy.LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -1910,11 +1964,12 @@ fun MyPetDetailScreen(
                                     }
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF0284C7),
+                                    selectedContainerColor = Color(0xFF0F766E),
                                     selectedLabelColor = Color.White
                                 )
                             )
                         }
+                    }
                     }
                 }
             }
@@ -2284,7 +2339,7 @@ fun MyPetDetailScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
                     ) {
                         Text(if (isSaved) "프로필 저장 완료 ✓" else "프로필 저장하기", fontWeight = FontWeight.Bold)
                     }

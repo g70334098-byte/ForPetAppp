@@ -350,19 +350,21 @@ fun HomeScreenContent(
 
     val petList = remember {
         mutableStateListOf<PetProfile>().apply {
-            addAll(PersistentStorageManager.loadMultiPetList(context))
+            addAll(PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode))
         }
     }
     var activePetId by remember {
         mutableStateOf(PersistentStorageManager.loadActivePetId(context))
     }
-    val activePet = petList.find { it.id == activePetId } ?: petList.firstOrNull() ?: PetProfile(name = "초코")
+    val activePet = petList.find { it.id == activePetId }
+        ?: petList.firstOrNull()
+        ?: PetProfile(id = "", name = "", species = "강아지", type = "", weight = "4.5")
     var showAddPetModal by remember { mutableStateOf(false) }
 
-    // 🐾 내 반려동물 탭에서 아이 추가/수정/삭제 시 메인 화면 '우리 아이 선택' 리스트 100% 실시간 자동 연동
-    LaunchedEffect(Unit) {
+    // 내 반려동물 탭에서 아이 추가/수정/삭제 또는 게스트 전환 시 메인 화면 '우리 아이 선택' 리스트 실시간 연동
+    LaunchedEffect(isGuestMode) {
         petList.clear()
-        petList.addAll(PersistentStorageManager.loadMultiPetList(context))
+        petList.addAll(PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode))
         activePetId = PersistentStorageManager.loadActivePetId(context)
     }
 
@@ -394,27 +396,27 @@ fun HomeScreenContent(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFFDC2626)
+                            color = Color(0xFF0F766E)
                         ) {
-                            Text("필독", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Text("안내", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
                         Text(
-                            "📢 연중무휴 09:00~19:00 운영 · 긴급출동 지원",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF991B1B),
+                            "연중무휴 09:00~19:00 운영 · 긴급출동 지원",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF1E293B),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("더보기 ➔", fontSize = 11.sp, color = Color.Gray)
+                    Text("더보기 ›", fontSize = 11.sp, color = Color(0xFF64748B))
                 }
             }
         }
 
-        // 2. 🐾 우리 아이 선택 (다견·다묘 케어)
+        // 2. 우리 아이 선택 (다견·다묘 케어 / 신규 회원 빈 상태 안내 / 게스트 체험 예시 표시)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -431,72 +433,175 @@ fun HomeScreenContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("🐾", fontSize = 16.sp)
-                            Text("우리 아이 선택", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFFDCFCE7)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text("대표: ${activePet.name} (${activePet.type})", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF15803D), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                            Text("우리 아이 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF1E293B))
+                            if (isGuestMode && petList.isNotEmpty()) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = Color(0xFFFEF3C7)
+                                ) {
+                                    Text(
+                                        "체험 예시",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF92400E),
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+                        if (petList.isNotEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xFFF0FDFA)
+                            ) {
+                                Text(
+                                    "대표: ${activePet.name} (${activePet.type.ifBlank { activePet.species }})",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F766E),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        } else {
+                            Surface(
+                                shape = RoundedCornerShape(4.dp),
+                                color = Color(0xFFF1F5F9)
+                            ) {
+                                Text(
+                                    "미등록",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF64748B),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        petList.forEach { pet ->
-                            key(pet.id) {
-                                val isSelected = pet.id == activePetId
-                                val petThumbBitmap = com.baldong.app.util.rememberCloudImageBitmap(pet.imageUriStr)
+                    if (petList.isEmpty()) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color(0xFFF0FDFA),
+                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        "등록된 반려동물이 아직 없어요",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F172A)
+                                    )
+                                    Text(
+                                        "한 번만 등록해 두면 예약 시 아이 정보가 자동 입력돼요",
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFF475569)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { showAddPetModal = true },
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                    contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
+                                ) {
+                                    Text(
+                                        "+ 10초 등록",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        softWrap = false,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            petList.forEach { pet ->
+                                key(pet.id) {
+                                    val isSelected = pet.id == activePetId || (activePetId.isBlank() && pet.id == activePet.id)
+                                    val petThumbBitmap = com.baldong.app.util.rememberCloudImageBitmap(pet.imageUriStr)
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (isSelected) Color(0xFF0F766E) else Color.White,
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF0F766E) else Color(0xFFB08968)),
+                                        modifier = Modifier.clickable {
+                                            activePetId = pet.id
+                                            PersistentStorageManager.saveActivePetId(context, pet.id)
+                                            Toast.makeText(context, "대표 반려동물이 [${pet.name}](으)로 변경되었습니다.", Toast.LENGTH_SHORT).show()
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            if (petThumbBitmap != null) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (isSelected) Color.White.copy(alpha = 0.9f) else Color(0xFFB08968).copy(alpha = 0.6f)
+                                                    ),
+                                                    modifier = Modifier.size(20.dp)
+                                                ) {
+                                                    Image(
+                                                        bitmap = petThumbBitmap.asImageBitmap(),
+                                                        contentDescription = "${pet.name} 프로필 사진",
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .fillMaxSize()
+                                                            .clip(CircleShape)
+                                                    )
+                                                }
+                                            } else {
+                                                Text(if (pet.species == "고양이") "🐱" else "🐶", fontSize = 13.sp)
+                                            }
+                                            Text(
+                                                text = "${pet.name} (${pet.type.ifBlank { pet.species }})",
+                                                fontSize = 11.sp,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (isSelected) Color.White else Color(0xFF334155)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (!isGuestMode) {
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = if (isSelected) Color(0xFF0284C7) else Color.White,
-                                    border = BorderStroke(1.dp, if (isSelected) Color(0xFF0369A1) else Color(0xFFB08968)),
-                                    modifier = Modifier.clickable {
-                                        activePetId = pet.id
-                                        PersistentStorageManager.saveActivePetId(context, pet.id)
-                                        Toast.makeText(context, "🐾 대표 반려동물이 [${pet.name}] (으)로 변경되었습니다.", Toast.LENGTH_SHORT).show()
-                                    }
+                                    color = Color(0xFFF8FAFC),
+                                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                    modifier = Modifier.clickable { showAddPetModal = true }
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(start = 7.dp, end = 11.dp, top = 5.dp, bottom = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (petThumbBitmap != null) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (isSelected) Color.White.copy(alpha = 0.9f) else Color(0xFFB08968).copy(alpha = 0.6f)
-                                                ),
-                                                modifier = Modifier.size(20.dp)
-                                            ) {
-                                                Image(
-                                                    bitmap = petThumbBitmap.asImageBitmap(),
-                                                    contentDescription = "${pet.name} 프로필 사진",
-                                                    contentScale = ContentScale.Crop,
-                                                    modifier = Modifier
-                                                        .fillMaxSize()
-                                                        .clip(CircleShape)
-                                                )
-                                            }
-                                        } else {
-                                            Text(if (pet.species == "고양이") "🐱" else "🐶", fontSize = 13.sp)
-                                        }
-                                        Text(
-                                            text = "${pet.name} (${pet.type})",
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (isSelected) Color.White else Color(0xFF334155)
-                                        )
-                                    }
+                                    Text(
+                                        "+ 추가",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F766E),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
@@ -635,10 +740,10 @@ fun HomeScreenContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text("🕊️ 반려동물 장례식장 패키지", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
+                                Text("반려동물 장례식장 패키지", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White)
                                 Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF334155)) {
                                     Text(
-                                        "⏳ 오픈 예정",
+                                        "오픈 예정",
                                         fontSize = 9.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = Color(0xFFE2E8F0),
@@ -708,7 +813,7 @@ fun HomeScreenContent(
             )
         }
 
-        // 4. 🏷️ 서비스 표준 요금표 카드 (병원 진료 동행 바로 밑 배치, 브라운 테두리)
+        // 4. 서비스 표준 요금표 카드 (항상 펼쳐진 정찰제 안내, 브라운 테두리)
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -725,23 +830,17 @@ fun HomeScreenContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text("🏷️", fontSize = 16.sp)
-                            Text("발자국동행 서비스 표준 요금표", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
-                        }
+                        Text("발자국동행 서비스 표준 요금표", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF0F172A))
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFFFFF7ED)
+                            shape = RoundedCornerShape(5.dp),
+                            color = Color(0xFFF0FDFA)
                         ) {
                             Text(
                                 "투명 정찰제",
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFFC2410C),
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                color = Color(0xFF0F766E),
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
                             )
                         }
                     }
@@ -762,8 +861,8 @@ fun HomeScreenContent(
                                     showBookingDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0F9FF),
-                            border = BorderStroke(1.dp, Color(0xFFBAE6FD))
+                            color = Color(0xFFF0FDFA),
+                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -772,16 +871,12 @@ fun HomeScreenContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("📅", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text("예약 진료 동행 (터치 시 예약 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                        Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.sp, color = Color.Gray)
-                                    }
+                                    Text("예약 진료 동행 · 바로 예약 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
+                                    Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.5.sp, color = Color(0xFF64748B))
                                 }
                                 Text("33,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
@@ -808,16 +903,12 @@ fun HomeScreenContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("🚗", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text("당일 미예약 이동 (터치 시 예약 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
-                                        Text("당일 즉시 픽업 & 현장 수속 접수 동행", fontSize = 10.sp, color = Color.Gray)
-                                    }
+                                    Text("당일 미예약 이동 · 바로 예약 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                    Text("당일 즉시 픽업 & 현장 수속 접수 동행", fontSize = 10.5.sp, color = Color(0xFF64748B))
                                 }
                                 Text("38,500원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
@@ -844,16 +935,12 @@ fun HomeScreenContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("🚨", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text("긴급출동 (터치 시 즉시 출동 ➔)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
-                                        Text("09:00~19:00 운영 | 응급실 연계 최우선 배차", fontSize = 10.sp, color = Color(0xFF7F1D1D))
-                                    }
+                                    Text("긴급출동 · 즉시 출동 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
+                                    Text("09:00~19:00 운영 · 응급실 연계 최우선 배차", fontSize = 10.5.sp, color = Color(0xFF991B1B))
                                 }
                                 Text("55,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
                             }
@@ -866,32 +953,29 @@ fun HomeScreenContent(
                                 .heightIn(min = 56.dp)
                                 .clickable { showPricingDetailDialog = true },
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF1F5F9),
-                            border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.weight(1f)
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("⏱️", fontSize = 16.sp)
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text("기본 대기 30분 무료 · 초과 30분당 7,000원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                        Text("📏 왕복 총 10km 무료 · 편도 약 5km (초과 1km당 400원)", fontSize = 10.sp, color = Color(0xFF0284C7))
-                                    }
+                                    Text("기본 대기 30분 무료 · 초과 30분당 7,000원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                    Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 400원", fontSize = 10.sp, color = Color(0xFF0F766E))
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
                                     color = Color(0xFFE2E8F0)
                                 ) {
-                                    Text("상세보기 ➔", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF334155), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), softWrap = false, maxLines = 1)
+                                    Text("상세보기 ›", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF334155), modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), softWrap = false, maxLines = 1)
                                 }
                             }
                         }
@@ -932,13 +1016,13 @@ fun HomeScreenContent(
                             Text("🏥", fontSize = 24.sp)
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFE0F2FE)
+                                color = Color(0xFFF0FDFA)
                             ) {
                                 Text(
                                     "${hospitals.size}곳",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFF0284C7),
+                                    color = Color(0xFF0F766E),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     softWrap = false,
                                     maxLines = 1
@@ -954,7 +1038,7 @@ fun HomeScreenContent(
                                 maxLines = 1
                             )
                             Text(
-                                "부산·양산 주차가능 병원 ➔",
+                                "부산·양산 주차가능 병원 ›",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF64748B),
                                 maxLines = 1
@@ -993,7 +1077,7 @@ fun HomeScreenContent(
                                     "이용 안내",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Color(0xFFB45309),
+                                    color = Color(0xFF92400E),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     softWrap = false,
                                     maxLines = 1
@@ -1009,7 +1093,7 @@ fun HomeScreenContent(
                                 maxLines = 1
                             )
                             Text(
-                                "이용 비용 & 바디캠 안내 ➔",
+                                "이용 비용 & 바디캠 안내 ›",
                                 fontSize = 11.5.sp,
                                 color = Color(0xFF64748B),
                                 maxLines = 1
@@ -1028,22 +1112,16 @@ fun HomeScreenContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("⭐", fontSize = 18.sp)
-                    Text("발자국동행 생생 이용 후기 (${reviewsList.size})", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                }
+                Text("생생 이용 후기 (${reviewsList.size})", fontWeight = FontWeight.Bold, fontSize = 15.5.sp, color = Color(0xFF0F172A))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     TextButton(onClick = { showReviewWriteDialog = true }) {
-                        Text("✍️ 후기작성", fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), fontSize = 12.sp)
+                        Text("후기작성", fontWeight = FontWeight.Bold, color = Color(0xFF0F766E), fontSize = 12.sp)
                     }
                     TextButton(onClick = { showAllReviewsDialog = true }) {
-                        Text("전체보기 ➔", fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), fontSize = 12.sp)
+                        Text("전체보기 ›", fontWeight = FontWeight.Bold, color = Color(0xFF0F766E), fontSize = 12.sp)
                     }
                 }
             }
@@ -1105,13 +1183,13 @@ fun HomeScreenContent(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFFF1F5F9)
+                            color = Color(0xFFF0FDFA)
                         ) {
                             Text(
                                 text = review.serviceType,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0284C7),
+                                color = Color(0xFF0F766E),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -1121,11 +1199,11 @@ fun HomeScreenContent(
                                 onClick = {
                                     reviewsList.remove(review)
                                     PersistentStorageManager.saveReviewsList(context, reviewsList)
-                                    Toast.makeText(context, "🗑️ 관리자 권한으로 후기가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "관리자 권한으로 후기가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
                                 },
                                 contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("🗑️ 삭제 (관리자)", fontSize = 11.sp, color = Color.Red, fontWeight = FontWeight.Bold)
+                                Text("삭제 (관리자)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1161,9 +1239,10 @@ fun HomeScreenContent(
                 onClick = { showAllReviewsDialog = true },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0284C7))
+                border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0F766E))
             ) {
-                Text("⭐ 이용 후기 전체보기 (${reviewsList.size}개) & 작성하기 ➔", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text("이용 후기 전체보기 (${reviewsList.size}개) & 작성하기 ›", fontWeight = FontWeight.Bold, fontSize = 13.sp)
             }
         }
 
@@ -1911,15 +1990,19 @@ fun HomeScreenContent(
                 pendingPrefillBanner = ""
             },
             title = {
+                val cleanTrimTitle = selectedTrimType
+                    .replace("📅", "")
+                    .replace("🚗", "")
+                    .replace("🚨", "")
+                    .trim()
                 if (bookingStep == 1) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text("🏥", fontSize = 20.sp)
-                            Text("$selectedTrimType (1/2: 정보 입력)", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = if (selectedTrimType.contains("긴급")) Color(0xFFDC2626) else Color(0xFF0F172A))
-                        }
+                        Text(
+                            "$cleanTrimTitle (1/2: 정보 입력)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = if (selectedTrimType.contains("긴급")) Color(0xFFDC2626) else Color(0xFF0F172A)
+                        )
                         if (pendingPrefillBanner.isNotBlank()) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
@@ -1930,7 +2013,7 @@ fun HomeScreenContent(
                                     pendingPrefillBanner,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF047857),
+                                    color = Color(0xFF0F766E),
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                 )
                             }
@@ -1940,22 +2023,21 @@ fun HomeScreenContent(
                             else if (selectedTrimType.contains("예약 O")) "예약 완료하신 동물병원을 동물병원 리스트에서 선택해 주시면 가드가 1:1 안심 케어합니다."
                             else "당일 미예약 건: 동물병원 리스트에서 희망 병원을 선택해 주시면 가드가 현장 접수를 도와드립니다.",
                             fontSize = 11.sp,
-                            color = Color(0xFF0284C7)
+                            color = Color(0xFF0F766E)
                         )
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text("💳", fontSize = 20.sp)
-                            Text("최종 주문 확인 및 가결제 (2/2)", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Color(0xFF0F172A))
-                        }
+                        Text(
+                            "최종 주문 확인 및 가결제 (2/2)",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 17.sp,
+                            color = Color(0xFF0F172A)
+                        )
                         Text(
                             "예약 상세 내역을 확인하시고 간편결제 수단으로 사전 가승인을 진행해 주세요.",
                             fontSize = 11.sp,
-                            color = Color(0xFF0284C7)
+                            color = Color(0xFF0F766E)
                         )
                     }
                 }
@@ -1968,7 +2050,7 @@ fun HomeScreenContent(
                         .height(580.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // ═══ 그룹 1: 🐾 이용 서비스 & 아이 정보 (트림·아이·구분·이름·성격 태그 통합) ═══
+                    // ═══ 그룹 1: 이용 서비스 & 아이 정보 (트림·아이·구분·이름·성격 태그 통합) ═══
                     item {
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -1988,8 +2070,8 @@ fun HomeScreenContent(
                                 }
                                 val trimTintColor = when {
                                     selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> Color(0xFFDC2626)
-                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> Color(0xFFD97706)
-                                    else -> Color(0xFF0284C7)
+                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> Color(0xFFB45309)
+                                    else -> Color(0xFF0F766E)
                                 }
                                 Surface(
                                     modifier = Modifier
@@ -5687,10 +5769,10 @@ fun HomeScreenContent(
                         PersistentStorageManager.saveMultiPetList(context, petList)
                         activePetId = newPet.id
                         PersistentStorageManager.saveActivePetId(context, newPet.id)
-                        Toast.makeText(context, "🎉 [${newPet.name}] 아이 프로필이 등록되었습니다!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "[${newPet.name}] 아이 프로필이 등록되었습니다!", Toast.LENGTH_SHORT).show()
                         showAddPetModal = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
                 ) {
                     Text("등록 완료", fontWeight = FontWeight.Bold, color = Color.White)
                 }

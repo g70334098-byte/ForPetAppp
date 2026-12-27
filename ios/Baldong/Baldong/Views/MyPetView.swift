@@ -179,83 +179,124 @@ struct MyPetView: View {
     }
 
     private func autoSavePetIfChanged() {
+        guard !store.isShowingDemoPets, !store.pets.isEmpty else { return }
         let trimmedName = editingPet.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, editingPet.id == store.activePet.id, editingPet != store.activePet else { return }
         store.savePet(editingPet)
     }
 
-    // MARK: - Card 1: 🐾 내 반려동물 프로필 (N마리) — Android 1:1
+    // MARK: - Card 1: 내 반려동물 프로필 (N마리) — Android 1:1
     private var petSwitcherCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let displayed = store.displayedPets
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("🐾 내 반려동물 프로필 (\(store.pets.count)마리)")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
+                HStack(spacing: 6) {
+                    Text("내 반려동물 프로필 (\(displayed.count)마리)")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                    if store.isShowingDemoPets {
+                        Text("체험 예시")
+                            .font(.system(size: 9.5, weight: .bold))
+                            .foregroundColor(Color(hex: 0x92400E))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color(hex: 0xFEF3C7))
+                            .cornerRadius(4)
+                    }
+                }
                 Spacer()
                 HStack(spacing: 8) {
                     if store.pets.count > 1 {
                         Button {
                             showDeleteConfirm = true
                         } label: {
-                            Text("🗑️ 삭제")
+                            Text("삭제")
                                 .font(.system(size: 11.5, weight: .bold))
-                                .foregroundColor(.red)
+                                .foregroundColor(BaldongTheme.accentRed)
                         }
                     }
                     Button {
                         showAddPetSheet = true
                     } label: {
-                        Text("➕ 아이 추가")
+                        Text("+ 아이 추가")
                             .font(.system(size: 11.5, weight: .bold))
                             .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(BaldongTheme.accentSky)
+                            .background(BaldongTheme.accentTealDark)
                             .foregroundColor(.white)
                             .cornerRadius(20)
                     }
                 }
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(store.pets) { pet in
-                        let isSelected = pet.id == store.activePet.id
-                        let photoUri = isSelected ? editingPet.photoDataUri : pet.photoDataUri
-                        Button {
-                            if pet.id != store.activePet.id {
-                                autoSavePetIfChanged()
-                                store.selectActivePet(pet)
-                            }
-                        } label: {
-                            HStack(spacing: 6) {
-                                if !photoUri.isEmpty {
-                                    BaldongCloudImageView(uri: photoUri, contentMode: .fill, cornerRadius: 10)
-                                        .frame(width: 20, height: 20)
-                                        .clipShape(Circle())
-                                        .overlay(
-                                            Circle().stroke(
-                                                isSelected ? Color.white.opacity(0.9) : BaldongTheme.warmBrown.opacity(0.6),
-                                                lineWidth: 1
-                                            )
-                                        )
-                                } else {
-                                    Text(pet.emoji).font(.system(size: 13))
+            if displayed.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("우리 아이를 등록해 주세요")
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                    Text("이름·품종·체중을 한 번만 등록해 두면 병원 동행 예약과 건강 수첩에 자동으로 연동됩니다.")
+                        .font(.system(size: 11.5))
+                        .foregroundColor(BaldongTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        showAddPetSheet = true
+                    } label: {
+                        Text("+ 우리 아이 등록하기")
+                            .font(.system(size: 12.5, weight: .bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(BaldongTheme.accentTealDark)
+                            .foregroundColor(.white)
+                            .cornerRadius(10)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(14)
+                .background(Color(hex: 0xF0FDFA))
+                .cornerRadius(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x99F6E4), lineWidth: 1))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(displayed) { pet in
+                            let isSelected = pet.id == store.activePet.id
+                            let photoUri = isSelected ? editingPet.photoDataUri : pet.photoDataUri
+                            Button {
+                                if pet.id != store.activePet.id {
+                                    autoSavePetIfChanged()
+                                    store.selectActivePet(pet)
                                 }
-                                Text(pet.name.isEmpty ? "이름없음" : pet.name)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    if !photoUri.isEmpty {
+                                        BaldongCloudImageView(uri: photoUri, contentMode: .fill, cornerRadius: 10)
+                                            .frame(width: 20, height: 20)
+                                            .clipShape(Circle())
+                                            .overlay(
+                                                Circle().stroke(
+                                                    isSelected ? Color.white.opacity(0.9) : BaldongTheme.warmBrown.opacity(0.6),
+                                                    lineWidth: 1
+                                                )
+                                            )
+                                    } else {
+                                        Text(pet.emoji).font(.system(size: 13))
+                                    }
+                                    Text(pet.name.isEmpty ? "이름없음" : pet.name)
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundColor(isSelected ? .white : BaldongTheme.textPrimary)
+                                }
+                                .padding(.leading, 7)
+                                .padding(.trailing, 12)
+                                .padding(.vertical, 6)
+                                .background(isSelected ? BaldongTheme.accentTealDark : BaldongTheme.softCardBg)
+                                .cornerRadius(16)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16)
+                                        .stroke(isSelected ? BaldongTheme.accentTealDark : BaldongTheme.softSlateBorder, lineWidth: 1)
+                                )
                             }
-                            .padding(.leading, 7)
-                            .padding(.trailing, 12)
-                            .padding(.vertical, 6)
-                            .background(isSelected ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
-                            .cornerRadius(16)
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .stroke(isSelected ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1)
-                            )
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
                 }
             }
@@ -479,20 +520,23 @@ struct MyPetView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
             }
 
-            // 프로필 저장하기 버튼 (Android: #0284C7 48pt RoundedCorner 12)
+            // 프로필 저장하기 버튼 (Android 1:1)
             Button {
-                if editingPet.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                let trimmed = editingPet.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                if trimmed.isEmpty {
                     store.showToast("반려동물 이름을 입력해 주세요.")
                     return
                 }
+                editingPet.name = trimmed
                 store.savePet(editingPet)
-                store.showToast("💾 반려동물('\(editingPet.name)') 프로필이 저장되었습니다!")
+                editingPet = store.activePet
+                store.showToast("반려동물('\(trimmed)') 프로필이 저장되었습니다!")
             } label: {
                 Text("프로필 저장하기")
                     .font(.system(size: 14.5, weight: .bold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(BaldongTheme.accentSky)
+                    .background(BaldongTheme.accentTealDark)
                     .foregroundColor(.white)
                     .cornerRadius(12)
             }

@@ -571,7 +571,7 @@ fun BaldongMainScreen(
                 if (restoredPhone.isNotBlank()) userPhone = restoredPhone
                 if (restoredAddr.isNotBlank()) userAddress = restoredAddr
                 if (restoredDetail.isNotBlank() || restoredAddr.isNotBlank()) userDetailAddress = restoredDetail
-                val restoredPets = PersistentStorageManager.loadMultiPetList(context)
+                val restoredPets = PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode)
                 val activeId = PersistentStorageManager.loadActivePetId(context)
                 val restoredActivePet = restoredPets.firstOrNull { it.id == activeId } ?: restoredPets.firstOrNull()
                 val restoredPetImg = restoredActivePet?.imageUriStr?.takeIf { it.isNotBlank() }
@@ -1320,6 +1320,7 @@ fun BaldongMainScreen(
                     savedPetSymptoms = savedPetSymptoms,
                     savedBirthMillis = savedBirthMillis,
                     cloudSyncRevision = petCloudSyncRevision,
+                    isGuestMode = isGuestMode,
                     onSavePetProfile = { imageUri, species, name, owner, type, gender, neutered, weight, hospital, symptoms, birthMillis ->
                         savedPetImageUri = imageUri
                         savedPetSpecies = species

@@ -152,7 +152,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func startAppVersionListener() {
-        let currentBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 302
+        let currentBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 303
         FirebaseSyncService.shared.listenAppVersionConfig { [weak self] minCode, latestName, message, storeUrl in
             guard let self = self else { return }
             if currentBuild < minCode {
@@ -227,11 +227,40 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     // MARK: - Computed Helpers
+    static let guestDemoPets: [PetProfile] = [
+        PetProfile(id: "demo_1", species: "강아지", name: "초코", ownerRealName: "", type: "토이푸들", gender: "남아", neutered: true, weight: "4.2", hospital: "명지24시온누리메디컬센터", symptoms: "슬개골 탈구 2기, 관절 주의"),
+        PetProfile(id: "demo_2", species: "강아지", name: "보리", ownerRealName: "", type: "말티즈", gender: "여아", neutered: true, weight: "3.1", hospital: "24시센텀동물메디컬센터", symptoms: "소화기 민감, 정기 스케일링 필요"),
+        PetProfile(id: "demo_3", species: "고양이", name: "나비", ownerRealName: "", type: "코리안숏헤어", gender: "남아", neutered: true, weight: "4.8", hospital: "24시부산동물의료원", symptoms: "이동 스트레스 민감, 펠리웨이 안심 케어")
+    ]
+
+    /// 게스트 둘러보기 모드에서만 체험 예시 반려동물 표시 · 로그인 회원은 본인 등록 반려동물만 표시
+    var displayedPets: [PetProfile] {
+        if !pets.isEmpty { return pets }
+        if isGuestMode { return Self.guestDemoPets }
+        return []
+    }
+
+    var isShowingDemoPets: Bool {
+        isGuestMode && pets.isEmpty
+    }
+
     var activePet: PetProfile {
-        if let found = pets.first(where: { $0.id == activePetId }) {
+        let source = displayedPets
+        if let found = source.first(where: { $0.id == activePetId }) {
             return found
         }
-        return pets.first ?? PetProfile(name: "우리 아이", type: "반려동물")
+        return source.first ?? PetProfile(
+            id: "",
+            species: "강아지",
+            name: "",
+            ownerRealName: profile.ownerName,
+            type: "",
+            gender: "남아",
+            neutered: true,
+            weight: "4.5",
+            hospital: "",
+            symptoms: ""
+        )
     }
 
     /// 주문이 현재 로그인한 보호자 본인의 것인지 판별 (myOrders / cancelOrder 공통 기준)
@@ -320,6 +349,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     func enterGuestMode() {
         isGuestMode = true
         isAdminUser = false
+        if pets.isEmpty && (activePetId.isEmpty || !Self.guestDemoPets.contains(where: { $0.id == activePetId })) {
+            activePetId = Self.guestDemoPets.first?.id ?? ""
+        }
         selectedTab = .home
         currentScreen = .main
     }
@@ -381,6 +413,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         UserDefaults.standard.set(true, forKey: kLoggedIn)
         isGuestMode = false
         isAdminUser = false
+        if activePetId.hasPrefix("demo_") {
+            activePetId = pets.first?.id ?? ""
+            UserDefaults.standard.set(activePetId, forKey: kActivePetId)
+        }
         selectedTab = .home
         startCloudListeners(forceReattach: true)
         FirebaseSyncService.shared.subscribeToGuardTopic(false)
@@ -1280,29 +1316,40 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Multi-Pet Management
     func selectActivePet(_ pet: PetProfile) {
         activePetId = pet.id
-        UserDefaults.standard.set(pet.id, forKey: kActivePetId)
-        syncPetsToCloud()
+        if !isShowingDemoPets {
+            UserDefaults.standard.set(pet.id, forKey: kActivePetId)
+            syncPetsToCloud()
+        }
     }
 
     func savePet(_ pet: PetProfile) {
-        if let idx = pets.firstIndex(where: { $0.id == pet.id }) {
-            pets[idx] = pet
-        } else {
-            pets.append(pet)
+        var sanitized = pet
+        if sanitized.id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sanitized.id.hasPrefix("demo_") {
+            sanitized.id = UUID().uuidString
         }
-        activePetId = pet.id
+        if let idx = pets.firstIndex(where: { $0.id == sanitized.id }) {
+            pets[idx] = sanitized
+        } else {
+            pets.append(sanitized)
+        }
+        activePetId = sanitized.id
         saveLocalPets()
         syncPetsToCloud()
     }
 
-    func addPet(name: String, species: String) -> PetProfile {
+    func addPet(name: String, species: String, type: String = "", gender: String = "남아", weight: String = "4.0", symptoms: String = "") -> PetProfile {
+        let resolvedType = type.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? (species == "강아지" ? "푸들" : "코리안 숏헤어")
+            : type.trimmingCharacters(in: .whitespacesAndNewlines)
         let newPet = PetProfile(
             species: species,
             name: name,
             ownerRealName: profile.ownerName,
-            type: species == "강아지" ? "푸들" : "코리안 숏헤어",
-            gender: "남아",
-            neutered: true
+            type: resolvedType,
+            gender: gender,
+            neutered: true,
+            weight: weight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "4.0" : weight.trimmingCharacters(in: .whitespacesAndNewlines),
+            symptoms: symptoms
         )
         pets.append(newPet)
         activePetId = newPet.id
@@ -1575,21 +1622,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if profile.referralCode.isEmpty {
             profile.referralCode = generateReferralCode(seed: UUID().uuidString)
         }
-        if pets.isEmpty {
-            let defaultPet = PetProfile(
-                species: "강아지",
-                name: "초코",
-                ownerRealName: profile.ownerName,
-                type: "말티즈",
-                gender: "남아",
-                neutered: true,
-                weight: "4.5",
-                hospital: "",
-                symptoms: ""
-            )
-            pets = [defaultPet]
-            activePetId = defaultPet.id
-        } else if activePetId.isEmpty {
+        if !pets.isEmpty && (activePetId.isEmpty || activePetId.hasPrefix("demo_")) {
             activePetId = pets.first?.id ?? ""
         }
 

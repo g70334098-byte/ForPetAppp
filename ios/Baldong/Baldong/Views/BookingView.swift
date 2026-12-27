@@ -251,8 +251,8 @@ private final class BookingFormModel: ObservableObject {
 
     var trimAccentColor: Color {
         switch selectedTrim {
-        case .reserved: return BaldongTheme.accentSky
-        case .walkIn: return BaldongTheme.accentAmber
+        case .reserved: return BaldongTheme.accentTealDark
+        case .walkIn: return Color(hex: 0xB45309)
         case .emergency: return BaldongTheme.accentRed
         }
     }
@@ -306,7 +306,7 @@ private final class BookingFormModel: ObservableObject {
         didPrefill = true
         selectedTrim = store.selectedTrimForBooking
         let active = store.activePet
-        selectedPetIds = [active.id]
+        selectedPetIds = active.id.isEmpty ? [] : [active.id]
         species = active.species.isEmpty ? "강아지" : active.species
         petName = active.name
         petWeightText = active.weight.isEmpty ? "4.5" : active.weight
@@ -858,12 +858,20 @@ private struct BookingHeaderBannerView: View {
     @ObservedObject var form: BookingFormModel
     let onDismiss: () -> Void
 
+    private var cleanTrimTitle: String {
+        form.selectedTrim.rawValue
+            .replacingOccurrences(of: "📅", with: "")
+            .replacingOccurrences(of: "🚗", with: "")
+            .replacingOccurrences(of: "🚨", with: "")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(form.bookingStep == 1 ? "🏥 \(form.selectedTrim.rawValue) (1/2: 정보 입력)" : "💳 최종 주문 확인 및 가결제 (2/2)")
+                Text(form.bookingStep == 1 ? "\(cleanTrimTitle) (1/2: 정보 입력)" : "최종 주문 확인 및 가결제 (2/2)")
                     .font(.system(size: 16, weight: .bold))
-                    .foregroundColor(BaldongTheme.textPrimary)
+                    .foregroundColor(form.selectedTrim == .emergency && form.bookingStep == 1 ? BaldongTheme.accentRed : BaldongTheme.textPrimary)
                     .lineLimit(1)
                 Spacer()
                 Button(action: onDismiss) {
@@ -877,7 +885,7 @@ private struct BookingHeaderBannerView: View {
                  ? "\(form.selectedTrim.subtitle) · 기본 \(BaldongTheme.formatWon(form.selectedTrim.basePrice))"
                  : "입력하신 예약 내역과 위임장을 확인하신 후 간편결제를 진행해 주세요.")
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundColor(form.bookingStep == 1 ? form.trimAccentColor : BaldongTheme.textSecondary)
+                .foregroundColor(form.bookingStep == 1 ? form.trimAccentColor : BaldongTheme.accentTealDark)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
