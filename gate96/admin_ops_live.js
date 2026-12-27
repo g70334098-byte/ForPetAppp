@@ -486,6 +486,43 @@
                 window[fnName].__baldongModalWrapped = true;
             }
         });
+
+        // 모든 모달(.modal-overlay) 바깥 배경 클릭 & ESC 키 닫기 일괄 지원
+        function closeAnyActiveModal(modalEl) {
+            if (!modalEl) return;
+            var id = modalEl.id;
+            if (id === 'bodycam-modal' && typeof window.closeBodycamModalSafe === 'function') {
+                window.closeBodycamModalSafe();
+            } else if (id === 'order-inspect-modal' && typeof window.closeOrderInspectModal === 'function') {
+                window.closeOrderInspectModal();
+            } else if (id === 'fcm-broadcast-modal' && typeof window.closeFcmBroadcastModal === 'function') {
+                window.closeFcmBroadcastModal();
+            } else if (id && typeof window.closeModal === 'function') {
+                window.closeModal(id);
+            } else {
+                modalEl.classList.remove('active');
+                modalEl.style.display = 'none';
+                modalEl.style.pointerEvents = '';
+            }
+        }
+
+        if (!window.__baldongGlobalModalDismissBound) {
+            window.__baldongGlobalModalDismissBound = true;
+            document.addEventListener('click', function (e) {
+                if (e.target && e.target.classList && e.target.classList.contains('modal-overlay')) {
+                    closeAnyActiveModal(e.target);
+                }
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'Escape') return;
+                var lb = document.getElementById('admin-photo-lightbox');
+                if (lb && lb.classList.contains('open')) return;
+                var overlays = document.querySelectorAll('.modal-overlay.active');
+                if (overlays.length > 0) {
+                    closeAnyActiveModal(overlays[overlays.length - 1]);
+                }
+            });
+        }
     }
 
     /* =========================================================================
@@ -1330,6 +1367,36 @@
             }
         };
 
+        window.deleteReportOnlyFromModal = function () {
+            var targetId = (typeof selectedReportOrderId !== 'undefined') ? selectedReportOrderId : null;
+            var order = (typeof ordersData !== 'undefined' && targetId)
+                ? ordersData.find(function (o) { return o && o.id === targetId; })
+                : null;
+            if (!order) return;
+            if (!confirm('[' + (order.pet || '아이') + '] 아이의 작성된 진료 소견 및 처방 리포트 내용만 삭제하시겠습니까?\n(예약 오더 자체는 유지됩니다.)')) return;
+            order.doctorNote = '';
+            order.prescription = '';
+            var noteEl = document.getElementById('report-doctor-note');
+            var rxEl = document.getElementById('report-prescription');
+            if (noteEl) noteEl.value = '';
+            if (rxEl) rxEl.value = '';
+            window.closeModal('report-modal');
+            if (typeof persistData === 'function') persistData();
+
+            if (order.id) {
+                writeToCloudWithFeedback(
+                    function (db) {
+                        return db.collection('orders').doc(String(order.id)).set({
+                            doctorNote: '',
+                            prescription: '',
+                            updatedAt: Date.now()
+                        }, { merge: true });
+                    },
+                    '🗑️ [' + (order.pet || '아이') + '] 아이의 진료 리포트 내용이 Cloud DB에서 삭제되었습니다.'
+                );
+            }
+        };
+
         // 7. 회원 저장 / 삭제 / 포인트 증감
         window.saveUserForm = function () {
             var editIdx = document.getElementById('edit-user-index').value;
@@ -2112,7 +2179,7 @@
                             'sos',
                             function () {
                                 if (typeof window.switchPanel === 'function') window.switchPanel('guards');
-                                var banner = document.getElementById('admin-sos-banner');
+                                var banner = document.getElementById('live-sos-alert-banner') || document.getElementById('live-settlement-sos-section');
                                 if (banner) banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
                             }
                         );

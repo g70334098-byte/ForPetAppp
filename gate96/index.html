@@ -1383,10 +1383,10 @@
                         🚘 발동 케어카 (부산 38가 5394) | 🌡️ 차내 온도: 22.5℃ | 🎙️ 음성 오디오 정상
                     </div>
 
-                    <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
+                    <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                         <a id="bodycam-inline-open-yt" href="#" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:none; background:#dc2626; padding:6px 12px; font-size:11px; text-decoration:none; color:#fff;">▶ 유튜브 새 창</a>
-                        <button class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="alert('📸 바디캠 고화질 스냅샷 캡처가 관제 서버에 저장되었습니다.')">📸 스냅샷 캡처</button>
-                        <button class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" id="bodycam-btn-intercom" onclick="sendIntercomToSelectedGuard()">🔊 안심 무전 송출</button>
+                        <button type="button" class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="refreshInlineBodycamMonitor()">🔄 스트림 새로고침</button>
+                        <button type="button" class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" id="bodycam-btn-intercom" onclick="openSelectedGuardBodycam()">🔎 전체화면 확대</button>
                     </div>
                 </div>
             </div>
@@ -1404,7 +1404,7 @@
             <div style="background: #ffffff; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
                 <div style="font-weight: 800; font-size: 15px; color: #0f172a; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
                     <span>👨‍✈️ 출동 가드 기사님 전용 계정, 등록 계좌 & 85% 수입 적립금 현황 (관리자 수동 금액 수정 가능)</span>
-                    <button class="btn-action btn-blue" onclick="alert('신규 가드 기사님 추가가 완료되었습니다.')">➕ 신규 가드 등록</button>
+                    <button type="button" class="btn-action btn-blue" onclick="openAddGuardModal()">➕ 신규 가드 등록</button>
                 </div>
                 <table>
                     <thead>
@@ -2852,10 +2852,40 @@
                 });
         }
 
+        function dialOrCopyAdminPhone(label, rawPhone) {
+            const raw = String(rawPhone || '').trim();
+            const digits = raw.replace(/[^0-9+]/g, '');
+            if (!digits || digits.length < 8) {
+                alert(`ℹ️ [${label}] 등록된 연락처가 없습니다.`);
+                return;
+            }
+            const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+            if (isMobile) {
+                window.location.href = `tel:${digits}`;
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(raw).then(() => {
+                    alert(`📞 [${label}] 연락처가 클립보드에 복사되었습니다.\n\n번호: ${raw}`);
+                }).catch(() => {
+                    prompt(`📞 [${label}] 연락처를 복사하세요:`, raw);
+                });
+            } else {
+                prompt(`📞 [${label}] 연락처를 복사하세요:`, raw);
+            }
+        }
+
+        function refreshInlineBodycamMonitor() {
+            const guard = guardsData.find(g => g.id === selectedGuardId);
+            if (!guard) return;
+            const liveUrl = guard.bodycamLiveUrl || guard.twitchChannel || '';
+            applyBodycamStreamToPlayer('bodycam-inline-iframe', 'bodycam-inline-fallback', 'bodycam-inline-source-label', 'bodycam-inline-open-yt', liveUrl, true);
+        }
+
         function callSelectedGuard() {
             const guard = guardsData.find(g => g.id === selectedGuardId);
             if (guard) {
-                alert(`📞 [${guard.name}]에게 직통 통화/무전이 연결됩니다 (${guard.phone})`);
+                dialOrCopyAdminPhone(guard.name || '담당 가드', guard.phone);
             }
         }
 
@@ -2878,10 +2908,7 @@
         }
 
         function sendIntercomToSelectedGuard() {
-            const guard = guardsData.find(g => g.id === selectedGuardId);
-            if (guard) {
-                alert(`🎙️ [${guard.name}] 무전 스피커로 관제 음성이 송출됩니다.`);
-            }
+            openSelectedGuardBodycam();
         }
 
         function openEditSelectedGuardModal() {
@@ -4607,7 +4634,7 @@
                     <td><b>${safeId}</b>${extraBadges.length ? '<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;">' + extraBadges.join('') + '</div>' : ''}</td>
                     <td><span class="badge ${trimBadgeClass}">${escapeHtml(trimText)}</span><br><span style="font-size:11px;">${escapeHtml(item.type || '강아지')}</span></td>
                     <td><b>${escapeHtml(item.pet || '아이')}</b><br><span style="font-size:11px; color:#64748b;">${escapeHtml(item.owner || '보호자')}</span></td>
-                    <td><b style="color:#0284c7; cursor:pointer;" data-phone="${safePhone}" onclick="alert('📞 보호자 직통 전화 걸기: ' + this.dataset.phone)">${safePhone} 📞</b></td>
+                    <td><b style="color:#0284c7; cursor:pointer;" data-phone="${safePhone}" data-owner="${escapeHtml(item.owner || '보호자')}" onclick="dialOrCopyAdminPhone(this.dataset.owner, this.dataset.phone)">${safePhone} 📞</b></td>
                     <td style="font-size:12px; max-width:180px;"><span style="color:#0f172a; font-weight:600;">📍 ${escapeHtml(pickupDisplay)}</span></td>
                     <td><b>${escapeHtml(item.hospital || '동물병원')}</b></td>
                     <td>${escapeHtml(item.time || '시간미정')}</td>
@@ -5617,7 +5644,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=295"></script>
+    <script src="admin_ops_live.js?v=296"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>
