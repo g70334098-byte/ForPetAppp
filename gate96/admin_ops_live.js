@@ -127,6 +127,64 @@
         }
     }
 
+    /**
+     * 🔒 완료/취소/환불 오더 저장 시 도어락 비밀번호 영구 파기 + 바디캠 LIVE 자동 종료 패치 (Android·iOS 1:1)
+     */
+    function applyTerminalOrderSecurityPatch(payload) {
+        if (!payload || typeof payload !== 'object') return payload;
+        try {
+            if (typeof firebase !== 'undefined' && firebase.firestore && firebase.firestore.FieldValue) {
+                payload.encryptedDoorlock = firebase.firestore.FieldValue.delete();
+                payload.doorlockPassword = firebase.firestore.FieldValue.delete();
+            } else {
+                payload.encryptedDoorlock = '';
+            }
+        } catch (e) {
+            payload.encryptedDoorlock = '';
+        }
+        payload.doorlockPurged = true;
+        payload.bodycamLiveUrl = '';
+        payload.bodycamLiveActive = false;
+        return payload;
+    }
+
+    /**
+     * 💳 오더에 실제 PG 결제키(paymentKey / extraFeePaymentKey)가 존재하면 Cloud Functions cancelPgPayment 호출
+     * - SANDBOX_ / point_full_ 결제키는 서버에서도 안전하게 감사 로그만 남기고 통과됩니다.
+     * - 실결제 PG 취소 실패 시 Promise를 reject하여 관리자 화면에 오류 원인을 표시합니다.
+     */
+    function cancelOrderPgIfNeeded(db, orderId, cancelReason) {
+        var cleanOrderId = String(orderId || '').trim();
+        if (!cleanOrderId || !db) return Promise.resolve({ skipped: true });
+        return db.collection('orders').doc(cleanOrderId).get().then(function (snap) {
+            if (!snap || !snap.exists) return { skipped: true };
+            var d = snap.data() || {};
+            var keysToCancel = [];
+            var mainKey = String(d.paymentKey || '').trim();
+            if (mainKey && mainKey.indexOf('point_full_') !== 0) {
+                keysToCancel.push({ paymentKey: mainKey, label: '기본 결제' });
+            }
+            var extraKey = String(d.extraFeePaymentKey || '').trim();
+            if (d.extraFeePaid && extraKey && extraKey.indexOf('point_full_') !== 0 && extraKey !== mainKey) {
+                keysToCancel.push({ paymentKey: extraKey, label: '추가 요금 결제' });
+            }
+            if (keysToCancel.length === 0) return { skipped: true };
+            if (typeof firebase === 'undefined' || !firebase.app || typeof firebase.app().functions !== 'function') {
+                return Promise.reject(new Error('Firebase Functions SDK가 로드되지 않아 PG 결제 취소를 호출할 수 없습니다. 페이지를 새로고침 후 다시 시도해 주세요.'));
+            }
+            var cancelCallable = firebase.app().functions('asia-northeast3').httpsCallable('cancelPgPayment');
+            return keysToCancel.reduce(function (chain, item) {
+                return chain.then(function () {
+                    return cancelCallable({
+                        orderId: cleanOrderId,
+                        paymentKey: item.paymentKey,
+                        cancelReason: String(cancelReason || '관리자 환불 취소')
+                    });
+                });
+            }, Promise.resolve());
+        });
+    }
+
     function resolveGuardPhoneDigits(guardName) {
         var fallback = '01037865394';
         try {
@@ -580,9 +638,14 @@
                 matchedOrder.time = dateVal;
                 matchedOrder.price = finalNum.toLocaleString() + '원';
                 if (statusVal === '취소/환불') {
-                    matchedOrder.status = '❌ 예약 취소 (매출 정산 취소)';
+                    matchedOrder.status = '환불 취소 완료 💳';
+                    matchedOrder.dispatchStatus = 'REFUNDED';
+                    matchedOrder.isCompleted = true;
+                    matchedOrder.isCancelled = true;
                 } else if (statusVal === '정산 완료') {
-                    matchedOrder.status = '4. 진료 완료 & 리포트 전송 🎉';
+                    matchedOrder.status = '6. 동행 완료 (안전 귀가 완료 ✅)';
+                    matchedOrder.isCompleted = true;
+                    matchedOrder.isCancelled = false;
                 }
             }
         }
@@ -598,21 +661,30 @@
                 estimatedPrice: finalNum.toLocaleString() + '원',
                 usedPoints: discountNum,
                 paymentMethod: methodVal,
-                isCompleted: statusVal === '정산 완료',
+                isCompleted: statusVal === '정산 완료' || statusVal === '취소/환불',
                 updatedAt: Date.now()
             };
             if (statusVal === '취소/환불') {
-                payload.dispatchStatus = 'CANCELLED';
-                payload.status = '❌ 예약 취소 (매출 정산 취소)';
-                payload.cancelReason = '관리자 매출 정산 취소';
+                payload.dispatchStatus = 'REFUNDED';
+                payload.status = '환불 취소 완료 💳';
+                payload.cancelReason = '관리자 매출 정산 환불 취소';
+                applyTerminalOrderSecurityPatch(payload);
             } else if (statusVal === '정산 완료') {
-                payload.status = '4. 진료 완료 & 리포트 전송 🎉';
+                payload.status = '6. 동행 완료 (안전 귀가 완료 ✅)';
+                applyTerminalOrderSecurityPatch(payload);
             }
             writeToCloudWithFeedback(
                 function (db) {
-                    return db.collection('orders').doc(String(sale.id)).set(payload, { merge: true });
+                    var pgStep = (statusVal === '취소/환불')
+                        ? cancelOrderPgIfNeeded(db, sale.id, '관리자 매출 정산 환불 취소')
+                        : Promise.resolve();
+                    return pgStep.then(function () {
+                        return db.collection('orders').doc(String(sale.id)).set(payload, { merge: true });
+                    });
                 },
-                '✅ 매출/정산 내역 [' + sale.id + '] (' + finalNum.toLocaleString() + '원)이 PC·모바일 Cloud DB에 실시간 반영되었습니다!'
+                statusVal === '취소/환불'
+                    ? '💳 매출/정산 [' + sale.id + '] 환불 취소(PG 결제 취소 연동 + 도어락 파기)가 Cloud DB에 반영되었습니다!'
+                    : '✅ 매출/정산 내역 [' + sale.id + '] (' + finalNum.toLocaleString() + '원)이 PC·모바일 Cloud DB에 실시간 반영되었습니다!'
             );
         } else {
             alert('✅ 매출/정산 내역이 수정되었습니다.');
@@ -1050,11 +1122,18 @@
             if (st.indexOf('취소') !== -1) {
                 return { isCompleted: true, isCancelled: true, dispatchStatus: 'CANCELLED' };
             }
-            if (st.indexOf('귀가 완료') !== -1 || st.indexOf('정산 완료') !== -1 || st.indexOf('진료 완료') !== -1) {
+            // 6단계 최종 완료(동행 완료 / 귀가 완료 / 정산 완료)만 isCompleted: true (4단계 진료 완료는 아직 귀가 전!)
+            if (st.indexOf('동행 완료') !== -1 || st.indexOf('귀가 완료') !== -1 || st.indexOf('정산 완료') !== -1 || st.indexOf('6.') === 0) {
                 var doneDispatch = (prev && prev !== 'CANCELLED' && prev !== 'REFUNDED' && prev !== '배차 대기') ? prev : '배차 수락';
                 return { isCompleted: true, isCancelled: false, dispatchStatus: doneDispatch };
             }
-            if (st.indexOf('픽업') !== -1 || st.indexOf('진료') !== -1 || st.indexOf('귀가 이동') !== -1) {
+            if (
+                st.indexOf('픽업') !== -1 ||
+                st.indexOf('병원') !== -1 ||
+                st.indexOf('진료') !== -1 ||
+                st.indexOf('귀가') !== -1 ||
+                /^[1-5]\./.test(st)
+            ) {
                 var activeDispatch = (prev && prev !== 'CANCELLED' && prev !== 'REFUNDED' && prev !== '배차 대기') ? prev : '배차 수락';
                 return { isCompleted: false, isCancelled: false, dispatchStatus: activeDispatch };
             }
@@ -1141,46 +1220,59 @@
             window.closeModal('order-form-modal');
             if (typeof persistData === 'function') persistData();
 
+            var wasAlreadyCancelled = Boolean(existingOrder && existingOrder.isCancelled);
+            var shouldCancelPg = Boolean(flags.isCancelled && !wasAlreadyCancelled && existingOrder && existingOrder.id);
+
             writeToCloudWithFeedback(
                 function (db) {
-                    var batch = db.batch();
-                    var orderPayload = {
-                        id: newOrder.id,
-                        serviceTrim: newOrder.trim,
-                        species: newOrder.type,
-                        petName: newOrder.pet,
-                        ownerName: newOrder.owner,
-                        ownerPhone: newOrder.phone,
-                        pickupAddress: newOrder.pickup,
-                        hospitalName: newOrder.hospital,
-                        time: newOrder.time,
-                        status: newOrder.status,
-                        dispatchStatus: newOrder.dispatchStatus,
-                        isCompleted: newOrder.isCompleted,
-                        assignedGuardName: newOrder.guard,
-                        assignedGuardId: newOrder.assignedGuardId,
-                        vehicleInfo: newOrder.vehicleInfo,
-                        estimatedPrice: newOrder.price,
-                        doctorNote: newOrder.doctorNote || '',
-                        prescription: newOrder.prescription || '',
-                        createdAt: preservedCreatedAt,
-                        updatedAt: nowTs
-                    };
-                    if (trackingToken) {
-                        orderPayload.trackingToken = trackingToken;
-                    }
-                    batch.set(db.collection('orders').doc(String(newOrder.id)), orderPayload, { merge: true });
-                    if (trackingToken.length >= 12) {
-                        batch.set(
-                            db.collection('public_tracking').doc(trackingToken),
-                            buildPublicTrackingPayload(newOrder, nowTs),
-                            { merge: true }
-                        );
-                    }
-                    return batch.commit();
+                    var pgStep = shouldCancelPg
+                        ? cancelOrderPgIfNeeded(db, newOrder.id, '관리자 오더 상태 변경 (' + statusVal + ')')
+                        : Promise.resolve();
+                    return pgStep.then(function () {
+                        var batch = db.batch();
+                        var orderPayload = {
+                            id: newOrder.id,
+                            serviceTrim: newOrder.trim,
+                            species: newOrder.type,
+                            petName: newOrder.pet,
+                            ownerName: newOrder.owner,
+                            ownerPhone: newOrder.phone,
+                            pickupAddress: newOrder.pickup,
+                            hospitalName: newOrder.hospital,
+                            time: newOrder.time,
+                            status: newOrder.status,
+                            dispatchStatus: newOrder.dispatchStatus,
+                            isCompleted: newOrder.isCompleted,
+                            assignedGuardName: newOrder.guard,
+                            assignedGuardId: newOrder.assignedGuardId,
+                            vehicleInfo: newOrder.vehicleInfo,
+                            estimatedPrice: newOrder.price,
+                            doctorNote: newOrder.doctorNote || '',
+                            prescription: newOrder.prescription || '',
+                            createdAt: preservedCreatedAt,
+                            updatedAt: nowTs
+                        };
+                        if (trackingToken) {
+                            orderPayload.trackingToken = trackingToken;
+                        }
+                        if (flags.isCompleted || flags.isCancelled) {
+                            applyTerminalOrderSecurityPatch(orderPayload);
+                        }
+                        batch.set(db.collection('orders').doc(String(newOrder.id)), orderPayload, { merge: true });
+                        if (trackingToken.length >= 12) {
+                            batch.set(
+                                db.collection('public_tracking').doc(trackingToken),
+                                buildPublicTrackingPayload(newOrder, nowTs),
+                                { merge: true }
+                            );
+                        }
+                        return batch.commit();
+                    });
                 },
                 editIdx !== ''
-                    ? '💾 오더 [' + newOrder.id + '] 정보가 수정되어 앱·보호자 실시간 추적(Cloud DB)에 동기화되었습니다!'
+                    ? (shouldCancelPg
+                        ? '💳 오더 [' + newOrder.id + '] 취소/환불(PG 연동 + 도어락 파기) 및 실시간 추적이 동기화되었습니다!'
+                        : '💾 오더 [' + newOrder.id + '] 정보가 수정되어 앱·보호자 실시간 추적(Cloud DB)에 동기화되었습니다!')
                     : '➕ 신규 오더 [' + newOrder.id + '] 가 앱·Cloud DB에 실시간 등록되었습니다!'
             );
         };
@@ -1212,7 +1304,11 @@
             order.doctorNote = document.getElementById('report-doctor-note').value.trim();
             order.prescription = document.getElementById('report-prescription').value.trim();
             order.price = document.getElementById('report-final-price').value.trim();
-            order.status = '4. 진료 완료 & 리포트 전송 🎉';
+            // 4단계 진료 리포트 전송은 아직 귀가 전(5단계 귀가 출발 · 6단계 동행 완료 대기)이므로 이미 완료된 오더가 아니면 isCompleted: false 유지
+            var keepCompleted = Boolean(order.isCompleted);
+            if (!keepCompleted) {
+                order.status = '4. 진료 완료 (리포트/영수증 전송 완료 📄)';
+            }
 
             window.closeModal('report-modal');
             if (typeof persistData === 'function') persistData();
@@ -1225,7 +1321,7 @@
                             prescription: order.prescription,
                             estimatedPrice: order.price,
                             status: order.status,
-                            isCompleted: true,
+                            isCompleted: keepCompleted,
                             updatedAt: Date.now()
                         }, { merge: true });
                     },
@@ -1371,11 +1467,11 @@
             }
         };
 
-        // 8. 매출 정산 삭제 (Cloud DB 연동 반영)
+        // 8. 매출 정산 삭제 (PG 환불 취소 연동 + 도어락 파기 + Cloud DB 반영)
         window.deleteSaleItem = function (index) {
             var sale = (typeof salesData !== 'undefined') ? salesData[index] : null;
             if (!sale) return;
-            if (!confirm('정말로 매출 정산 내역 [' + sale.id + '] 항목을 삭제(매출 제외)하시겠습니까?')) return;
+            if (!confirm('정말로 매출 정산 내역 [' + sale.id + '] 항목을 삭제(취소/환불 제외)하시겠습니까?')) return;
 
             salesData.splice(index, 1);
             if (typeof persistData === 'function') persistData();
@@ -1384,14 +1480,126 @@
             if (sale.id) {
                 writeToCloudWithFeedback(
                     function (db) {
-                        return db.collection('orders').doc(String(sale.id)).set({
-                            dispatchStatus: 'CANCELLED',
-                            status: '❌ 예약 취소 (매출 정산 제외)',
-                            cancelReason: '매출/정산에서 삭제됨',
-                            updatedAt: Date.now()
-                        }, { merge: true });
+                        return cancelOrderPgIfNeeded(db, sale.id, '관리자 매출 정산 제외 취소').then(function () {
+                            var payload = {
+                                dispatchStatus: 'CANCELLED',
+                                status: '❌ 예약 취소 (매출 정산 제외)',
+                                cancelReason: '매출/정산에서 삭제됨',
+                                isCompleted: true,
+                                updatedAt: Date.now()
+                            };
+                            applyTerminalOrderSecurityPatch(payload);
+                            return db.collection('orders').doc(String(sale.id)).set(payload, { merge: true });
+                        });
                     },
-                    '🗑️ 매출 정산 항목 [' + sale.id + '] 이 PC·모바일 Cloud DB에서 제외 처리되었습니다.'
+                    '🗑️ 매출 정산 항목 [' + sale.id + '] 이 PG 취소 확인 및 도어락 파기와 함께 Cloud DB에서 제외 처리되었습니다.'
+                );
+            }
+        };
+
+        // 9. 이벤트/후기 검수 승인 · 삭제 (Cloud DB 로그인 확인 및 실패 알림 보장)
+        window.approveEventSubmission = function (subIndex) {
+            var sub = (typeof eventSubmissionsData !== 'undefined') ? eventSubmissionsData[subIndex] : null;
+            if (!sub) return;
+            if (!isCloudAdminSignedIn()) {
+                alert('⚠️ 상단 [☁️ DB 로그인]으로 관리자 로그인 후 이벤트 승인 및 포인트 지급을 진행해 주세요.');
+                return;
+            }
+            var reward = Number(sub.rewardPoints) || 10000;
+            var isPhotoReview = sub.type === 'PHOTO_REVIEW' || reward === 3000;
+            var eventLabel = isPhotoReview ? '📸 포토 후기 이벤트' : '🎉 블로그/유튜브 후기 이벤트';
+            var doneStatus = isPhotoReview
+                ? '✅ 관리자 확인 완료 (3,000P 지급 완료)'
+                : '✅ 관리자 확인 완료 (10,000P 지급 완료)';
+            var reasonTitle = isPhotoReview
+                ? '📸 포토 후기 승인 (+3,000P)'
+                : '🎉 블로그/유튜브 후기 승인 (+10,000P)';
+            if (!confirm('[' + (sub.userName || '회원') + '] 님의 ' + eventLabel + ' 신청을 승인하고 +' + reward.toLocaleString() + 'P를 지급하시겠습니까?')) return;
+
+            sub.status = doneStatus;
+            var userIdx = -1;
+            if (typeof usersData !== 'undefined' && Array.isArray(usersData)) {
+                if (sub.userId) {
+                    userIdx = usersData.findIndex(function (u) { return u && (u.docId === sub.userId || u.phone === sub.userId); });
+                }
+                if (userIdx === -1 && sub.userName) {
+                    var cleanSubName = String(sub.userName || '').replace(/보호자님/g, '').trim();
+                    userIdx = usersData.findIndex(function (u) {
+                        var cleanUName = String((u && u.name) || '').replace(/보호자님/g, '').trim();
+                        return cleanUName.length >= 2 && cleanUName === cleanSubName;
+                    });
+                }
+            }
+
+            if (typeof persistData === 'function') persistData();
+
+            writeToCloudWithFeedback(
+                function (db) {
+                    var nowTs = Date.now();
+                    var dt = (typeof getFormattedDateAndExpire === 'function') ? getFormattedDateAndExpire() : { nowStr: '', expStr: '' };
+                    var newLog = {
+                        id: 'pt_' + nowTs,
+                        title: reasonTitle,
+                        amount: reward,
+                        dateText: dt.nowStr,
+                        expireDateText: dt.expStr,
+                        isEarned: true
+                    };
+                    var targetUserDocId = (userIdx !== -1 && usersData[userIdx])
+                        ? (usersData[userIdx].docId || usersData[userIdx].phone || sub.userId)
+                        : sub.userId;
+
+                    var pointPromise = Promise.resolve();
+                    if (targetUserDocId) {
+                        var userRef = db.collection('users').doc(String(targetUserDocId));
+                        pointPromise = userRef.get().then(function (doc) {
+                            var curPts = (doc.exists && typeof doc.data().points === 'number') ? doc.data().points : 1000;
+                            var logs = [];
+                            if (doc.exists && doc.data().point_logs_json) {
+                                try { logs = JSON.parse(doc.data().point_logs_json); } catch (e) { logs = []; }
+                            }
+                            logs.unshift(newLog);
+                            var nextPts = curPts + reward;
+                            if (userIdx !== -1 && usersData[userIdx]) {
+                                usersData[userIdx].points = nextPts;
+                                usersData[userIdx].pointLogs = logs;
+                            }
+                            return userRef.set({
+                                points: nextPts,
+                                points_ts: nowTs,
+                                point_logs_json: JSON.stringify(logs),
+                                point_logs_json_ts: nowTs,
+                                updatedAt: nowTs
+                            }, { merge: true });
+                        });
+                    }
+
+                    return pointPromise.then(function () {
+                        if (!sub.docId) return;
+                        return db.collection('event_submissions').doc(String(sub.docId)).set({
+                            status: doneStatus,
+                            approvedAt: nowTs
+                        }, { merge: true });
+                    }).then(function () {
+                        if (typeof persistData === 'function') persistData();
+                    });
+                },
+                '✅ [' + (sub.userName || '회원') + '] 님의 검토 승인이 완료되어 +' + reward.toLocaleString() + ' P가 Cloud DB 및 고객 앱에 즉시 지급되었습니다!'
+            );
+        };
+
+        window.deleteEventSubmission = function (subIndex) {
+            var sub = (typeof eventSubmissionsData !== 'undefined') ? eventSubmissionsData[subIndex] : null;
+            if (!sub) return;
+            if (!confirm('정말로 [' + (sub.userName || '회원') + '] 님의 이벤트/후기 검수 신청 항목을 삭제하시겠습니까?')) return;
+            eventSubmissionsData.splice(subIndex, 1);
+            if (typeof persistData === 'function') persistData();
+            if (sub.docId) {
+                writeToCloudWithFeedback(
+                    function (db) {
+                        return db.collection('event_submissions').doc(String(sub.docId)).delete();
+                    },
+                    '🗑️ [' + (sub.userName || '회원') + '] 님의 이벤트 검수 신청 항목이 Cloud DB에서 삭제되었습니다.'
                 );
             }
         };

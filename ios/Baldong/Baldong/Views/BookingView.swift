@@ -574,6 +574,8 @@ private final class BookingFormModel: ObservableObject {
             distanceSurcharge: bd.distanceSurcharge,
             proxyConsentAgreed: proxyConsentAgreed,
             vetFeeApprovalLimit: vetFeeApprovalLimit,
+            proxySignatureDataUrl: Self.renderProxySignatureDataUrl(signatureStrokes),
+            proxySignedAt: hasSignature ? Int64(Date().timeIntervalSince1970 * 1000) : 0,
             doorlockLiabilityAgreed: homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
             doorlockSignatureDataUrl: homeEntryType.contains("도어락") ? doorlockSignatureDataUrl : "",
             doorlockSignedAt: homeEntryType.contains("도어락") ? doorlockSignedAt : 0,
@@ -616,6 +618,52 @@ private final class BookingFormModel: ObservableObject {
             )
             onDismiss()
         }
+    }
+
+    /// ✍️ 병원 데스크 대리진료 위임 자필 서명 스트로크를 PNG Data URL로 렌더링 (Android · Web Admin 1:1)
+    static func renderProxySignatureDataUrl(_ strokes: [[CGPoint]]) -> String {
+        let validStrokes = strokes.filter { $0.count >= 2 }
+        guard !validStrokes.isEmpty else { return "" }
+        var minX = CGFloat.greatestFiniteMagnitude
+        var minY = CGFloat.greatestFiniteMagnitude
+        var maxX = -CGFloat.greatestFiniteMagnitude
+        var maxY = -CGFloat.greatestFiniteMagnitude
+        for stroke in validStrokes {
+            for pt in stroke {
+                minX = min(minX, pt.x)
+                minY = min(minY, pt.y)
+                maxX = max(maxX, pt.x)
+                maxY = max(maxY, pt.y)
+            }
+        }
+        let targetSize = CGSize(width: 420, height: 160)
+        let pad: CGFloat = 16
+        let srcW = max(maxX - minX, 40)
+        let srcH = max(maxY - minY, 40)
+        let scale = min((targetSize.width - pad * 2) / srcW, (targetSize.height - pad * 2) / srcH)
+        let offsetX = (targetSize.width - srcW * scale) * 0.5 - minX * scale
+        let offsetY = (targetSize.height - srcH * scale) * 0.5 - minY * scale
+
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let image = renderer.image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(origin: .zero, size: targetSize))
+            let cg = ctx.cgContext
+            cg.setStrokeColor(UIColor(red: 0.06, green: 0.09, blue: 0.16, alpha: 1.0).cgColor)
+            cg.setLineWidth(4.0)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            for stroke in validStrokes {
+                cg.beginPath()
+                cg.move(to: CGPoint(x: stroke[0].x * scale + offsetX, y: stroke[0].y * scale + offsetY))
+                for pt in stroke.dropFirst() {
+                    cg.addLine(to: CGPoint(x: pt.x * scale + offsetX, y: pt.y * scale + offsetY))
+                }
+                cg.strokePath()
+            }
+        }
+        guard let pngData = image.pngData() else { return "" }
+        return "data:image/png;base64,\(pngData.base64EncodedString())"
     }
 }
 

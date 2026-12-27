@@ -603,7 +603,11 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                             Button(
                                                 enabled = canDispatchGuard,
                                                 onClick = {
-                                                    val guards = AuthSecurityHelper.guardDirectory
+                                                    val guards = AuthSecurityHelper.guardDirectory.filter { !it.isDeleted }
+                                                    if (guards.isEmpty()) {
+                                                        Toast.makeText(context, "배정 가능한 활성 가드가 없습니다.", Toast.LENGTH_SHORT).show()
+                                                        return@Button
+                                                    }
                                                     val currentIdx = guards.indexOfFirst { it.name == order.assignedGuardName }
                                                     val nextGuard = guards[(currentIdx + 1) % guards.size]
                                                     FirebaseSyncManager.respondToGuardDispatch(
@@ -611,9 +615,12 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                                         booking = order,
                                                         accept = true,
                                                         guardName = nextGuard.name,
-                                                        carPlate = nextGuard.vehicleLabel
+                                                        carPlate = nextGuard.vehicleLabel,
+                                                        allowAdminReassign = true,
+                                                        onResultWithMessage = { _, msg ->
+                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                        }
                                                     )
-                                                    Toast.makeText(context, "👨‍✈️ ${nextGuard.name} (${nextGuard.plateNumber})에게 실시간 배차가 완료되었습니다!", Toast.LENGTH_SHORT).show()
                                                 },
                                                 modifier = Modifier.weight(1f),
                                                 shape = RoundedCornerShape(8.dp),

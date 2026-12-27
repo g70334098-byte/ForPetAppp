@@ -320,6 +320,8 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var distanceSurcharge: Int = 0
     var proxyConsentAgreed: Bool = false
     var vetFeeApprovalLimit: String = ""
+    var proxySignatureDataUrl: String = ""
+    var proxySignedAt: Int64 = 0
     var pickupSafetyChecklist: String = ""
     var pickupSafetyNote: String = ""
     var cancelReason: String = ""
@@ -1060,7 +1062,7 @@ extension BookingItem: Decodable {
         case vehicleInfo, symptomNote, estimatedPrice, waitingPackageHours, isCompleted, doctorNote, prescription
         case bodycamLiveUrl, usedPoints, couponId, multiPetDiscountAmount, selectedPetList, familyPhone, petTags
         case vetQuestions, vetAnswers, trackingToken, estimatedRoundTripKm, distanceSurcharge, proxyConsentAgreed
-        case vetFeeApprovalLimit, pickupSafetyChecklist, pickupSafetyNote, cancelReason
+        case vetFeeApprovalLimit, proxySignatureDataUrl, proxySignedAt, pickupSafetyChecklist, pickupSafetyNote, cancelReason
         case receiptImageUris, prescriptionImageUris, handoffSignatureName, handoffSignedAt
         case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt
         case encryptedDoorlock, doorlockPurged, isSettled
@@ -1108,6 +1110,8 @@ extension BookingItem: Decodable {
         distanceSurcharge = try c.decodeIfPresent(Int.self, forKey: .distanceSurcharge) ?? 0
         proxyConsentAgreed = try c.decodeIfPresent(Bool.self, forKey: .proxyConsentAgreed) ?? false
         vetFeeApprovalLimit = try c.decodeIfPresent(String.self, forKey: .vetFeeApprovalLimit) ?? ""
+        proxySignatureDataUrl = try c.decodeIfPresent(String.self, forKey: .proxySignatureDataUrl) ?? ""
+        proxySignedAt = try c.decodeIfPresent(Int64.self, forKey: .proxySignedAt) ?? 0
         pickupSafetyChecklist = try c.decodeIfPresent(String.self, forKey: .pickupSafetyChecklist) ?? ""
         pickupSafetyNote = try c.decodeIfPresent(String.self, forKey: .pickupSafetyNote) ?? ""
         cancelReason = try c.decodeIfPresent(String.self, forKey: .cancelReason) ?? ""

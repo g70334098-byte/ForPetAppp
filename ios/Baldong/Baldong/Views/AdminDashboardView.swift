@@ -590,12 +590,16 @@ struct AdminDashboardView: View {
             HStack(spacing: 6) {
                 Button {
                     let guards = activeGuardDirectory
+                    guard !guards.isEmpty else {
+                        store.showToast("배정 가능한 활성 가드가 없습니다.")
+                        return
+                    }
                     let currentIdx = guards.firstIndex(where: { $0.name == order.assignedGuardName }) ?? -1
                     let nextGuard = guards[(currentIdx + 1) % guards.count]
                     store.updateOrderAsGuard(
                         order: order,
-                        newStatus: "배차 완료 (\(nextGuard.name) 수락)",
-                        dispatchStatus: "ACCEPTED",
+                        newStatus: "배차 확정 (관리자 배정: \(nextGuard.name))",
+                        dispatchStatus: "배차 수락",
                         guardName: nextGuard.name,
                         vehicleInfo: nextGuard.vehicleLabel,
                         isCompleted: false

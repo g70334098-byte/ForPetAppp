@@ -2938,6 +2938,22 @@ private struct GuardProxyCertificateSheet: View {
                         .baldongCard()
                     }
 
+                    if !order.proxySignatureDataUrl.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("✍️ 보호자 자필 전자서명")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            BaldongCloudImageView(uri: order.proxySignatureDataUrl, contentMode: .fit, cornerRadius: 8)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 110)
+                                .background(Color.white)
+                                .cornerRadius(8)
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .baldongCard()
+                    }
+
                     Text("위 보호자는 반려동물 [\(order.petName)]의 병원 내원 접수, 진료 동행, 수의사 소견 청취 및 처방약 수령 절차를 발자국동행 전담 가드 [\(guardName)]에게 적법하게 위임하였음을 증명합니다.")
                         .font(.caption)
                         .foregroundColor(BaldongTheme.textSecondary)

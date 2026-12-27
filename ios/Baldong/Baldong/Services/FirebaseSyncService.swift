@@ -234,6 +234,8 @@ final class FirebaseSyncService {
             distanceSurcharge: (d["distanceSurcharge"] as? Int) ?? 0,
             proxyConsentAgreed: (d["proxyConsentAgreed"] as? Bool) ?? false,
             vetFeeApprovalLimit: (d["vetFeeApprovalLimit"] as? String) ?? "",
+            proxySignatureDataUrl: (d["proxySignatureDataUrl"] as? String) ?? "",
+            proxySignedAt: Self.parseInt64(d["proxySignedAt"]),
             pickupSafetyChecklist: (d["pickupSafetyChecklist"] as? String) ?? "",
             pickupSafetyNote: (d["pickupSafetyNote"] as? String) ?? "",
             cancelReason: (d["cancelReason"] as? String) ?? "",
@@ -416,6 +418,8 @@ final class FirebaseSyncService {
                 "distanceSurcharge": order.distanceSurcharge,
                 "proxyConsentAgreed": order.proxyConsentAgreed,
                 "vetFeeApprovalLimit": order.vetFeeApprovalLimit,
+                "proxySignatureDataUrl": order.proxySignatureDataUrl,
+                "proxySignedAt": order.proxySignedAt,
                 "pickupSafetyChecklist": order.pickupSafetyChecklist,
                 "pickupSafetyNote": order.pickupSafetyNote,
                 "doorlockLiabilityAgreed": order.doorlockLiabilityAgreed,
@@ -2247,62 +2251,114 @@ final class FirebaseSyncService {
                     return
                 }
 
-                let newStatus = isRefund ? "💳 관리자 환불/가결제 취소 완료" : "✅ 관리자 최종 정산 완료"
-                let newDispatch = isRefund ? "REFUNDED" : "SETTLED"
-                let now = Int64(Date().timeIntervalSince1970 * 1000)
-
-                var updateMap: [String: Any] = [
-                    "status": newStatus,
-                    "isCompleted": true,
-                    "dispatchStatus": newDispatch,
-                    "updatedAt": now
-                ]
+                var pgKeysToCancel: [String] = []
                 if isRefund {
-                    updateMap["pointsRefunded"] = true
+                    let mainKey = ((d["paymentKey"] as? String) ?? (d["pgPaymentKey"] as? String) ?? "")
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !mainKey.isEmpty && !mainKey.hasPrefix("point_full_") {
+                        pgKeysToCancel.append(mainKey)
+                    }
+                    let extraPaid = (d["extraFeePaid"] as? Bool) ?? order.extraFeePaid
+                    let extraKey = ((d["extraFeePaymentKey"] as? String) ?? order.extraFeePaymentKey)
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                    if extraPaid && !extraKey.isEmpty && !extraKey.hasPrefix("point_full_") && !pgKeysToCancel.contains(extraKey) {
+                        pgKeysToCancel.append(extraKey)
+                    }
                 }
 
-                let token = order.resolvedTrackingToken
-                let batch = db.batch()
-                batch.setData(updateMap, forDocument: docRef, merge: true)
-                if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
-                    batch.setData([
+                let applyFirestoreUpdate: (Bool) -> Void = { pgCancelledAny in
+                    let newStatus = isRefund ? "💳 관리자 환불/가결제 취소 완료" : "✅ 관리자 최종 정산 완료"
+                    let newDispatch = isRefund ? "REFUNDED" : "SETTLED"
+                    let now = Int64(Date().timeIntervalSince1970 * 1000)
+
+                    var updateMap: [String: Any] = [
                         "status": newStatus,
-                        "dispatchStatus": newDispatch,
                         "isCompleted": true,
+                        "dispatchStatus": newDispatch,
+                        "encryptedDoorlock": FieldValue.delete(),
+                        "doorlockPassword": FieldValue.delete(),
+                        "doorlockPurged": true,
+                        "bodycamLiveUrl": "",
+                        "bodycamLiveActive": false,
                         "updatedAt": now
-                    ], forDocument: db.collection("public_tracking").document(token), merge: true)
+                    ]
+                    if isRefund {
+                        updateMap["pointsRefunded"] = true
+                    }
+
+                    let token = order.resolvedTrackingToken
+                    let batch = db.batch()
+                    batch.setData(updateMap, forDocument: docRef, merge: true)
+                    if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
+                        batch.setData([
+                            "status": newStatus,
+                            "dispatchStatus": newDispatch,
+                            "isCompleted": true,
+                            "updatedAt": now
+                        ], forDocument: db.collection("public_tracking").document(token), merge: true)
+                    }
+
+                    batch.commit { commitErr in
+                        if let commitErr = commitErr {
+                            completion(false, "서버 반영 실패: \(commitErr.localizedDescription)")
+                            return
+                        }
+
+                        let refundPts = isRefund
+                            ? BookingPricingEngine.calculateRefundPoints(usedPoints: order.usedPoints, symptomNote: order.symptomNote)
+                            : 0
+                        let targetUserDoc = order.userId.isEmpty ? order.userEmail : order.userId
+                        let pgPrefix = pgCancelledAny ? "💳 PG 결제 취소 + " : "💳 "
+
+                        if isRefund && refundPts > 0 && !targetUserDoc.isEmpty {
+                            self.adminAdjustUserPointsInCloud(
+                                targetDocId: targetUserDoc,
+                                deltaPoints: refundPts,
+                                reasonTitle: "🔄 [관리자 환불 취소] \(order.petName) 예약 사용 포인트 환원"
+                            ) { ptOk, newPts in
+                                let msg = ptOk
+                                    ? "\(pgPrefix)환불 완료 + 사용 포인트 \(refundPts)P 자동 환원 (회원 보유: \(newPts)P)"
+                                    : "\(pgPrefix)주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
+                                completion(true, msg)
+                            }
+                        } else {
+                            completion(
+                                true,
+                                isRefund
+                                    ? "\(pgPrefix)환불 취소 및 도어락 파기가 서버에 반영되었습니다."
+                                    : "✅ 최종 정산 완료 및 도어락 파기가 서버에 반영되었습니다."
+                            )
+                        }
+                    }
                 }
 
-                batch.commit { commitErr in
-                    if let commitErr = commitErr {
-                        completion(false, "서버 반영 실패: \(commitErr.localizedDescription)")
-                        return
-                    }
-
-                    let refundPts = isRefund
-                        ? BookingPricingEngine.calculateRefundPoints(usedPoints: order.usedPoints, symptomNote: order.symptomNote)
-                        : 0
-                    let targetUserDoc = order.userId.isEmpty ? order.userEmail : order.userId
-
-                    if isRefund && refundPts > 0 && !targetUserDoc.isEmpty {
-                        self.adminAdjustUserPointsInCloud(
-                            targetDocId: targetUserDoc,
-                            deltaPoints: refundPts,
-                            reasonTitle: "🔄 [관리자 환불 취소] \(order.petName) 예약 사용 포인트 환원"
-                        ) { ptOk, newPts in
-                            let msg = ptOk
-                                ? "💳 환불 완료 + 사용 포인트 \(refundPts)P 자동 환원 (회원 보유: \(newPts)P)"
-                                : "💳 주문 환불 상태는 반영되었습니다. (포인트 수동 확인 필요)"
-                            completion(true, msg)
+                if pgKeysToCancel.isEmpty {
+                    applyFirestoreUpdate(false)
+                } else {
+                    func cancelNextKey(_ idx: Int, _ anyPgCancelled: Bool) {
+                        if idx >= pgKeysToCancel.count {
+                            applyFirestoreUpdate(anyPgCancelled)
+                            return
                         }
-                    } else {
-                        completion(
-                            true,
-                            isRefund
-                                ? "💳 가결제 환불 취소 처리가 서버에 반영되었습니다."
-                                : "✅ 최종 정산 완료 처리가 서버에 반영되었습니다."
-                        )
+                        let key = pgKeysToCancel[idx]
+                        self.callCloudFunction(
+                            name: "cancelPgPayment",
+                            data: [
+                                "orderId": order.id,
+                                "paymentKey": key,
+                                "cancelReason": "관리자 환불 취소"
+                            ]
+                        ) { ok, result in
+                            if !ok {
+                                let errDetail = (result?["message"] as? String) ?? "PG 서버 응답 오류"
+                                completion(false, "PG 환불 취소 실패: \(errDetail)")
+                                return
+                            }
+                            let didCancel = (result?["pgCancelled"] as? Bool) == true
+                            cancelNextKey(idx + 1, anyPgCancelled || didCancel)
+                        }
                     }
+                    cancelNextKey(0, false)
                 }
             }
         }

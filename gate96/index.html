@@ -8,10 +8,11 @@
     <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=6hlk7imesr"></script>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <!-- Firebase Cloud Firestore & Auth 실시간 연동 SDK -->
+    <!-- Firebase Cloud Firestore, Auth & Functions 실시간 연동 SDK -->
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-functions-compat.js"></script>
     <!-- 카카오 공식 우편번호 · 도로명 주소 검색 서비스 v2 -->
     <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
     <script>
@@ -1694,12 +1695,13 @@
             <div class="form-group">
                 <label>진행 상태</label>
                 <select id="form-order-status">
-                    <option value="1. 배차 대기 중">1. 배차 대기 중</option>
-                    <option value="2. 픽업 출발 및 완료 🐶">2. 픽업 출발 및 완료 🐶</option>
-                    <option value="3. 병원 진료 진행 중 🩺">3. 병원 진료 진행 중 🩺</option>
-                    <option value="귀가 이동 중 🚗">귀가 이동 중 🚗</option>
-                    <option value="4. 진료 완료 & 리포트 전송 🎉">4. 진료 완료 & 리포트 전송 🎉</option>
-                    <option value="귀가 완료 🏠">귀가 완료 🏠</option>
+                    <option value="접수 대기 (배차 대기)">접수 대기 (배차 대기)</option>
+                    <option value="1. 픽업 출동 (보호자 자택 이동 중 🚗)">1. 픽업 출동 (보호자 자택 이동 중 🚗)</option>
+                    <option value="2. 픽업 완료 (병원 이동 중 🐶)">2. 픽업 완료 (병원 이동 중 🐶)</option>
+                    <option value="3. 병원 도착 · 대리 진료 중 🏥">3. 병원 도착 · 대리 진료 중 🏥</option>
+                    <option value="4. 진료 완료 (리포트/영수증 전송 완료 📄)">4. 진료 완료 (리포트/영수증 전송 완료 📄)</option>
+                    <option value="5. 귀가 출발 (안전하게 집으로 이동 중 🚗)">5. 귀가 출발 (안전하게 집으로 이동 중 🚗)</option>
+                    <option value="6. 동행 완료 (안전 귀가 완료 ✅)">6. 동행 완료 (안전 귀가 완료 ✅)</option>
                     <option value="정산 완료 ✅">정산 완료 ✅</option>
                     <option value="예약 취소 ❌">예약 취소 ❌</option>
                     <option value="환불 취소 완료 💳">환불 취소 완료 💳</option>
@@ -1818,10 +1820,11 @@
                     🚘 발동 케어카 | 🎙️ 실시간 관제 대기 중
                 </div>
 
-                <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px;">
+                <div style="position:absolute; bottom:12px; right:12px; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end;">
                     <a id="bodycam-modal-open-yt" href="#" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:none; background:#dc2626; padding:6px 12px; font-size:11px; text-decoration:none; color:#fff;">▶ 유튜브 새 창</a>
-                    <button class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="alert('📸 바디캠 고화질 스냅샷 캡처가 관제 서버에 저장되었습니다.')">📸 스냅샷 캡처</button>
-                    <button class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" onclick="alert('🎙️ 담당 가드 무전 스피커로 관제 음성이 송출됩니다.')">🔊 안심 무전 송출</button>
+                    <button type="button" class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="refreshActiveBodycamModal()">🔄 스트림 새로고침</button>
+                    <button type="button" class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" onclick="copyActiveBodycamUrl()">📋 시청링크 복사</button>
+                    <button type="button" id="bodycam-modal-inspect-btn" class="btn-action" style="display:none; background:#0f766e; padding:6px 12px; font-size:11px;" onclick="openInspectFromBodycamModal()">📸 사진·톡 보기</button>
                 </div>
             </div>
 
@@ -2464,6 +2467,9 @@
         function resolveBaldongStreamPlayback(rawInput) {
             const raw = String(rawInput || '').trim();
             if (!raw) return { embedUrl: '', watchUrl: '', label: '송출 대기 중' };
+            const originParam = (window.location && /^https?:\/\//i.test(window.location.origin))
+                ? `&enablejsapi=1&origin=${encodeURIComponent(window.location.origin)}`
+                : '&enablejsapi=1';
             // 1) YouTube Channel ID (UC... or /channel/UC... or ?channel=UC...)
             let chMatch = raw.match(/^UC[A-Za-z0-9_-]{18,32}$/);
             if (!chMatch) chMatch = raw.match(/youtube\.com\/channel\/(UC[A-Za-z0-9_-]{18,32})/i);
@@ -2471,7 +2477,7 @@
             if (chMatch) {
                 const cid = chMatch[1] || chMatch[0];
                 return {
-                    embedUrl: `https://www.youtube.com/embed/live_stream?channel=${cid}&autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`,
+                    embedUrl: `https://www.youtube.com/embed/live_stream?channel=${cid}&autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1${originParam}`,
                     watchUrl: `https://www.youtube.com/channel/${cid}/live`,
                     label: 'YouTube 채널 LIVE'
                 };
@@ -2482,9 +2488,17 @@
             if (vidMatch) {
                 const vid = vidMatch[1] || vidMatch[0];
                 return {
-                    embedUrl: `https://www.youtube.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`,
+                    embedUrl: `https://www.youtube.com/embed/${vid}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1${originParam}`,
                     watchUrl: `https://www.youtube.com/watch?v=${vid}`,
                     label: 'YouTube 바디캠 LIVE'
+                };
+            }
+            // 2-1) YouTube @핸들 주소는 YouTube 정책상 iframe 임베드 불가 → 새 창 열기 안내
+            if (/youtube\.com\/@/i.test(raw)) {
+                return {
+                    embedUrl: '',
+                    watchUrl: raw,
+                    label: 'YouTube @핸들 링크 (새 창 시청 · 임베드는 /live/ID 또는 UC채널ID 사용)'
                 };
             }
             // 3) 레거시 Twitch URL/ID 하위 호환
@@ -2506,7 +2520,7 @@
             return { embedUrl: '', watchUrl: '', label: '송출 대기 중' };
         }
 
-        function applyBodycamStreamToPlayer(iframeId, fallbackId, labelId, openBtnId, rawUrl) {
+        function applyBodycamStreamToPlayer(iframeId, fallbackId, labelId, openBtnId, rawUrl, forceReload) {
             const resolved = resolveBaldongStreamPlayback(rawUrl);
             const iframe = document.getElementById(iframeId);
             const fallback = document.getElementById(fallbackId);
@@ -2515,7 +2529,7 @@
             if (label) label.innerText = resolved.label;
             if (iframe) {
                 if (resolved.embedUrl) {
-                    if (iframe.getAttribute('data-active-src') !== resolved.embedUrl) {
+                    if (forceReload || iframe.getAttribute('data-active-src') !== resolved.embedUrl) {
                         iframe.src = resolved.embedUrl;
                         iframe.setAttribute('data-active-src', resolved.embedUrl);
                     }
@@ -2537,15 +2551,55 @@
                     openBtn.style.display = 'none';
                 }
             }
+            return resolved;
         }
 
+        window._activeBodycamModalOrderId = '';
+        window._activeBodycamWatchUrl = '';
+
         function closeBodycamModalSafe() {
+            window._activeBodycamModalOrderId = '';
+            window._activeBodycamWatchUrl = '';
             const iframe = document.getElementById('bodycam-modal-iframe');
             if (iframe) {
                 iframe.src = 'about:blank';
                 iframe.removeAttribute('data-active-src');
             }
             closeModal('bodycam-modal');
+        }
+
+        function refreshActiveBodycamModal() {
+            if (window._activeBodycamModalOrderId) {
+                openBodycamModal(window._activeBodycamModalOrderId, true);
+            } else {
+                openSelectedGuardBodycam(true);
+            }
+        }
+
+        function copyActiveBodycamUrl() {
+            const url = String(window._activeBodycamWatchUrl || '').trim();
+            if (!url) {
+                alert('현재 연결된 바디캠 시청 링크가 없습니다. 가드 앱에서 바디캠 송출을 시작하면 자동 연동됩니다.');
+                return;
+            }
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(url).then(() => {
+                    alert('📋 바디캠 시청 링크가 복사되었습니다.\n' + url);
+                }).catch(() => {
+                    prompt('아래 바디캠 시청 링크를 복사하세요:', url);
+                });
+            } else {
+                prompt('아래 바디캠 시청 링크를 복사하세요:', url);
+            }
+        }
+
+        function openInspectFromBodycamModal() {
+            const oid = window._activeBodycamModalOrderId;
+            if (!oid) return;
+            closeBodycamModalSafe();
+            if (typeof window.openOrderInspectModal === 'function') {
+                window.openOrderInspectModal(oid);
+            }
         }
 
         function updateBodycamMonitor(guard) {
@@ -2714,11 +2768,16 @@
                 guard.carPlate = data.carPlate;
                 guard.car = data.carPlate;
             }
-            if (typeof data.bodycamLiveUrl === 'string' && data.bodycamLiveUrl.trim()) {
-                guard.bodycamLiveUrl = data.bodycamLiveUrl.trim();
-            }
             if (typeof data.isBodycamLive === 'boolean') {
                 guard.isBodycamLive = data.isBodycamLive;
+            }
+            if (typeof data.bodycamLiveUrl === 'string') {
+                const cleanCamUrl = data.bodycamLiveUrl.trim();
+                if (cleanCamUrl || data.isBodycamLive === false) {
+                    guard.bodycamLiveUrl = cleanCamUrl;
+                }
+            } else if (data.isBodycamLive === false) {
+                guard.bodycamLiveUrl = '';
             }
 
             const timeStr = new Date(guard.lastGpsAt).toLocaleTimeString('ko-KR', { hour12: false });
@@ -2746,6 +2805,9 @@
                 if (typeof updateBodycamMonitor === 'function') {
                     updateBodycamMonitor(guard);
                 }
+            }
+            if (window._activeBodycamModalOrderId) {
+                openBodycamModal(window._activeBodycamModalOrderId, false);
             }
 
             if (typeof renderGuardFleetBar === 'function') renderGuardFleetBar();
@@ -2797,16 +2859,20 @@
             }
         }
 
-        function openSelectedGuardBodycam() {
+        function openSelectedGuardBodycam(forceReload) {
             const guard = guardsData.find(g => g.id === selectedGuardId);
             if (guard) {
+                window._activeBodycamModalOrderId = '';
                 const title = document.getElementById('bodycam-modal-title');
                 if (title) title.innerText = `📹 [${guard.name}] 안심 바디캠 라이브 실시간 수송 모니터링`;
                 const camLabel = document.getElementById('bodycam-cam-label');
-                if (camLabel) camLabel.innerText = `🔴 ${guard.bodycamCam || 'CAM-01 [' + (guard.name || '담당 가드') + ' 바디캠]'}`;
+                if (camLabel) camLabel.innerText = `${guard.isBodycamLive ? '🔴 LIVE' : '⚪ 대기'} ${guard.bodycamCam || 'CAM-01 [' + (guard.name || '담당 가드') + ' 바디캠]'}`;
                 const metaEl = document.getElementById('bodycam-vehicle-meta');
                 if (metaEl) metaEl.innerText = `🚘 ${guard.car || guard.carPlate || '발동 케어카'} | 상태: ${guard.isBodycamLive ? '🔴 YouTube LIVE 송출 중' : '⚪ 송출 대기'}`;
-                applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', guard.bodycamLiveUrl || guard.twitchChannel || '');
+                const inspectBtn = document.getElementById('bodycam-modal-inspect-btn');
+                if (inspectBtn) inspectBtn.style.display = 'none';
+                const resolved = applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', guard.bodycamLiveUrl || guard.twitchChannel || '', Boolean(forceReload));
+                window._activeBodycamWatchUrl = resolved.watchUrl || '';
                 document.getElementById('bodycam-modal').style.display = 'flex';
             }
         }
@@ -3583,6 +3649,9 @@
                                 vehicleInfo: d.vehicleInfo || "",
                                 trackingToken: d.trackingToken || "",
                                 price: isCancelled ? "0원 (취소 환불)" : priceStr,
+                                paymentKey: d.paymentKey || "",
+                                usedPoints: Number(d.usedPoints) || 0,
+                                userId: d.userId || "",
                                 doctorNote: d.doctorNote || "",
                                 prescription: d.prescription || "",
                                 bodycamLiveUrl: d.bodycamLiveUrl || "",
@@ -3652,6 +3721,12 @@
                         localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
                         renderOrdersTable();
                         renderSalesTable();
+                        if (window._activeBodycamModalOrderId) {
+                            const modalEl = document.getElementById('bodycam-modal');
+                            if (modalEl && modalEl.style.display === 'flex') {
+                                openBodycamModal(window._activeBodycamModalOrderId, false);
+                            }
+                        }
                         try {
                             window.dispatchEvent(new CustomEvent('baldong:orders-synced', { detail: cloudOrders }));
                         } catch (e) {}
@@ -4542,7 +4617,7 @@
                     <td>
                         <div style="display:flex; flex-wrap:wrap; gap:4px;">
                             <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0f766e;" data-order-id="${safeId}" onclick="if(window.openOrderInspectModal) window.openOrderInspectModal(this.dataset.orderId)">📸 사진·톡${photoCount > 0 ? '(' + photoCount + ')' : ''}</button>
-                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0284c7;" data-order-id="${safeId}" onclick="openBodycamModal(this.dataset.orderId)">📹 바디캠</button>
+                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:${(item.bodycamLiveActive || (item.bodycamLiveUrl && !item.isCompleted && !item.isCancelled)) ? '#dc2626' : '#0284c7'};" data-order-id="${safeId}" onclick="openBodycamModal(this.dataset.orderId)">${(item.bodycamLiveActive || (item.bodycamLiveUrl && !item.isCompleted && !item.isCancelled)) ? '🔴 LIVE 바디캠' : '📹 바디캠'}</button>
                             <button class="btn-action" style="padding:4px 8px; font-size:11px;" data-order-id="${safeId}" onclick="openReportModal(this.dataset.orderId)">📄 리포트</button>
                             <button class="btn-action btn-gold" style="padding:4px 8px; font-size:11px;" onclick="openEditOrderModal(${realIdx})">✏️ 수정</button>
                             <button class="btn-action btn-danger" style="padding:4px 8px; font-size:11px;" onclick="deleteOrder(${realIdx})">🗑️ 삭제</button>
@@ -5155,27 +5230,37 @@
             modal.style.display = 'flex';
         }
 
-        function openBodycamModal(orderId) {
+        function openBodycamModal(orderId, forceReload) {
             const order = (ordersData || []).find(o => o && o.id === orderId);
             const titleEl = document.getElementById('bodycam-modal-title');
             const camLabelEl = document.getElementById('bodycam-cam-label');
             const vehicleMetaEl = document.getElementById('bodycam-vehicle-meta');
+            const inspectBtn = document.getElementById('bodycam-modal-inspect-btn');
+            window._activeBodycamModalOrderId = order ? order.id : '';
             let streamUrl = '';
+            let isCurrentlyLive = false;
             if (order) {
-                if (titleEl) titleEl.innerText = `📹 안심 바디캠 모니터링 · ${order.pet || '반려동물'} (${order.owner || '보호자'})`;
-                if (camLabelEl) camLabelEl.innerText = `🔴 [${order.guard || '담당 가드'}] 오더 ${order.id}`;
-                if (vehicleMetaEl) vehicleMetaEl.innerText = `🏥 ${order.hospital || '지정 병원'} | 상태: ${order.status || '진행 중'}`;
-                streamUrl = order.bodycamLiveUrl || '';
-                if (!streamUrl && Array.isArray(guardsData)) {
+                streamUrl = String(order.bodycamLiveUrl || '').trim();
+                isCurrentlyLive = Boolean(order.bodycamLiveActive) || (Boolean(streamUrl) && !order.isCompleted && !order.isCancelled);
+                if (!streamUrl && !order.isCompleted && !order.isCancelled && Array.isArray(guardsData)) {
                     const matchedGuard = guardsData.find(g => g && (g.id === order.assignedGuardId || (order.guard && g.name && order.guard.includes(g.name))));
-                    if (matchedGuard) streamUrl = matchedGuard.bodycamLiveUrl || matchedGuard.twitchChannel || '';
+                    if (matchedGuard && (matchedGuard.isBodycamLive || matchedGuard.bodycamLiveUrl)) {
+                        streamUrl = String(matchedGuard.bodycamLiveUrl || matchedGuard.twitchChannel || '').trim();
+                        isCurrentlyLive = Boolean(matchedGuard.isBodycamLive) || Boolean(streamUrl);
+                    }
                 }
+                if (titleEl) titleEl.innerText = `📹 안심 바디캠 모니터링 · ${order.pet || '반려동물'} (${order.owner || '보호자'})`;
+                if (camLabelEl) camLabelEl.innerText = `${isCurrentlyLive ? '🔴 LIVE' : '⚪ 대기'} [${order.guard || '담당 가드'}] 오더 ${order.id}`;
+                if (vehicleMetaEl) vehicleMetaEl.innerText = `🏥 ${order.hospital || '지정 병원'} | 상태: ${order.status || '진행 중'}${!streamUrl ? ' · 가드 바디캠 송출 시 자동 연결' : ''}`;
+                if (inspectBtn) inspectBtn.style.display = 'inline-flex';
             } else {
                 if (titleEl) titleEl.innerText = '📹 안심 바디캠 라이브 실시간 수송 모니터링';
-                if (camLabelEl) camLabelEl.innerText = '🔴 CAM-01 [담당 가드 바디캠]';
+                if (camLabelEl) camLabelEl.innerText = '⚪ CAM-01 [담당 가드 바디캠]';
                 if (vehicleMetaEl) vehicleMetaEl.innerText = '🚘 발동 케어카 | 실시간 관제 대기 중';
+                if (inspectBtn) inspectBtn.style.display = 'none';
             }
-            applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', streamUrl);
+            const resolved = applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', streamUrl, Boolean(forceReload));
+            window._activeBodycamWatchUrl = resolved.watchUrl || '';
             document.getElementById('bodycam-modal').style.display = 'flex';
         }
 
@@ -5532,7 +5617,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=293"></script>
+    <script src="admin_ops_live.js?v=294"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>
