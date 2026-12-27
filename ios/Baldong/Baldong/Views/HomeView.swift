@@ -1526,7 +1526,7 @@ private struct HomeQuickFareEstimatorCard: View {
                             .font(.system(size: 11.5, weight: .semibold))
                             .foregroundColor(BaldongTheme.accentSkyDark)
                         Spacer()
-                        Text(est.surchargeWon > 0 ? "거리 +\(est.surchargeWon.wonText)" : "거리요금 무료")
+                        Text(est.surchargeWon > 0 ? "거리 +\(BaldongTheme.formatWon(est.surchargeWon))" : "거리요금 무료")
                             .font(.system(size: 11, weight: .bold))
                             .foregroundColor(est.surchargeWon > 0 ? BaldongTheme.accentOrange : BaldongTheme.accentGreenDark)
                     }
@@ -1544,16 +1544,16 @@ private struct HomeQuickFareEstimatorCard: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(BaldongTheme.textPrimary)
                         let parts: [String] = [
-                            "기본 \(breakdown.basePrice.wonText)",
-                            breakdown.weightSurcharge > 0 ? "체중 +\(breakdown.weightSurcharge.wonText)" : nil,
-                            breakdown.distanceSurcharge > 0 ? "거리 +\(breakdown.distanceSurcharge.wonText)" : nil
+                            "기본 \(BaldongTheme.formatWon(breakdown.basePrice))",
+                            breakdown.weightSurcharge > 0 ? "체중 +\(BaldongTheme.formatWon(breakdown.weightSurcharge))" : nil,
+                            breakdown.distanceSurcharge > 0 ? "거리 +\(BaldongTheme.formatWon(breakdown.distanceSurcharge))" : nil
                         ].compactMap { $0 }
                         Text(parts.joined(separator: " · "))
                             .font(.system(size: 10))
                             .foregroundColor(BaldongTheme.textSecondary)
                     }
                     Spacer()
-                    Text(breakdown.grossTotal.wonText)
+                    Text(BaldongTheme.formatWon(breakdown.grossTotal))
                         .font(.system(size: 20, weight: .heavy))
                         .foregroundColor(BaldongTheme.accentSky)
                 }

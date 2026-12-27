@@ -848,8 +848,12 @@ struct GuardBodycamBroadcasterView: View {
             lat: liveLat,
             lng: liveLng
         )
-        if isLive && !trimmedWatch.isEmpty && !targetOrderIds.isEmpty {
-            onSyncedWatchUrl(targetOrderIds, trimmedWatch)
+        if !targetOrderIds.isEmpty {
+            if isLive && !trimmedWatch.isEmpty {
+                onSyncedWatchUrl(targetOrderIds, trimmedWatch)
+            } else if !isLive {
+                onSyncedWatchUrl(targetOrderIds, "")
+            }
         }
     }
 

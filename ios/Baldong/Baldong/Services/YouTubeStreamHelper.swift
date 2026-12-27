@@ -104,10 +104,11 @@ enum YouTubeStreamHelper {
         }
 
         // 1) YouTube Channel ID
+        let encodedOrigin = percentEncodeQueryValue(embedBaseOrigin)
         if let channelId = extractYouTubeChannelId(raw) {
             return ResolvedStreamPlayback(
                 kind: .youtubeChannelLive,
-                embedUrl: "https://www.youtube.com/embed/live_stream?channel=\(channelId)&autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(embedBaseOrigin)",
+                embedUrl: "https://www.youtube.com/embed/live_stream?channel=\(channelId)&autoplay=1&mute=1&playsinline=1&fs=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(encodedOrigin)",
                 externalWatchUrl: "https://www.youtube.com/channel/\(channelId)/live",
                 displayLabel: "YouTube 실시간 채널 라이브"
             )
@@ -117,7 +118,7 @@ enum YouTubeStreamHelper {
         if let videoId = extractYouTubeVideoId(raw) {
             return ResolvedStreamPlayback(
                 kind: .youtubeVideo,
-                embedUrl: "https://www.youtube.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(embedBaseOrigin)",
+                embedUrl: "https://www.youtube.com/embed/\(videoId)?autoplay=1&mute=1&playsinline=1&fs=1&rel=0&modestbranding=1&enablejsapi=1&origin=\(encodedOrigin)",
                 externalWatchUrl: "https://www.youtube.com/watch?v=\(videoId)",
                 displayLabel: "YouTube 바디캠 라이브"
             )
@@ -171,9 +172,15 @@ enum YouTubeStreamHelper {
             return trimmed
         }
         return firstRegexGroup(
-            pattern: "(?:youtube\\.com/watch\\?[^\\s#]*v=|youtu\\.be/|youtube\\.com/live/|youtube\\.com/embed/|youtube\\.com/shorts/)([A-Za-z0-9_-]{11})",
+            pattern: "(?:youtube\\.com/watch\\?(?:[^\\s#]*&)?v=|youtu\\.be/|youtube\\.com/live/|youtube\\.com/embed/|youtube\\.com/shorts/|studio\\.youtube\\.com/video/)([A-Za-z0-9_-]{11})",
             in: trimmed
         )
+    }
+
+    private static func percentEncodeQueryValue(_ value: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
     }
 
     /// WKWebView YouTube Error 153(Referer 누락) 방지용 임베드 HTML
@@ -191,11 +198,10 @@ enum YouTubeStreamHelper {
           <meta name="referrer" content="strict-origin-when-cross-origin">
           <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
-            html, body { position: relative; width: 100%; height: 100%; background: #000000; overflow: hidden; }
+            html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; background: #000000; overflow: hidden; }
             iframe {
-              position: absolute;
-              top: 0;
-              left: 0;
+              position: fixed;
+              inset: 0;
               width: 100%;
               height: 100%;
               border: 0;

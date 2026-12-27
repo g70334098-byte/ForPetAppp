@@ -1737,6 +1737,47 @@ final class FirebaseSyncService {
         #endif
     }
 
+    /// 📹 오더에 bodycamLiveUrl이 아직 복사되지 않았을 때 담당 가드 guard_live 문서에서 실시간 송출 URL 보조 조회
+    func fetchGuardLiveBodycamUrl(guardName: String, completion: @escaping (String) -> Void) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            DispatchQueue.main.async { completion("") }
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let clean = guardName.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: " ", with: "_")
+            let primaryDocId = (!clean.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId("guard_\(clean)"))
+                ? "guard_\(clean)"
+                : "ray_care_car"
+
+            func resolveFromDoc(_ docId: String, allowFallback: Bool) {
+                db.collection("guard_live").document(docId).getDocument { snap, _ in
+                    if let d = snap?.data() {
+                        let isLive = (d["isBodycamLive"] as? Bool) ?? false
+                        let url = ((d["bodycamLiveUrl"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        if isLive && !url.isEmpty {
+                            DispatchQueue.main.async { completion(url) }
+                            return
+                        }
+                    }
+                    if allowFallback && docId != "ray_care_car" {
+                        resolveFromDoc("ray_care_car", allowFallback: false)
+                    } else {
+                        DispatchQueue.main.async { completion("") }
+                    }
+                }
+            }
+            resolveFromDoc(primaryDocId, allowFallback: primaryDocId != "ray_care_car")
+        }
+        #else
+        DispatchQueue.main.async { completion("") }
+        #endif
+    }
+
     func listenToAllLiveGuards(onUpdate: @escaping ([GuardLiveLocation]) -> Void) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }

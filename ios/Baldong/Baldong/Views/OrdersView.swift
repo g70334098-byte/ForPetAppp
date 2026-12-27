@@ -1462,13 +1462,16 @@ private struct ProxyConsentSheet: View {
     }
 }
 
-// MARK: - YouTube Live WKWebView 인라인 플레이어 (Error 153 방지 Referer + 인라인 비디오 강제 활성화)
+// MARK: - YouTube Live WKWebView 인라인 플레이어 (Error 153 방지 Referer + Safari UA + 인라인 비디오 강제 활성화)
 private struct YouTubeInlineWebView: UIViewRepresentable {
     let embedUrl: String
+    let sourceKind: YouTubeStreamHelper.StreamSourceKind
     let reloadNonce: Int
+    @Binding var isLoading: Bool
+    @Binding var loadErrorMessage: String?
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(parent: self)
     }
 
     func makeUIView(context: Context) -> WKWebView {
@@ -1477,55 +1480,188 @@ private struct YouTubeInlineWebView: UIViewRepresentable {
         config.allowsPictureInPictureMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.defaultWebpagePreferences.allowsContentJavaScript = true
+        config.defaultWebpagePreferences.preferredContentMode = .mobile
+        config.applicationNameForUserAgent = "Version/17.4 Mobile/15E148 Safari/604.1"
 
-        let webView = WKWebView(frame: .zero, configuration: config)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 360, height: 300), configuration: config)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         webView.backgroundColor = .black
         webView.isOpaque = true
         webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        webView.scrollView.isScrollEnabled = false
+        webView.scrollView.isScrollEnabled = (sourceKind == .directWebUrl)
         webView.scrollView.backgroundColor = .black
         webView.scrollView.contentInsetAdjustmentBehavior = .never
-        loadEmbed(in: webView, context: context)
+        loadEmbed(in: webView, coordinator: context.coordinator)
         return webView
     }
 
     func updateUIView(_ uiView: WKWebView, context: Context) {
-        let targetKey = "\(embedUrl)#\(reloadNonce)"
+        context.coordinator.parent = self
+        uiView.scrollView.isScrollEnabled = (sourceKind == .directWebUrl)
+        let targetKey = "\(sourceKind)|\(embedUrl)#\(reloadNonce)"
         if context.coordinator.lastLoadedKey != targetKey {
-            loadEmbed(in: uiView, context: context)
+            loadEmbed(in: uiView, coordinator: context.coordinator)
         }
     }
 
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.navigationDelegate = nil
+        uiView.uiDelegate = nil
         uiView.stopLoading()
         uiView.loadHTMLString("", baseURL: nil)
     }
 
-    private func loadEmbed(in webView: WKWebView, context: Context) {
-        context.coordinator.lastLoadedKey = "\(embedUrl)#\(reloadNonce)"
-        let html = YouTubeStreamHelper.buildEmbedIframeHTML(embedUrl: embedUrl)
-        let base = URL(string: YouTubeStreamHelper.embedBaseOrigin)
-        webView.loadHTMLString(html, baseURL: base)
+    fileprivate func loadEmbed(in webView: WKWebView, coordinator: Coordinator) {
+        let targetKey = "\(sourceKind)|\(embedUrl)#\(reloadNonce)"
+        coordinator.lastLoadedKey = targetKey
+        DispatchQueue.main.async {
+            self.isLoading = true
+            self.loadErrorMessage = nil
+        }
+
+        if sourceKind == .directWebUrl, let directURL = URL(string: embedUrl) {
+            // @handle/live 등 일반 웹 URL은 X-Frame-Options 차단을 피하기 위해 iframe 없이 직접 로드
+            var req = URLRequest(url: directURL)
+            req.setValue("\(YouTubeStreamHelper.embedBaseOrigin)/", forHTTPHeaderField: "Referer")
+            webView.load(req)
+        } else {
+            let html = YouTubeStreamHelper.buildEmbedIframeHTML(embedUrl: embedUrl)
+            let base = URL(string: "\(YouTubeStreamHelper.embedBaseOrigin)/")
+            webView.loadHTMLString(html, baseURL: base)
+        }
     }
 
-    final class Coordinator {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        var parent: YouTubeInlineWebView
         var lastLoadedKey: String = ""
+
+        init(parent: YouTubeInlineWebView) {
+            self.parent = parent
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            DispatchQueue.main.async {
+                self.parent.isLoading = false
+                self.parent.loadErrorMessage = nil
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            let nsErr = error as NSError
+            if nsErr.code == NSURLErrorCancelled { return }
+            DispatchQueue.main.async {
+                self.parent.isLoading = false
+                self.parent.loadErrorMessage = "영상을 불러오지 못했습니다. 새로고침하거나 '유튜브 크게 보기'를 눌러주세요."
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            let nsErr = error as NSError
+            if nsErr.code == NSURLErrorCancelled { return }
+            DispatchQueue.main.async {
+                self.parent.isLoading = false
+                self.parent.loadErrorMessage = "유튜브 스트림 연결에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요."
+            }
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            lastLoadedKey = ""
+            parent.loadEmbed(in: webView, coordinator: self)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.allow)
+                return
+            }
+            let scheme = url.scheme?.lowercased() ?? ""
+            if scheme == "about" || scheme == "data" || scheme == "blob" {
+                decisionHandler(.allow)
+                return
+            }
+            if scheme != "https" && scheme != "http" {
+                decisionHandler(.cancel)
+                return
+            }
+            // iframe 내부 서브프레임(유튜브 플레이어·동의·CDN)은 모두 허용
+            if let targetFrame = navigationAction.targetFrame, !targetFrame.isMainFrame {
+                decisionHandler(.allow)
+                return
+            }
+            let host = url.host?.lowercased() ?? ""
+            let directHost = URL(string: parent.embedUrl)?.host?.lowercased()
+            let isAllowedHost = host == "baldong.com" || host.hasSuffix(".baldong.com")
+                || host == "youtube.com" || host.hasSuffix(".youtube.com")
+                || host == "youtu.be"
+                || host == "youtube-nocookie.com" || host.hasSuffix(".youtube-nocookie.com")
+                || host.hasSuffix(".googlevideo.com")
+                || host == "ytimg.com" || host.hasSuffix(".ytimg.com")
+                || host == "twitch.tv" || host.hasSuffix(".twitch.tv")
+                || (parent.sourceKind == .directWebUrl && directHost != nil && host == directHost)
+            if isAllowedHost {
+                // 사용자가 플레이어 내부에서 유튜브 원본 페이지 링크를 직접 탭한 경우 외부 유튜브 앱/사파리로 열기
+                if navigationAction.navigationType == .linkActivated,
+                   (host.contains("youtube.com") || host == "youtu.be"),
+                   !url.path.hasPrefix("/embed/") {
+                    UIApplication.shared.open(url)
+                    decisionHandler(.cancel)
+                    return
+                }
+                decisionHandler(.allow)
+            } else {
+                if navigationAction.navigationType == .linkActivated {
+                    UIApplication.shared.open(url)
+                }
+                decisionHandler(.cancel)
+            }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            createWebViewWith configuration: WKWebViewConfiguration,
+            for navigationAction: WKNavigationAction,
+            windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            if let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               (scheme == "https" || scheme == "http") {
+                UIApplication.shared.open(url)
+            }
+            return nil
+        }
     }
 }
 
 // MARK: - 바디캠 실시간 유튜브 라이브 & 안전 녹화 안내 시트 (Android BodycamStreamDialog 1:1)
-private struct BodycamInfoSheet: View {
+struct BodycamInfoSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var store: BaldongAppStore
     let order: BookingItem
     @State private var reloadNonce: Int = 0
+    @State private var isPlayerLoading: Bool = false
+    @State private var playerErrorMessage: String? = nil
+    @State private var fallbackGuardLiveUrl: String = ""
 
     private var liveOrder: BookingItem {
         store.liveOrder(for: order.id) ?? order
     }
 
+    private var effectiveBodycamUrl: String {
+        let direct = liveOrder.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !direct.isEmpty { return direct }
+        if !liveOrder.isCompleted && !liveOrder.isCancelled {
+            return fallbackGuardLiveUrl
+        }
+        return ""
+    }
+
     private var resolved: YouTubeStreamHelper.ResolvedStreamPlayback {
-        YouTubeStreamHelper.resolvePlayback(liveOrder.bodycamLiveUrl)
+        YouTubeStreamHelper.resolvePlayback(effectiveBodycamUrl)
     }
 
     var body: some View {
@@ -1554,9 +1690,40 @@ private struct BodycamInfoSheet: View {
                         .background(Color(hex: 0x0F172A))
 
                         if !resolved.embedUrl.isEmpty {
-                            YouTubeInlineWebView(embedUrl: resolved.embedUrl, reloadNonce: reloadNonce)
+                            ZStack {
+                                YouTubeInlineWebView(
+                                    embedUrl: resolved.embedUrl,
+                                    sourceKind: resolved.kind,
+                                    reloadNonce: reloadNonce,
+                                    isLoading: $isPlayerLoading,
+                                    loadErrorMessage: $playerErrorMessage
+                                )
                                 .frame(height: 300)
                                 .frame(maxWidth: .infinity)
+
+                                if isPlayerLoading {
+                                    VStack(spacing: 8) {
+                                        ProgressView()
+                                            .tint(.white)
+                                        Text("유튜브 실시간 바디캠 연결 중...")
+                                            .font(.caption.bold())
+                                            .foregroundColor(.white.opacity(0.9))
+                                    }
+                                    .padding(14)
+                                    .background(Color.black.opacity(0.65))
+                                    .cornerRadius(10)
+                                    .allowsHitTesting(false)
+                                }
+                            }
+                            if let errMsg = playerErrorMessage {
+                                Text("⚠️ \(errMsg)")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 7)
+                                    .background(Color(hex: 0x991B1B))
+                            }
                         } else {
                             VStack(spacing: 10) {
                                 Text("📹")
@@ -1586,8 +1753,22 @@ private struct BodycamInfoSheet: View {
                         if !resolved.embedUrl.isEmpty {
                             Button {
                                 reloadNonce += 1
+                                refreshFallbackLiveUrlIfNeeded()
                             } label: {
                                 Text("🔄 영상 새로고침")
+                                    .font(.subheadline.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 13)
+                                    .background(Color.white)
+                                    .foregroundColor(BaldongTheme.textPrimary)
+                                    .cornerRadius(12)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.border, lineWidth: 1))
+                            }
+                        } else if !liveOrder.isCompleted && !liveOrder.isCancelled {
+                            Button {
+                                refreshFallbackLiveUrlIfNeeded()
+                            } label: {
+                                Text("🔄 방송 연결 확인")
                                     .font(.subheadline.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 13)
@@ -1659,6 +1840,22 @@ private struct BodycamInfoSheet: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
+                }
+            }
+            .onAppear {
+                refreshFallbackLiveUrlIfNeeded()
+            }
+        }
+    }
+
+    private func refreshFallbackLiveUrlIfNeeded() {
+        let direct = liveOrder.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard direct.isEmpty, !liveOrder.isCompleted, !liveOrder.isCancelled else { return }
+        FirebaseSyncService.shared.fetchGuardLiveBodycamUrl(guardName: liveOrder.assignedGuardName) { url in
+            let clean = url.trimmingCharacters(in: .whitespacesAndNewlines)
+            DispatchQueue.main.async {
+                if !clean.isEmpty {
+                    fallbackGuardLiveUrl = clean
                 }
             }
         }
