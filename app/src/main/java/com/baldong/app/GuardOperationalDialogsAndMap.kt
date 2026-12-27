@@ -278,7 +278,6 @@ fun GuardQuickNotificationDialog(
                                             timestamp = SimpleDateFormat("a hh:mm", Locale.KOREA).format(Date())
                                         )
                                         FirebaseSyncManager.sendChatMessage(order.id, chatMsg)
-                                        sendSystemPushNotification(context, "📱 [발자국동행 $stage]", text)
                                         Toast.makeText(context, "💬 보호자 안심 톡으로 자동 발송되었습니다!", Toast.LENGTH_SHORT).show()
                                         onDismiss()
                                     },

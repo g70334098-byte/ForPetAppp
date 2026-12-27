@@ -962,7 +962,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         dispatchStatus: String,
         guardName: String,
         vehicleInfo: String,
-        isCompleted: Bool
+        isCompleted: Bool,
+        hospitalArrivedAt: Int64? = nil,
+        returnPhotoUri: String? = nil,
+        clearBodycamLive: Bool = false
     ) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
@@ -971,6 +974,15 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             orders[idx].assignedGuardName = guardName
             orders[idx].vehicleInfo = vehicleInfo
             orders[idx].isCompleted = isCompleted
+            if let arrived = hospitalArrivedAt, arrived > 0 {
+                orders[idx].hospitalArrivedAt = arrived
+            }
+            if let retPhoto = returnPhotoUri, !retPhoto.isEmpty {
+                orders[idx].returnPhotoUri = retPhoto
+            }
+            if isCompleted || clearBodycamLive {
+                orders[idx].bodycamLiveUrl = ""
+            }
             orders[idx].updatedAt = now
             saveLocalOrders()
         }
@@ -980,8 +992,91 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             dispatchStatus: dispatchStatus,
             assignedGuardName: guardName,
             vehicleInfo: vehicleInfo,
-            isCompleted: isCompleted
+            isCompleted: isCompleted,
+            hospitalArrivedAt: hospitalArrivedAt,
+            returnPhotoUri: returnPhotoUri,
+            clearBodycamLive: clearBodycamLive
         ) { _ in }
+    }
+
+    /// 🔒 Firestore Transaction 원자적 배차 수락 (다중 가드 동시 수락 충돌 차단)
+    func acceptOrderAtomicallyAsGuard(
+        order: BookingItem,
+        guardName: String,
+        vehicleInfo: String,
+        completion: @escaping (_ success: Bool, _ message: String) -> Void
+    ) {
+        FirebaseSyncService.shared.acceptOrderAtomically(
+            order: order,
+            guardName: guardName,
+            vehicleInfo: vehicleInfo
+        ) { [weak self] ok, msg in
+            DispatchQueue.main.async {
+                if ok, let self = self {
+                    let now = Int64(Date().timeIntervalSince1970 * 1000)
+                    if let idx = self.orders.firstIndex(where: { $0.id == order.id }) {
+                        self.orders[idx].status = "배차 확정 (\(guardName) 수락)"
+                        self.orders[idx].dispatchStatus = "배차 수락"
+                        self.orders[idx].assignedGuardName = guardName
+                        self.orders[idx].vehicleInfo = vehicleInfo
+                        self.orders[idx].dispatchRejectReason = ""
+                        self.orders[idx].updatedAt = now
+                        self.saveLocalOrders()
+                    }
+                }
+                self?.showToast(msg)
+                completion(ok, msg)
+            }
+        }
+    }
+
+    /// 🐾 2단계 픽업 안전 체크리스트 + 탑승 인증 사진 저장
+    func savePickupHandoffAsGuard(
+        order: BookingItem,
+        guardName: String,
+        vehicleInfo: String,
+        checklist: String,
+        note: String,
+        pickupPhotoUri: String,
+        newStatus: String = "2. 픽업 완료 (아이 탑승 · 병원 이동 중)"
+    ) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+            orders[idx].status = newStatus
+            orders[idx].dispatchStatus = "배차 수락"
+            orders[idx].assignedGuardName = guardName
+            orders[idx].vehicleInfo = vehicleInfo
+            orders[idx].pickupSafetyChecklist = checklist
+            orders[idx].pickupSafetyNote = note
+            if !pickupPhotoUri.isEmpty {
+                orders[idx].pickupPhotoUri = pickupPhotoUri
+            }
+            orders[idx].updatedAt = now
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.updateOrderPickupHandoff(
+            order: order,
+            guardName: guardName,
+            vehicleInfo: vehicleInfo,
+            checklist: checklist,
+            note: note,
+            pickupPhotoUri: pickupPhotoUri,
+            newStatus: newStatus
+        ) { _ in }
+        showToast("🐾 [\(order.petName)] 픽업 완료 처리 · 보호자 푸시 & 탑승 기록이 저장되었습니다!")
+    }
+
+    /// ⏱️ 3단계 병원 대기 타이머 +30분 연장
+    func extendOrderHospitalWaitingAsGuard(order: BookingItem, additionalMinutes: Int = 30) {
+        let nextTotal = max(0, order.extraWaitingMinutes) + additionalMinutes
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        if let idx = orders.firstIndex(where: { $0.id == order.id }) {
+            orders[idx].extraWaitingMinutes = nextTotal
+            orders[idx].updatedAt = now
+            saveLocalOrders()
+        }
+        FirebaseSyncService.shared.extendOrderHospitalWaiting(orderId: order.id, newExtraMinutes: nextTotal) { _ in }
+        showToast("⏱️ [\(order.petName)] 병원 대기 시간이 +\(additionalMinutes)분 연장되었습니다 (총 연장 +\(nextTotal)분).")
     }
 
     func adminDeleteOrder(_ order: BookingItem) {

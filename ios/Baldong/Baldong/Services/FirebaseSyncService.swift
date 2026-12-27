@@ -32,6 +32,7 @@ final class FirebaseSyncService {
     private var myUserProfileListener: ListenerRegistration?
     private var myUserProfileListenerDocId: String?
     private var settlementRequestsListener: ListenerRegistration?
+    private var guardChatBadgeListeners: [String: ListenerRegistration] = [:]
     private var ordersRetryWorkItem: DispatchWorkItem?
     private var ordersRetryAttempt: Int = 0
     #endif
@@ -264,6 +265,9 @@ final class FirebaseSyncService {
             extraFeePaid: (d["extraFeePaid"] as? Bool) ?? false,
             extraFeePaymentKey: (d["extraFeePaymentKey"] as? String) ?? "",
             extraFeePaidAt: Self.parseInt64(d["extraFeePaidAt"]),
+            hospitalArrivedAt: Self.parseInt64(d["hospitalArrivedAt"]),
+            pickupPhotoUri: (d["pickupPhotoUri"] as? String) ?? "",
+            returnPhotoUri: (d["returnPhotoUri"] as? String) ?? "",
             createdAt: createdAt,
             updatedAt: updatedAt
         )
@@ -472,6 +476,9 @@ final class FirebaseSyncService {
         vehicleInfo: String? = nil,
         isCompleted: Bool,
         cancelReason: String? = nil,
+        hospitalArrivedAt: Int64? = nil,
+        returnPhotoUri: String? = nil,
+        clearBodycamLive: Bool = false,
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
@@ -502,6 +509,12 @@ final class FirebaseSyncService {
             if let reason = cancelReason, !reason.isEmpty {
                 orderPatch["cancelReason"] = String(reason.prefix(200))
             }
+            if let arrived = hospitalArrivedAt, arrived > 0 {
+                orderPatch["hospitalArrivedAt"] = arrived
+            }
+            if let retPhoto = returnPhotoUri, !retPhoto.isEmpty {
+                orderPatch["returnPhotoUri"] = String(retPhoto.prefix(145000))
+            }
             let upperDispatch = safeDispatchStatus.uppercased()
             let shouldPurgeDoorlock = isCompleted
                 || upperDispatch == "CANCELLED"
@@ -512,6 +525,11 @@ final class FirebaseSyncService {
                 orderPatch["encryptedDoorlock"] = FieldValue.delete()
                 orderPatch["doorlockPassword"] = FieldValue.delete()
                 orderPatch["doorlockPurged"] = true
+            }
+            if isCompleted || clearBodycamLive {
+                orderPatch["bodycamLiveUrl"] = ""
+                orderPatch["bodycamLiveActive"] = false
+                orderPatch["bodycamUpdatedAt"] = now
             }
 
             var trackPatch: [String: Any] = [
@@ -533,6 +551,191 @@ final class FirebaseSyncService {
                 batch.setData(trackPatch, forDocument: db.collection("public_tracking").document(token), merge: true)
             }
             batch.commit { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// 🔒 Firestore Transaction 원자적 배차 수락 (다중 가드 동시 수락 충돌 원천 차단 · Android 1:1)
+    func acceptOrderAtomically(
+        order: BookingItem,
+        guardName: String,
+        vehicleInfo: String,
+        completion: @escaping (_ success: Bool, _ message: String) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
+            DispatchQueue.main.async {
+                completion(false, "서버 연결을 확인한 뒤 다시 시도해 주세요.")
+            }
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let orderRef = db.collection("orders").document(order.id)
+            let token = order.resolvedTrackingToken
+            let safeGuard = String(guardName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
+            let safeVehicle = String(vehicleInfo.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            let myShort = safeGuard.replacingOccurrences(of: "가드", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+
+            db.runTransaction({ (transaction, errorPointer) -> Any? in
+                let snapshot: DocumentSnapshot
+                do {
+                    snapshot = try transaction.getDocument(orderRef)
+                } catch let fetchError as NSError {
+                    errorPointer?.pointee = fetchError
+                    return nil
+                }
+
+                let existingData = snapshot.data() ?? [:]
+                let existingStatus = (existingData["status"] as? String) ?? ""
+                let existingDispatch = (existingData["dispatchStatus"] as? String) ?? ""
+                let existingGuard = ((existingData["assignedGuardName"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let existingCompleted = (existingData["isCompleted"] as? Bool) ?? false
+
+                if existingCompleted || existingDispatch.uppercased() == "CANCELLED" || existingDispatch.uppercased() == "REFUNDED" || existingStatus.contains("취소") {
+                    let err = NSError(
+                        domain: "BaldongDispatch",
+                        code: 4091,
+                        userInfo: [NSLocalizedDescriptionKey: "이미 취소되었거나 완료된 예약입니다."]
+                    )
+                    errorPointer?.pointee = err
+                    return nil
+                }
+
+                let isAlreadyAccepted = existingDispatch.uppercased() == "ACCEPTED"
+                    || existingDispatch.contains("수락")
+                    || existingDispatch.contains("확정")
+                let isSameGuard = !existingGuard.isEmpty && (existingGuard == safeGuard || (!myShort.isEmpty && existingGuard.contains(myShort)))
+                if isAlreadyAccepted && !existingGuard.isEmpty && !isSameGuard {
+                    let err = NSError(
+                        domain: "BaldongDispatch",
+                        code: 4092,
+                        userInfo: [NSLocalizedDescriptionKey: "이미 \(existingGuard)님이 먼저 배차를 수락한 콜입니다."]
+                    )
+                    errorPointer?.pointee = err
+                    return nil
+                }
+
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                let newStatus = "배차 확정 (\(safeGuard) 수락)"
+                let orderPatch: [String: Any] = [
+                    "status": newStatus,
+                    "dispatchStatus": "배차 수락",
+                    "assignedGuardName": safeGuard,
+                    "vehicleInfo": safeVehicle,
+                    "dispatchRejectReason": "",
+                    "isCompleted": false,
+                    "updatedAt": now
+                ]
+                transaction.setData(orderPatch, forDocument: orderRef, merge: true)
+
+                if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
+                    let trackRef = db.collection("public_tracking").document(token)
+                    transaction.setData([
+                        "status": newStatus,
+                        "dispatchStatus": "배차 수락",
+                        "guardName": safeGuard,
+                        "vehicleInfo": safeVehicle,
+                        "isCompleted": false,
+                        "updatedAt": now
+                    ], forDocument: trackRef, merge: true)
+                }
+                return newStatus
+            }) { _, err in
+                DispatchQueue.main.async {
+                    if let err = err as NSError? {
+                        if err.domain == "BaldongDispatch" {
+                            completion(false, err.localizedDescription)
+                        } else {
+                            completion(false, "배차 수락 처리 중 오류가 발생했습니다. 다시 시도해 주세요.")
+                        }
+                    } else {
+                        completion(true, "✅ [\(order.petName)] 배차를 안전하게 수락했습니다!")
+                    }
+                }
+            }
+        }
+        #else
+        DispatchQueue.main.async {
+            completion(true, "✅ [\(order.petName)] 배차를 수락했습니다.")
+        }
+        #endif
+    }
+
+    /// 🐾 2단계 픽업 안전 체크리스트 + 탑승 인증 사진 저장 (Android 1:1)
+    func updateOrderPickupHandoff(
+        order: BookingItem,
+        guardName: String,
+        vehicleInfo: String,
+        checklist: String,
+        note: String,
+        pickupPhotoUri: String,
+        newStatus: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let safeStatus = String(newStatus.prefix(80))
+            var orderPatch: [String: Any] = [
+                "status": safeStatus,
+                "dispatchStatus": "배차 수락",
+                "assignedGuardName": String(guardName.prefix(60)),
+                "vehicleInfo": String(vehicleInfo.prefix(40)),
+                "pickupSafetyChecklist": String(checklist.prefix(500)),
+                "pickupSafetyNote": String(note.prefix(500)),
+                "updatedAt": now
+            ]
+            if !pickupPhotoUri.isEmpty {
+                orderPatch["pickupPhotoUri"] = String(pickupPhotoUri.prefix(145000))
+            }
+            let token = order.resolvedTrackingToken
+            let batch = db.batch()
+            batch.setData(orderPatch, forDocument: db.collection("orders").document(order.id), merge: true)
+            if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
+                batch.setData([
+                    "status": safeStatus,
+                    "dispatchStatus": "배차 수락",
+                    "guardName": String(guardName.prefix(60)),
+                    "vehicleInfo": String(vehicleInfo.prefix(40)),
+                    "updatedAt": now
+                ], forDocument: db.collection("public_tracking").document(token), merge: true)
+            }
+            batch.commit { err in
+                completion(err == nil)
+            }
+        }
+        #else
+        completion(false)
+        #endif
+    }
+
+    /// ⏱️ 3단계 병원 대기 타이머 +30분 연장 기록 (Android 1:1)
+    func extendOrderHospitalWaiting(
+        orderId: String,
+        newExtraMinutes: Int,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else {
+            completion(false)
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            Firestore.firestore().collection("orders").document(orderId).setData([
+                "extraWaitingMinutes": max(0, newExtraMinutes),
+                "updatedAt": now
+            ], merge: true) { err in
                 completion(err == nil)
             }
         }
@@ -1227,6 +1430,56 @@ final class FirebaseSyncService {
         #endif
     }
 
+    /// 🔴 가드 오더 카드별 보호자 미확인 메시지(안심톡 배지) 실시간 감지 (Android 1:1)
+    func syncGuardChatBadgeListeners(
+        orderIds: [String],
+        onOrderGuardianTimestamps: @escaping (_ orderId: String, _ guardianMessageTimestamps: [Int64]) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        let targetSet = Set(orderIds.filter { AuthSecurityHelper.isSafeFirestoreDocumentId($0) })
+        for (existingId, reg) in guardChatBadgeListeners where !targetSet.contains(existingId) {
+            reg.remove()
+            guardChatBadgeListeners.removeValue(forKey: existingId)
+        }
+        let missingIds = targetSet.filter { guardChatBadgeListeners[$0] == nil }
+        guard !missingIds.isEmpty else { return }
+
+        ensureAnonymousSession { [weak self] _ in
+            guard let self = self else { return }
+            let db = Firestore.firestore()
+            for oid in missingIds {
+                guard self.guardChatBadgeListeners[oid] == nil else { continue }
+                let reg = db.collection("orders").document(oid)
+                    .collection("chats")
+                    .addSnapshotListener { snap, _ in
+                        guard let docs = snap?.documents else { return }
+                        let timestamps: [Int64] = docs.compactMap { doc in
+                            let d = doc.data()
+                            let isDriver = (d["isDriver"] as? Bool) ?? false
+                            if isDriver { return nil }
+                            let ts = Self.parseInt64(d["createdAt"])
+                            return ts > 0 ? ts : Int64(Date().timeIntervalSince1970 * 1000)
+                        }
+                        DispatchQueue.main.async {
+                            onOrderGuardianTimestamps(oid, timestamps)
+                        }
+                    }
+                self.guardChatBadgeListeners[oid] = reg
+            }
+        }
+        #endif
+    }
+
+    func detachGuardChatBadgeListeners() {
+        #if canImport(FirebaseFirestore)
+        for (_, reg) in guardChatBadgeListeners {
+            reg.remove()
+        }
+        guardChatBadgeListeners.removeAll()
+        #endif
+    }
+
     func sendChatMessage(orderId: String, message: ChatMessage, completion: @escaping (Bool) -> Void) {
         #if canImport(FirebaseFirestore)
         guard isConfigured,
@@ -1366,8 +1619,8 @@ final class FirebaseSyncService {
                     "bodycamUpdatedAt": now,
                     "updatedAt": now
                 ]
-                if !safeUrl.isEmpty {
-                    orderPatch["bodycamLiveUrl"] = safeUrl
+                if !safeUrl.isEmpty || !isLive {
+                    orderPatch["bodycamLiveUrl"] = isLive ? safeUrl : ""
                 }
                 db.collection("orders").document(oid).setData(orderPatch, merge: true)
             }
@@ -1382,8 +1635,8 @@ final class FirebaseSyncService {
                 "bodycamUpdatedAt": now,
                 "updatedAt": now
             ]
-            if !safeUrl.isEmpty {
-                livePayload["bodycamLiveUrl"] = safeUrl
+            if !safeUrl.isEmpty || !isLive {
+                livePayload["bodycamLiveUrl"] = isLive ? safeUrl : ""
             }
 
             let guardBatch = db.batch()

@@ -382,26 +382,90 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     const completedChanged = before.isCompleted !== after.isCompleted;
     if (!statusChanged && !dispatchChanged && !completedChanged) return;
 
+    const classifyStage = (doc) => {
+      const s = String(doc?.status || "").trim();
+      const d = String(doc?.dispatchStatus || "").trim();
+      const dUpper = d.toUpperCase();
+      if (dUpper === "REJECTED" || d.includes("거절")) return "REDISPATCH";
+      if (dUpper === "CANCELLED" || s.includes("취소")) return "CANCELLED";
+      if (dUpper === "REFUNDED" || s.includes("환불")) return "REFUNDED";
+      if (
+        doc?.isCompleted === true ||
+        s.startsWith("6.") ||
+        s.includes("안전 귀가 완료") ||
+        s.includes("귀가 완료") ||
+        s.includes("동행 완료") ||
+        s.includes("정산 완료")
+      ) {
+        return "STAGE_5_COMPLETED";
+      }
+      if (
+        s.startsWith("5.") ||
+        s.includes("귀가 이송") ||
+        s.includes("귀가 출발") ||
+        s.includes("안전 귀가 중") ||
+        (s.includes("귀가") && !s.includes("완료")) ||
+        s.includes("복귀")
+      ) {
+        return "STAGE_4B_RETURNING";
+      }
+      if (s.startsWith("4.") || s.includes("리포트 전송") || s.includes("진료 완료")) {
+        return "STAGE_4_REPORT";
+      }
+      if (s.startsWith("3.") || s.includes("병원 도착") || s.includes("진료 동행") || s.includes("진료 중") || s.includes("진료 진행")) {
+        return "STAGE_3_HOSPITAL";
+      }
+      // ⚠️ '1. 픽업 출동' / '픽업 장소로 이동 중'은 출발 단계(STAGE_1)이므로 '픽업 완료(STAGE_2)'보다 먼저 판별
+      if (
+        s.startsWith("1.") ||
+        s.includes("픽업 출동") ||
+        s.includes("픽업 장소로 이동") ||
+        s.includes("운행 시작") ||
+        (s.includes("픽업") && (s.includes("출발") || s.includes("출동") || s.includes("이동")))
+      ) {
+        return "STAGE_1_DEPARTED";
+      }
+      if (
+        s.startsWith("2.") ||
+        s.includes("픽업 완료") ||
+        s.includes("안심 픽업") ||
+        s.includes("자택 도착") ||
+        s.includes("탑승") ||
+        s.includes("바디캠")
+      ) {
+        return "STAGE_2_PICKED_UP";
+      }
+      if (s.includes("출발") || s.includes("출동")) {
+        return "STAGE_1_DEPARTED";
+      }
+      if (dUpper === "ACCEPTED" || d.includes("수락") || s.includes("배차 확정") || s.includes("배차 완료")) {
+        return "STAGE_0_ACCEPTED";
+      }
+      return "STATUS_UPDATE";
+    };
+
     const statusStr = String(after.status || "").trim();
-    const dispatchStr = String(after.dispatchStatus || "").trim();
-    const dispatchUpper = dispatchStr.toUpperCase();
-    const isAccepted = dispatchUpper === "ACCEPTED" || dispatchStr.includes("수락");
-    const isRejected = dispatchUpper === "REJECTED" || dispatchStr.includes("거절");
-    const isCancelled = dispatchUpper === "CANCELLED" || statusStr.includes("취소");
-    const isRefunded = dispatchUpper === "REFUNDED" || statusStr.includes("환불");
+    const prevStageCode = classifyStage(before);
+    const stageCode = classifyStage(after);
+
+    // 동일 단계 중복 푸시 원천 차단 (예: 상태 문구만 미세 수정 시 재발송 방지)
+    if (stageCode !== "STATUS_UPDATE" && stageCode === prevStageCode && !completedChanged) {
+      logger.info("Duplicate stage notification skipped", { orderId, stageCode });
+      return;
+    }
+
+    const isCancelled = stageCode === "CANCELLED";
+    const isRefunded = stageCode === "REFUNDED";
 
     let title = `🐾 ${petName} 동행 상태 업데이트`;
     let body = `[${statusStr}] ${hospitalName} (${guardName})`;
-    let stageCode = "STATUS_UPDATE";
 
-    if (dispatchChanged && isRejected) {
+    if (stageCode === "REDISPATCH") {
       title = "🔄 대체 가드 재배차 진행 중";
       body = `${petName} 아이의 안전한 이동을 위해 다른 전담 가드를 신속 배정 중입니다.`;
-      stageCode = "REDISPATCH";
-    } else if (dispatchChanged && isCancelled) {
+    } else if (stageCode === "CANCELLED") {
       title = `❌ ${petName} 동행 예약 취소 완료`;
       body = `${hospitalName} 동행 예약이 취소 처리되었습니다.`;
-      stageCode = "CANCELLED";
       try {
         await admin.messaging().send({
           topic: "guards",
@@ -415,35 +479,30 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       } catch (cancelFcmErr) {
         logger.warn("Cancel guard topic FCM failed", { orderId, error: String(cancelFcmErr) });
       }
-    } else if (dispatchChanged && isRefunded) {
+    } else if (stageCode === "REFUNDED") {
       title = `💳 ${petName} 예약 환불 취소 완료`;
       body = `${hospitalName} 예약의 가결제 환불 취소가 완료되었습니다.`;
-      stageCode = "REFUNDED";
-    } else if (after.isCompleted === true || statusStr.includes("동행 완료") || statusStr.includes("안전 귀가") || statusStr.includes("귀가 완료")) {
-      // 5단계: 안전 귀가 완료
+    } else if (stageCode === "STAGE_5_COMPLETED") {
       title = `✅ [${petName}] 안전 귀가 완료!`;
       body = `${hospitalName} 동행이 안전하게 마무리되었습니다. 디지털 진료 리포트와 영수증을 확인해 주세요.`;
-      stageCode = "STAGE_5_COMPLETED";
-    } else if (statusStr.includes("귀가") || statusStr.includes("복귀") || statusStr.includes("진료 완료")) {
-      // 4단계: 진료 완료 · 귀가 출발
-      title = `🏠 [${petName}] 진료 완료 · 안전 귀가 출발`;
-      body = `진료와 처방약·영수증 수령을 마치고 ${guardName} 가드와 집으로 출발했습니다.`;
-      stageCode = "STAGE_4_RETURNING";
-    } else if (statusStr.includes("병원 도착") || statusStr.includes("진료 중") || statusStr.includes("진료") || statusStr.includes("병원")) {
-      // 3단계: 병원 도착 · 진료 동행 중
+    } else if (stageCode === "STAGE_4B_RETURNING") {
+      title = `🏠 [${petName}] 안전 귀가 출발!`;
+      body = `${guardName} 가드와 함께 ${petName} 아이가 자택으로 안전하게 출발했습니다. 실시간 위치로 확인해 보세요.`;
+    } else if (stageCode === "STAGE_4_REPORT") {
+      title = `🩺 [${petName}] 진료 완료 · 수의사 리포트 도착`;
+      body = `${hospitalName} 진료와 영수증·처방전 등록이 완료되었습니다. 앱에서 상세 소견서를 확인해 주세요.`;
+    } else if (stageCode === "STAGE_3_HOSPITAL") {
       title = `🏥 [${petName}] ${hospitalName} 도착 · 진료 동행 중`;
       body = `${guardName} 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다.`;
-      stageCode = "STAGE_3_HOSPITAL";
-    } else if (statusStr.includes("픽업") || statusStr.includes("탑승") || statusStr.includes("바디캠")) {
-      // 2단계: 픽업 완료 · 바디캠 ON
+    } else if (stageCode === "STAGE_2_PICKED_UP") {
       title = `🔴 [${petName}] 픽업 완료 · 바디캠 중계 시작`;
       body = `${petName} 아이가 안전하게 탑승해 ${hospitalName}(으)로 이동합니다. 앱에서 실시간 바디캠을 바로 보실 수 있어요.`;
-      stageCode = "STAGE_2_PICKED_UP";
-    } else if ((dispatchChanged && isAccepted) || statusStr.includes("출발") || statusStr.includes("출동") || statusStr.includes("배차 완료") || statusStr.includes("이동")) {
-      // 1단계: 배차 확정 · 가드 출발
-      title = `🛡️ [${petName}] 담당 가드가 출발했습니다 (${guardName})`;
-      body = `${guardName} 가드가 픽업지로 이동 중입니다. 앱에서 실시간 위치와 도착 예정 시간을 확인해 보세요.`;
-      stageCode = "STAGE_1_DEPARTED";
+    } else if (stageCode === "STAGE_1_DEPARTED") {
+      title = `🚗 [${petName}] 가드가 픽업지로 출발했습니다 (${guardName})`;
+      body = `${guardName} 가드가 자택 픽업지로 이동 중입니다. 앱에서 실시간 위치와 도착 예정 시간을 확인해 보세요.`;
+    } else if (stageCode === "STAGE_0_ACCEPTED") {
+      title = `🛡️ [${petName}] 전담 가드 배차 확정 (${guardName})`;
+      body = `${guardName} 가드가 배차를 수락했습니다. 출발 시 실시간 알림과 위치 추적이 자동 시작됩니다.`;
     }
 
     // 1) 보호자 원격 FCM/APNs 푸시 발송

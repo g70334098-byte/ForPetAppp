@@ -511,8 +511,27 @@ fun DriverMainDashboardScreen(
     var selectedOrderForReject by remember { mutableStateOf<BookingItem?>(null) }
     var orderPendingStep6Confirm by remember { mutableStateOf<BookingItem?>(null) }
     var unlockedDoorlockId by remember { mutableStateOf<String?>(null) }
+    var doorlockAutoLockRemainSec by remember { mutableIntStateOf(0) }
     var expandedStepsOrderId by remember { mutableStateOf<String?>(null) }
+    var expandedToolsOrderId by remember { mutableStateOf<String?>(null) }
     var acceptingOrderId by remember { mutableStateOf<String?>(null) }
+    var isBodycamLiveActive by remember { mutableStateOf(false) }
+    var extraFeeOvertimeMinutes by remember { mutableIntStateOf(0) }
+
+    // 🔒 도어락 복호화 열람 후 60초 자동 재잠금 타이머 (현장 보안 강화)
+    LaunchedEffect(unlockedDoorlockId) {
+        if (unlockedDoorlockId == null) {
+            doorlockAutoLockRemainSec = 0
+            return@LaunchedEffect
+        }
+        for (sec in 60 downTo 1) {
+            doorlockAutoLockRemainSec = sec
+            delay(1_000L)
+        }
+        unlockedDoorlockId = null
+        doorlockAutoLockRemainSec = 0
+        Toast.makeText(context, "🔒 보안 보호를 위해 도어락 비밀번호가 자동 재잠금되었습니다.", Toast.LENGTH_SHORT).show()
+    }
 
     // 🔔 신규 배차 도착 상단 긴급 배너 상태
     var newlyArrivedOrderBanner by remember { mutableStateOf<BookingItem?>(null) }
@@ -767,24 +786,29 @@ fun DriverMainDashboardScreen(
         chatReadRevision.intValue += 1
     }
 
-    // ⏱️ 3단계 병원 대기 타이머 1초 틱 (대기 중인 오더가 있을 때만 가동 + 만료 10분 전 1회 경고)
+    // ⏱️ 3단계 병원 대기 타이머 1초 틱 (만료 5분 전 1회 소프트 경고 + 30분 초과 시점 1회 강력 진동·알림음 경고)
     val hasWaitingTimerActive = driverOrders.any { o ->
         !o.isCompleted && !isCancelledOrder(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L
     }
     var timerNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val warnedWaitingOrderIds = remember { mutableStateListOf<String>() }
+    val overtimeWarnedOrderIds = remember { mutableStateListOf<String>() }
     LaunchedEffect(hasWaitingTimerActive) {
         while (hasWaitingTimerActive) {
             timerNowMillis = System.currentTimeMillis()
             driverOrders.forEach { o ->
-                if (!o.isCompleted && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L && o.id !in warnedWaitingOrderIds) {
+                if (!o.isCompleted && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L) {
                     val allowedMinutes = 30 + (o.waitingPackageHours * 60) + o.extraWaitingMinutes
                     val elapsedMinutes = ((timerNowMillis - o.hospitalArrivedAt) / 60_000L).toInt()
                     val remaining = allowedMinutes - elapsedMinutes
-                    if (remaining in 1..10) {
+                    if (remaining in 1..5 && o.id !in warnedWaitingOrderIds) {
                         warnedWaitingOrderIds.add(o.id)
                         playGuardAlertFeedback(context, strong = false)
-                        Toast.makeText(context, "⚠️ [${o.petName}] 병원 대기시간 만료 ${remaining}분 전입니다!", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "⚠️ [${o.petName}] 기본 대기시간 만료 ${remaining}분 전입니다!", Toast.LENGTH_LONG).show()
+                    } else if (remaining <= 0 && o.id !in overtimeWarnedOrderIds) {
+                        overtimeWarnedOrderIds.add(o.id)
+                        playGuardAlertFeedback(context, strong = true)
+                        Toast.makeText(context, "🚨 [${o.petName}] 병원 대기시간 초과! 카드의 [초과금 청구] 버튼을 눌러주세요.", Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -919,22 +943,19 @@ fun DriverMainDashboardScreen(
                 val updatedOrder = order.copy(status = stepLabel, hospitalArrivedAt = arrivedAt)
                 updateOrderInList(updatedOrder)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                sendSystemPushNotification(context, "🏥 [발자국동행] 동물병원 안전 도착", "[${order.petName}] ${order.hospitalName}에 도착하여 진료 접수 중입니다.")
-                Toast.makeText(context, "🏥 병원 도착 처리 완료 · 대기시간 타이머가 시작되었습니다!", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "🏥 병원 도착 처리 완료 · 보호자 푸시 발송 & 30분 대기 타이머 시작!", Toast.LENGTH_SHORT).show()
             }
             1 -> {
                 val updatedOrder = order.copy(status = stepLabel)
                 updateOrderInList(updatedOrder)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                sendSystemPushNotification(context, "🚗 [발자국동행] 픽업 출동 출발", "[${order.petName}] 아이를 만나러 발동 케어카가 출발했습니다.")
-                Toast.makeText(context, "🚗 픽업 출동 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "🚗 픽업 출동 처리 완료 · 보호자에게 출발 푸시가 발송됩니다.", Toast.LENGTH_SHORT).show()
             }
             5 -> {
                 val updatedOrder = order.copy(status = stepLabel)
                 updateOrderInList(updatedOrder)
                 FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                sendSystemPushNotification(context, "🏠 [발자국동행] 귀가 이송 출발", "[${order.petName}] 진료를 마치고 안전하게 자택으로 귀가 중입니다.")
-                Toast.makeText(context, "🏠 귀가 이송 출발 알림 전송 완료", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "🏠 귀가 이송 출발 완료 · 보호자에게 귀가 출발 푸시가 발송됩니다.", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1381,6 +1402,7 @@ fun DriverMainDashboardScreen(
                             val currentStep = extractCurrentStepNumber(order)
                             val nextStepPair = GUARD_WORKFLOW_STEPS.firstOrNull { it.first == (currentStep + 1) }
                             val isStepsExpanded = expandedStepsOrderId == order.id
+                            val isToolsExpanded = expandedToolsOrderId == order.id || isDoorlockUnlocked
                             val unreadChatCount = unreadChatCounts[order.id] ?: 0
 
                             Card(
@@ -1664,15 +1686,17 @@ fun DriverMainDashboardScreen(
                                         }
                                     }
 
-                                    // ⏱️ 3단계 병원 진료 대기 실시간 타이머 & 초과 연장 기록 카드
+                                    // ⏱️ 3단계 병원 진료 대기 실시간 타이머 & 초과금 원터치 자동 계산 카드
                                     if (!order.isCompleted && !isOrderCancelled && currentStep == 3 && order.hospitalArrivedAt > 0L) {
                                         val elapsedSec = ((timerNowMillis - order.hospitalArrivedAt).coerceAtLeast(0L) / 1000L).toInt()
                                         val elapsedMin = elapsedSec / 60
                                         val remSec = elapsedSec % 60
                                         val allowedMin = 30 + (order.waitingPackageHours * 60) + order.extraWaitingMinutes
                                         val remainMin = allowedMin - elapsedMin
+                                        val overtimeMin = (-remainMin).coerceAtLeast(0)
+                                        val autoOvertimeFee = if (overtimeMin > 0) ((overtimeMin + 29) / 30) * 7000 else 0
                                         val isOvertime = remainMin <= 0
-                                        val isNearExpiry = remainMin in 1..10
+                                        val isNearExpiry = remainMin in 1..5
 
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1708,7 +1732,7 @@ fun DriverMainDashboardScreen(
                                                     )
                                                     Text(
                                                         when {
-                                                            isOvertime -> "⚠️ 초과 +${-remainMin}분"
+                                                            isOvertime -> "🚨 초과 +${overtimeMin}분"
                                                             isNearExpiry -> "⚠️ ${remainMin}분 남음"
                                                             else -> "허용 ${allowedMin}분"
                                                         },
@@ -1740,25 +1764,41 @@ fun DriverMainDashboardScreen(
                                                                     val updated = order.copy(extraWaitingMinutes = order.extraWaitingMinutes + 30)
                                                                     updateOrderInList(updated)
                                                                     FirebaseSyncManager.syncOrderToCloud(updated)
+                                                                    overtimeWarnedOrderIds.remove(order.id)
+                                                                    warnedWaitingOrderIds.remove(order.id)
                                                                     Toast.makeText(context, "⏱️ 병원 대기 +30분 연장이 기록되었습니다. (총 연장 ${updated.extraWaitingMinutes}분)", Toast.LENGTH_SHORT).show()
                                                                 },
                                                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
                                                             ) {
                                                                 Text("+30분 연장", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                                                             }
-                                                            TextButton(
-                                                                onClick = { selectedOrderForExtraFee = order },
-                                                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
+                                                            Button(
+                                                                onClick = {
+                                                                    extraFeeOvertimeMinutes = overtimeMin
+                                                                    selectedOrderForExtraFee = order
+                                                                },
+                                                                shape = RoundedCornerShape(7.dp),
+                                                                colors = ButtonDefaults.buttonColors(
+                                                                    containerColor = if (isOvertime) Color(0xFFDC2626) else Color(0xFFD97706)
+                                                                ),
+                                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                modifier = Modifier.height(28.dp)
                                                             ) {
-                                                                Text("💳 추가금 청구", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD97706))
+                                                                Text(
+                                                                    if (autoOvertimeFee > 0) "💳 +${NumberFormat.getNumberInstance(Locale.KOREA).format(autoOvertimeFee)}원 청구"
+                                                                    else "💳 추가금 청구",
+                                                                    fontSize = 10.5.sp,
+                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                    color = Color.White
+                                                                )
                                                             }
                                                         }
                                                     }
                                                 }
                                                 if (order.extraFeeAmount > 0) {
                                                     Text(
-                                                        if (order.extraFeePaid) "✅ 추가 요금 ${java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 보호자 결제 완료"
-                                                        else "⏳ 추가 요금 ${java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 청구됨 (결제 대기 중)",
+                                                        if (order.extraFeePaid) "✅ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 보호자 결제 완료"
+                                                        else "⏳ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 청구됨 (결제 대기 중)",
                                                         fontSize = 10.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = if (order.extraFeePaid) Color(0xFF047857) else Color(0xFFB45309)
@@ -1768,143 +1808,14 @@ fun DriverMainDashboardScreen(
                                         }
                                     }
 
-                                    // 🧭 원터치 길안내 (픽업지/병원) + 📞 보호자 바로 전화
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                val dest = pickupAddrText.ifBlank { order.hospitalName }
-                                                navChooserTarget = "📍 픽업 자택 길안내" to dest
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, Color(0xFF0284C7)),
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("🧭 픽업 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                navChooserTarget = "🏥 목적지 병원 길안내" to order.hospitalName
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            border = BorderStroke(1.dp, Color(0xFF059669)),
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("🏥 병원 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669), maxLines = 1)
-                                        }
-                                        Button(
-                                            onClick = {
-                                                if (ownerPhone.isNotBlank()) {
-                                                    dialPhoneSafely(context, ownerPhone)
-                                                } else {
-                                                    Toast.makeText(context, "예약 정보에 보호자 전화번호가 없습니다.", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                            modifier = Modifier.weight(0.95f),
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
-                                        ) {
-                                            Text("📞 보호자 전화", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
-                                        }
-                                    }
-
-                                    // 🔑 자택 도어락/출입키 보안 열람 카드
-                                    val isDoorlockPurged = order.doorlockPurged || order.isCompleted || isOrderCancelled || order.status.contains("안전 귀가 완료")
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
-                                        border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.padding(12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Text(if (isDoorlockPurged || !isMyAcceptedOrder) "🔒" else "🔑", fontSize = 14.sp)
-                                                    Text(
-                                                        if (isDoorlockPurged) "자택 출입키 정보 (영구 파기됨)" else "자택 출입 & 도어락 보안 정보",
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 12.sp,
-                                                        color = if (isDoorlockPurged || !isMyAcceptedOrder) Color(0xFF64748B) else Color(0xFF92400E)
-                                                    )
-                                                }
-                                                if (!isDoorlockPurged && isMyAcceptedOrder) {
-                                                    TextButton(
-                                                        onClick = { unlockedDoorlockId = if (isDoorlockUnlocked) null else order.id },
-                                                        contentPadding = PaddingValues(0.dp)
-                                                    ) {
-                                                        Text(
-                                                            if (isDoorlockUnlocked) "🔒 보안 잠금" else "🔓 출입키 암호 해제",
-                                                            fontSize = 11.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color(0xFFD97706)
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            if (isDoorlockPurged) {
-                                                Text("✅ 안전 귀가 완료 또는 취소 처리로 비밀번호 및 현관 사진이 DB에서 영구 파기되었습니다.", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
-                                            } else if (!isMyAcceptedOrder) {
-                                                Text("🔒 개인정보 보호를 위해 배차 수락 완료 후 담당 가드 본인만 출입키를 열람할 수 있습니다.", fontSize = 11.sp, color = Color(0xFF64748B))
-                                            } else if (isDoorlockUnlocked) {
-                                                var serverDecryptedPassword by remember(order.id, order.encryptedDoorlock) {
-                                                    mutableStateOf<String?>(null)
-                                                }
-                                                LaunchedEffect(order.id, isDoorlockUnlocked) {
-                                                    if (isDoorlockUnlocked && !order.encryptedDoorlock.isNullOrBlank()) {
-                                                        val resp = com.baldong.app.data.firebase.BaldongCloudFunctionsClient.decryptOrderDoorlock(order.id)
-                                                        val srvPlain = resp.result?.optString("plaintext").orEmpty()
-                                                        if (resp.ok && srvPlain.isNotBlank()) {
-                                                            serverDecryptedPassword = srvPlain
-                                                        }
-                                                    }
-                                                }
-                                                val decryptedPassword = serverDecryptedPassword ?: remember(order.encryptedDoorlock) {
-                                                    if (!order.encryptedDoorlock.isNullOrBlank()) {
-                                                        com.baldong.app.security.DoorlockSecurityManager.decrypt(order.encryptedDoorlock)
-                                                    } else null
-                                                }
-                                                if (!decryptedPassword.isNullOrBlank()) {
-                                                    Text("• 복호화된 자택 도어락 비번: $decryptedPassword", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
-                                                } else {
-                                                    Text("• 세대 출입: 보호자 직접 인계 또는 사전 전달된 출입키", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
-                                                }
-                                                if (!order.doorlockPhotoUri.isNullOrBlank()) {
-                                                    Text("• 현관 위치 사진 첨부됨 (인계 서명 시 확인 가능)", fontSize = 11.sp, color = Color(0xFF0284C7))
-                                                }
-                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                                                    TextButton(
-                                                        onClick = {
-                                                            val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
-                                                            updateOrderInList(updatedOrder)
-                                                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
-                                                            Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        contentPadding = PaddingValues(0.dp)
-                                                    ) {
-                                                        Text("🗑️ 즉시 수동 파기", fontSize = 10.5.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                            } else {
-                                                Text("🔒 AES-256 암호화 보관 중 ('출입키 암호 해제' 클릭 시 확인 가능)", fontSize = 11.sp, color = Color.Gray)
-                                            }
-                                        }
-                                    }
-
-                                    // 📍 컴팩트 6단계 진행 바 + 대형 [다음 단계 진행 ▶] 원버튼 + 단계 직접 선택 접기/펼치기
+                                    // 🎯 [한 손 포커스 바] 현재 단계에 딱 맞는 핵심 액션 + 대형 [다음 단계 ▶] 원버튼
                                     if (!isOrderCancelled && isMyAcceptedOrder) {
+                                        val focusNavLabel = when (currentStep) {
+                                            0, 1 -> "🧭 픽업지 길안내"
+                                            2 -> "🏥 병원 길안내"
+                                            3 -> "🧾 소견·영수증 등록"
+                                            else -> "🏠 귀가지 길안내"
+                                        }
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(12.dp),
@@ -1961,13 +1872,57 @@ fun DriverMainDashboardScreen(
                                                     }
                                                 }
 
+                                                // 현재 단계 맞춤 원터치 서브 액션 + 바디캠 원스톱
+                                                if (!order.isCompleted) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    ) {
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                when (currentStep) {
+                                                                    0, 1 -> navChooserTarget = "📍 픽업 자택 길안내" to pickupAddrText.ifBlank { order.hospitalName }
+                                                                    2 -> navChooserTarget = "🏥 목적지 병원 길안내" to order.hospitalName
+                                                                    3 -> selectedOrderForReport = order
+                                                                    else -> navChooserTarget = "🏠 귀가 자택 길안내" to pickupAddrText.ifBlank { order.hospitalName }
+                                                                }
+                                                            },
+                                                            modifier = Modifier.weight(1f).height(40.dp),
+                                                            shape = RoundedCornerShape(9.dp),
+                                                            border = BorderStroke(1.2.dp, Color(0xFF0284C7)),
+                                                            contentPadding = PaddingValues(horizontal = 6.dp)
+                                                        ) {
+                                                            Text(focusNavLabel, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0284C7), maxLines = 1)
+                                                        }
+                                                        if (currentStep in 2..5) {
+                                                            Button(
+                                                                onClick = { showBodycamBroadcasterDialog = true },
+                                                                modifier = Modifier.weight(0.85f).height(40.dp),
+                                                                shape = RoundedCornerShape(9.dp),
+                                                                colors = ButtonDefaults.buttonColors(
+                                                                    containerColor = if (!order.bodycamLiveUrl.isNullOrBlank() || isBodycamLiveActive) Color(0xFFDC2626) else Color(0xFF1E293B)
+                                                                ),
+                                                                contentPadding = PaddingValues(horizontal = 6.dp)
+                                                            ) {
+                                                                Text(
+                                                                    if (!order.bodycamLiveUrl.isNullOrBlank() || isBodycamLiveActive) "🔴 바디캠 ON" else "📹 바디캠 켜기",
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = FontWeight.ExtraBold,
+                                                                    color = Color.White,
+                                                                    maxLines = 1
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+
                                                 // 대형 [다음 단계 진행 ▶] 원버튼
                                                 if (!order.isCompleted && nextStepPair != null) {
                                                     Button(
                                                         onClick = { triggerWorkflowStep(order, nextStepPair.first, nextStepPair.second) },
                                                         modifier = Modifier
                                                             .fillMaxWidth()
-                                                            .height(44.dp),
+                                                            .height(46.dp),
                                                         shape = RoundedCornerShape(10.dp),
                                                         colors = ButtonDefaults.buttonColors(
                                                             containerColor = if (nextStepPair.first == 6) Color(0xFF16A34A) else Color(0xFF0284C7)
@@ -1976,7 +1931,7 @@ fun DriverMainDashboardScreen(
                                                         Text(
                                                             "▶ 다음 단계: ${nextStepPair.second}",
                                                             fontWeight = FontWeight.ExtraBold,
-                                                            fontSize = 12.5.sp,
+                                                            fontSize = 13.sp,
                                                             color = Color.White,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis
@@ -2011,90 +1966,269 @@ fun DriverMainDashboardScreen(
                                         }
                                     }
 
-                                    // 2줄 액션 버튼 그리드 (💬 보호자 톡 안 읽은 뱃지 🔴 N + 📸 탑승 사진)
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Button(
-                                                onClick = { selectedOrderForPickupPhoto = order },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                                                contentPadding = PaddingValues(vertical = 8.dp)
-                                            ) {
-                                                Text(
-                                                    if (!order.pickupPhotoUri.isNullOrBlank()) "📸 탑승 ✓" else "📸 탑승 사진",
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 11.5.sp,
-                                                    color = Color.White,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                            Button(
-                                                onClick = { selectedOrderForGpsMap = order },
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
-                                                contentPadding = PaddingValues(vertical = 8.dp)
-                                            ) {
-                                                Text("🗺️ 이동 지도", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White, maxLines = 1)
-                                            }
-                                            Box(modifier = Modifier.weight(1f)) {
-                                                Button(
-                                                    onClick = {
-                                                        markOrderChatRead(order.id)
-                                                        selectedOrderForChat = order
-                                                    },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    shape = RoundedCornerShape(10.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                                    contentPadding = PaddingValues(vertical = 8.dp)
-                                                ) {
-                                                    Text("💬 보호자 톡", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color.White, maxLines = 1)
+                                    // 📞 핵심 소통 3버튼 (전화 · 보호자 톡(배지) · 원터치 알림)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Button(
+                                            onClick = {
+                                                if (ownerPhone.isNotBlank()) {
+                                                    dialPhoneSafely(context, ownerPhone)
+                                                } else {
+                                                    Toast.makeText(context, "예약 정보에 보호자 전화번호가 없습니다.", Toast.LENGTH_SHORT).show()
                                                 }
-                                                if (unreadChatCount > 0) {
-                                                    Surface(
-                                                        shape = CircleShape,
-                                                        color = Color(0xFFEF4444),
-                                                        border = BorderStroke(1.5.dp, Color.White),
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .offset(x = 4.dp, y = (-5).dp)
-                                                    ) {
-                                                        Text(
-                                                            text = if (unreadChatCount > 9) "9+" else "$unreadChatCount",
-                                                            fontSize = 9.5.sp,
-                                                            fontWeight = FontWeight.ExtraBold,
-                                                            color = Color.White,
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                                        )
-                                                    }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                            contentPadding = PaddingValues(vertical = 9.dp)
+                                        ) {
+                                            Text("📞 전화", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                        }
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            Button(
+                                                onClick = {
+                                                    markOrderChatRead(order.id)
+                                                    selectedOrderForChat = order
+                                                },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                contentPadding = PaddingValues(vertical = 9.dp)
+                                            ) {
+                                                Text("💬 보호자 톡", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                            }
+                                            if (unreadChatCount > 0) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color(0xFFEF4444),
+                                                    border = BorderStroke(1.5.dp, Color.White),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .offset(x = 4.dp, y = (-5).dp)
+                                                ) {
+                                                    Text(
+                                                        text = if (unreadChatCount > 9) "9+" else "$unreadChatCount",
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        color = Color.White,
+                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                    )
                                                 }
                                             }
                                         }
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        Button(
+                                            onClick = { selectedOrderForQuickNotify = order },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1)),
+                                            contentPadding = PaddingValues(vertical = 9.dp)
                                         ) {
-                                            Button(
-                                                onClick = { selectedOrderForQuickNotify = order },
-                                                modifier = Modifier.weight(1f),
+                                            Text("📱 퀵알림", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                        }
+                                    }
+
+                                    // 🔧 접이식 현장 보조 도구 (도어락 60초 자동잠금 · 길안내 · 탑승사진 · 이동지도 · 영수증/소견)
+                                    val isDoorlockPurged = order.doorlockPurged || order.isCompleted || isOrderCancelled || order.status.contains("안전 귀가 완료")
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                expandedToolsOrderId = if (isToolsExpanded && !isDoorlockUnlocked) null else order.id
+                                            },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (isDoorlockUnlocked) Color(0xFFFFFBEB) else Color(0xFFF1F5F9),
+                                        border = BorderStroke(1.dp, if (isDoorlockUnlocked) Color(0xFFFCD34D) else Color(0xFFE2E8F0))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = if (isDoorlockUnlocked) "🔑 도어락 열람 중 (🔒 ${doorlockAutoLockRemainSec}초 후 자동 잠금)"
+                                                else "🔧 현장 보조 도구 (도어락 · 사진 · 길안내 · 영수증)",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isDoorlockUnlocked) Color(0xFFB45309) else Color(0xFF475569)
+                                            )
+                                            Text(
+                                                text = if (isToolsExpanded) "접기 ▲" else "열기 ▼",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFF0284C7)
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(visible = isToolsExpanded) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            // 🔑 자택 도어락/출입키 보안 열람 카드 (60초 자동 재잠금)
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6366F1)),
-                                                contentPadding = PaddingValues(vertical = 9.dp)
+                                                color = if (isDoorlockPurged) Color(0xFFF1F5F9) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
+                                                border = BorderStroke(1.dp, if (isDoorlockPurged) Color(0xFFE2E8F0) else if (isDoorlockUnlocked && isMyAcceptedOrder) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
                                             ) {
-                                                Text("📱 원터치 알림/문자", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                                Column(
+                                                    modifier = Modifier.padding(12.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            Text(if (isDoorlockPurged || !isMyAcceptedOrder) "🔒" else "🔑", fontSize = 14.sp)
+                                                            Text(
+                                                                if (isDoorlockPurged) "자택 출입키 정보 (영구 파기됨)" else "자택 출입 & 도어락 보안 정보",
+                                                                fontWeight = FontWeight.Bold,
+                                                                fontSize = 12.sp,
+                                                                color = if (isDoorlockPurged || !isMyAcceptedOrder) Color(0xFF64748B) else Color(0xFF92400E)
+                                                            )
+                                                        }
+                                                        if (!isDoorlockPurged && isMyAcceptedOrder) {
+                                                            TextButton(
+                                                                onClick = { unlockedDoorlockId = if (isDoorlockUnlocked) null else order.id },
+                                                                contentPadding = PaddingValues(0.dp)
+                                                            ) {
+                                                                Text(
+                                                                    if (isDoorlockUnlocked) "🔒 잠금 (${doorlockAutoLockRemainSec}s)" else "🔓 60초 열람",
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Color(0xFFD97706)
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+
+                                                    if (isDoorlockPurged) {
+                                                        Text("✅ 안전 귀가 완료 또는 취소 처리로 비밀번호 및 현관 사진이 DB에서 영구 파기되었습니다.", fontSize = 11.sp, color = Color(0xFF16A34A), fontWeight = FontWeight.Medium)
+                                                    } else if (!isMyAcceptedOrder) {
+                                                        Text("🔒 개인정보 보호를 위해 배차 수락 완료 후 담당 가드 본인만 출입키를 열람할 수 있습니다.", fontSize = 11.sp, color = Color(0xFF64748B))
+                                                    } else if (isDoorlockUnlocked) {
+                                                        var serverDecryptedPassword by remember(order.id, order.encryptedDoorlock) {
+                                                            mutableStateOf<String?>(null)
+                                                        }
+                                                        LaunchedEffect(order.id, isDoorlockUnlocked) {
+                                                            if (isDoorlockUnlocked && !order.encryptedDoorlock.isNullOrBlank()) {
+                                                                val resp = com.baldong.app.data.firebase.BaldongCloudFunctionsClient.decryptOrderDoorlock(order.id)
+                                                                val srvPlain = resp.result?.optString("plaintext").orEmpty()
+                                                                if (resp.ok && srvPlain.isNotBlank()) {
+                                                                    serverDecryptedPassword = srvPlain
+                                                                }
+                                                            }
+                                                        }
+                                                        val decryptedPassword = serverDecryptedPassword ?: remember(order.encryptedDoorlock) {
+                                                            if (!order.encryptedDoorlock.isNullOrBlank()) {
+                                                                com.baldong.app.security.DoorlockSecurityManager.decrypt(order.encryptedDoorlock)
+                                                            } else null
+                                                        }
+                                                        if (!decryptedPassword.isNullOrBlank()) {
+                                                            Text("• 복호화된 자택 도어락 비번: $decryptedPassword", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
+                                                        } else {
+                                                            Text("• 세대 출입: 보호자 직접 인계 또는 사전 전달된 출입키", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
+                                                        }
+                                                        if (!order.doorlockPhotoUri.isNullOrBlank()) {
+                                                            Text("• 현관 위치 사진 첨부됨 (인계 서명 시 확인 가능)", fontSize = 11.sp, color = Color(0xFF0284C7))
+                                                        }
+                                                        Row(
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Text("🛡️ 보안상 ${doorlockAutoLockRemainSec}초 후 자동 가림", fontSize = 10.sp, color = Color(0xFF92400E))
+                                                            TextButton(
+                                                                onClick = {
+                                                                    val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
+                                                                    updateOrderInList(updatedOrder)
+                                                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                                    unlockedDoorlockId = null
+                                                                    Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
+                                                                },
+                                                                contentPadding = PaddingValues(0.dp)
+                                                            ) {
+                                                                Text("🗑️ 즉시 수동 파기", fontSize = 10.5.sp, color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
+                                                            }
+                                                        }
+                                                    } else {
+                                                        Text("🔒 AES-256 암호화 보관 중 ('60초 열람' 클릭 시 확인 가능)", fontSize = 11.sp, color = Color.Gray)
+                                                    }
+                                                }
                                             }
-                                            Button(
-                                                onClick = { selectedOrderForReport = order },
-                                                modifier = Modifier.weight(1.15f),
-                                                shape = RoundedCornerShape(10.dp),
-                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
-                                                contentPadding = PaddingValues(vertical = 9.dp)
+
+                                            // 🧭 픽업지 / 병원 길안내
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text("🧾 영수증·처방전/소견", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, maxLines = 1)
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val dest = pickupAddrText.ifBlank { order.hospitalName }
+                                                        navChooserTarget = "📍 픽업 자택 길안내" to dest
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text("🧭 픽업 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), maxLines = 1)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        navChooserTarget = "🏥 목적지 병원 길안내" to order.hospitalName
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, Color(0xFF059669)),
+                                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                                                ) {
+                                                    Text("🏥 병원 길안내", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669), maxLines = 1)
+                                                }
+                                            }
+
+                                            // 📸 탑승 사진 · 🗺️ 이동 지도 · 🧾 영수증/소견
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Button(
+                                                    onClick = { selectedOrderForPickupPhoto = order },
+                                                    modifier = Modifier.weight(1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                ) {
+                                                    Text(
+                                                        if (!order.pickupPhotoUri.isNullOrBlank()) "📸 탑승 ✓" else "📸 탑승 사진",
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp,
+                                                        color = Color.White,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Button(
+                                                    onClick = { selectedOrderForGpsMap = order },
+                                                    modifier = Modifier.weight(0.95f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A)),
+                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                ) {
+                                                    Text("🗺️ 이동 지도", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1)
+                                                }
+                                                Button(
+                                                    onClick = { selectedOrderForReport = order },
+                                                    modifier = Modifier.weight(1.1f),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0369A1)),
+                                                    contentPadding = PaddingValues(vertical = 8.dp)
+                                                ) {
+                                                    Text("🧾 영수증·소견", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1)
+                                                }
                                             }
                                         }
                                     }
@@ -2208,6 +2342,7 @@ fun DriverMainDashboardScreen(
             liveLng = liveLng,
             activeOrders = activeMyOrders,
             onOrderBodycamUrlUpdated = { orderIds, watchUrl ->
+                isBodycamLiveActive = watchUrl.isNotBlank()
                 orderIds.forEach { oid ->
                     driverOrders.find { it.id == oid }?.let { target ->
                         updateOrderInList(target.copy(bodycamLiveUrl = watchUrl))
@@ -2865,6 +3000,22 @@ fun DriverMainDashboardScreen(
                             )
                         }
                     }
+                    if (!step6Order.bodycamLiveUrl.isNullOrBlank() || isBodycamLiveActive) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFEF2F2),
+                            border = BorderStroke(1.dp, Color(0xFFFECACA))
+                        ) {
+                            Text(
+                                "📹 바디캠 라이브가 연동되어 있습니다. 완료 확정 시 송출 상태가 자동 종료 처리됩니다.",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB91C1C),
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
                     Text(
                         "• 완료 확정 즉시 해당 콜이 마감(정산 가능 반영)되고, 자택 도어락 비밀번호 및 현관 사진이 DB에서 영구 파기됩니다.",
                         fontSize = 11.sp,
@@ -2875,12 +3026,14 @@ fun DriverMainDashboardScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val hadBodycam = !step6Order.bodycamLiveUrl.isNullOrBlank() || isBodycamLiveActive
                         val updatedOrder = step6Order.copy(
                             status = "6. 안전 귀가 완료 🎉",
                             isCompleted = true,
                             doorlockPurged = true,
                             encryptedDoorlock = null,
                             doorlockPhotoUri = null,
+                            bodycamLiveUrl = "",
                             returnPhotoUri = returnPhotoUri?.toString() ?: step6Order.returnPhotoUri
                         )
                         updateOrderInList(updatedOrder)
@@ -2891,12 +3044,26 @@ fun DriverMainDashboardScreen(
                         } else {
                             FirebaseSyncManager.syncOrderToCloud(updatedOrder)
                         }
-                        sendSystemPushNotification(
+                        if (hadBodycam) {
+                            isBodycamLiveActive = false
+                            FirebaseSyncManager.syncBodycamLiveStatus(
+                                orderIds = listOf(step6Order.id),
+                                watchUrl = "",
+                                isLive = false,
+                                guardAccountId = activeGuardId.ifBlank { "guard1" },
+                                guardName = activeGuardName,
+                                carPlate = activeCarPlate,
+                                lat = liveLat,
+                                lng = liveLng
+                            )
+                        }
+                        unlockedDoorlockId = null
+                        Toast.makeText(
                             context,
-                            "🎉 [발자국동행] 안전 귀가 완료 & 콜 마감",
-                            "[${step6Order.petName}] 아이의 안심 이송이 완료되었습니다. 도어락 비번이 영구 파기되었습니다."
-                        )
-                        Toast.makeText(context, "🔒 6단계 안전 귀가 완료: 인증 사진 저장 및 도어락 비번 영구 파기 완료!", Toast.LENGTH_LONG).show()
+                            if (hadBodycam) "🔒 6단계 안전 귀가 완료 · 바디캠 자동 종료 & 도어락 영구 파기 완료!"
+                            else "🔒 6단계 안전 귀가 완료 · 인증 사진 저장 & 도어락 영구 파기 완료!",
+                            Toast.LENGTH_LONG
+                        ).show()
                         orderPendingStep6Confirm = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16A34A))
@@ -3001,7 +3168,11 @@ fun DriverMainDashboardScreen(
     selectedOrderForExtraFee?.let { targetOrder ->
         com.baldong.app.ui.components.GuardExtraFeeRequestDialog(
             order = targetOrder,
-            onDismiss = { selectedOrderForExtraFee = null },
+            overtimeMinutes = extraFeeOvertimeMinutes,
+            onDismiss = {
+                extraFeeOvertimeMinutes = 0
+                selectedOrderForExtraFee = null
+            },
             onSubmit = { amount, reason ->
                 val updated = targetOrder.copy(
                     extraFeeAmount = amount,
@@ -3017,11 +3188,12 @@ fun DriverMainDashboardScreen(
                 ) { ok ->
                     Toast.makeText(
                         context,
-                        if (ok) "💳 추가 요금 ${java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(amount)}원 청구 알림이 보호자에게 발송되었습니다."
+                        if (ok) "💳 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(amount)}원 청구 알림이 보호자에게 발송되었습니다."
                         else "⚠️ 추가금 요청이 로컬에 기록되었습니다. 네트워크 상태를 확인해 주세요.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
+                extraFeeOvertimeMinutes = 0
                 selectedOrderForExtraFee = null
             }
         )

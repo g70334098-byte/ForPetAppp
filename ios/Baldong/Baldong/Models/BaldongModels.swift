@@ -339,6 +339,9 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var extraFeePaid: Bool = false
     var extraFeePaymentKey: String = ""
     var extraFeePaidAt: Int64 = 0
+    var hospitalArrivedAt: Int64 = 0
+    var pickupPhotoUri: String = ""
+    var returnPhotoUri: String = ""
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     var updatedAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
 
@@ -1062,6 +1065,7 @@ extension BookingItem: Decodable {
         case doorlockLiabilityAgreed, doorlockSignatureDataUrl, doorlockSignedAt
         case encryptedDoorlock, doorlockPurged, isSettled
         case extraWaitingMinutes, extraFeeAmount, extraFeeReason, extraFeePaid, extraFeePaymentKey, extraFeePaidAt
+        case hospitalArrivedAt, pickupPhotoUri, returnPhotoUri
         case createdAt, updatedAt
     }
 
@@ -1114,12 +1118,18 @@ extension BookingItem: Decodable {
         doorlockLiabilityAgreed = try c.decodeIfPresent(Bool.self, forKey: .doorlockLiabilityAgreed) ?? false
         doorlockSignatureDataUrl = try c.decodeIfPresent(String.self, forKey: .doorlockSignatureDataUrl) ?? ""
         doorlockSignedAt = try c.decodeIfPresent(Int64.self, forKey: .doorlockSignedAt) ?? 0
+        encryptedDoorlock = try c.decodeIfPresent(String.self, forKey: .encryptedDoorlock) ?? ""
+        doorlockPurged = try c.decodeIfPresent(Bool.self, forKey: .doorlockPurged) ?? false
+        isSettled = try c.decodeIfPresent(Bool.self, forKey: .isSettled) ?? false
         extraWaitingMinutes = try c.decodeIfPresent(Int.self, forKey: .extraWaitingMinutes) ?? 0
         extraFeeAmount = try c.decodeIfPresent(Int.self, forKey: .extraFeeAmount) ?? 0
         extraFeeReason = try c.decodeIfPresent(String.self, forKey: .extraFeeReason) ?? ""
         extraFeePaid = try c.decodeIfPresent(Bool.self, forKey: .extraFeePaid) ?? false
         extraFeePaymentKey = try c.decodeIfPresent(String.self, forKey: .extraFeePaymentKey) ?? ""
         extraFeePaidAt = try c.decodeIfPresent(Int64.self, forKey: .extraFeePaidAt) ?? 0
+        hospitalArrivedAt = try c.decodeIfPresent(Int64.self, forKey: .hospitalArrivedAt) ?? 0
+        pickupPhotoUri = try c.decodeIfPresent(String.self, forKey: .pickupPhotoUri) ?? ""
+        returnPhotoUri = try c.decodeIfPresent(String.self, forKey: .returnPhotoUri) ?? ""
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? now
         updatedAt = try c.decodeIfPresent(Int64.self, forKey: .updatedAt) ?? now

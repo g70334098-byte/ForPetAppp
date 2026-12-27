@@ -155,14 +155,18 @@ struct GuardModeView: View {
     @State private var chatOrder: BookingItem? = nil
     @State private var quickNotifyOrder: BookingItem? = nil
     @State private var reportOrder: BookingItem? = nil
+    @State private var pickupHandoffOrder: BookingItem? = nil
+    @State private var proxyCertOrder: BookingItem? = nil
     @State private var extraFeeOrderTarget: BookingItem? = nil
     @State private var extraFeeAmountText: String = "7000"
     @State private var extraFeeReasonText: String = "병원 대기 30분 초과 (+30분 연장)"
+    @State private var extraFeeOvertimeMinutes: Int = 0
     @State private var showDistrictPicker: Bool = false
     @State private var rejectOrderTarget: BookingItem? = nil
     @State private var completeOrderTarget: BookingItem? = nil
     @State private var showEarningsSheet: Bool = false
     @State private var showBodycamBroadcaster: Bool = false
+    @State private var showVehicleChecklistSheet: Bool = false
     @State private var showCompletedHistory: Bool = false
     @State private var showSosConfirm: Bool = false
     @State private var sosReason: String = "현장 긴급 지원 요청 (응급/교통)"
@@ -171,21 +175,42 @@ struct GuardModeView: View {
     @State private var newlyArrivedOrderBanner: BookingItem? = nil
     @State private var isRefreshingOrders: Bool = false
     @State private var didInitializeGuardMode: Bool = false
+    @State private var acceptingOrderId: String? = nil
+
+    // 🔐 도어락 60초 자동 재잠금 상태
     @State private var unlockedDoorlockMap: [String: String] = [:]
+    @State private var doorlockUnlockDeadlineMap: [String: Int64] = [:]
     @State private var loadingDoorlockOrderId: String? = nil
+
+    // ⏱️ 병원 대기 타이머 & 5분/초과 경보 상태 + 원핸드 도구 서랍 + 안심톡 미확인 배지
+    @State private var liveNowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    @State private var warned5MinOrderIds: Set<String> = []
+    @State private var warnedOvertimeOrderIds: Set<String> = []
+    @State private var expandedToolOrderIds: Set<String> = []
+    @State private var guardianChatTimestampsMap: [String: [Int64]] = [:]
+    @State private var chatReadTimestampMap: [String: Int64] = [:]
+    @State private var dailyVehicleCheckedItems: Set<Int> = []
 
     @State private var mapCenterLat: Double = 35.1576
     @State private var mapCenterLng: Double = 129.0591
     @State private var mapZoomLevel: Int = 13
 
-    private let progressionSteps: [(label: String, status: String, dispatch: String, done: Bool)] = [
-        ("1. 배차 수락", "배차 확정 (출발 준비)", "ACCEPTED", false),
-        ("2. 픽업 출발", "픽업 장소로 이동 중 🚘", "ACCEPTED", false),
-        ("3. 아이 픽업", "아이 안전 픽업 완료 🐾", "ACCEPTED", false),
-        ("4. 병원 도착", "병원 도착 · 진료 진행 중 🏥", "ACCEPTED", false),
-        ("5. 귀가 출발", "진료 완료 · 안전 귀가 중 🏠", "ACCEPTED", false),
-        ("6. 동행 완료", "안전 귀가 완료 ✅", "COMPLETED", true)
+    private let liveSecondTimer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+
+    // ✅ Android GuardDashboardScreens.kt & Cloud Functions classifyStage() 1:1 호환 6단계
+    private let progressionSteps: [(stepNum: Int, shortLabel: String, status: String, dispatch: String, done: Bool)] = [
+        (1, "1. 픽업 출동", "1. 픽업 출동 (픽업 장소로 이동 중)", "배차 수락", false),
+        (2, "2. 아이 픽업", "2. 픽업 완료 (아이 탑승 · 병원 이동 중)", "배차 수락", false),
+        (3, "3. 병원 도착", "3. 병원 도착 (진료·검사 대기 중)", "배차 수락", false),
+        (4, "4. 진료 리포트", "4. 진료 완료 (리포트/영수증 전송 완료)", "배차 수락", false),
+        (5, "5. 귀가 출발", "5. 귀가 출발 (자택으로 안전 귀가 중)", "배차 수락", false),
+        (6, "6. 동행 완료", "6. 동행 완료 (안전 귀가 완료 ✅)", "COMPLETED", true)
     ]
+
+    private func isAcceptedDispatch(_ order: BookingItem) -> Bool {
+        let up = order.dispatchStatus.uppercased()
+        return up == "ACCEPTED" || order.dispatchStatus.contains("수락") || order.dispatchStatus.contains("확정")
+    }
 
     private func isAssignedToMe(_ order: BookingItem) -> Bool {
         let assigned = order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -206,7 +231,168 @@ struct GuardModeView: View {
 
     private func isWaitingOrder(_ order: BookingItem) -> Bool {
         order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-            order.dispatchStatus.uppercased() != "ACCEPTED"
+            !isAcceptedDispatch(order)
+    }
+
+    private func extractCurrentStepNumber(_ order: BookingItem) -> Int {
+        if order.isCompleted { return 6 }
+        let s = order.status
+        if s.contains("6.") || s.contains("동행 완료") || s.contains("안전 귀가 완료") || s.contains("최종 완료") { return 6 }
+        if s.contains("5.") || s.contains("귀가 출발") || s.contains("안전 귀가 중") || s.contains("귀가 중") { return 5 }
+        if s.contains("4.") || s.contains("진료 완료") || s.contains("리포트") || s.contains("영수증") { return 4 }
+        if s.contains("3.") || s.contains("병원 도착") || s.contains("진료 진행") || s.contains("진료·검사") { return 3 }
+        if s.contains("2.") || s.contains("픽업 완료") || s.contains("아이 탑승") || s.contains("안전 픽업") { return 2 }
+        if s.contains("1.") || s.contains("픽업 출동") || s.contains("픽업 출발") || s.contains("이동 중") { return 1 }
+        return 0
+    }
+
+    private var todayVehicleCheckKey: String {
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        df.dateFormat = "yyyy-MM-dd"
+        return "baldong_guard_vehicle_check_\(df.string(from: Date()))"
+    }
+
+    private var isTodayVehicleCheckDone: Bool {
+        dailyVehicleCheckedItems.count >= 4
+    }
+
+    private func loadTodayVehicleChecklist() {
+        let saved = UserDefaults.standard.array(forKey: todayVehicleCheckKey) as? [Int] ?? []
+        dailyVehicleCheckedItems = Set(saved)
+    }
+
+    private func saveTodayVehicleChecklist(_ items: Set<Int>) {
+        dailyVehicleCheckedItems = items
+        UserDefaults.standard.set(Array(items).sorted(), forKey: todayVehicleCheckKey)
+    }
+
+    private func unreadGuardianChatCount(for orderId: String) -> Int {
+        let timestamps = guardianChatTimestampsMap[orderId] ?? []
+        guard !timestamps.isEmpty else { return 0 }
+        let readAt = chatReadTimestampMap[orderId] ?? Int64(UserDefaults.standard.double(forKey: "baldong_guard_chat_read_\(orderId)"))
+        return timestamps.filter { $0 > readAt }.count
+    }
+
+    private func markChatRead(orderId: String) {
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        chatReadTimestampMap[orderId] = now
+        UserDefaults.standard.set(Double(now), forKey: "baldong_guard_chat_read_\(orderId)")
+    }
+
+    private func syncChatBadgesForActiveOrders() {
+        let ids = activeOrders.map { $0.id }
+        FirebaseSyncService.shared.syncGuardChatBadgeListeners(orderIds: ids) { oid, timestamps in
+            guardianChatTimestampsMap[oid] = timestamps
+            if chatOrder?.id == oid {
+                markChatRead(orderId: oid)
+            }
+        }
+    }
+
+    private func acceptOrderAtomically(_ order: BookingItem) {
+        guard acceptingOrderId == nil else { return }
+        acceptingOrderId = order.id
+        store.acceptOrderAtomicallyAsGuard(
+            order: order,
+            guardName: guardName,
+            vehicleInfo: carPlate
+        ) { ok, _ in
+            acceptingOrderId = nil
+            if ok {
+                broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                if newlyArrivedOrderBanner?.id == order.id {
+                    withAnimation { newlyArrivedOrderBanner = nil }
+                }
+                orderFilter = 2
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+            }
+        }
+    }
+
+    private func triggerWorkflowStep(order: BookingItem, stepNum: Int) {
+        guard !isAssignedToOtherGuard(order) else {
+            store.showToast("⚠️ 이미 \(order.assignedGuardName)님이 배차한 오더입니다.")
+            return
+        }
+        guard let step = progressionSteps.first(where: { $0.stepNum == stepNum }) else { return }
+        switch stepNum {
+        case 2:
+            pickupHandoffOrder = order
+        case 4:
+            reportOrder = order
+        case 6:
+            completeOrderTarget = order
+        case 3:
+            let arrivedAt = order.hospitalArrivedAt > 0 ? order.hospitalArrivedAt : Int64(Date().timeIntervalSince1970 * 1000)
+            store.updateOrderAsGuard(
+                order: order,
+                newStatus: step.status,
+                dispatchStatus: step.dispatch,
+                guardName: guardName,
+                vehicleInfo: carPlate,
+                isCompleted: false,
+                hospitalArrivedAt: arrivedAt
+            )
+            broadcaster.updateActiveTokens(myActiveTrackingTokens)
+            store.showToast("🏥 [\(order.petName)] 병원 도착 완료 · 30분 대기 타이머 시작!")
+        default:
+            store.updateOrderAsGuard(
+                order: order,
+                newStatus: step.status,
+                dispatchStatus: step.dispatch,
+                guardName: guardName,
+                vehicleInfo: carPlate,
+                isCompleted: false
+            )
+            broadcaster.updateActiveTokens(myActiveTrackingTokens)
+            store.showToast("[\(order.petName)] → \(step.shortLabel) 완료")
+        }
+    }
+
+    private var hasAnyLiveCountdownActive: Bool {
+        if !doorlockUnlockDeadlineMap.isEmpty { return true }
+        return activeOrders.contains { o in
+            isAssignedToMe(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0
+        }
+    }
+
+    private func handleLiveTimerTick() {
+        guard hasAnyLiveCountdownActive else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        liveNowMillis = now
+
+        // 1. 도어락 60초 자동 재잠금 처리
+        let expiredDoorlockIds = doorlockUnlockDeadlineMap.compactMap { (oid, deadline) in
+            now >= deadline ? oid : nil
+        }
+        if !expiredDoorlockIds.isEmpty {
+            for oid in expiredDoorlockIds {
+                doorlockUnlockDeadlineMap.removeValue(forKey: oid)
+                unlockedDoorlockMap.removeValue(forKey: oid)
+            }
+            store.showToast("🔒 보안을 위해 도어락 비밀번호가 자동 재잠금되었습니다.")
+        }
+
+        // 2. 3단계 병원 대기 5분 전 / 30분 초과 경보
+        for o in activeOrders where isAssignedToMe(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0 {
+            let totalLimitSec = (30 + max(0, o.waitingPackageHours) * 60 + max(0, o.extraWaitingMinutes)) * 60
+            let elapsedSec = Int(max(0, now - o.hospitalArrivedAt) / 1000)
+            let remainSec = totalLimitSec - elapsedSec
+            if remainSec <= 0 && !warnedOvertimeOrderIds.contains(o.id) {
+                warnedOvertimeOrderIds.insert(o.id)
+                AudioServicesPlaySystemSound(1005)
+                UINotificationFeedbackGenerator().notificationOccurred(.error)
+                store.showToast("🚨 [\(o.petName)] 병원 기본 대기 시간이 초과되었습니다! 연장 또는 추가금을 안내해 주세요.")
+            } else if remainSec > 0 && remainSec <= 300 && !warned5MinOrderIds.contains(o.id) {
+                warned5MinOrderIds.insert(o.id)
+                AudioServicesPlaySystemSound(1007)
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
+                store.showToast("⏰ [\(o.petName)] 병원 대기 종료 5분 전입니다.")
+            }
+        }
     }
 
     private var filteredActiveOrders: [BookingItem] {
@@ -327,15 +513,27 @@ struct GuardModeView: View {
             }
             .onAppear(perform: handleGuardModeAppear)
             .onChange(of: store.orders, perform: handleOrdersChange)
+            .onReceive(liveSecondTimer) { _ in
+                handleLiveTimerTick()
+            }
             .onDisappear {
                 // fullScreenCover(바디캠 송출) 등 하위 모달 열림 시에는 운행 GPS를 끊지 않고,
-                // 가드 모드 화면을 실제로 벗어날 때(로그아웃/화면전환)만 GPS 송출을 중지합니다.
-                if store.currentScreen != .driver && broadcaster.isBroadcasting {
-                    broadcaster.stop()
+                // 가드 모드 화면을 실제로 벗어날 때(로그아웃/화면전환)만 GPS/배지 리스너를 중지합니다.
+                if store.currentScreen != .driver {
+                    if broadcaster.isBroadcasting {
+                        broadcaster.stop()
+                    }
+                    FirebaseSyncService.shared.detachGuardChatBadgeListeners()
                 }
             }
             .sheet(item: $chatOrder) { order in
                 OrderChatSheet(order: order, isDriver: true, senderName: guardName)
+                    .onAppear {
+                        markChatRead(orderId: order.id)
+                    }
+                    .onDisappear {
+                        markChatRead(orderId: order.id)
+                    }
             }
             .sheet(item: $quickNotifyOrder) { order in
                 GuardQuickNotificationSheet(
@@ -351,6 +549,26 @@ struct GuardModeView: View {
                     store.showToast("🔔 [\(order.petName)] 보호자에게 퀵 알림이 전송되었습니다!")
                 }
             }
+            .sheet(item: $pickupHandoffOrder) { order in
+                GuardPickupHandoffSheet(order: order) { checklist, note, photoUri in
+                    store.savePickupHandoffAsGuard(
+                        order: order,
+                        guardName: guardName,
+                        vehicleInfo: carPlate,
+                        checklist: checklist,
+                        note: note,
+                        pickupPhotoUri: photoUri
+                    )
+                    broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                }
+            }
+            .sheet(item: $proxyCertOrder) { order in
+                GuardProxyCertificateSheet(
+                    order: order,
+                    guardName: guardName,
+                    carPlate: carPlate
+                )
+            }
             .sheet(item: $reportOrder) { order in
                 GuardMedicalReportSheet(order: order) { docNote, rx, bodycamUrl, receiptPhotos, rxPhotos in
                     store.updateOrderReportAsGuard(
@@ -361,7 +579,64 @@ struct GuardModeView: View {
                         receiptImageUris: receiptPhotos,
                         prescriptionImageUris: rxPhotos
                     )
+                    if extractCurrentStepNumber(order) < 4 {
+                        store.updateOrderAsGuard(
+                            order: order,
+                            newStatus: "4. 진료 완료 (리포트/영수증 전송 완료)",
+                            dispatchStatus: "배차 수락",
+                            guardName: guardName,
+                            vehicleInfo: carPlate,
+                            isCompleted: false
+                        )
+                    }
                     store.showToast("🩺 [\(order.petName)] 진료 리포트 및 사진(\((receiptPhotos.count + rxPhotos.count))장)이 보호자 앱에 저장되었습니다!")
+                }
+            }
+            .sheet(item: $completeOrderTarget) { target in
+                GuardStep6CompleteSheet(order: target) { returnPhotoUri in
+                    let hadActiveBodycam = !target.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    store.updateOrderAsGuard(
+                        order: target,
+                        newStatus: "6. 동행 완료 (안전 귀가 완료 ✅)",
+                        dispatchStatus: "COMPLETED",
+                        guardName: guardName,
+                        vehicleInfo: carPlate,
+                        isCompleted: true,
+                        returnPhotoUri: returnPhotoUri.isEmpty ? nil : returnPhotoUri,
+                        clearBodycamLive: true
+                    )
+                    if hadActiveBodycam {
+                        FirebaseSyncService.shared.syncBodycamLiveStatus(
+                            orderIds: [target.id],
+                            watchUrl: "",
+                            isLive: false,
+                            slot: selectedSlot,
+                            guardName: guardName,
+                            carPlate: carPlate,
+                            lat: broadcaster.lastLat,
+                            lng: broadcaster.lastLng
+                        )
+                    }
+                    unlockedDoorlockMap.removeValue(forKey: target.id)
+                    doorlockUnlockDeadlineMap.removeValue(forKey: target.id)
+                    broadcaster.updateActiveTokens(myActiveTrackingTokens)
+                    store.showToast(
+                        hadActiveBodycam
+                            ? "✅ [\(target.petName)] 동행 완료 & 바디캠 라이브 상태 자동 종료!"
+                            : "✅ [\(target.petName)] 안전 귀가 동행 완료 처리되었습니다!"
+                    )
+                }
+            }
+            .sheet(isPresented: $showVehicleChecklistSheet) {
+                GuardDailyVehicleChecklistSheet(
+                    guardName: guardName,
+                    carPlate: carPlate,
+                    initialChecked: dailyVehicleCheckedItems
+                ) { nextSet in
+                    saveTodayVehicleChecklist(nextSet)
+                    if nextSet.count >= 4 {
+                        store.showToast("✅ 오늘 출차 전 차량 안전·위생 점검(4/4)을 완료했습니다!")
+                    }
                 }
             }
             .sheet(item: $rejectOrderTarget) { order in
@@ -407,8 +682,14 @@ struct GuardModeView: View {
                     order: target,
                     initialAmountText: extraFeeAmountText,
                     initialReasonText: extraFeeReasonText,
+                    overtimeMinutes: extraFeeOvertimeMinutes,
                     onSubmit: { amount, reason in
-                        store.requestExtraFeeAsGuard(order: target, amount: amount, reason: reason)
+                        store.requestExtraFeeAsGuard(
+                            order: target,
+                            amount: amount,
+                            reason: reason,
+                            extraWaitingMinutes: extraFeeOvertimeMinutes > 0 ? extraFeeOvertimeMinutes : nil
+                        )
                         extraFeeOrderTarget = nil
                     },
                     onInvalidAmount: {
@@ -451,35 +732,11 @@ struct GuardModeView: View {
             } message: {
                 Text("대표자 관제실(Admin)과 gate96으로 현재 위치와 함께 SOS 긴급 경보를 발신합니다.")
             }
-            .alert("동행 완료 처리 확인", isPresented: Binding(
-                get: { completeOrderTarget != nil },
-                set: { if !$0 { completeOrderTarget = nil } }
-            )) {
-                Button("취소", role: .cancel) { completeOrderTarget = nil }
-                Button("동행 완료 확정", role: .none) {
-                    if let target = completeOrderTarget {
-                        store.updateOrderAsGuard(
-                            order: target,
-                            newStatus: "안전 귀가 완료 ✅",
-                            dispatchStatus: "COMPLETED",
-                            guardName: guardName,
-                            vehicleInfo: carPlate,
-                            isCompleted: true
-                        )
-                        broadcaster.updateActiveTokens(myActiveTrackingTokens)
-                        store.showToast("[\(target.petName)] → 안전 귀가 완료 ✅")
-                    }
-                    completeOrderTarget = nil
-                }
-            } message: {
-                if let target = completeOrderTarget {
-                    Text("[\(target.petName) · \(target.hospitalName)] 동행을 완료 처리하시겠습니까? 완료 후 진행 목록에서 종료 이력으로 이동합니다.")
-                }
-            }
             .alert("가드 모드 로그아웃", isPresented: $showLogoutConfirm) {
                 Button("취소", role: .cancel) {}
                 Button("로그아웃", role: .destructive) {
                     broadcaster.stop()
+                    FirebaseSyncService.shared.detachGuardChatBadgeListeners()
                     store.logout()
                 }
             } message: {
@@ -491,6 +748,7 @@ struct GuardModeView: View {
     private func handleGuardModeAppear() {
         guard !didInitializeGuardMode else { return }
         didInitializeGuardMode = true
+        loadTodayVehicleChecklist()
         isOnDuty = store.guardIsOnDuty
         if let g = store.loggedGuardProfile {
             guardName = g.name
@@ -506,7 +764,9 @@ struct GuardModeView: View {
             if seenOrderIds == nil {
                 seenOrderIds = Set(store.orders.map { $0.id })
             }
+            syncChatBadgesForActiveOrders()
         }
+        syncChatBadgesForActiveOrders()
         mapCenterLat = broadcaster.lastLat
         mapCenterLng = broadcaster.lastLng
         if isOnDuty && !broadcaster.isBroadcasting {
@@ -541,6 +801,7 @@ struct GuardModeView: View {
         }
         seenOrderIds = currentIds
         broadcaster.updateActiveTokens(myActiveTrackingTokens)
+        syncChatBadgesForActiveOrders()
     }
 
     private func newlyArrivedBannerView(_ fresh: BookingItem) -> some View {
@@ -562,20 +823,9 @@ struct GuardModeView: View {
             HStack(spacing: 8) {
                 Button {
                     selectedGuardTab = 0
-                    orderFilter = 2
-                    store.updateOrderAsGuard(
-                        order: fresh,
-                        newStatus: "배차 확정 (\(guardName) 수락)",
-                        dispatchStatus: "ACCEPTED",
-                        guardName: guardName,
-                        vehicleInfo: carPlate,
-                        isCompleted: false
-                    )
-                    broadcaster.updateActiveTokens(myActiveTrackingTokens)
-                    withAnimation { newlyArrivedOrderBanner = nil }
-                    store.showToast("✅ [\(fresh.petName)] 배차를 수락했습니다!")
+                    acceptOrderAtomically(fresh)
                 } label: {
-                    Text("✅ 즉시 배차 수락")
+                    Text(acceptingOrderId == fresh.id ? "⏳ 수락 처리 중..." : "✅ 즉시 배차 수락")
                         .font(.caption.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
@@ -583,6 +833,7 @@ struct GuardModeView: View {
                         .foregroundColor(.white)
                         .cornerRadius(8)
                 }
+                .disabled(acceptingOrderId != nil)
                 Button {
                     selectedGuardTab = 0
                     orderFilter = 1
@@ -816,6 +1067,35 @@ struct GuardModeView: View {
                         .cornerRadius(16)
                 }
             }
+
+            // 🧼 출차 전 일일 차량 안전·위생 4항목 점검 배지 (Android 1:1)
+            Button {
+                showVehicleChecklistSheet = true
+            } label: {
+                HStack(spacing: 8) {
+                    Text(isTodayVehicleCheckDone ? "✅" : "🧼")
+                    Text(
+                        isTodayVehicleCheckDone
+                            ? "오늘 출차 전 차량 안전·위생 점검 완료 (4/4)"
+                            : "출차 전 차량 안전·위생 점검 필요 (\(dailyVehicleCheckedItems.count)/4)"
+                    )
+                    .font(.caption.bold())
+                    .foregroundColor(isTodayVehicleCheckDone ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmberDark)
+                    Spacer()
+                    Text(isTodayVehicleCheckDone ? "확인" : "점검하기 ➔")
+                        .font(.caption2.bold())
+                        .foregroundColor(isTodayVehicleCheckDone ? BaldongTheme.accentGreen : BaldongTheme.accentAmber)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(isTodayVehicleCheckDone ? BaldongTheme.softGreenBg : BaldongTheme.softAmberBg)
+                .cornerRadius(10)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10)
+                        .stroke(isTodayVehicleCheckDone ? BaldongTheme.softGreenBorder : BaldongTheme.softAmberBorder, lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
 
             // 📍 권역별 스마트 배차 수신 권역 설정 바
             VStack(alignment: .leading, spacing: 6) {
@@ -1173,7 +1453,15 @@ struct GuardModeView: View {
     }
 
     private func guardOrderCard(_ order: BookingItem) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let currentStep = extractCurrentStepNumber(order)
+        let isMine = isAssignedToMe(order)
+        let isWaiting = isWaitingOrder(order)
+        let lockedByOther = isAssignedToOtherGuard(order)
+        let unreadCount = unreadGuardianChatCount(for: order.id)
+        let isToolsExpanded = expandedToolOrderIds.contains(order.id)
+        let hasLiveBodycam = !order.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(order.status)
                     .font(.caption.bold())
@@ -1211,7 +1499,55 @@ struct GuardModeView: View {
                     .cornerRadius(8)
             }
 
-            // 보호자 통화 / 안심톡 / 퀵알림 / 진료리포트
+            // ⏱️ 3단계 병원 대기 30분 실시간 타이머 + 5분/초과 경보 + +30분 연장 + 초과 자동 추가금 청구 (Android 1:1)
+            if isMine && currentStep == 3 && order.hospitalArrivedAt > 0 {
+                hospitalWaitingTimerBanner(order)
+            }
+
+            // 🔒 타 가드 배정 안내 OR 신규 대기 오더 원터치 Transaction 배차 수락/거절
+            if lockedByOther {
+                Text("🔒 \(order.assignedGuardName)님이 배차 진행 중인 오더입니다.")
+                    .font(.caption2.bold())
+                    .foregroundColor(BaldongTheme.accentAmberDark)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(BaldongTheme.softAmberBg)
+                    .cornerRadius(8)
+            } else if isWaiting {
+                HStack(spacing: 8) {
+                    Button {
+                        acceptOrderAtomically(order)
+                    } label: {
+                        Text(acceptingOrderId == order.id ? "⏳ 배차 수락 중..." : "✅ 배차 수락하기")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(BaldongTheme.accentTeal)
+                            .foregroundColor(.white)
+                            .cornerRadius(11)
+                    }
+                    .disabled(acceptingOrderId != nil)
+
+                    Button {
+                        rejectOrderTarget = order
+                    } label: {
+                        Text("❌ 거절")
+                            .font(.caption.bold())
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(BaldongTheme.softRedBg)
+                            .foregroundColor(BaldongTheme.accentRed)
+                            .cornerRadius(11)
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                    }
+                }
+            } else if isMine {
+                // 🎯 원핸드 집중 액션 바 (현재 단계 길안내/리포트 + 바디캠 토글 + 대형 ▶ 다음 단계 버튼)
+                guardOneHandFocusBar(order: order, currentStep: currentStep, hasLiveBodycam: hasLiveBodycam)
+            }
+
+            // 📞 핵심 소통 3버튼 (통화 · 보호자 톡[실시간 미확인 배지] · 퀵알림)
             HStack(spacing: 6) {
                 Button {
                     PhoneDialHelper.dial(order.ownerPhone)
@@ -1219,22 +1555,34 @@ struct GuardModeView: View {
                     Text("📞 통화")
                         .font(.caption.bold())
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                         .background(BaldongTheme.accentGreen)
                         .foregroundColor(.white)
-                        .cornerRadius(9)
+                        .cornerRadius(10)
                 }
 
                 Button {
+                    markChatRead(orderId: order.id)
                     chatOrder = order
                 } label: {
-                    Text("💬 톡")
-                        .font(.caption.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(BaldongTheme.accentSky)
-                        .foregroundColor(.white)
-                        .cornerRadius(9)
+                    HStack(spacing: 4) {
+                        Text("💬 보호자 톡")
+                        if unreadCount > 0 {
+                            Text("\(unreadCount)")
+                                .font(.system(size: 10, weight: .heavy))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(BaldongTheme.accentRed)
+                                .foregroundColor(.white)
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .font(.caption.bold())
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(BaldongTheme.accentSky)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
                 }
 
                 Button {
@@ -1243,94 +1591,44 @@ struct GuardModeView: View {
                     Text("🔔 퀵알림")
                         .font(.caption.bold())
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
+                        .padding(.vertical, 10)
                         .background(BaldongTheme.accentAmber)
                         .foregroundColor(.white)
-                        .cornerRadius(9)
-                }
-
-                Button {
-                    reportOrder = order
-                } label: {
-                    Text("🩺 리포트")
-                        .font(.caption.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(Color(hex: 0x4F46E5))
-                        .foregroundColor(.white)
-                        .cornerRadius(9)
+                        .cornerRadius(10)
                 }
             }
 
-            if isAssignedToMe(order) {
-                let hasDoorlockContext = order.doorlockLiabilityAgreed ||
-                    order.symptomNote.contains("도어락") ||
-                    order.symptomNote.contains("암호") ||
-                    order.symptomNote.contains("비번")
-                HStack(spacing: 6) {
-                    Button {
-                        extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "7000"
-                        extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
-                        extraFeeOrderTarget = order
-                    } label: {
-                        Text("💳 추가 요금 청구")
+            // 🔑 도어락 복호화 결과 (60초 자동 재잠금 카운트다운 + 즉시 잠금 버튼)
+            if let decrypted = unlockedDoorlockMap[order.id], !decrypted.isEmpty {
+                let remainSec = max(0, Int(((doorlockUnlockDeadlineMap[order.id] ?? liveNowMillis) - liveNowMillis) / 1000))
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("🔑 출입 비밀번호: \(decrypted)")
                             .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(BaldongTheme.softAmberBg)
                             .foregroundColor(BaldongTheme.accentAmberDark)
-                            .cornerRadius(9)
-                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                        Text("⏱️ 보안을 위해 \(remainSec)초 후 자동 재잠금됩니다.")
+                            .font(.caption2)
+                            .foregroundColor(BaldongTheme.textSecondary)
                     }
-
-                    if hasDoorlockContext {
-                        Button {
-                            loadingDoorlockOrderId = order.id
-                            FirebaseSyncService.shared.decryptOrderDoorlock(orderId: order.id) { ok, plaintext in
-                                loadingDoorlockOrderId = nil
-                                if ok && !plaintext.isEmpty {
-                                    unlockedDoorlockMap[order.id] = plaintext
-                                    store.showToast("🔓 서버 도어락 복호화가 완료되었습니다. (열람 감사 로그 기록)")
-                                } else if ok {
-                                    unlockedDoorlockMap[order.id] = "보호자 직접 인계 또는 메모 참조"
-                                    store.showToast("ℹ️ 별도 암호화 도어락이 등록되지 않은 오더입니다.")
-                                } else if !order.doorlockPurged,
-                                          !order.encryptedDoorlock.isEmpty {
-                                    let localPlain = DoorlockSecurityHelper.decrypt(order.encryptedDoorlock)
-                                    if !localPlain.isEmpty {
-                                        unlockedDoorlockMap[order.id] = localPlain
-                                        store.showToast("🔓 로컬 안전 복호화로 도어락 정보를 확인했습니다.")
-                                    } else {
-                                        store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
-                                    }
-                                } else {
-                                    store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
-                                }
-                            }
-                        } label: {
-                            Text(loadingDoorlockOrderId == order.id ? "⏳ 복호화 중..." : "🔓 도어락 열람")
-                                .font(.caption.bold())
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 8)
-                                .background(BaldongTheme.softSkyBg)
-                                .foregroundColor(BaldongTheme.accentSkyDark)
-                                .cornerRadius(9)
-                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
-                        }
-                        .disabled(loadingDoorlockOrderId == order.id)
+                    Spacer()
+                    Button {
+                        unlockedDoorlockMap.removeValue(forKey: order.id)
+                        doorlockUnlockDeadlineMap.removeValue(forKey: order.id)
+                        store.showToast("🔒 도어락 출입 정보를 즉시 잠갔습니다.")
+                    } label: {
+                        Text("🔒 잠금")
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 6)
+                            .background(BaldongTheme.accentSlate)
+                            .foregroundColor(.white)
+                            .cornerRadius(7)
                     }
                 }
-
-                if let decrypted = unlockedDoorlockMap[order.id], !decrypted.isEmpty {
-                    Text("🔑 복호화된 세대 출입 정보: \(decrypted)")
-                        .font(.caption.bold())
-                        .foregroundColor(BaldongTheme.accentAmberDark)
-                        .padding(8)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(BaldongTheme.softAmberBg)
-                        .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
-                }
+                .padding(9)
+                .background(BaldongTheme.softAmberBg)
+                .cornerRadius(9)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
             }
 
             if order.extraFeeAmount > 0 {
@@ -1343,7 +1641,262 @@ struct GuardModeView: View {
                 .foregroundColor(order.extraFeePaid ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmber)
             }
 
-            // 픽업지 / 병원 길안내 (카카오맵 → 티맵 → 네이버지도 → 애플지도 자동 연동) + 배차 거절
+            // 🔧 현장 보조 도구 접이식 서랍 (도어락 / 탑승사진 / 위임장 / 길안내 / 추가금 / 리포트 / 단계 직접 전환)
+            if isMine {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        if isToolsExpanded {
+                            expandedToolOrderIds.remove(order.id)
+                        } else {
+                            expandedToolOrderIds.insert(order.id)
+                        }
+                    }
+                } label: {
+                    HStack {
+                        Text("🔧 현장 보조 도구 (도어락·사진·위임장·길안내·단계)")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.textSecondary)
+                        Spacer()
+                        Text(isToolsExpanded ? "접기 ▲" : "열기 ▼")
+                            .font(.caption2.bold())
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background(BaldongTheme.softSlateBg)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+
+                if isToolsExpanded {
+                    guardSecondaryToolsDrawer(order: order, currentStep: currentStep)
+                }
+            }
+        }
+        .baldongCard(borderColor: isMine ? BaldongTheme.accentSky : BaldongTheme.warmBrown)
+    }
+
+    // MARK: - 3단계 병원 대기 실시간 타이머 배너
+    private func hospitalWaitingTimerBanner(_ order: BookingItem) -> some View {
+        let totalLimitMin = 30 + max(0, order.waitingPackageHours) * 60 + max(0, order.extraWaitingMinutes)
+        let totalLimitSec = totalLimitMin * 60
+        let elapsedSec = Int(max(0, liveNowMillis - order.hospitalArrivedAt) / 1000)
+        let remainSec = totalLimitSec - elapsedSec
+        let isOvertime = remainSec <= 0
+        let isWarning5Min = !isOvertime && remainSec <= 300
+        let absSec = abs(remainSec)
+        let mm = absSec / 60
+        let ss = absSec % 60
+        let timeStr = String(format: "%02d:%02d", mm, ss)
+        let overtimeMinutes = isOvertime ? max(1, (absSec + 59) / 60) : 0
+        let autoOvertimeBlocks = isOvertime ? max(1, Int(ceil(Double(overtimeMinutes) / 30.0))) : 1
+        let autoOvertimeWon = autoOvertimeBlocks * 7_000
+
+        let bgColor: Color = isOvertime ? BaldongTheme.softRedBg : (isWarning5Min ? BaldongTheme.softAmberBg : BaldongTheme.softGreenBg)
+        let borderColor: Color = isOvertime ? BaldongTheme.accentRed : (isWarning5Min ? BaldongTheme.accentAmber : BaldongTheme.softGreenBorder)
+        let accentText: Color = isOvertime ? BaldongTheme.accentRedDark : (isWarning5Min ? BaldongTheme.accentAmberDark : BaldongTheme.accentGreenDark)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(isOvertime ? "🚨 병원 대기 초과" : (isWarning5Min ? "⏰ 대기 종료 5분 전" : "⏱️ 병원 기본 대기 타이머"))
+                    .font(.caption.bold())
+                    .foregroundColor(accentText)
+                Spacer()
+                Text(isOvertime ? "+\(timeStr) 초과" : "\(timeStr) 남음")
+                    .font(.system(size: 15, weight: .heavy, design: .monospaced))
+                    .foregroundColor(accentText)
+            }
+            Text("기본 30분\(order.waitingPackageHours > 0 ? " + 패키지 \(order.waitingPackageHours)시간" : "")\(order.extraWaitingMinutes > 0 ? " + 연장 \(order.extraWaitingMinutes)분" : "") (총 \(totalLimitMin)분 기준)")
+                .font(.caption2)
+                .foregroundColor(BaldongTheme.textSecondary)
+
+            HStack(spacing: 6) {
+                Button {
+                    store.extendOrderHospitalWaitingAsGuard(order: order, additionalMinutes: 30)
+                    warnedOvertimeOrderIds.remove(order.id)
+                    warned5MinOrderIds.remove(order.id)
+                } label: {
+                    Text("⏱️ +30분 연장")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color.white)
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                }
+
+                Button {
+                    extraFeeOvertimeMinutes = overtimeMinutes
+                    extraFeeAmountText = String(isOvertime ? autoOvertimeWon : 7000)
+                    extraFeeReasonText = isOvertime
+                        ? "병원 대기 초과 (+\(overtimeMinutes)분 · 30분당 7,000원)"
+                        : "병원 대기 30분 초과 (+30분 연장)"
+                    extraFeeOrderTarget = order
+                } label: {
+                    Text(isOvertime ? "💳 +\(BaldongTheme.formatWon(autoOvertimeWon)) 청구" : "💳 초과금 청구")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(isOvertime ? BaldongTheme.accentRed : BaldongTheme.accentAmber)
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                }
+            }
+        }
+        .padding(10)
+        .background(bgColor)
+        .cornerRadius(10)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(borderColor, lineWidth: 1.2))
+    }
+
+    // MARK: - 원핸드 집중 액션 바
+    private func guardOneHandFocusBar(order: BookingItem, currentStep: Int, hasLiveBodycam: Bool) -> some View {
+        let nextStepNum = min(6, max(1, currentStep + 1))
+        let nextStep = progressionSteps.first(where: { $0.stepNum == nextStepNum }) ?? progressionSteps[0]
+
+        let stageShortcutTitle: String = {
+            switch currentStep {
+            case 0, 1: return "🧭 픽업지"
+            case 2: return "🏥 병원길"
+            case 3, 4: return "🩺 리포트"
+            default: return "🧭 귀가길"
+            }
+        }()
+
+        return VStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Button {
+                    switch currentStep {
+                    case 0, 1, 5:
+                        openNavigationToAddress(order.pickupAddress)
+                    case 2:
+                        openNavigationToHospital(order.hospitalName)
+                    default:
+                        reportOrder = order
+                    }
+                } label: {
+                    Text(stageShortcutTitle)
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(BaldongTheme.softSkyBg)
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                }
+
+                Button {
+                    showBodycamBroadcaster = true
+                } label: {
+                    Text(hasLiveBodycam ? "🔴 바디캠 LIVE" : "📹 바디캠")
+                        .font(.caption.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(hasLiveBodycam ? Color(hex: 0xDC2626) : BaldongTheme.softRedBg)
+                        .foregroundColor(hasLiveBodycam ? .white : BaldongTheme.accentRedDark)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                }
+            }
+
+            Button {
+                triggerWorkflowStep(order: order, stepNum: nextStepNum)
+            } label: {
+                Text(nextStep.done ? "✅ \(nextStep.shortLabel) 확정하기" : "▶ 다음 단계: \(nextStep.shortLabel)")
+                    .font(.system(size: 14.5, weight: .heavy))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 13)
+                    .background(nextStep.done ? BaldongTheme.accentTeal : Color(hex: 0x0284C7))
+                    .foregroundColor(.white)
+                    .cornerRadius(11)
+            }
+        }
+    }
+
+    // MARK: - 접이식 현장 보조 도구 서랍
+    private func guardSecondaryToolsDrawer(order: BookingItem, currentStep: Int) -> some View {
+        let hasDoorlockContext = order.doorlockLiabilityAgreed ||
+            !order.encryptedDoorlock.isEmpty ||
+            order.symptomNote.contains("도어락") ||
+            order.symptomNote.contains("암호") ||
+            order.symptomNote.contains("비번")
+
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button {
+                    pickupHandoffOrder = order
+                } label: {
+                    Text(order.pickupPhotoUri.isEmpty ? "📸 탑승 사진" : "📸 탑승 ✓")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(BaldongTheme.softGreenBg)
+                        .foregroundColor(BaldongTheme.accentGreenDark)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+
+                Button {
+                    proxyCertOrder = order
+                } label: {
+                    Text(order.proxyConsentAgreed ? "📋 위임장 ✓" : "📋 병원 위임장")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color(hex: 0xEEF2FF))
+                        .foregroundColor(Color(hex: 0x4338CA))
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xC7D2FE), lineWidth: 1))
+                }
+
+                Button {
+                    reportOrder = order
+                } label: {
+                    Text("🩺 리포트")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(Color(hex: 0x4F46E5))
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                }
+            }
+
+            HStack(spacing: 6) {
+                Button {
+                    extraFeeOvertimeMinutes = 0
+                    extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "7000"
+                    extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
+                    extraFeeOrderTarget = order
+                } label: {
+                    Text("💳 추가 요금")
+                        .font(.caption2.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(BaldongTheme.softAmberBg)
+                        .foregroundColor(BaldongTheme.accentAmberDark)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                }
+
+                if hasDoorlockContext {
+                    Button {
+                        unlockDoorlockWith60sAutoRelock(for: order)
+                    } label: {
+                        Text(loadingDoorlockOrderId == order.id ? "⏳ 복호화..." : "🔓 도어락 (60초)")
+                            .font(.caption2.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(BaldongTheme.softSkyBg)
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                            .cornerRadius(8)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                    }
+                    .disabled(loadingDoorlockOrderId == order.id)
+                }
+            }
+
             HStack(spacing: 6) {
                 Button {
                     openNavigationToAddress(order.pickupAddress)
@@ -1352,7 +1905,7 @@ struct GuardModeView: View {
                         .font(.caption2.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(BaldongTheme.softSkyBg)
+                        .background(Color.white)
                         .foregroundColor(BaldongTheme.accentSkyDark)
                         .cornerRadius(8)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
@@ -1365,75 +1918,81 @@ struct GuardModeView: View {
                         .font(.caption2.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(BaldongTheme.softGreenBg)
+                        .background(Color.white)
                         .foregroundColor(BaldongTheme.accentGreenDark)
                         .cornerRadius(8)
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
                 }
-
-                if order.dispatchStatus.uppercased() != "ACCEPTED" {
-                    Button {
-                        rejectOrderTarget = order
-                    } label: {
-                        Text("❌ 거절")
-                            .font(.caption2.bold())
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(BaldongTheme.softRedBg)
-                            .foregroundColor(BaldongTheme.accentRed)
-                            .cornerRadius(8)
-                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
-                    }
-                }
             }
 
-            // 6단계 운행 상태 전환 버튼 그리드
-            let lockedByOther = isAssignedToOtherGuard(order)
-            if lockedByOther {
-                Text("🔒 \(order.assignedGuardName)님이 배차 진행 중인 오더입니다.")
-                    .font(.caption2.bold())
-                    .foregroundColor(BaldongTheme.accentAmberDark)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(BaldongTheme.softAmberBg)
-                    .cornerRadius(8)
-            }
+            Text("수동 단계 전환 (현재 \(currentStep)/6단계)")
+                .font(.caption2.bold())
+                .foregroundColor(BaldongTheme.textSecondary)
+                .padding(.top, 2)
+
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                ForEach(progressionSteps, id: \.label) { step in
+                ForEach(progressionSteps, id: \.stepNum) { step in
+                    let isDoneStep = step.stepNum <= currentStep
                     Button {
-                        if lockedByOther {
-                            store.showToast("⚠️ 이미 \(order.assignedGuardName)님이 배차한 오더입니다.")
-                            return
-                        }
-                        if step.done {
-                            completeOrderTarget = order
-                            return
-                        }
-                        store.updateOrderAsGuard(
-                            order: order,
-                            newStatus: step.status,
-                            dispatchStatus: step.dispatch,
-                            guardName: guardName,
-                            vehicleInfo: carPlate,
-                            isCompleted: false
-                        )
-                        broadcaster.updateActiveTokens(myActiveTrackingTokens)
-                        store.showToast("[\(order.petName)] → \(step.status)")
+                        triggerWorkflowStep(order: order, stepNum: step.stepNum)
                     } label: {
-                        Text(step.label)
-                            .font(.system(size: 11, weight: .bold))
+                        Text(step.shortLabel)
+                            .font(.system(size: 10.5, weight: .bold))
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(lockedByOther ? Color.gray.opacity(0.25) : (step.done ? BaldongTheme.accentTeal : BaldongTheme.softSlateBg))
-                            .foregroundColor(lockedByOther ? BaldongTheme.textSecondary : (step.done ? .white : BaldongTheme.textPrimary))
-                            .cornerRadius(8)
+                            .padding(.vertical, 7)
+                            .background(
+                                step.done
+                                    ? BaldongTheme.accentTeal
+                                    : (isDoneStep ? BaldongTheme.softSkyBg : Color.white)
+                            )
+                            .foregroundColor(
+                                step.done
+                                    ? .white
+                                    : (isDoneStep ? BaldongTheme.accentSkyDark : BaldongTheme.textPrimary)
+                            )
+                            .cornerRadius(7)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 7)
+                                    .stroke(isDoneStep ? BaldongTheme.accentSky : BaldongTheme.border, lineWidth: 1)
+                            )
                     }
-                    .disabled(lockedByOther)
                 }
             }
         }
-        .baldongCard()
+        .padding(10)
+        .background(BaldongTheme.softCardBg)
+        .cornerRadius(10)
+    }
+
+    private func unlockDoorlockWith60sAutoRelock(for order: BookingItem) {
+        loadingDoorlockOrderId = order.id
+        FirebaseSyncService.shared.decryptOrderDoorlock(orderId: order.id) { ok, plaintext in
+            loadingDoorlockOrderId = nil
+            let deadline = Int64(Date().timeIntervalSince1970 * 1000) + 60_000
+            if ok && !plaintext.isEmpty {
+                unlockedDoorlockMap[order.id] = plaintext
+                doorlockUnlockDeadlineMap[order.id] = deadline
+                liveNowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+                store.showToast("🔓 도어락 복호화 완료 (60초 뒤 자동 재잠금 · 감사 로그 기록)")
+            } else if ok {
+                unlockedDoorlockMap[order.id] = "보호자 직접 인계 또는 메모 참조"
+                doorlockUnlockDeadlineMap[order.id] = deadline
+                liveNowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+                store.showToast("ℹ️ 별도 암호화 도어락이 등록되지 않은 오더입니다.")
+            } else if !order.doorlockPurged && !order.encryptedDoorlock.isEmpty {
+                let localPlain = DoorlockSecurityHelper.decrypt(order.encryptedDoorlock)
+                if !localPlain.isEmpty {
+                    unlockedDoorlockMap[order.id] = localPlain
+                    doorlockUnlockDeadlineMap[order.id] = deadline
+                    liveNowMillis = Int64(Date().timeIntervalSince1970 * 1000)
+                    store.showToast("🔓 로컬 안전 복호화 완료 (60초 뒤 자동 재잠금)")
+                } else {
+                    store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
+                }
+            } else {
+                store.showToast("⚠️ 서버 도어락 복호화에 실패했습니다. 보호자 안심톡을 확인해 주세요.")
+            }
+        }
     }
 
     private func openNavigationToHospital(_ hospitalName: String) {
@@ -1953,6 +2512,7 @@ private struct GuardExtraFeeRequestSheet: View {
     let order: BookingItem
     let initialAmountText: String
     let initialReasonText: String
+    var overtimeMinutes: Int = 0
     let onSubmit: (_ amount: Int, _ reason: String) -> Void
     let onInvalidAmount: () -> Void
     @Environment(\.dismiss) private var dismiss
@@ -1975,6 +2535,21 @@ private struct GuardExtraFeeRequestSheet: View {
                 Text("청구 즉시 보호자 앱으로 결제 요청 푸시 알림과 결제 버튼이 전송됩니다.")
                     .font(.caption)
                     .foregroundColor(BaldongTheme.textSecondary)
+
+                if overtimeMinutes > 0 {
+                    let blocks = max(1, Int(ceil(Double(overtimeMinutes) / 30.0)))
+                    let suggested = blocks * 7_000
+                    HStack {
+                        Text("⏱️ 타이머 초과 +\(overtimeMinutes)분 자동 계산: \(BaldongTheme.formatWon(suggested))")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentRedDark)
+                        Spacer()
+                    }
+                    .padding(9)
+                    .background(BaldongTheme.softRedBg)
+                    .cornerRadius(9)
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                }
 
                 HStack(spacing: 8) {
                     ForEach(presets) { preset in
@@ -2050,6 +2625,437 @@ private struct GuardExtraFeeRequestSheet: View {
             .onAppear {
                 if amountText.isEmpty { amountText = initialAmountText }
                 if reasonText.isEmpty { reasonText = initialReasonText }
+            }
+        }
+    }
+}
+
+// MARK: - 🐾 2단계 픽업 안전 체크리스트 & 탑승 인증 사진 시트 (Android 1:1)
+private struct GuardPickupHandoffSheet: View {
+    let order: BookingItem
+    let onConfirm: (_ checklist: String, _ note: String, _ pickupPhotoUri: String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private let checkItems: [String] = [
+        "하네스·리드줄 / 이동장 이중 안전 고정 확인",
+        "차량 전용 카시트·안전벨트 체결 및 실내 온도 적정",
+        "아이 외관 컨디션 확인 (눈·코·보행 이상 없음)",
+        "보호자 전달 물품(진료수첩·약·간식) 수령 완료"
+    ]
+
+    @State private var checkedIndices: Set<Int> = [0, 1, 2, 3]
+    @State private var safetyNote: String = ""
+    @State private var pickupPhotoUri: String = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("🐾 [\(order.petName)] 픽업 안전 점검 후 탑승 인증 사진을 등록하면 보호자에게 즉시 안심 알림이 발송됩니다.")
+                        .font(.caption)
+                        .foregroundColor(BaldongTheme.textSecondary)
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("✅ 픽업 필수 안전 체크리스트")
+                            .font(.subheadline.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+
+                        ForEach(Array(checkItems.enumerated()), id: \.offset) { idx, title in
+                            let isChecked = checkedIndices.contains(idx)
+                            Button {
+                                if isChecked {
+                                    checkedIndices.remove(idx)
+                                } else {
+                                    checkedIndices.insert(idx)
+                                }
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: isChecked ? "checkmark.square.fill" : "square")
+                                        .foregroundColor(isChecked ? BaldongTheme.accentGreen : BaldongTheme.border)
+                                    Text(title)
+                                        .font(.caption)
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                        .multilineTextAlignment(.leading)
+                                    Spacer()
+                                }
+                                .padding(10)
+                                .background(isChecked ? BaldongTheme.softGreenBg : Color.white)
+                                .cornerRadius(9)
+                                .overlay(RoundedRectangle(cornerRadius: 9).stroke(isChecked ? BaldongTheme.softGreenBorder : BaldongTheme.border, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("📸 아이 탑승 인증 사진 (보호자 리포트 전송)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                            BaldongPhotoPickerButton(
+                                title: pickupPhotoUri.isEmpty ? "탑승 사진 촬영/선택" : "사진 변경",
+                                maxDimension: 720,
+                                maxCharLength: 48_000,
+                                showCameraButton: true,
+                                tintColor: BaldongTheme.accentGreen
+                            ) { uri in
+                                pickupPhotoUri = uri
+                            }
+                        }
+
+                        if !pickupPhotoUri.isEmpty {
+                            ZStack(alignment: .topTrailing) {
+                                BaldongCloudImageView(uri: pickupPhotoUri, contentMode: .fill, cornerRadius: 10)
+                                    .frame(height: 150)
+                                    .frame(maxWidth: .infinity)
+                                Button {
+                                    pickupPhotoUri = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(BaldongTheme.accentRed)
+                                        .background(Circle().fill(Color.white))
+                                }
+                                .padding(6)
+                            }
+                        }
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softGreenBorder)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("📝 현장 특이사항 메모 (선택)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        TextField("예: 컨디션 양호, 이동장에 편안히 탑승 완료", text: $safetyNote)
+                            .font(.caption)
+                            .padding(10)
+                            .background(Color.white)
+                            .cornerRadius(9)
+                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.border, lineWidth: 1))
+                    }
+
+                    Button {
+                        let summary = checkItems.enumerated()
+                            .filter { checkedIndices.contains($0.offset) }
+                            .map { "✓ \($0.element)" }
+                            .joined(separator: " | ")
+                        onConfirm(
+                            summary,
+                            safetyNote.trimmingCharacters(in: .whitespacesAndNewlines),
+                            pickupPhotoUri
+                        )
+                        dismiss()
+                    } label: {
+                        Text("🐾 2단계 픽업 완료 · 병원 출발하기")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(checkedIndices.isEmpty ? Color.gray : BaldongTheme.accentGreen)
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                    .disabled(checkedIndices.isEmpty)
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("🐾 2단계 픽업 안전 점검")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+            .onAppear {
+                if !order.pickupSafetyNote.isEmpty { safetyNote = order.pickupSafetyNote }
+                if !order.pickupPhotoUri.isEmpty { pickupPhotoUri = order.pickupPhotoUri }
+            }
+        }
+    }
+}
+
+// MARK: - ✅ 6단계 동행 완료 + 귀가 안심 인증 사진 + 바디캠 자동 종료 확인 시트 (Android 1:1)
+private struct GuardStep6CompleteSheet: View {
+    let order: BookingItem
+    let onConfirmComplete: (_ returnPhotoUri: String) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var returnPhotoUri: String = ""
+
+    private var hasActiveBodycam: Bool {
+        !order.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("[\(order.petName) · \(order.hospitalName)] 안전 귀가 인계를 최종 확정합니다.")
+                        .font(.subheadline.bold())
+                        .foregroundColor(BaldongTheme.textPrimary)
+
+                    if hasActiveBodycam {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("📹 바디캠 라이브 송출 자동 종료 안내")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentRedDark)
+                            Text("현재 이 오더에 바디캠 시청 링크가 연결되어 있습니다. 동행 완료 확정 시 보호자/관제실 라이브 상태가 자동으로 종료(OFF)되며, 방송 화면이 켜져 있다면 함께 종료해 주세요.")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textPrimary)
+                        }
+                        .padding(10)
+                        .background(BaldongTheme.softRedBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softRedBorder, lineWidth: 1))
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("🏠 자택 귀가 안심 인증 사진 (권장)")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Spacer()
+                            BaldongPhotoPickerButton(
+                                title: returnPhotoUri.isEmpty ? "귀가 사진 촬영/선택" : "사진 변경",
+                                maxDimension: 720,
+                                maxCharLength: 48_000,
+                                showCameraButton: true,
+                                tintColor: BaldongTheme.accentTeal
+                            ) { uri in
+                                returnPhotoUri = uri
+                            }
+                        }
+                        if !returnPhotoUri.isEmpty {
+                            ZStack(alignment: .topTrailing) {
+                                BaldongCloudImageView(uri: returnPhotoUri, contentMode: .fill, cornerRadius: 10)
+                                    .frame(height: 150)
+                                    .frame(maxWidth: .infinity)
+                                Button {
+                                    returnPhotoUri = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundColor(BaldongTheme.accentRed)
+                                        .background(Circle().fill(Color.white))
+                                }
+                                .padding(6)
+                            }
+                        } else {
+                            Text("비대면 귀가 또는 보호자 인계 직후 사진을 남기면 보호자 [영수증·리포트]에 자동 보관됩니다.")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                        }
+                    }
+                    .baldongCard(borderColor: BaldongTheme.softGreenBorder)
+
+                    Text("🔐 완료 즉시 등록된 세대 도어락 암호는 서버에서 영구 파기됩니다.")
+                        .font(.caption2.bold())
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+
+                    Button {
+                        onConfirmComplete(returnPhotoUri)
+                        dismiss()
+                    } label: {
+                        Text("✅ 6단계 안전 귀가 동행 완료 확정")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(BaldongTheme.accentTeal)
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("✅ 동행 완료 최종 확인")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("취소") { dismiss() }
+                }
+            }
+            .onAppear {
+                if !order.returnPhotoUri.isEmpty { returnPhotoUri = order.returnPhotoUri }
+            }
+        }
+    }
+}
+
+// MARK: - 📋 동물병원 접수 제시용 공식 대리진료 위임장 모달 (Android 1:1)
+private struct GuardProxyCertificateSheet: View {
+    let order: BookingItem
+    let guardName: String
+    let carPlate: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("📋 발자국동행 공식 대리진료 위임장")
+                                .font(.headline)
+                                .foregroundColor(Color(hex: 0x1E1B4B))
+                            Spacer()
+                            Text(order.proxyConsentAgreed ? "동의 완료" : "현장 확인")
+                                .font(.caption2.bold())
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(order.proxyConsentAgreed ? BaldongTheme.softGreenBg : BaldongTheme.softAmberBg)
+                                .foregroundColor(order.proxyConsentAgreed ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmberDark)
+                                .cornerRadius(8)
+                        }
+                        Text("동물병원 원무과·수의사 접수 시 본 화면을 제시해 주세요.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textSecondary)
+
+                        Divider()
+
+                        certRow("주문번호", order.id)
+                        certRow("지정 병원", order.hospitalName)
+                        certRow("반려동물", "\(order.petName) (\(order.species))")
+                        certRow("위임인 (보호자)", "\(order.ownerName) · \(order.ownerPhone)")
+                        certRow("수임인 (전담 가드)", "\(guardName) · \(carPlate)")
+                        certRow(
+                            "사전 승인 진료비 한도",
+                            order.vetFeeApprovalLimit.isEmpty ? "보호자 유선/톡 확인 후 결제" : order.vetFeeApprovalLimit
+                        )
+                        certRow("예약 일시", order.time)
+                    }
+                    .baldongCard(borderColor: Color(hex: 0x4F46E5))
+
+                    if !order.vetQuestions.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("🩺 보호자 수의사 질문 메모")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.textPrimary)
+                            Text(order.vetQuestions)
+                                .font(.caption)
+                                .foregroundColor(BaldongTheme.textBody)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .baldongCard()
+                    }
+
+                    Text("위 보호자는 반려동물 [\(order.petName)]의 병원 내원 접수, 진료 동행, 수의사 소견 청취 및 처방약 수령 절차를 발자국동행 전담 가드 [\(guardName)]에게 적법하게 위임하였음을 증명합니다.")
+                        .font(.caption)
+                        .foregroundColor(BaldongTheme.textSecondary)
+                        .padding(12)
+                        .background(BaldongTheme.softCardBg)
+                        .cornerRadius(10)
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("📋 대리진료 위임장")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func certRow(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .top) {
+            Text(label)
+                .font(.caption)
+                .foregroundColor(BaldongTheme.textSecondary)
+                .frame(width: 115, alignment: .leading)
+            Text(value)
+                .font(.caption.bold())
+                .foregroundColor(BaldongTheme.textPrimary)
+            Spacer()
+        }
+    }
+}
+
+// MARK: - 🧼 일일 출차 전 차량 안전·위생 4항목 점검 시트 (Android 1:1)
+private struct GuardDailyVehicleChecklistSheet: View {
+    let guardName: String
+    let carPlate: String
+    let initialChecked: Set<Int>
+    let onSave: (Set<Int>) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private let items: [(title: String, detail: String)] = [
+        ("반려동물 전용 카시트·안전벨트 고정 점검", "급정거 시 흔들림 없이 2중 체결 상태 확인"),
+        ("차량 실내 탈취·소독 및 배변패드 교체", "이전 탑승 흔적 제거 및 위생 매트 세팅"),
+        ("응급처치 키트·예비 리드줄·이동장 구비", "돌발 상황 대비 예비 하네스·물티슈·식수 확인"),
+        ("바디캠 배터리·충전기 및 실시간 GPS 준비", "충전 80% 이상 및 위치 권한 활성화 확인")
+    ]
+
+    @State private var checked: Set<Int> = []
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("👨‍✈️ \(guardName) · \(carPlate)")
+                        .font(.subheadline.bold())
+                        .foregroundColor(BaldongTheme.textPrimary)
+                    Text("매일 첫 운행 전 아래 4가지 안전·위생 항목을 점검해 주세요.")
+                        .font(.caption)
+                        .foregroundColor(BaldongTheme.textSecondary)
+
+                    ForEach(Array(items.enumerated()), id: \.offset) { idx, item in
+                        let isSel = checked.contains(idx)
+                        Button {
+                            if isSel { checked.remove(idx) } else { checked.insert(idx) }
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: isSel ? "checkmark.circle.fill" : "circle")
+                                    .font(.title3)
+                                    .foregroundColor(isSel ? BaldongTheme.accentGreen : BaldongTheme.border)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.subheadline.bold())
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    Text(item.detail)
+                                        .font(.caption)
+                                        .foregroundColor(BaldongTheme.textSecondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(12)
+                            .background(isSel ? BaldongTheme.softGreenBg : Color.white)
+                            .cornerRadius(11)
+                            .overlay(RoundedRectangle(cornerRadius: 11).stroke(isSel ? BaldongTheme.accentGreen : BaldongTheme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Button {
+                        checked = [0, 1, 2, 3]
+                        onSave(checked)
+                        dismiss()
+                    } label: {
+                        Text(checked.count >= 4 ? "✅ 출차 안전 점검 저장 (4/4)" : "✅ 전체 점검 완료하고 저장하기")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(BaldongTheme.accentGreen)
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                }
+                .padding(16)
+            }
+            .background(BaldongTheme.background.ignoresSafeArea())
+            .navigationTitle("🧼 출차 전 차량 안전 점검")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("닫기") {
+                        onSave(checked)
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear {
+                checked = initialChecked
             }
         }
     }

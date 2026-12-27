@@ -288,22 +288,30 @@ fun GuardianExtraFeePaymentBanner(
 @Composable
 fun GuardExtraFeeRequestDialog(
     order: BookingItem,
+    overtimeMinutes: Int = 0,
     onDismiss: () -> Unit,
     onSubmit: (amount: Int, reason: String) -> Unit
 ) {
-    val suggestedAmount = remember(order.extraWaitingMinutes, order.extraFeeAmount) {
+    val effectiveExtraMin = maxOf(order.extraWaitingMinutes, overtimeMinutes)
+    val suggestedAmount = remember(effectiveExtraMin, order.extraFeeAmount) {
         when {
             order.extraFeeAmount > 0 -> order.extraFeeAmount
-            order.extraWaitingMinutes > 0 -> ((order.extraWaitingMinutes + 29) / 30) * 7000
+            effectiveExtraMin > 0 -> ((effectiveExtraMin + 29) / 30) * 7000
             else -> 7000
         }
     }
-    var amountText by remember { mutableStateOf(suggestedAmount.toString()) }
-    var reasonText by remember {
+    var amountText by remember(order.id, suggestedAmount) { mutableStateOf(suggestedAmount.toString()) }
+    var reasonText by remember(order.id, effectiveExtraMin) {
         mutableStateOf(
             order.extraFeeReason.ifBlank {
-                if (order.extraWaitingMinutes > 0) "병원 대기 30분 초과 (+${order.extraWaitingMinutes}분 연장)"
-                else "병원 대기 30분 초과 (+30분 연장)"
+                if (overtimeMinutes > 0) {
+                    val blocksMin = ((overtimeMinutes + 29) / 30) * 30
+                    "병원 대기 ${overtimeMinutes}분 초과 (${blocksMin}분 구간 연장)"
+                } else if (order.extraWaitingMinutes > 0) {
+                    "병원 대기 30분 초과 (+${order.extraWaitingMinutes}분 연장)"
+                } else {
+                    "병원 대기 30분 초과 (+30분 연장)"
+                }
             }
         )
     }
