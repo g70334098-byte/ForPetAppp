@@ -2002,7 +2002,7 @@ struct GuardModeView: View {
                 "kakaomap://route?ep=\(h.lat),\(h.lng)&by=CAR",
                 "tmap://route?goalname=\(encName)&goalx=\(h.lng)&goaly=\(h.lat)",
                 "nmap://route/car?dlat=\(h.lat)&dlng=\(h.lng)&dname=\(encName)&appname=com.baldong.app",
-                "http://maps.apple.com/?daddr=\(h.lat),\(h.lng)&dirflg=d"
+                "https://maps.apple.com/?daddr=\(h.lat),\(h.lng)&dirflg=d"
             ]
             for urlStr in candidates {
                 if let url = URL(string: urlStr), UIApplication.shared.canOpenURL(url) {
@@ -2010,7 +2010,7 @@ struct GuardModeView: View {
                     return
                 }
             }
-            if let fallback = URL(string: "http://maps.apple.com/?daddr=\(h.lat),\(h.lng)&dirflg=d") {
+            if let fallback = URL(string: "https://maps.apple.com/?daddr=\(h.lat),\(h.lng)&dirflg=d") {
                 UIApplication.shared.open(fallback)
             }
         } else {
@@ -2031,7 +2031,7 @@ struct GuardModeView: View {
             "kakaomap://search?q=\(enc)",
             "tmap://search?name=\(enc)",
             "nmap://search?query=\(enc)&appname=com.baldong.app",
-            "http://maps.apple.com/?daddr=\(enc)&dirflg=d"
+            "https://maps.apple.com/?daddr=\(enc)&dirflg=d"
         ]
         for urlStr in candidates {
             if let url = URL(string: urlStr), UIApplication.shared.canOpenURL(url) {
@@ -2039,7 +2039,7 @@ struct GuardModeView: View {
                 return
             }
         }
-        if let fallback = URL(string: "http://maps.apple.com/?daddr=\(enc)&dirflg=d") {
+        if let fallback = URL(string: "https://maps.apple.com/?daddr=\(enc)&dirflg=d") {
             UIApplication.shared.open(fallback)
         }
     }

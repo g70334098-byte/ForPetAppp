@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>발자국동행 PC 관리자 통합 관제 포털</title>
-    <!-- 고화질 지도 라이브러리 (네이버 지도 API v3 & Leaflet 100% 가동) -->
-    <script type="text/javascript" src="https://oapi.map.naver.com/openapi/v3/maps.js?ncpClientId=6hlk7imesr"></script>
+    <!-- 고화질 지도 라이브러리 (Leaflet 100% 가동) -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <!-- Firebase Cloud Firestore, Auth & Functions 실시간 연동 SDK -->
@@ -5090,7 +5089,7 @@
             document.getElementById('point-adjust-type').value = "REVIEW_3000";
             document.getElementById('point-adjust-amount').value = 3000;
             document.getElementById('point-adjust-reason').value = "📸 [관리자 검토 승인] 어플 내 생생후기(사진+글) 3,000P 지급";
-            document.getElementById('point-adjust-modal').style.display = 'flex';
+            openModal('point-adjust-modal');
         }
 
         function applyPointPresetReason(presetVal) {
@@ -5254,7 +5253,7 @@
                 </div>
             `;
 
-            modal.style.display = 'flex';
+            openModal('user-detail-modal');
         }
 
         function openBodycamModal(orderId, forceReload) {
@@ -5342,7 +5341,7 @@
                 if (typeof window.renderReportAttachedPhotos === 'function') {
                     window.renderReportAttachedPhotos(order);
                 }
-                document.getElementById('report-modal').style.display = 'flex';
+                openModal('report-modal');
             }
         }
 
@@ -5398,15 +5397,21 @@
         function openAddOrderModal() {
             document.getElementById('order-modal-title').innerText = "➕ 신규 오더 수동 등록";
             document.getElementById('edit-order-id').value = "";
+            document.getElementById('form-order-species').value = "🐶 강아지";
             document.getElementById('form-order-pet').value = "";
             document.getElementById('form-order-owner').value = "";
             document.getElementById('form-order-hospital').value = "명지24시온누리메디컬센터";
             document.getElementById('form-order-time').value = "오늘 오전 10:30";
+            const statusSel = document.getElementById('form-order-status');
+            if (statusSel) {
+                Array.from(statusSel.querySelectorAll('option[data-custom-status="1"]')).forEach(o => o.remove());
+                statusSel.selectedIndex = 0;
+            }
             document.getElementById('form-order-guard').value = "박찬헌 가드 (부산 38가 5394)";
             document.getElementById('form-order-price').value = "33,000원";
             document.getElementById('form-order-phone').value = "";
             document.getElementById('form-order-pickup').value = "";
-            document.getElementById('order-form-modal').style.display = 'flex';
+            openModal('order-form-modal');
         }
 
         function openEditOrderModal(index) {
@@ -5422,18 +5427,20 @@
             document.getElementById('form-order-time').value = order.time;
             const statusSel = document.getElementById('form-order-status');
             if (statusSel && order.status) {
+                Array.from(statusSel.querySelectorAll('option[data-custom-status="1"]')).forEach(o => o.remove());
                 const hasOpt = Array.from(statusSel.options).some(opt => opt.value === order.status);
                 if (!hasOpt) {
                     const customOpt = document.createElement('option');
                     customOpt.value = order.status;
                     customOpt.textContent = order.status;
+                    customOpt.setAttribute('data-custom-status', '1');
                     statusSel.appendChild(customOpt);
                 }
                 statusSel.value = order.status;
             }
             document.getElementById('form-order-guard').value = order.guard;
             document.getElementById('form-order-price').value = order.price;
-            document.getElementById('order-form-modal').style.display = 'flex';
+            openModal('order-form-modal');
         }
 
         function saveOrderForm() {
@@ -5531,13 +5538,13 @@
             document.getElementById('user-modal-title').innerText = "➕ 신규 회원 직접 등록 (기본 1,000P)";
             document.getElementById('edit-user-index').value = "";
             document.getElementById('form-user-name').value = "";
-            document.getElementById('form-user-provider').value = "🔴 Google 계정 (g70334098@gmail.com)";
+            document.getElementById('form-user-provider').value = "💛 카카오톡";
             document.getElementById('form-user-phone').value = "010-";
             document.getElementById('form-user-address').value = "";
             document.getElementById('form-user-detail-address').value = "";
             document.getElementById('form-user-pet').value = "";
             document.getElementById('form-user-points').value = "1000";
-            document.getElementById('user-form-modal').style.display = 'flex';
+            openModal('user-form-modal');
         }
 
         function openEditUserModal(index) {
@@ -5551,7 +5558,7 @@
             document.getElementById('form-user-detail-address').value = user.detailAddress || "";
             document.getElementById('form-user-pet').value = user.pet || "";
             document.getElementById('form-user-points').value = user.points;
-            document.getElementById('user-form-modal').style.display = 'flex';
+            openModal('user-form-modal');
         }
 
         function saveUserForm() {
@@ -5644,7 +5651,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=296"></script>
+    <script src="admin_ops_live.js?v=297"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>

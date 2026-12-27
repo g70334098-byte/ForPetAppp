@@ -190,7 +190,7 @@ service cloud.firestore {
         ])
         && validOptionalStr(request.resource.data, 'petName', 60)
         && validOptionalStr(request.resource.data, 'hospitalName', 120)
-        && validOptionalStr(request.resource.data, 'status', 80);
+        && validOptionalStr(request.resource.data, 'status', 120);
       allow update: if isSignedIn()
         && trackingToken.size() >= 12
         && request.resource.data.keys().hasOnly([
@@ -200,7 +200,7 @@ service cloud.firestore {
         ])
         && validOptionalStr(request.resource.data, 'petName', 60)
         && validOptionalStr(request.resource.data, 'hospitalName', 120)
-        && validOptionalStr(request.resource.data, 'status', 80)
+        && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40);
       allow delete: if isAdmin();
     }

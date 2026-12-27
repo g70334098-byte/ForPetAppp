@@ -516,7 +516,12 @@
             document.addEventListener('keydown', function (e) {
                 if (e.key !== 'Escape') return;
                 var lb = document.getElementById('admin-photo-lightbox');
-                if (lb && lb.classList.contains('open')) return;
+                if (lb && lb.classList.contains('open')) {
+                    if (typeof window.closeAdminPhotoLightbox === 'function') {
+                        window.closeAdminPhotoLightbox();
+                    }
+                    return;
+                }
                 var overlays = document.querySelectorAll('.modal-overlay.active');
                 if (overlays.length > 0) {
                     closeAnyActiveModal(overlays[overlays.length - 1]);
@@ -3015,19 +3020,7 @@
         if (box) box.scrollTop = 0;
     };
 
-    // ESC 키로 라이트박스 또는 검수 모달 닫기
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-            var lb = document.getElementById('admin-photo-lightbox');
-            if (lb && lb.classList.contains('open')) {
-                window.closeAdminPhotoLightbox();
-                return;
-            }
-            if (activeInspectOrderId) {
-                window.closeOrderInspectModal();
-            }
-        }
-    });
+    // (ESC 키 닫기는 fixAllModalOpeners 전역 핸들러에서 라이트박스 + 모든 활성 모달을 일괄 처리)
 
     function attachFirestoreOpsListeners() {
         if (listenersAttached) return;

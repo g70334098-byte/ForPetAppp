@@ -758,8 +758,14 @@ exports.cancelPgPayment = onCall({ region: REGION }, async (request) => {
 
   const secretKey = process.env.TOSS_SECRET_KEY || "";
   let pgCancelled = false;
+  const cancelKeyStr = String(paymentKey);
+  const isNonLiveCancelKey =
+    cancelKeyStr.startsWith("SANDBOX_") ||
+    cancelKeyStr.startsWith("SIM_") ||
+    cancelKeyStr.startsWith("MOCK_") ||
+    cancelKeyStr.startsWith("point_full_");
 
-  if (secretKey && !String(paymentKey).startsWith("SANDBOX_")) {
+  if (secretKey && !isNonLiveCancelKey) {
     const encodedAuth = Buffer.from(`${secretKey}:`).toString("base64");
     const payload = { cancelReason: String(cancelReason) };
     if (cancelAmount && Number(cancelAmount) > 0) payload.cancelAmount = Number(cancelAmount);
