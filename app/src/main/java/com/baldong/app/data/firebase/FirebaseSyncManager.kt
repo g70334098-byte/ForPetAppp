@@ -1144,6 +1144,47 @@ object FirebaseSyncManager {
         }
     }
 
+    /**
+     * 📹 오더 문서에 bodycamLiveUrl이 아직 복사되지 않았을 때 담당 가드 guard_live 문서에서 실시간 송출 URL 보조 조회
+     */
+    fun fetchGuardLiveBodycamUrl(
+        guardName: String,
+        onResult: (String) -> Unit
+    ) {
+        ensureFirebaseAuthSession {
+            try {
+                val primaryDocId = buildGuardLiveDocId(guardName).ifBlank { CAR_DOC_ID }
+                fun resolveFromDoc(docId: String, allowFallback: Boolean) {
+                    firestore.collection(GUARD_LIVE_COLLECTION)
+                        .document(docId)
+                        .get()
+                        .addOnSuccessListener { snap ->
+                            val isLive = snap.getBoolean("isBodycamLive") == true
+                            val url = snap.getString("bodycamLiveUrl")?.trim().orEmpty()
+                            if (isLive && url.isNotBlank()) {
+                                onResult(url)
+                            } else if (allowFallback && docId != CAR_DOC_ID) {
+                                resolveFromDoc(CAR_DOC_ID, allowFallback = false)
+                            } else {
+                                onResult("")
+                            }
+                        }
+                        .addOnFailureListener {
+                            if (allowFallback && docId != CAR_DOC_ID) {
+                                resolveFromDoc(CAR_DOC_ID, allowFallback = false)
+                            } else {
+                                onResult("")
+                            }
+                        }
+                }
+                resolveFromDoc(primaryDocId, allowFallback = primaryDocId != CAR_DOC_ID)
+            } catch (e: Exception) {
+                Log.e(TAG, "fetchGuardLiveBodycamUrl error: ${e.message}")
+                onResult("")
+            }
+        }
+    }
+
     private fun parseOrderDocument(doc: com.google.firebase.firestore.DocumentSnapshot): BookingItem? {
         return try {
             BookingItem(

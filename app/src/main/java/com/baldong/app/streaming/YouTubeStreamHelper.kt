@@ -101,10 +101,15 @@ object YouTubeStreamHelper {
     fun resolvePlayback(rawInput: String?, legacyTwitchFallback: String? = null): ResolvedStreamPlayback {
         val raw = rawInput?.trim().orEmpty()
         if (raw.isNotBlank()) {
+            val encodedOrigin = try {
+                java.net.URLEncoder.encode(EMBED_BASE_ORIGIN, "UTF-8")
+            } catch (_: Exception) {
+                EMBED_BASE_ORIGIN
+            }
             // 1) YouTube Channel ID (?channel=UC... or /channel/UC... or raw UC...)
             val channelId = extractYouTubeChannelId(raw)
             if (channelId != null) {
-                val embed = "https://www.youtube.com/embed/live_stream?channel=$channelId&autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=$EMBED_BASE_ORIGIN"
+                val embed = "https://www.youtube.com/embed/live_stream?channel=$channelId&autoplay=1&mute=1&playsinline=1&fs=1&rel=0&modestbranding=1&enablejsapi=1&origin=$encodedOrigin"
                 val watch = "https://www.youtube.com/channel/$channelId/live"
                 return ResolvedStreamPlayback(
                     kind = StreamSourceKind.YOUTUBE_CHANNEL_LIVE,
@@ -117,7 +122,7 @@ object YouTubeStreamHelper {
             // 2) YouTube Video / Live ID
             val videoId = extractYouTubeVideoId(raw)
             if (videoId != null) {
-                val embed = "https://www.youtube.com/embed/$videoId?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1&origin=$EMBED_BASE_ORIGIN"
+                val embed = "https://www.youtube.com/embed/$videoId?autoplay=1&mute=1&playsinline=1&fs=1&rel=0&modestbranding=1&enablejsapi=1&origin=$encodedOrigin"
                 val watch = "https://www.youtube.com/watch?v=$videoId"
                 return ResolvedStreamPlayback(
                     kind = StreamSourceKind.YOUTUBE_VIDEO,
@@ -193,7 +198,7 @@ object YouTubeStreamHelper {
             return trimmed
         }
         val patterns = listOf(
-            Regex("(?:youtube\\.com/watch\\?[^\\s#]*v=|youtu\\.be/|youtube\\.com/live/|youtube\\.com/embed/|youtube\\.com/shorts/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE)
+            Regex("(?:youtube\\.com/watch\\?(?:[^\\s#]*&)?v=|youtu\\.be/|youtube\\.com/live/|youtube\\.com/embed/|youtube\\.com/shorts/|studio\\.youtube\\.com/video/)([A-Za-z0-9_-]{11})", RegexOption.IGNORE_CASE)
         )
         for (regex in patterns) {
             val match = regex.find(trimmed)
@@ -220,11 +225,10 @@ object YouTubeStreamHelper {
               <meta name="referrer" content="strict-origin-when-cross-origin">
               <style>
                 * { margin: 0; padding: 0; box-sizing: border-box; }
-                html, body { position: relative; width: 100%; height: 100%; background: #000000; overflow: hidden; }
+                html, body { position: fixed; inset: 0; width: 100vw; height: 100vh; background: #000000; overflow: hidden; }
                 iframe {
-                  position: absolute;
-                  top: 0;
-                  left: 0;
+                  position: fixed;
+                  inset: 0;
                   width: 100%;
                   height: 100%;
                   border: 0;

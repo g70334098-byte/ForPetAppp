@@ -2763,13 +2763,16 @@ object PersistentStorageManager {
         val list = mutableListOf<PetProfile>()
         try {
             val jsonArray = org.json.JSONArray(jsonStr)
+            val seenIds = mutableSetOf<String>()
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 val bMillis = obj.optLong("birthMillis", -1L)
                 val resolvedPhoto = obj.optString("imageUriStr").ifEmpty { obj.optString("photoDataUri") }.ifEmpty { null }
+                val rawId = obj.optString("id").trim().ifEmpty { "pet_${System.currentTimeMillis()}_$i" }
+                val uniqueId = if (seenIds.add(rawId)) rawId else "${rawId}_$i"
                 list.add(
                     PetProfile(
-                        id = obj.optString("id", System.currentTimeMillis().toString()),
+                        id = uniqueId,
                         imageUriStr = resolvedPhoto,
                         species = obj.optString("species", "강아지"),
                         name = obj.optString("name", "초코"),
@@ -2911,11 +2914,14 @@ object PersistentStorageManager {
         val list = mutableListOf<MedicationItem>()
         try {
             val jsonArray = org.json.JSONArray(jsonStr)
+            val seenIds = mutableSetOf<String>()
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
+                val rawId = obj.optString("id").trim().ifEmpty { "med_${System.currentTimeMillis()}_$i" }
+                val uniqueId = if (seenIds.add(rawId)) rawId else "${rawId}_$i"
                 list.add(
                     MedicationItem(
-                        id = obj.optString("id"),
+                        id = uniqueId,
                         name = obj.optString("name"),
                         time = obj.optString("time"),
                         dosage = obj.optString("dosage"),
@@ -2964,11 +2970,14 @@ object PersistentStorageManager {
         val list = mutableListOf<VaccineScheduleItem>()
         try {
             val jsonArray = org.json.JSONArray(jsonStr)
+            val seenIds = mutableSetOf<String>()
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
+                val rawId = obj.optString("id").trim().ifEmpty { "vac_${System.currentTimeMillis()}_$i" }
+                val uniqueId = if (seenIds.add(rawId)) rawId else "${rawId}_$i"
                 list.add(
                     VaccineScheduleItem(
-                        id = obj.optString("id"),
+                        id = uniqueId,
                         vaccineName = obj.optString("vaccineName"),
                         targetDate = obj.optString("targetDate"),
                         cycle = obj.optString("cycle"),

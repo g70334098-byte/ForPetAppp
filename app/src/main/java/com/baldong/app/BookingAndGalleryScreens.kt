@@ -202,7 +202,7 @@ fun BookingHistoryScreen(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(count = activeList.size, key = { activeList[it].id }) { index ->
+                    items(count = activeList.size, key = { idx -> "${activeList[idx].id}_$idx" }) { index ->
                         val booking = activeList[index]
                         Card(
                             modifier = Modifier
@@ -591,7 +591,7 @@ fun BookingHistoryScreen(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(count = pastList.size, key = { pastList[it].id }) { index ->
+                    items(count = pastList.size, key = { idx -> "${pastList[idx].id}_$idx" }) { index ->
                         val booking = pastList[index]
                         Card(
                             modifier = Modifier.fillMaxWidth(),

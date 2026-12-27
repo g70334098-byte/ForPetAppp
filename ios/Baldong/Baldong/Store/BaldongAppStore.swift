@@ -152,7 +152,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     private func startAppVersionListener() {
-        let currentBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 301
+        let currentBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 302
         FirebaseSyncService.shared.listenAppVersionConfig { [weak self] minCode, latestName, message, storeUrl in
             guard let self = self else { return }
             if currentBuild < minCode {

@@ -645,8 +645,19 @@ fun BodycamStreamDialog(
             FirebaseSyncManager.decodeImageFromUriOrDataUrl(context, uriStr)
         }
     }
-    val resolvedStream = remember(booking.bodycamLiveUrl) {
-        com.baldong.app.streaming.YouTubeStreamHelper.resolvePlayback(booking.bodycamLiveUrl)
+    var fallbackGuardLiveUrl by remember(booking.id) { mutableStateOf("") }
+    LaunchedEffect(booking.id, booking.bodycamLiveUrl, booking.assignedGuardName, reloadNonce) {
+        if (booking.bodycamLiveUrl.isNullOrBlank()) {
+            FirebaseSyncManager.fetchGuardLiveBodycamUrl(booking.assignedGuardName) { liveUrl ->
+                fallbackGuardLiveUrl = liveUrl
+            }
+        } else {
+            fallbackGuardLiveUrl = ""
+        }
+    }
+    val effectiveLiveUrl = booking.bodycamLiveUrl?.takeIf { it.isNotBlank() } ?: fallbackGuardLiveUrl
+    val resolvedStream = remember(effectiveLiveUrl) {
+        com.baldong.app.streaming.YouTubeStreamHelper.resolvePlayback(effectiveLiveUrl)
     }
 
     androidx.compose.ui.window.Dialog(
@@ -923,13 +934,20 @@ fun BodycamStreamDialog(
                                     }
 
                                     onResume()
-                                    loadDataWithBaseURL(
-                                        com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
-                                        iframeHtml,
-                                        "text/html",
-                                        "UTF-8",
-                                        null
-                                    )
+                                    if (resolvedStream.kind == com.baldong.app.streaming.YouTubeStreamHelper.StreamSourceKind.DIRECT_WEB_URL) {
+                                        loadUrl(
+                                            resolvedStream.embedUrl,
+                                            mapOf("Referer" to "${com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN}/")
+                                        )
+                                    } else {
+                                        loadDataWithBaseURL(
+                                            "${com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN}/",
+                                            iframeHtml,
+                                            "text/html",
+                                            "UTF-8",
+                                            null
+                                        )
+                                    }
                                     loadedKey = targetKey
                                     bodycamWebViewRef = this
                                 }
@@ -937,13 +955,20 @@ fun BodycamStreamDialog(
                             update = { webView ->
                                 if (loadedKey != targetKey) {
                                     webView.onResume()
-                                    webView.loadDataWithBaseURL(
-                                        com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN,
-                                        iframeHtml,
-                                        "text/html",
-                                        "UTF-8",
-                                        null
-                                    )
+                                    if (resolvedStream.kind == com.baldong.app.streaming.YouTubeStreamHelper.StreamSourceKind.DIRECT_WEB_URL) {
+                                        webView.loadUrl(
+                                            resolvedStream.embedUrl,
+                                            mapOf("Referer" to "${com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN}/")
+                                        )
+                                    } else {
+                                        webView.loadDataWithBaseURL(
+                                            "${com.baldong.app.streaming.YouTubeStreamHelper.EMBED_BASE_ORIGIN}/",
+                                            iframeHtml,
+                                            "text/html",
+                                            "UTF-8",
+                                            null
+                                        )
+                                    }
                                     loadedKey = targetKey
                                 }
                             },
@@ -1960,10 +1985,18 @@ fun CareAlbumShareDialog(
 
                 OutlinedButton(
                     onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val clip = ClipData.newPlainText("발자국동행 앨범", "[$petName 안심동행 앨범] $hospital 진료 완료! 수의사 소견: $doctorNote (www.baldong.com)")
-                        clipboard.setPrimaryClip(clip)
-                        Toast.makeText(context, "📋 앨범 소식 텍스트가 클립보드에 복사되었습니다!", Toast.LENGTH_SHORT).show()
+                        try {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            if (clipboard != null) {
+                                val clip = ClipData.newPlainText("발자국동행 앨범", "[$petName 안심동행 앨범] $hospital 진료 완료! 수의사 소견: $doctorNote (www.baldong.com)")
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "📋 앨범 소식 텍스트가 클립보드에 복사되었습니다!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "클립보드 서비스를 사용할 수 없습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "클립보드 복사에 실패했습니다.", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)

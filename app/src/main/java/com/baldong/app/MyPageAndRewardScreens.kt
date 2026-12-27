@@ -1537,7 +1537,7 @@ fun PointHistoryDetailDialog(
                             }
                         }
                     } else {
-                        items(count = filteredLogs.size, key = { filteredLogs[it].id }) { index ->
+                        items(count = filteredLogs.size, key = { idx -> "${filteredLogs[idx].id}_$idx" }) { index ->
                             val log = filteredLogs[index]
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1655,9 +1655,13 @@ fun GooglePlayReviewRewardDialog(
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         })
                     } catch (_: Exception) {
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        })
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            })
+                        } catch (_: Exception) {
+                            Toast.makeText(context, "스토어나 브라우저를 열 수 없습니다. Play 스토어에서 직접 검색해 주세요.", Toast.LENGTH_SHORT).show()
+                        }
                     }
 
                     if (!isAwarded && !PersistentStorageManager.isPlayStoreReviewClaimed(context, currentUserId)) {
@@ -2652,9 +2656,13 @@ fun EventAndPointRewardsDialog(
                                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                             })
                                         } catch (_: Exception) {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
-                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                            })
+                                            try {
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg")).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                })
+                                            } catch (_: Exception) {
+                                                Toast.makeText(context, "스토어나 브라우저를 열 수 없습니다. Play 스토어에서 직접 검색해 주세요.", Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     },
                                     modifier = Modifier.weight(1f),

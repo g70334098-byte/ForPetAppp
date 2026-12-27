@@ -288,7 +288,7 @@ fun MedicationVaccineCalendarDialog(
                                 }
                             }
                         } else {
-                            items(medications.size, key = { medications[it].id }) { idx ->
+                            items(medications.size, key = { idx -> "${medications[idx].id}_$idx" }) { idx ->
                                 val med = medications[idx]
                                 Card(
                                     shape = RoundedCornerShape(10.dp),
@@ -415,7 +415,7 @@ fun MedicationVaccineCalendarDialog(
                                 }
                             }
                         } else {
-                            items(vaccines.size, key = { vaccines[it].id }) { idx ->
+                            items(vaccines.size, key = { idx -> "${vaccines[idx].id}_$idx" }) { idx ->
                                 val vac = vaccines[idx]
                                 val isUrgent = vac.dDay <= 7
                                 val isSoon = vac.dDay <= 45
@@ -1841,7 +1841,7 @@ fun MyPetDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        items(petProfileList.size, key = { petProfileList[it].id }) { idx ->
+                        items(petProfileList.size, key = { idx -> "${petProfileList[idx].id}_$idx" }) { idx ->
                             val pet = petProfileList[idx]
                             val isSelected = (selectedPetIndex == idx)
                             val chipPhotoUri = if (isSelected) petImageUriStr else pet.imageUriStr

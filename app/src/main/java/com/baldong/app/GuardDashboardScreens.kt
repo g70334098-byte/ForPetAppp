@@ -2465,7 +2465,11 @@ fun DriverMainDashboardScreen(
                 val u = createGuardCameraImageUri(context, "pickup")
                 if (u != null) {
                     pendingCameraUri = u
-                    cameraLauncher.launch(u)
+                    try {
+                        cameraLauncher.launch(u)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "카메라 앱을 열 수 없습니다. 갤러리를 이용해 주세요.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             } else {
                 Toast.makeText(context, "카메라 권한을 허용해야 바로 촬영할 수 있습니다.", Toast.LENGTH_SHORT).show()
@@ -2489,7 +2493,11 @@ fun DriverMainDashboardScreen(
                                     val u = createGuardCameraImageUri(context, "pickup")
                                     if (u != null) {
                                         pendingCameraUri = u
-                                        cameraLauncher.launch(u)
+                                        try {
+                                            cameraLauncher.launch(u)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "카메라 앱을 열 수 없습니다. 갤러리를 이용해 주세요.", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 } else {
                                     permLauncher.launch(Manifest.permission.CAMERA)
@@ -2502,7 +2510,13 @@ fun DriverMainDashboardScreen(
                             Text("📸 바로 촬영", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         OutlinedButton(
-                            onClick = { galleryLauncher.launch("image/*") },
+                            onClick = {
+                                try {
+                                    galleryLauncher.launch("image/*")
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "갤러리 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -2628,12 +2642,16 @@ fun DriverMainDashboardScreen(
                 Toast.makeText(context, "카메라 임시 파일 생성에 실패했습니다.", Toast.LENGTH_SHORT).show()
                 return
             }
-            if (target == "receipt") {
-                pendingReceiptCameraUri = uri
-                receiptCameraLauncher.launch(uri)
-            } else {
-                pendingPrescriptionCameraUri = uri
-                prescriptionCameraLauncher.launch(uri)
+            try {
+                if (target == "receipt") {
+                    pendingReceiptCameraUri = uri
+                    receiptCameraLauncher.launch(uri)
+                } else {
+                    pendingPrescriptionCameraUri = uri
+                    prescriptionCameraLauncher.launch(uri)
+                }
+            } catch (_: Exception) {
+                Toast.makeText(context, "카메라 앱을 열 수 없습니다. 갤러리 다중선택을 이용해 주세요.", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -2709,7 +2727,13 @@ fun DriverMainDashboardScreen(
                             Text("📸 추가 촬영", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         OutlinedButton(
-                            onClick = { receiptPickerLauncher.launch("image/*") },
+                            onClick = {
+                                try {
+                                    receiptPickerLauncher.launch("image/*")
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "갤러리 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
@@ -2752,7 +2776,11 @@ fun DriverMainDashboardScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(4.dp)
-                                            .clickable { receiptUriList.removeAt(idx) }
+                                            .clickable {
+                                                if (idx in receiptUriList.indices) {
+                                                    receiptUriList.removeAt(idx)
+                                                }
+                                            }
                                     ) {
                                         Text("✕", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                                     }
@@ -2777,7 +2805,13 @@ fun DriverMainDashboardScreen(
                             Text("📸 추가 촬영", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         OutlinedButton(
-                            onClick = { prescriptionPickerLauncher.launch("image/*") },
+                            onClick = {
+                                try {
+                                    prescriptionPickerLauncher.launch("image/*")
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "갤러리 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
@@ -2820,7 +2854,11 @@ fun DriverMainDashboardScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(4.dp)
-                                            .clickable { prescriptionUriList.removeAt(idx) }
+                                            .clickable {
+                                                if (idx in prescriptionUriList.indices) {
+                                                    prescriptionUriList.removeAt(idx)
+                                                }
+                                            }
                                     ) {
                                         Text("✕", fontSize = 10.sp, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp))
                                     }
@@ -2938,7 +2976,11 @@ fun DriverMainDashboardScreen(
                 val u = createGuardCameraImageUri(context, "return")
                 if (u != null) {
                     pendingReturnCamUri = u
-                    returnCameraLauncher.launch(u)
+                    try {
+                        returnCameraLauncher.launch(u)
+                    } catch (_: Exception) {
+                        Toast.makeText(context, "카메라 앱을 열 수 없습니다. 갤러리를 이용해 주세요.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -2961,7 +3003,11 @@ fun DriverMainDashboardScreen(
                                     val u = createGuardCameraImageUri(context, "return")
                                     if (u != null) {
                                         pendingReturnCamUri = u
-                                        returnCameraLauncher.launch(u)
+                                        try {
+                                            returnCameraLauncher.launch(u)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "카메라 앱을 열 수 없습니다. 갤러리를 이용해 주세요.", Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 } else {
                                     returnCamPermLauncher.launch(Manifest.permission.CAMERA)
@@ -2975,7 +3021,13 @@ fun DriverMainDashboardScreen(
                             Text("📸 귀가 사진 촬영", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         OutlinedButton(
-                            onClick = { returnGalleryLauncher.launch("image/*") },
+                            onClick = {
+                                try {
+                                    returnGalleryLauncher.launch("image/*")
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, "갤러리 앱을 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
                             modifier = Modifier.weight(0.9f),
                             shape = RoundedCornerShape(8.dp),
                             contentPadding = PaddingValues(vertical = 8.dp)
