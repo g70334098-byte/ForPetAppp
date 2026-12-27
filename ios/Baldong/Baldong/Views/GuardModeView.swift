@@ -711,7 +711,12 @@ struct GuardModeView: View {
                             store.orders[idx].bodycamLiveUrl = watchUrl
                         }
                     }
-                    store.showToast("📹 바디캠 시청 링크가 배차 오더에 자동 반영되었습니다!")
+                    let trimmed = watchUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                    store.showToast(
+                        trimmed.isEmpty
+                            ? "⏹ 바디캠 실시간 송출이 종료되었습니다."
+                            : "📹 바디캠 시청 링크가 배차 오더에 자동 반영되었습니다!"
+                    )
                 }
             }
             .alert("🚨 현장 응급 SOS 발신", isPresented: $showSosConfirm) {

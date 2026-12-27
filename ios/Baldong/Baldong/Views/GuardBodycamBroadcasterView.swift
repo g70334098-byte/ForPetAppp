@@ -876,7 +876,11 @@ struct GuardBodycamBroadcasterView: View {
         ) { isLive in
             syncCloudLive(isLive: isLive)
             if isLive {
-                flashToast("🔴 유튜브 바디캠 실시간 송출이 시작되었습니다!")
+                if watchUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    flashToast("⚠️ 송출 시작됨 · 보호자 시청용 유튜브 링크를 [⚙️ 키/링크 설정]에 입력해 주세요!")
+                } else {
+                    flashToast("🔴 유튜브 바디캠 실시간 송출이 시작되었습니다!")
+                }
             }
         }
     }

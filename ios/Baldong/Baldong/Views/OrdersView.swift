@@ -1604,8 +1604,9 @@ private struct YouTubeInlineWebView: UIViewRepresentable {
                 || host == "twitch.tv" || host.hasSuffix(".twitch.tv")
                 || (parent.sourceKind == .directWebUrl && directHost != nil && host == directHost)
             if isAllowedHost {
-                // 사용자가 플레이어 내부에서 유튜브 원본 페이지 링크를 직접 탭한 경우 외부 유튜브 앱/사파리로 열기
-                if navigationAction.navigationType == .linkActivated,
+                // 임베드 플레이어 내부에서 유튜브 원본 페이지 링크를 직접 탭한 경우 외부 유튜브 앱/사파리로 열기
+                if parent.sourceKind != .directWebUrl,
+                   navigationAction.navigationType == .linkActivated,
                    (host.contains("youtube.com") || host == "youtu.be"),
                    !url.path.hasPrefix("/embed/") {
                     UIApplication.shared.open(url)
@@ -1854,9 +1855,7 @@ struct BodycamInfoSheet: View {
         FirebaseSyncService.shared.fetchGuardLiveBodycamUrl(guardName: liveOrder.assignedGuardName) { url in
             let clean = url.trimmingCharacters(in: .whitespacesAndNewlines)
             DispatchQueue.main.async {
-                if !clean.isEmpty {
-                    fallbackGuardLiveUrl = clean
-                }
+                fallbackGuardLiveUrl = clean
             }
         }
     }

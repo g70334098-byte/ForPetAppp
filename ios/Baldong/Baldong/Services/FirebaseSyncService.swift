@@ -1771,7 +1771,8 @@ final class FirebaseSyncService {
                     }
                 }
             }
-            resolveFromDoc(primaryDocId, allowFallback: primaryDocId != "ray_care_car")
+            let allowLegacyFallback = clean.isEmpty || clean.contains("박찬헌")
+            resolveFromDoc(primaryDocId, allowFallback: allowLegacyFallback && primaryDocId != "ray_care_car")
         }
         #else
         DispatchQueue.main.async { completion("") }
