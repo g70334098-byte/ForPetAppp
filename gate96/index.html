@@ -1824,7 +1824,7 @@
                     <a id="bodycam-modal-open-yt" href="#" target="_blank" rel="noopener noreferrer" class="btn-action" style="display:none; background:#dc2626; padding:6px 12px; font-size:11px; text-decoration:none; color:#fff;">▶ 유튜브 새 창</a>
                     <button type="button" class="btn-action" style="background:#0284c7; padding:6px 12px; font-size:11px;" onclick="refreshActiveBodycamModal()">🔄 스트림 새로고침</button>
                     <button type="button" class="btn-action btn-gold" style="padding:6px 12px; font-size:11px;" onclick="copyActiveBodycamUrl()">📋 시청링크 복사</button>
-                    <button type="button" id="bodycam-modal-inspect-btn" class="btn-action" style="display:none; background:#0f766e; padding:6px 12px; font-size:11px;" onclick="openInspectFromBodycamModal()">📸 사진·톡 보기</button>
+                    <button type="button" id="bodycam-modal-inspect-btn" class="btn-action" style="display:none; background:#0f766e; padding:6px 12px; font-size:11px;" onclick="openInspectFromBodycamModal()">📸 사진·채팅 보기</button>
                 </div>
             </div>
 
@@ -2873,7 +2873,7 @@
                 if (inspectBtn) inspectBtn.style.display = 'none';
                 const resolved = applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', guard.bodycamLiveUrl || guard.twitchChannel || '', Boolean(forceReload));
                 window._activeBodycamWatchUrl = resolved.watchUrl || '';
-                document.getElementById('bodycam-modal').style.display = 'flex';
+                openModal('bodycam-modal');
             }
         }
 
@@ -4616,7 +4616,7 @@
                     <td><b style="color:${item.isTestOrder ? '#7e22ce' : '#d97706'};">${escapeHtml(item.price || '33,000원')}</b>${extraFeePriceNote}</td>
                     <td>
                         <div style="display:flex; flex-wrap:wrap; gap:4px;">
-                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0f766e;" data-order-id="${safeId}" onclick="if(window.openOrderInspectModal) window.openOrderInspectModal(this.dataset.orderId)">📸 사진·톡${photoCount > 0 ? '(' + photoCount + ')' : ''}</button>
+                            <button class="btn-action" style="padding:4px 8px; font-size:11px; background:#0f766e;" data-order-id="${safeId}" onclick="if(window.openOrderInspectModal) window.openOrderInspectModal(this.dataset.orderId)">📸 사진·채팅${photoCount > 0 ? '(' + photoCount + ')' : ''}</button>
                             <button class="btn-action" style="padding:4px 8px; font-size:11px; background:${(item.bodycamLiveActive || (item.bodycamLiveUrl && !item.isCompleted && !item.isCancelled)) ? '#dc2626' : '#0284c7'};" data-order-id="${safeId}" onclick="openBodycamModal(this.dataset.orderId)">${(item.bodycamLiveActive || (item.bodycamLiveUrl && !item.isCompleted && !item.isCancelled)) ? '🔴 LIVE 바디캠' : '📹 바디캠'}</button>
                             <button class="btn-action" style="padding:4px 8px; font-size:11px;" data-order-id="${safeId}" onclick="openReportModal(this.dataset.orderId)">📄 리포트</button>
                             <button class="btn-action btn-gold" style="padding:4px 8px; font-size:11px;" onclick="openEditOrderModal(${realIdx})">✏️ 수정</button>
@@ -5261,7 +5261,7 @@
             }
             const resolved = applyBodycamStreamToPlayer('bodycam-modal-iframe', 'bodycam-modal-fallback', 'bodycam-modal-source-label', 'bodycam-modal-open-yt', streamUrl, Boolean(forceReload));
             window._activeBodycamWatchUrl = resolved.watchUrl || '';
-            document.getElementById('bodycam-modal').style.display = 'flex';
+            openModal('bodycam-modal');
         }
 
         // 포인트 지급
@@ -5617,7 +5617,7 @@
         // 초기 화면 설정
         persistData();
     </script>
-    <script src="admin_ops_live.js?v=294"></script>
+    <script src="admin_ops_live.js?v=295"></script>
     <script src="sales_district_analytics.js?v=4"></script>
 </body>
 </html>

@@ -696,7 +696,7 @@
      * ========================================================================= */
     function getButtonPriority(btn) {
         var txt = (btn.textContent || '').trim();
-        if (txt.indexOf('사진·톡') !== -1) return 1;
+        if (txt.indexOf('사진·채팅') !== -1 || txt.indexOf('사진·톡') !== -1) return 1;
         if (txt.indexOf('수정') !== -1) return 2;
         if (txt.indexOf('승인') !== -1 || txt.indexOf('지급/차감') !== -1 || txt.indexOf('포인트') !== -1) return 2;
         if (txt.indexOf('입금') !== -1 || txt.indexOf('리포트') !== -1 || txt.indexOf('처리') !== -1) return 3;
@@ -2710,7 +2710,11 @@
         detachInspectChatListener();
         activeInspectOrderId = null;
         var modal = document.getElementById('order-inspect-modal');
-        if (modal) modal.style.display = 'none';
+        if (modal) {
+            modal.classList.remove('active');
+            modal.style.display = 'none';
+            modal.style.pointerEvents = '';
+        }
     };
 
     window.openOrderInspectModal = function (orderId) {
@@ -2937,7 +2941,11 @@
             }
         }
 
+        modal.classList.add('active');
         modal.style.display = 'flex';
+        modal.style.pointerEvents = 'auto';
+        var box = modal.querySelector('.modal-box');
+        if (box) box.scrollTop = 0;
     };
 
     // ESC 키로 라이트박스 또는 검수 모달 닫기
@@ -3325,7 +3333,11 @@
             window.openModal('fcm-broadcast-modal');
         } else {
             var m = document.getElementById('fcm-broadcast-modal');
-            if (m) m.style.display = 'flex';
+            if (m) {
+                m.classList.add('active');
+                m.style.display = 'flex';
+                m.style.pointerEvents = 'auto';
+            }
         }
         subscribeFcmBroadcastHistory();
     };
