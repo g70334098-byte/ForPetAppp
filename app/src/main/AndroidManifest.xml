@@ -97,7 +97,7 @@
             </intent-filter>
 
             <!-- 🔗 가족 실시간 위치 공유 링크 딥링크 (https://baldong.com/track.html?t=...) -->
-            <intent-filter>
+            <intent-filter android:autoVerify="false">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
