@@ -133,6 +133,50 @@ struct RootRouterView: View {
                     .padding(.bottom, 74)
                     .transition(.opacity)
             }
+
+            if let update = store.forceUpdateInfo {
+                ZStack {
+                    Color.black.opacity(0.72).ignoresSafeArea()
+                    VStack(spacing: 16) {
+                        Text("🚀")
+                            .font(.system(size: 44))
+                        Text("필수 업데이트 안내")
+                            .font(.title3.bold())
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text("최신 버전: v\(update.latestVersionName) (빌드 \(update.minVersionCode)+)")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(BaldongTheme.softSkyBg)
+                            .cornerRadius(8)
+                        Text(update.updateMessage)
+                            .font(.subheadline)
+                            .foregroundColor(BaldongTheme.textBody)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                        Button {
+                            if let url = URL(string: update.storeUrl) {
+                                UIApplication.shared.open(url)
+                            }
+                        } label: {
+                            Text("지금 최신 버전 업데이트")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(BaldongTheme.accentSky)
+                                .foregroundColor(.white)
+                                .cornerRadius(12)
+                        }
+                    }
+                    .padding(24)
+                    .background(Color.white)
+                    .cornerRadius(20)
+                    .shadow(radius: 16)
+                    .padding(.horizontal, 28)
+                }
+                .zIndex(999)
+            }
         }
         .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
     }

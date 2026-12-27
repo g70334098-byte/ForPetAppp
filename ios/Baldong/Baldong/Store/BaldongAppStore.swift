@@ -11,6 +11,13 @@ struct SocialAuthPrefill {
     let ownerName: String
 }
 
+struct ForceUpdateInfo: Equatable {
+    let minVersionCode: Int
+    let latestVersionName: String
+    let updateMessage: String
+    let storeUrl: String
+}
+
 final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: - 화면 라우팅 & 권한
     @Published var currentScreen: ScreenState = .onboarding
@@ -63,6 +70,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
     @Published var cloudStatusText: String = ""
     @Published var toastMessage: String? = nil
+    @Published var forceUpdateInfo: ForceUpdateInfo? = nil
 
     // MARK: - Admin 실시간 모니터링
     @Published var liveGuards: [GuardLiveLocation] = []
@@ -137,9 +145,27 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         refreshCloudState()
         rebuildOrderCaches()
         startCloudListeners()
+        startAppVersionListener()
         resolveInitialScreen()
         setupLocation()
         syncCareReminders()
+    }
+
+    private func startAppVersionListener() {
+        let currentBuild = Int((Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "") ?? 300
+        FirebaseSyncService.shared.listenAppVersionConfig { [weak self] minCode, latestName, message, storeUrl in
+            guard let self = self else { return }
+            if currentBuild < minCode {
+                self.forceUpdateInfo = ForceUpdateInfo(
+                    minVersionCode: minCode,
+                    latestVersionName: latestName,
+                    updateMessage: message,
+                    storeUrl: storeUrl
+                )
+            } else {
+                self.forceUpdateInfo = nil
+            }
+        }
     }
 
     private func rebuildHospitalCaches() {
@@ -1347,11 +1373,13 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         )
     }
 
-    // MARK: - Reviews
+    // MARK: - Reviews & Event Submissions (Android 1:1)
     func addReview(authorName: String, petInfo: String, rating: Int, serviceType: String, content: String, photoDataUri: String = "") {
+        let resolvedAuthor = authorName.isEmpty ? (profile.ownerName.isEmpty ? "발자국 보호자" : profile.ownerName) : authorName
+        let resolvedPetInfo = petInfo.isEmpty ? "\(activePet.name) (\(activePet.type))" : petInfo
         let item = ReviewItem(
-            authorName: authorName.isEmpty ? (profile.ownerName.isEmpty ? "발자국 보호자" : profile.ownerName) : authorName,
-            petInfo: petInfo.isEmpty ? "\(activePet.name) (\(activePet.type))" : petInfo,
+            authorName: resolvedAuthor,
+            petInfo: resolvedPetInfo,
             rating: rating,
             serviceType: serviceType,
             content: content,
@@ -1361,6 +1389,28 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         reviews.insert(item, at: 0)
         saveLocalReviews()
         syncReviewsToCloud()
+
+        // 관리자 포털 [포인트·이벤트 검수] 탭으로 생생후기(+3,000P 검토 대상) 자동 전송
+        if !isGuestMode {
+            FirebaseSyncService.shared.submitPhotoReviewEvent(
+                userId: resolvedUserDocId,
+                userName: resolvedAuthor,
+                userPhone: profile.ownerPhone,
+                petInfo: resolvedPetInfo,
+                reviewContent: content
+            )
+        }
+    }
+
+    func submitBlogYoutubeEvent(postUrl: String, completion: @escaping (Bool) -> Void) {
+        let author = profile.ownerName.isEmpty ? "발자국 보호자" : profile.ownerName
+        FirebaseSyncService.shared.submitBlogYoutubeEvent(
+            userId: resolvedUserDocId,
+            userName: author,
+            userPhone: profile.ownerPhone,
+            postUrl: postUrl,
+            completion: completion
+        )
     }
 
     func deleteReview(_ review: ReviewItem) {

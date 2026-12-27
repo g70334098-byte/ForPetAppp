@@ -32,6 +32,7 @@ final class FirebaseSyncService {
     private var myUserProfileListener: ListenerRegistration?
     private var myUserProfileListenerDocId: String?
     private var settlementRequestsListener: ListenerRegistration?
+    private var appVersionListener: ListenerRegistration?
     private var guardChatBadgeListeners: [String: ListenerRegistration] = [:]
     private var ordersRetryWorkItem: DispatchWorkItem?
     private var ordersRetryAttempt: Int = 0
@@ -2738,6 +2739,137 @@ final class FirebaseSyncService {
                 }
             }
         }
+    }
+
+    /// 📝 블로그 / 유튜브 포스팅 후기 (+10,000P) 관리자 검수 신청 (event_submissions — Android 1:1)
+    func submitBlogYoutubeEvent(
+        userId: String,
+        userName: String,
+        userPhone: String,
+        postUrl: String,
+        completion: @escaping (Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        let trimmedUrl = postUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, !trimmedUrl.isEmpty else {
+            DispatchQueue.main.async { completion(false) }
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let resolvedUid = userId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? userPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                : userId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanId = resolvedUid.replacingOccurrences(of: #"[^a-zA-Z0-9_@.-]"#, with: "_", options: .regularExpression)
+            let docId = cleanId.isEmpty ? "blog_\(now)" : "blog_\(cleanId)_\(now)"
+            let safeUrl = String(trimmedUrl.prefix(500))
+            let data: [String: Any] = [
+                "id": docId,
+                "type": "BLOG_YOUTUBE",
+                "category": "📝 네이버 블로그 / 유튜브 포스팅",
+                "userId": resolvedUid,
+                "userName": String(userName.prefix(60)),
+                "userPhone": String(userPhone.prefix(30)),
+                "postUrl": safeUrl,
+                "url": safeUrl,
+                "content": safeUrl,
+                "rewardPoints": 10000,
+                "status": "검토 대기",
+                "submittedAt": now
+            ]
+            Firestore.firestore().collection("event_submissions").document(docId).setData(data) { err in
+                DispatchQueue.main.async {
+                    completion(err == nil)
+                }
+            }
+        }
+        #else
+        DispatchQueue.main.async { completion(false) }
+        #endif
+    }
+
+    /// 📸 어플 내 생생후기 (사진+글 작성) 3,000P 관리자 검수 신청 (event_submissions — Android 1:1)
+    func submitPhotoReviewEvent(
+        userId: String,
+        userName: String,
+        userPhone: String,
+        petInfo: String,
+        reviewContent: String,
+        completion: ((Bool) -> Void)? = nil
+    ) {
+        #if canImport(FirebaseFirestore)
+        let trimmedContent = reviewContent.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured, !trimmedContent.isEmpty else {
+            DispatchQueue.main.async { completion?(false) }
+            return
+        }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let resolvedUid = userId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? userPhone.trimmingCharacters(in: .whitespacesAndNewlines)
+                : userId.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanId = resolvedUid.replacingOccurrences(of: #"[^a-zA-Z0-9_@.-]"#, with: "_", options: .regularExpression)
+            let docId = cleanId.isEmpty ? "review_\(now)" : "review_\(cleanId)_\(now)"
+            let safeContent = String(trimmedContent.prefix(400))
+            let data: [String: Any] = [
+                "id": docId,
+                "type": "PHOTO_REVIEW",
+                "category": "📸 어플 내 생생후기 (사진+글 작성)",
+                "userId": resolvedUid,
+                "userName": String(userName.prefix(60)),
+                "userPhone": String(userPhone.prefix(30)),
+                "petInfo": String(petInfo.prefix(80)),
+                "postUrl": "[앱 내 포토후기] \(safeContent)",
+                "content": safeContent,
+                "rewardPoints": 3000,
+                "status": "검토 대기",
+                "submittedAt": now
+            ]
+            Firestore.firestore().collection("event_submissions").document(docId).setData(data) { err in
+                DispatchQueue.main.async {
+                    completion?(err == nil)
+                }
+            }
+        }
+        #else
+        DispatchQueue.main.async { completion?(false) }
+        #endif
+    }
+
+    /// 📱 앱 필수 최소 버전 실시간 감지 (app_config/version_control — Android 1:1 강제 업데이트 연동)
+    func listenAppVersionConfig(
+        onConfig: @escaping (_ minVersionCode: Int, _ latestVersionName: String, _ updateMessage: String, _ iosStoreUrl: String) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else { return }
+        appVersionListener?.remove()
+        appVersionListener = Firestore.firestore()
+            .collection("app_config")
+            .document("version_control")
+            .addSnapshotListener { snap, err in
+                guard err == nil, let d = snap?.data() else { return }
+                let iosSpecific = Self.parseInt(d["iosMinVersionCode"])
+                let sharedMin = Self.parseInt(d["minVersionCode"])
+                let resolvedMin = iosSpecific > 0 ? iosSpecific : (sharedMin > 0 ? sharedMin : 1)
+                let latestName = ((d["latestVersionName"] as? String) ?? "최신버전")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let rawMsg = ((d["updateMessage"] as? String) ?? "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전으로 업데이트해 주세요.")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                let iosMsg = rawMsg
+                    .replacingOccurrences(of: "구글 플레이스토어로 이동하여", with: "App Store(또는 안내 페이지)로 이동하여")
+                    .replacingOccurrences(of: "플레이스토어", with: "App Store")
+                let storeUrl = ((d["iosAppStoreUrl"] as? String) ?? "")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                DispatchQueue.main.async {
+                    onConfig(
+                        resolvedMin,
+                        latestName.isEmpty ? "최신버전" : latestName,
+                        iosMsg,
+                        storeUrl.isEmpty ? "https://baldong.com" : storeUrl
+                    )
+                }
+            }
+        #endif
     }
 
     // MARK: - 숫자 파싱 헬퍼

@@ -853,6 +853,9 @@ struct EventRewardsSheet: View {
     @State private var isSpinning: Bool = false
     @State private var resultBanner: String? = nil
     @State private var friendCodeInput: String = ""
+    @State private var blogPostUrlInput: String = ""
+    @State private var isSubmittingBlogEvent: Bool = false
+    @State private var blogSubmitDoneMessage: String? = nil
 
     private var todayKey: String {
         BaldongDateFormatters.dashYMD()
@@ -1018,6 +1021,61 @@ struct EventRewardsSheet: View {
                         .disabled(store.profile.storeReviewClaimed)
                     }
                     .baldongCard()
+
+                    // 4. 네이버 블로그 / 유튜브 포스팅 인증 (+10,000P · 관리자 포털 event_submissions 실시간 연동)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("📝 블로그 / 유튜브 포스팅 인증 (+10,000P)")
+                            .font(.headline)
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        Text("발자국동행 이용 후기를 블로그 또는 유튜브에 올려주신 뒤 URL을 제출해 주시면, 관리자 확인 후 10,000P를 즉시 지급해 드립니다.")
+                            .font(.caption)
+                            .foregroundColor(BaldongTheme.textSecondary)
+
+                        TextField("https://blog.naver.com/... 또는 유튜브 링크", text: $blogPostUrlInput)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled(true)
+                            .textFieldStyle(.roundedBorder)
+
+                        if let doneMsg = blogSubmitDoneMessage {
+                            Text(doneMsg)
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentGreenDark)
+                                .padding(9)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(BaldongTheme.softGreenBg)
+                                .cornerRadius(8)
+                        }
+
+                        Button {
+                            let url = blogPostUrlInput.trimmingCharacters(in: .whitespacesAndNewlines)
+                            guard url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://") || url.contains(".") else {
+                                store.showToast("올바른 블로그 또는 유튜브 게시물 링크(URL)를 입력해 주세요.")
+                                return
+                            }
+                            isSubmittingBlogEvent = true
+                            store.submitBlogYoutubeEvent(postUrl: url) { ok in
+                                isSubmittingBlogEvent = false
+                                if ok {
+                                    blogPostUrlInput = ""
+                                    blogSubmitDoneMessage = "✅ 검수 신청이 관리자 포털에 정상 접수되었습니다! 확인 후 10,000P가 자동 지급됩니다."
+                                    store.showToast("📝 10,000P 포스팅 검수 신청 완료!")
+                                } else {
+                                    store.showToast("⚠️ 네트워크 상태를 확인한 뒤 다시 신청해 주세요.")
+                                }
+                            }
+                        } label: {
+                            Text(isSubmittingBlogEvent ? "전송 중..." : "📨 10,000P 포스팅 검수 신청하기")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(isSubmittingBlogEvent ? Color.gray : BaldongTheme.accentTeal)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                        }
+                        .disabled(isSubmittingBlogEvent)
+                    }
+                    .baldongCard(borderColor: BaldongTheme.accentTeal.opacity(0.45))
                 }
                 .padding(14)
             }
