@@ -73,10 +73,10 @@ enum PaymentGatewayProvider: String, CaseIterable {
 
     var unpaidBadgeText: String {
         switch self {
-        case .naverPay: return "NAVER PAY 미결제"
-        case .kakaoPay: return "KAKAO PAY 미결제"
-        case .tossPay: return "TOSS PAY 미결제"
-        case .creditCard: return "카드 PG 미결제"
+        case .naverPay: return "네이버페이 · 후결제"
+        case .kakaoPay: return "카카오페이 · 후결제"
+        case .tossPay: return "토스페이 · 후결제"
+        case .creditCard: return "카드 · 후결제"
         }
     }
 
@@ -322,14 +322,14 @@ enum TossPaymentsConfig {
         </head>
         <body>
           <div class="card">
-            <div class="badge">🧪 토스페이 미결제 테스트(Sandbox) · 실제 결제 0원</div>
+            <div class="badge">🛡️ 토스페이 안심 선예약 · 배차 확정 후 결제</div>
             <h2>\(htmlOrderName)</h2>
             <div class="row"><span>선택 결제수단</span><strong>\(htmlSelectedMethod)</strong></div>
             <div class="row"><span>주문번호</span><strong>\(htmlOrderId)</strong></div>
             <div class="row"><span>보호자명</span><strong>\(htmlCustomerName)</strong></div>
             <div class="price">\(formattedWon)원</div>
-            <button id="pay-btn" onclick="openTossCheckout()">💙 토스페이 테스트 결제창 열기</button>
-            <div id="status">토스페이 결제 모듈을 불러오는 중입니다... (하단 미결제 예약 승인 버튼으로 즉시 진행 가능)</div>
+            <button id="pay-btn" onclick="openTossCheckout()">토스페이 결제창 열기</button>
+            <div id="status">토스페이 결제 모듈을 준비 중입니다... (하단 예약 접수 버튼으로 즉시 진행 가능)</div>
           </div>
           <script>
             async function openTossCheckout() {
@@ -349,7 +349,7 @@ enum TossPaymentsConfig {
                   \(cardOptionsJs)
                 });
               } catch (err) {
-                statusEl.textContent = "안내: " + (err && err.message ? err.message : "하단 미결제 예약 승인 버튼을 이용해 주세요.");
+                statusEl.textContent = "안내: " + (err && err.message ? err.message : "하단 예약 접수 버튼을 이용해 주세요.");
               }
             }
             window.addEventListener("load", function() {
@@ -448,7 +448,7 @@ struct PaymentGatewaySheet: View {
 
                 Text(
                     isSandbox
-                    ? "🧪 정식 PG 계약 전 [미결제 테스트 모드]입니다. 실제 카드/계좌에서 돈이 빠져나가지 않습니다 (0원)."
+                    ? "🛡️ 현재 예약은 선결제 없이 안전하게 먼저 접수되며, 가드 배정 확정 후 결제 안내해 드립니다."
                     : "🔒 \(provider.displayName) 공식 보안 결제창으로 안전하게 진행됩니다."
                 )
                 .font(.system(size: 11))
@@ -583,7 +583,7 @@ private struct PaymentOrderSummaryBoxView: View {
             Divider().padding(.vertical, 2)
 
             HStack {
-                Text("결제 예정 금액 (미결제 0원)")
+                Text("결제 예정 금액 (배차 확정 후 결제)")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundColor(BaldongTheme.textBody)
                 Spacer()
@@ -636,10 +636,10 @@ private struct NaverPayUnpaidCheckoutView: View {
                     formattedAmount: formattedAmount,
                     accentBgColor: accentBgColor,
                     priceColor: Color(hex: 0x047857),
-                    pgMetaText: "NaverPay SDK (\(NaverPayConfig.mode) · 미결제)"
+                    pgMetaText: "네이버페이 간편결제 (선예약 접수)"
                 )
 
-                Text("💚 네이버페이 결제 수단 선택")
+                Text("네이버페이 결제 수단 선택")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
 
@@ -671,19 +671,19 @@ private struct NaverPayUnpaidCheckoutView: View {
                     }
                 }
 
-                Text("ℹ️ 정식 출시 전 미결제 모드입니다. 사업자등록 후 NaverPayConfig.clientId / chainId만 교체하면 네이버페이 실결제로 즉시 전환됩니다.")
+                Text("안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 수단으로 결제를 안내해 드립니다.")
                     .font(.system(size: 11))
-                    .foregroundColor(BaldongTheme.accentAmberDark)
+                    .foregroundColor(Color(hex: 0x166534))
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(BaldongTheme.softAmberBg)
+                    .background(Color(hex: 0xF0FDF4))
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xBBF7D0), lineWidth: 1))
 
                 Button {
                     onApprove(selectedSub)
                 } label: {
-                    Text("💚 네이버페이 미결제 예약 승인 (0원 청구)")
+                    Text("네이버페이로 예약 접수하기")
                         .font(.system(size: 14, weight: .heavy))
                         .foregroundColor(.white)
                         .frame(maxWidth: .infinity)
@@ -732,10 +732,10 @@ private struct KakaoPayUnpaidCheckoutView: View {
                     formattedAmount: formattedAmount,
                     accentBgColor: accentBgColor,
                     priceColor: Color(hex: 0x191919),
-                    pgMetaText: "KakaoPay API (CID: \(KakaoPayConfig.cid) · 미결제)"
+                    pgMetaText: "카카오페이 간편결제 (선예약 접수)"
                 )
 
-                Text("💛 카카오페이 결제 수단 선택")
+                Text("카카오페이 결제 수단 선택")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
 
@@ -767,7 +767,7 @@ private struct KakaoPayUnpaidCheckoutView: View {
                     }
                 }
 
-                Text("ℹ️ 정식 출시 전 미결제 모드입니다. 카카오페이 가맹점 심사 완료 후 KakaoPayConfig.cid만 교체하면 카카오톡 실결제로 즉시 전환됩니다.")
+                Text("안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 수단으로 결제를 안내해 드립니다.")
                     .font(.system(size: 11))
                     .foregroundColor(BaldongTheme.accentAmberDark)
                     .padding(10)
@@ -779,7 +779,7 @@ private struct KakaoPayUnpaidCheckoutView: View {
                 Button {
                     onApprove(selectedSub)
                 } label: {
-                    Text("💛 카카오페이 미결제 예약 승인 (0원 청구)")
+                    Text("카카오페이로 예약 접수하기")
                         .font(.system(size: 14, weight: .heavy))
                         .foregroundColor(Color(hex: 0x191919))
                         .frame(maxWidth: .infinity)
@@ -828,10 +828,10 @@ private struct CreditCardUnpaidCheckoutView: View {
                     formattedAmount: formattedAmount,
                     accentBgColor: accentBgColor,
                     priceColor: BaldongTheme.textPrimary,
-                    pgMetaText: "카드 PG (\(CardPgConfig.merchantId) · 미결제)"
+                    pgMetaText: "신용·체크카드 결제 (선예약 접수)"
                 )
 
-                Text("💳 카드사 선택")
+                Text("카드사 선택")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
 
@@ -861,7 +861,7 @@ private struct CreditCardUnpaidCheckoutView: View {
                     }
                 }
 
-                Text("🗓️ 할부 개월 선택")
+                Text("할부 개월 선택")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundColor(BaldongTheme.textPrimary)
 
@@ -888,19 +888,19 @@ private struct CreditCardUnpaidCheckoutView: View {
                     }
                 }
 
-                Text("ℹ️ 정식 출시 전 미결제 모드입니다. 카드사 PG(이니시스/KCP/토스) 가맹점 ID 연동 시 실카드 승인창으로 즉시 전환됩니다.")
+                Text("안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 카드로 결제를 안내해 드립니다.")
                     .font(.system(size: 11))
-                    .foregroundColor(BaldongTheme.accentAmberDark)
+                    .foregroundColor(BaldongTheme.accentSlate)
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(BaldongTheme.softAmberBg)
+                    .background(BaldongTheme.softCardBg)
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xE2E8F0), lineWidth: 1))
 
                 Button {
                     onApprove(selectedCard, selectedInstallment)
                 } label: {
-                    Text("💳 \(selectedCard) (\(selectedInstallment)) 미결제 예약 승인 (0원)")
+                    Text("\(selectedCard) (\(selectedInstallment)) 예약 접수하기")
                         .font(.system(size: 13, weight: .heavy))
                         .foregroundColor(.white)
                         .lineLimit(1)
@@ -939,7 +939,7 @@ private struct TossPayWebViewCheckoutView: View {
     let onPaymentFail: (String) -> Void
 
     @State private var isLoading: Bool = true
-    @State private var statusMessage: String = "토스페이 테스트 결제창 연결 중..."
+    @State private var statusMessage: String = "토스페이 결제창 연결 중..."
 
     var body: some View {
         VStack(spacing: 0) {
@@ -961,7 +961,7 @@ private struct TossPayWebViewCheckoutView: View {
                 amount: amount,
                 onLoaded: {
                     isLoading = false
-                    statusMessage = "토스페이 테스트 결제창 준비 완료 (\(formattedAmount)원 · 미결제 0원)"
+                    statusMessage = "토스페이 결제창 준비 완료 (\(formattedAmount)원 · 배차 확정 후 결제)"
                 },
                 onStatusMessage: { msg in
                     statusMessage = msg
@@ -987,11 +987,11 @@ private struct TossPayWebViewCheckoutView: View {
                                 isSandbox: true,
                                 provider: .tossPay,
                                 providerDisplayName: "토스페이",
-                                detailLabel: "토스페이 테스트"
+                                detailLabel: "토스페이 · 선예약"
                             )
                         )
                     } label: {
-                        Text("💙 토스페이 미결제 예약 승인 (0원 청구)")
+                        Text("토스페이로 예약 접수하기")
                             .font(.system(size: 13, weight: .heavy))
                             .foregroundColor(.white)
                             .frame(maxWidth: .infinity)
@@ -1117,7 +1117,7 @@ private struct TossPayWKWebView: UIViewRepresentable {
                 UIApplication.shared.open(url, options: [:]) { opened in
                     if !opened {
                         DispatchQueue.main.async {
-                            self.parent.onStatusMessage("토스 앱이 미설치되어 있습니다. 하단 미결제 예약 승인 버튼을 이용해 주세요.")
+                            self.parent.onStatusMessage("토스 앱이 미설치되어 있습니다. 하단 예약 접수 버튼을 이용해 주세요.")
                         }
                     }
                 }

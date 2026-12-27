@@ -100,7 +100,7 @@ enum ScreenState: String {
     case admin
 }
 
-// MARK: - 메인 하단 4개 탭 (Android BaldongMainScreen 100% 동일: 홈 / 예약 / 내 반려동물 / 마이페이지)
+// MARK: - 메인 하단 4개 탭 (Android BaldongMainScreen 100% 동일: 홈 / 이용내역 / 내 반려동물 / 마이페이지)
 enum MainTab: Int, Hashable, CaseIterable {
     case home = 0
     case orders = 1
@@ -116,10 +116,19 @@ enum MainTab: Int, Hashable, CaseIterable {
         }
     }
 
+    var sfSymbol: String {
+        switch self {
+        case .home: return "house.fill"
+        case .orders: return "list.bullet.rectangle.portrait.fill"
+        case .myPet: return "pawprint.fill"
+        case .myPage: return "person.fill"
+        }
+    }
+
     var title: String {
         switch self {
         case .home: return "홈"
-        case .orders: return "예약"
+        case .orders: return "이용내역"
         case .myPet: return "내 반려동물"
         case .myPage: return "마이페이지"
         }
@@ -128,9 +137,9 @@ enum MainTab: Int, Hashable, CaseIterable {
     var headerTitle: String {
         switch self {
         case .home: return "발자국동행"
-        case .orders: return "📅 예약 내역"
-        case .myPet: return "🐾 내 반려동물"
-        case .myPage: return "👤 마이페이지"
+        case .orders: return "이용내역"
+        case .myPet: return "내 반려동물"
+        case .myPage: return "마이페이지"
         }
     }
 }
@@ -938,18 +947,19 @@ enum AuthSecurityHelper {
     }
 }
 
-// MARK: - 거리 자동 계산 & 왕복 추가 요금 엔진 (Android DistanceFarePreviewCard 100% 동일)
+// MARK: - 거리 자동 계산 & 왕복 추가 요금 엔진 (Android HospitalDistanceEngine 100% 동일)
 struct DistanceEstimate {
     let oneWayKm: Double
     let roundTripKm: Double
     let excessKm: Double
     let surchargeWon: Int
+    let estimatedOneWayMinutes: Int
 }
 
 enum HospitalDistanceEngine {
     static let freeRoundTripKm: Double = 10.0
     static let extraWonPerKm: Int = 400
-    private static let roadDetourFactor: Double = 1.35
+    private static let roadDetourFactor: Double = 1.32
 
     /// Haversine 직선 거리 (km)
     static func straightDistanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double) -> Double {
@@ -964,18 +974,22 @@ enum HospitalDistanceEngine {
         return r * c
     }
 
-    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +400원 산정
+    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +400원 산정 (Android 100% 동일: 굴곡 1.32, 100원 단위 반올림)
     static func estimateRoundTrip(fromLat: Double, fromLng: Double, toHospital: HospitalInfo) -> DistanceEstimate {
         let straight = straightDistanceKm(lat1: fromLat, lng1: fromLng, lat2: toHospital.lat, lng2: toHospital.lng)
-        let oneWay = max(0.5, (straight * roadDetourFactor * 10.0).rounded() / 10.0)
+        let oneWayRaw = max(0.5, straight * roadDetourFactor)
+        let oneWay = (oneWayRaw * 10.0).rounded() / 10.0
         let roundTrip = (oneWay * 2.0 * 10.0).rounded() / 10.0
-        let excess = max(0.0, roundTrip - freeRoundTripKm)
-        let surcharge = excess > 0.0 ? Int(ceil(excess)) * extraWonPerKm : 0
+        let excess = (max(0.0, roundTrip - freeRoundTripKm) * 10.0).rounded() / 10.0
+        let rawSurcharge = excess * Double(extraWonPerKm)
+        let surcharge = excess <= 0.0 ? 0 : max(100, Int((rawSurcharge / 100.0).rounded()) * 100)
+        let oneWayMinutes = max(2, Int(((straight * roadDetourFactor) / 26.0 * 60.0).rounded()))
         return DistanceEstimate(
             oneWayKm: oneWay,
             roundTripKm: roundTrip,
-            excessKm: (excess * 10.0).rounded() / 10.0,
-            surchargeWon: surcharge
+            excessKm: excess,
+            surchargeWon: surcharge,
+            estimatedOneWayMinutes: oneWayMinutes
         )
     }
 }

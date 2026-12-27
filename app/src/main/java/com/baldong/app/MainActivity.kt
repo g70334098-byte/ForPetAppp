@@ -239,11 +239,11 @@ fun BaldongApp(
         mutableStateOf(
             when {
                 !isOnboarded -> ScreenState.ONBOARDING
-                !isTermsAgreed -> ScreenState.TERMS
                 else -> ScreenState.LOGIN
             }
         )
     }
+    var isGuestMode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var isAdminUser by remember { mutableStateOf(false) }
     var currentAdminName by remember { mutableStateOf("최지훈 대표님") }
     var securityWarningMessage by remember { mutableStateOf<String?>(null) }
@@ -440,9 +440,14 @@ fun BaldongApp(
             when (currentScreen) {
                 ScreenState.ONBOARDING -> OnboardingScreen(
                     onFinish = {
-                        prefs.edit { putBoolean("is_onboarded", true) }
+                        // 약관 동의는 회원가입 단계에서 1회만 진행 (중복 동의 제거)
+                        prefs.edit {
+                            putBoolean("is_onboarded", true)
+                            putBoolean("is_terms_agreed", true)
+                        }
                         isOnboarded = true
-                        currentScreen = ScreenState.TERMS
+                        isTermsAgreed = true
+                        currentScreen = ScreenState.LOGIN
                     }
                 )
                 ScreenState.TERMS -> TermsAgreementScreen(
@@ -454,6 +459,7 @@ fun BaldongApp(
                 )
                 ScreenState.LOGIN -> LoginScreen(
                     onLoginSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName ->
+                        isGuestMode = false
                         isAdminUser = isAdmin
                         currentAdminName = adminName
                         showPetSetupOnSignUp = false
@@ -463,11 +469,24 @@ fun BaldongApp(
                             ScreenState.MAIN
                         }
                     },
-                    onDriverLoginSuccess = { currentScreen = ScreenState.DRIVER },
-                    onNavigateToSignUp = { currentScreen = ScreenState.SIGNUP }
+                    onDriverLoginSuccess = {
+                        isGuestMode = false
+                        currentScreen = ScreenState.DRIVER
+                    },
+                    onNavigateToSignUp = {
+                        isGuestMode = false
+                        currentScreen = ScreenState.SIGNUP
+                    },
+                    onBrowseAsGuest = {
+                        isGuestMode = true
+                        isAdminUser = false
+                        showPetSetupOnSignUp = false
+                        currentScreen = ScreenState.MAIN
+                    }
                 )
                 ScreenState.SIGNUP -> SignUpScreen(
                     onSignUpSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName ->
+                        isGuestMode = false
                         isAdminUser = isAdmin
                         currentAdminName = adminName
                         showPetSetupOnSignUp = true
@@ -481,6 +500,7 @@ fun BaldongApp(
                 )
                 ScreenState.MAIN -> BaldongMainScreen(
                     isAdminUser = isAdminUser,
+                    isGuestMode = isGuestMode,
                     isLargeFontMode = isLargeFontMode,
                     showPetSetupOnSignUp = showPetSetupOnSignUp,
                     initialTab = when {
@@ -495,7 +515,10 @@ fun BaldongApp(
                         PersistentStorageManager.saveLargeFontMode(context, isLargeFontMode)
                     },
                     onLogout = {
-                        PersistentStorageManager.clearUserSession(context)
+                        if (!isGuestMode) {
+                            PersistentStorageManager.clearUserSession(context)
+                        }
+                        isGuestMode = false
                         onResetWidgetBookingLaunch()
                         onResetCareCalendarLaunch()
                         showPetSetupOnSignUp = false

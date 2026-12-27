@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import SwiftUI
 import CoreLocation
+import UserNotifications
 
 struct SocialAuthPrefill {
     let provider: String // "Apple" or "Kakao"
@@ -13,6 +14,7 @@ struct SocialAuthPrefill {
 final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: - 화면 라우팅 & 권한
     @Published var currentScreen: ScreenState = .onboarding
+    @Published var isGuestMode: Bool = false
     @Published var isAdminUser: Bool = false
     @Published var currentAdminName: String = "최지훈 대표님"
     @Published var loggedGuardProfile: GuardAccountProfile? = nil
@@ -47,6 +49,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     @Published var coupons: [CouponItem] = []
     @Published var favoriteHospitals: [String] = []
     @Published var favoriteAddresses: [String] = []
+    @Published var lastBookedHospitalName: String = ""
 
     // MARK: - 공용 시트 / 프리필 상태
     @Published var isBookingSheetPresented: Bool = false
@@ -98,6 +101,8 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     private let kCoupons = "baldong_ios_coupons_v2"
     private let kFavoriteHospitals = "baldong_ios_fav_hospitals_v2"
     private let kFavoriteAddresses = "baldong_ios_fav_addresses_v2"
+    private let kLastBookedHospital = "baldong_ios_last_booked_hospital_v1"
+    private let kStagePushDedupePrefix = "baldong_ios_stage_push_"
     private let kLocalProfileTs = "baldong_ios_profile_ts_v2"
     private let kLocalPointsTs = "baldong_ios_points_ts_v2"
     private let kLocalExtTsPrefix = "baldong_ios_ext_ts_"
@@ -263,13 +268,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     // MARK: - Screen Routing
     private func resolveInitialScreen() {
         let onboarded = UserDefaults.standard.bool(forKey: kOnboarded)
-        let termsAgreed = UserDefaults.standard.bool(forKey: kTermsAgreed)
         let loggedIn = UserDefaults.standard.bool(forKey: kLoggedIn)
 
+        // 약관 동의는 회원가입 화면에서 1회만 진행 (중복 동의 제거)
         if !onboarded {
             currentScreen = .onboarding
-        } else if !termsAgreed {
-            currentScreen = .terms
         } else if loggedIn {
             currentScreen = .main
         } else {
@@ -279,12 +282,26 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     func completeOnboarding() {
         UserDefaults.standard.set(true, forKey: kOnboarded)
-        currentScreen = .terms
+        UserDefaults.standard.set(true, forKey: kTermsAgreed)
+        currentScreen = .login
     }
 
     func completeTermsAgreement() {
         UserDefaults.standard.set(true, forKey: kTermsAgreed)
         currentScreen = .login
+    }
+
+    func enterGuestMode() {
+        isGuestMode = true
+        isAdminUser = false
+        selectedTab = .home
+        currentScreen = .main
+    }
+
+    func requireLoginForAction(_ message: String = "예약 진행을 위해 1초 간편 로그인을 진행해 주세요.") {
+        isGuestMode = false
+        currentScreen = .login
+        showToast(message)
     }
 
     func completeMemberLogin(
@@ -336,6 +353,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             !detailAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         saveProfile(syncCloud: true, syncPoints: points != nil, syncAddressFields: hasIncomingAddress)
         UserDefaults.standard.set(true, forKey: kLoggedIn)
+        isGuestMode = false
         isAdminUser = false
         selectedTab = .home
         startCloudListeners(forceReattach: true)
@@ -399,12 +417,15 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     }
 
     func logout() {
+        isGuestMode = false
         UserDefaults.standard.set(false, forKey: kLoggedIn)
         ordersSaveWorkItem?.cancel()
         ordersSaveWorkItem = nil
         isAdminUser = false
         loggedGuardProfile = nil
         orders = []
+        lastBookedHospitalName = ""
+        UserDefaults.standard.removeObject(forKey: kLastBookedHospital)
         persistenceQueue.async { [kOrders] in
             UserDefaults.standard.removeObject(forKey: kOrders)
         }
@@ -480,8 +501,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
                 DispatchQueue.main.async {
                     guard let self = self else { return }
                     guard self.orders != cloudOrders else { return }
+                    let previousOrders = self.orders
                     self.orders = cloudOrders
                     self.saveLocalOrders()
+                    self.dispatchFiveStageNotificationsIfNeeded(previous: previousOrders, updated: cloudOrders)
                 }
             }
         }
@@ -787,6 +810,10 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
 
     // MARK: - Booking Actions
     func openBooking(hospital: HospitalInfo? = nil, trim: ServiceTrim = .reserved, prefill: QuickBookingPrefill? = nil) {
+        if isGuestMode {
+            requireLoginForAction("예약 접수를 위해 1초 간편 로그인을 진행해 주세요.")
+            return
+        }
         selectedHospitalForBooking = hospital
         selectedTrimForBooking = trim
         quickBookingPrefill = prefill
@@ -809,6 +836,18 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
     func submitOrder(_ order: BookingItem, usedPoints: Int = 0, completion: @escaping (Bool) -> Void) {
         orders.insert(order, at: 0)
         saveLocalOrders()
+
+        // 2-4. 최근 이용 병원 자동 기억 (보안상 도어락·공동현관 비밀번호는 절대 저장하지 않음)
+        let cleanHosp = order.hospitalName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !cleanHosp.isEmpty && !cleanHosp.contains("추천 병원") {
+            lastBookedHospitalName = cleanHosp
+            UserDefaults.standard.set(cleanHosp, forKey: kLastBookedHospital)
+            if !favoriteHospitals.contains(cleanHosp) {
+                favoriteHospitals.insert(cleanHosp, at: 0)
+                if favoriteHospitals.count > 10 { favoriteHospitals = Array(favoriteHospitals.prefix(10)) }
+                UserDefaults.standard.set(favoriteHospitals, forKey: kFavoriteHospitals)
+            }
+        }
 
         if !order.couponId.isEmpty {
             markCouponUsed(order.couponId)
@@ -1598,6 +1637,68 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         }
         if let favA = UserDefaults.standard.stringArray(forKey: kFavoriteAddresses) {
             favoriteAddresses = favA
+        }
+        lastBookedHospitalName = UserDefaults.standard.string(forKey: kLastBookedHospital) ?? ""
+    }
+
+    // MARK: - 🔔 2-5. 5단계 상태별 자동 로컬 푸시 알림 (가드 출발 → 픽업 완료·바디캠 ON → 병원 도착 → 귀가 출발 → 안전 귀가)
+    private func dispatchFiveStageNotificationsIfNeeded(previous: [BookingItem], updated: [BookingItem]) {
+        guard !isGuestMode, !isAdminUser, loggedGuardProfile == nil, !previous.isEmpty else { return }
+        let prevById = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0) })
+        let defaults = UserDefaults.standard
+
+        for order in updated where isOrderOwnedByCurrentUser(order) {
+            guard let prev = prevById[order.id],
+                  prev.status != order.status || prev.isCompleted != order.isCompleted else { continue }
+            guard !order.isCancelled else { continue }
+
+            let s = order.status
+            let pet = order.petName.isEmpty ? "반려동물" : order.petName
+            let hosp = order.hospitalName.isEmpty ? "동물병원" : order.hospitalName
+            let guardName = order.assignedGuardName.isEmpty ? "담당 가드" : order.assignedGuardName
+
+            let stageKey: String
+            let title: String
+            let body: String
+
+            if order.isCompleted || s.contains("동행 완료") || s.contains("안전 귀가") || s.contains("귀가 완료") {
+                stageKey = "STAGE_5"
+                title = "✅ [\(pet)] 안전 귀가 완료!"
+                body = "\(hosp) 동행이 안전하게 마무리되었습니다. 디지털 진료 리포트와 영수증을 확인해 주세요."
+            } else if s.contains("귀가") || s.contains("복귀") || s.contains("진료 완료") {
+                stageKey = "STAGE_4"
+                title = "🏠 [\(pet)] 진료 완료 · 안전 귀가 출발"
+                body = "진료와 처방약·영수증 수령을 마치고 \(guardName) 가드와 집으로 출발했습니다."
+            } else if s.contains("병원 도착") || s.contains("진료 중") || s.contains("진료") || s.contains("병원") {
+                stageKey = "STAGE_3"
+                title = "🏥 [\(pet)] \(hosp) 도착 · 진료 동행 중"
+                body = "\(guardName) 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다."
+            } else if s.contains("픽업") || s.contains("탑승") || s.contains("바디캠") {
+                stageKey = "STAGE_2"
+                title = "🔴 [\(pet)] 픽업 완료 · 바디캠 중계 시작"
+                body = "\(pet) 아이가 안전하게 탑승해 \(hosp)(으)로 이동합니다. 앱에서 바디캠을 바로 보실 수 있어요."
+            } else if s.contains("출발") || s.contains("출동") || s.contains("배차 완료") || s.contains("이동") {
+                stageKey = "STAGE_1"
+                title = "🛡️ [\(pet)] 담당 가드가 출발했습니다 (\(guardName))"
+                body = "\(guardName) 가드가 픽업지로 이동 중입니다. 실시간 위치와 도착 예정 시간을 확인해 보세요."
+            } else {
+                continue
+            }
+
+            let dedupeKey = "\(kStagePushDedupePrefix)\(order.id)_\(stageKey)"
+            guard !defaults.bool(forKey: dedupeKey) else { continue }
+            defaults.set(true, forKey: dedupeKey)
+
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            let request = UNNotificationRequest(
+                identifier: dedupeKey,
+                content: content,
+                trigger: nil
+            )
+            UNUserNotificationCenter.current().add(request) { _ in }
         }
     }
 }

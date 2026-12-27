@@ -379,27 +379,29 @@ exports.onOrderStatusChanged = onDocumentUpdated(
 
     const statusChanged = before.status !== after.status;
     const dispatchChanged = before.dispatchStatus !== after.dispatchStatus;
-    if (!statusChanged && !dispatchChanged) return;
+    const completedChanged = before.isCompleted !== after.isCompleted;
+    if (!statusChanged && !dispatchChanged && !completedChanged) return;
 
-    let title = `🐾 ${petName} 동행 상태 업데이트`;
-    let body = `[${after.status}] ${hospitalName} (${guardName})`;
-
+    const statusStr = String(after.status || "").trim();
     const dispatchStr = String(after.dispatchStatus || "").trim();
     const dispatchUpper = dispatchStr.toUpperCase();
     const isAccepted = dispatchUpper === "ACCEPTED" || dispatchStr.includes("수락");
     const isRejected = dispatchUpper === "REJECTED" || dispatchStr.includes("거절");
-    const isCancelled = dispatchUpper === "CANCELLED" || String(after.status || "").includes("취소");
-    const isRefunded = dispatchUpper === "REFUNDED" || String(after.status || "").includes("환불");
+    const isCancelled = dispatchUpper === "CANCELLED" || statusStr.includes("취소");
+    const isRefunded = dispatchUpper === "REFUNDED" || statusStr.includes("환불");
 
-    if (dispatchChanged && isAccepted) {
-      title = `✅ 담당 가드 배차 확정 (${guardName})`;
-      body = `${petName} 아이의 ${hospitalName} 동행을 ${guardName}가 수락했습니다.`;
-    } else if (dispatchChanged && isRejected) {
+    let title = `🐾 ${petName} 동행 상태 업데이트`;
+    let body = `[${statusStr}] ${hospitalName} (${guardName})`;
+    let stageCode = "STATUS_UPDATE";
+
+    if (dispatchChanged && isRejected) {
       title = "🔄 대체 가드 재배차 진행 중";
       body = `${petName} 아이의 안전한 이동을 위해 다른 전담 가드를 신속 배정 중입니다.`;
+      stageCode = "REDISPATCH";
     } else if (dispatchChanged && isCancelled) {
       title = `❌ ${petName} 동행 예약 취소 완료`;
       body = `${hospitalName} 동행 예약이 취소 처리되었습니다.`;
+      stageCode = "CANCELLED";
       try {
         await admin.messaging().send({
           topic: "guards",
@@ -416,6 +418,32 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     } else if (dispatchChanged && isRefunded) {
       title = `💳 ${petName} 예약 환불 취소 완료`;
       body = `${hospitalName} 예약의 가결제 환불 취소가 완료되었습니다.`;
+      stageCode = "REFUNDED";
+    } else if (after.isCompleted === true || statusStr.includes("동행 완료") || statusStr.includes("안전 귀가") || statusStr.includes("귀가 완료")) {
+      // 5단계: 안전 귀가 완료
+      title = `✅ [${petName}] 안전 귀가 완료!`;
+      body = `${hospitalName} 동행이 안전하게 마무리되었습니다. 디지털 진료 리포트와 영수증을 확인해 주세요.`;
+      stageCode = "STAGE_5_COMPLETED";
+    } else if (statusStr.includes("귀가") || statusStr.includes("복귀") || statusStr.includes("진료 완료")) {
+      // 4단계: 진료 완료 · 귀가 출발
+      title = `🏠 [${petName}] 진료 완료 · 안전 귀가 출발`;
+      body = `진료와 처방약·영수증 수령을 마치고 ${guardName} 가드와 집으로 출발했습니다.`;
+      stageCode = "STAGE_4_RETURNING";
+    } else if (statusStr.includes("병원 도착") || statusStr.includes("진료 중") || statusStr.includes("진료") || statusStr.includes("병원")) {
+      // 3단계: 병원 도착 · 진료 동행 중
+      title = `🏥 [${petName}] ${hospitalName} 도착 · 진료 동행 중`;
+      body = `${guardName} 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다.`;
+      stageCode = "STAGE_3_HOSPITAL";
+    } else if (statusStr.includes("픽업") || statusStr.includes("탑승") || statusStr.includes("바디캠")) {
+      // 2단계: 픽업 완료 · 바디캠 ON
+      title = `🔴 [${petName}] 픽업 완료 · 바디캠 중계 시작`;
+      body = `${petName} 아이가 안전하게 탑승해 ${hospitalName}(으)로 이동합니다. 앱에서 실시간 바디캠을 바로 보실 수 있어요.`;
+      stageCode = "STAGE_2_PICKED_UP";
+    } else if ((dispatchChanged && isAccepted) || statusStr.includes("출발") || statusStr.includes("출동") || statusStr.includes("배차 완료") || statusStr.includes("이동")) {
+      // 1단계: 배차 확정 · 가드 출발
+      title = `🛡️ [${petName}] 담당 가드가 출발했습니다 (${guardName})`;
+      body = `${guardName} 가드가 픽업지로 이동 중입니다. 앱에서 실시간 위치와 도착 예정 시간을 확인해 보세요.`;
+      stageCode = "STAGE_1_DEPARTED";
     }
 
     // 1) 보호자 원격 FCM/APNs 푸시 발송
@@ -424,7 +452,7 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       userEmail: after.userEmail,
       title,
       body,
-      data: { type: "ORDER_STATUS", orderId, status: after.status, trackingUrl },
+      data: { type: "ORDER_STATUS", stageCode, orderId, status: statusStr, trackingUrl },
     });
 
     // 2) 보호자 카카오 알림톡 발송 (실시간 위치 링크 포함)

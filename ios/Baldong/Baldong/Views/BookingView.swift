@@ -314,13 +314,22 @@ private final class BookingFormModel: ObservableObject {
         ownerPhone = store.profile.ownerPhone
         pickupAddress = store.profile.pickupAddress
         detailAddress = store.profile.detailAddress
+        // 보안 원칙: 도어락·공동현관 비밀번호는 이전 예약에서 절대 자동 입력하지 않음
+        doorlockPassword = ""
+        lobbyPassword = ""
         pickupLat = store.currentUserLat
         pickupLng = store.currentUserLng
 
         if let h = store.selectedHospitalForBooking {
             selectedHospital = h
+        } else if !store.lastBookedHospitalName.isEmpty,
+                  let lastH = store.findHospital(named: store.lastBookedHospitalName) {
+            selectedHospital = lastH
         } else if !active.hospital.isEmpty {
             selectedHospital = store.findHospital(named: active.hospital)
+        } else if let favH = store.favoriteHospitals.first,
+                  let foundFav = store.findHospital(named: favH) {
+            selectedHospital = foundFav
         }
 
         if let pre = store.quickBookingPrefill {
@@ -508,7 +517,7 @@ private final class BookingFormModel: ObservableObject {
         let pointNote = bd.appliedPoints > 0
             ? " | 💰 포인트 \(BaldongTheme.formatNumber(bd.appliedPoints))P 차감 적용"
             : ""
-        let modeTag = pgResult.isSandbox ? "미결제테스트(0원)" : "실결제승인"
+        let modeTag = pgResult.isSandbox ? "선예약접수" : "실결제승인"
         let detailSuffix = pgResult.detailLabel.isEmpty ? "" : " (\(pgResult.detailLabel))"
         let pgNote = " | 💳 [PG결제:\(pgResult.providerDisplayName)\(detailSuffix) · \(modeTag) | 주문번호:\(pgResult.orderId) | 결제키:\(pgResult.paymentKey)]"
         let hospitalSlotNote = selectedTrim == .reserved ? " | 🏥 병원 예약시각: \(selectedHospitalSlot)" : ""
@@ -523,7 +532,7 @@ private final class BookingFormModel: ObservableObject {
 
         let displayMethod = bd.finalPayableAmount <= 0 ? "포인트 전액결제" : selectedPaymentMethod
         let priceLabel = pgResult.isSandbox
-            ? "[\(displayMethod) · 미결제] \(BaldongTheme.formatWon(bd.finalPayableAmount))"
+            ? "[\(displayMethod) · 배차후결제] \(BaldongTheme.formatWon(bd.finalPayableAmount))"
             : "[\(displayMethod)] \(BaldongTheme.formatWon(bd.finalPayableAmount))"
 
         let cleanPetName = String(petName.trimmingCharacters(in: .whitespaces).prefix(58))
@@ -584,7 +593,7 @@ private final class BookingFormModel: ObservableObject {
         store.selectedHospitalForBooking = nil
 
         let pgToastLabel = pgResult.isSandbox
-            ? "\(pgResult.providerDisplayName) 미결제(0원) 승인"
+            ? "\(pgResult.providerDisplayName) 선예약 접수"
             : "\(pgResult.providerDisplayName) 결제 승인"
         store.submitOrder(newOrder, usedPoints: bd.appliedPoints) { synced in
             if synced && bd.finalPayableAmount > 0 && !pgResult.paymentKey.isEmpty {
@@ -2424,7 +2433,7 @@ private struct BookingBottomActionBarView: View {
                 let payBtnTitle = isFullPointPay
                     ? "💰 포인트 전액 결제 (0원) 예약 확정 🔒"
                     : (isActiveSandbox
-                        ? "\(activeProvider.icon) \(activeProvider.displayName) 미결제 진행 (\(BaldongTheme.formatWon(bd.finalPayableAmount)) · 0원)"
+                        ? "\(activeProvider.icon) \(activeProvider.displayName)로 안심 예약 접수 (\(BaldongTheme.formatWon(bd.finalPayableAmount)))"
                         : "\(activeProvider.icon) \(activeProvider.displayName) \(BaldongTheme.formatWon(bd.finalPayableAmount)) 결제 확정 🔒")
 
                 Button(action: onOpenPayment) {

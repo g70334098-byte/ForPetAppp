@@ -325,6 +325,23 @@ struct LoginView: View {
                                     .foregroundColor(BaldongTheme.accentSky)
                             }
                         }
+
+                        Button(action: {
+                            store.enterGuestMode()
+                        }) {
+                            Text("로그인 없이 요금·병원 먼저 둘러보기")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(BaldongTheme.textBody)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(BaldongTheme.softCardBg)
+                                .cornerRadius(10)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .stroke(BaldongTheme.softSlateBorder, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
                     .baldongCard(borderColor: BaldongTheme.border, cornerRadius: 16, padding: 20)
 

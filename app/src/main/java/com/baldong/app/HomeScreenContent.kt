@@ -213,6 +213,8 @@ private fun VetHospitalVectorIllustration(modifier: Modifier = Modifier) {
 @Composable
 fun HomeScreenContent(
     isAdminUser: Boolean = false,
+    isGuestMode: Boolean = false,
+    onRequireLogin: () -> Unit = {},
     userPoints: Int = 1000,
     onUpdatePoints: (Int) -> Unit = {},
     userReferralCode: String = "K7TB94",
@@ -246,16 +248,37 @@ fun HomeScreenContent(
     var showFaqDialog by remember { mutableStateOf(false) }
     var showReviewWriteDialog by remember { mutableStateOf(false) }
     var showAllReviewsDialog by remember { mutableStateOf(false) }
+
+    // 👀 둘러보기(게스트) 모드에서 예약·후기 작성 시도 시 로그인 화면으로 자연스럽게 안내
+    LaunchedEffect(isGuestMode, showBookingDialog, showBookingNoticeDialog, showReviewWriteDialog, showFuneralBookingDialog) {
+        if (isGuestMode && (showBookingDialog || showBookingNoticeDialog || showReviewWriteDialog || showFuneralBookingDialog)) {
+            showBookingDialog = false
+            showBookingNoticeDialog = false
+            showReviewWriteDialog = false
+            showFuneralBookingDialog = false
+            Toast.makeText(context, "로그인 후 예약 및 후기 작성을 이용하실 수 있습니다.", Toast.LENGTH_SHORT).show()
+            onRequireLogin()
+        }
+    }
     var showNoticeDialog by remember { mutableStateOf(false) }
     var showEventDialog by remember { mutableStateOf(false) }
     var showHomePointHistoryDialog by remember { mutableStateOf(false) }
     var homePointLogRefreshKey by remember { mutableIntStateOf(0) }
-    var showAiChatDialog by remember { mutableStateOf(false) }
     var showTimeSlotPicker by remember { mutableStateOf(false) }
     var showHospitalTimePicker by remember { mutableStateOf(false) }
     var showPostalCodeSearchDialog by remember { mutableStateOf(false) }
-    var userAddress by remember(initialAddress) { mutableStateOf(initialAddress) }
-    var userDetailAddress by remember(initialDetailAddress) { mutableStateOf(initialDetailAddress) }
+    var userAddress by remember(initialAddress) {
+        mutableStateOf(
+            initialAddress.ifBlank { PersistentStorageManager.loadLastBookedPickupAddress(context) }
+        )
+    }
+    var userDetailAddress by remember(initialDetailAddress) {
+        mutableStateOf(
+            initialDetailAddress.ifBlank {
+                if (initialAddress.isBlank()) PersistentStorageManager.loadLastBookedPickupDetail(context) else ""
+            }
+        )
+    }
     val allBookingTimeSlots = remember {
         listOf(
             "오전 09:00", "오전 09:30", "오전 10:00", "오전 10:30",
@@ -639,7 +662,7 @@ fun HomeScreenContent(
         val recentRebookCandidate = existingBookings.firstOrNull {
             !it.status.contains("취소") && !it.status.contains("환불") && it.hospitalName.isNotBlank()
         }
-        if (recentRebookCandidate != null) {
+        if (recentRebookCandidate != null && !isGuestMode) {
             item {
                 com.baldong.app.ui.components.HomeOneSecondRebookBanner(
                     recentBooking = recentRebookCandidate,
@@ -656,6 +679,33 @@ fun HomeScreenContent(
                     }
                 )
             }
+        }
+
+        // 3-3. 🧮 2-2 10초 예상 요금 계산기 (출발 지역 + 병원 선택 → 왕복 거리 & 총 예상 요금 즉시 계산)
+        item {
+            val estimatorWeight = activePet.weight.replace("kg", "", ignoreCase = true).trim().toDoubleOrNull() ?: 4.5
+            val defaultEstimatorHospital = remember(activePet.hospital, recentRebookCandidate?.hospitalName) {
+                recentRebookCandidate?.hospitalName?.takeIf { it.isNotBlank() }
+                    ?: PersistentStorageManager.loadLastBookedHospital(context).takeIf { it.isNotBlank() }
+                    ?: activePet.hospital.takeIf { it.isNotBlank() }
+                    ?: ""
+            }
+            com.baldong.app.ui.components.QuickFareEstimatorCard(
+                hospitals = hospitals,
+                savedPickupAddress = userAddress,
+                defaultHospitalName = defaultEstimatorHospital,
+                defaultPetWeightKg = estimatorWeight,
+                onBookWithEstimate = { originAddr, hospital, trim ->
+                    selectedTrimType = trim
+                    isHospitalReserved = trim.contains("예약 O")
+                    pendingPrefillHospital = hospital.name
+                    pendingPrefillBanner = "🧮 [${hospital.name}] 예상 견적 조건이 자동으로 입력되었습니다!"
+                    if (userAddress.isBlank() && originAddr.isNotBlank()) {
+                        userAddress = originAddr
+                    }
+                    showBookingDialog = true
+                }
+            )
         }
 
         // 4. 🏷️ 서비스 표준 요금표 카드 (병원 진료 동행 바로 밑 배치, 브라운 테두리)
@@ -1595,14 +1645,6 @@ fun HomeScreenContent(
         )
     }
 
-    if (showAiChatDialog) {
-        AiHealthChatDialog(
-            locationText = currentGpsLocation.replace("📍", "").trim().ifEmpty { userAddress },
-            onDismiss = { showAiChatDialog = false },
-            onGoToBooking = { showBookingDialog = true }
-        )
-    }
-
     if (showFuneralBookingDialog) {
         PetFuneralBookingDialog(
             userNickname = userNickname,
@@ -1707,19 +1749,22 @@ fun HomeScreenContent(
         var selectedInsuranceCompany by remember { mutableStateOf("메리츠 펫퍼민트") }
         val insuranceCompanies = listOf("메리츠 펫퍼민트", "DB손해보험 펫", "KB손해보험 펫", "삼성화재 펫", "현대해상 펫", "기타 펫보험")
 
-        // 4. 부산 동물병원 리스트 연계 선택 상태 (내 반려동물 주 이용 병원 우선 자동 세팅)
-        var selectedHospitalName by remember(activePet, pendingPrefillHospital) {
-            mutableStateOf(
-                pendingPrefillHospital.ifBlank {
-                    if (activePet.hospital.isNotBlank()) activePet.hospital.trim() else "명지24시온누리메디컬센터"
+        // 4. 부산 동물병원 리스트 연계 선택 상태 (2-4: 최근 이용 병원 → 내 반려동물 주 이용 병원 → 단골 병원 순 자동 기억)
+        val rememberedHospital = remember(activePet, pendingPrefillHospital) {
+            pendingPrefillHospital.ifBlank {
+                PersistentStorageManager.loadLastBookedHospital(context).ifBlank {
+                    activePet.hospital.trim().ifBlank {
+                        favoriteHospitals.firstOrNull().orEmpty()
+                    }
                 }
-            )
+            }
+        }
+        var selectedHospitalName by remember(rememberedHospital) {
+            mutableStateOf(rememberedHospital.ifBlank { "명지24시온누리메디컬센터" })
         }
         var isCustomHospital by remember { mutableStateOf(false) }
-        var customHospitalName by remember(activePet, pendingPrefillHospital) {
-            mutableStateOf(
-                pendingPrefillHospital.ifBlank { activePet.hospital.trim() }
-            )
+        var customHospitalName by remember(rememberedHospital) {
+            mutableStateOf(rememberedHospital)
         }
         var isHospitalDropdownExpanded by remember { mutableStateOf(false) }
         var showBookingHospitalPicker by remember { mutableStateOf(false) }
@@ -4019,7 +4064,7 @@ fun HomeScreenContent(
                                 val finalPhone = if (verifiedPhone.isNotBlank()) verifiedPhone else userPhone
                                 val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentPickupAddr)
                                 val pgAuditNote = pgResult?.let { res ->
-                                    val modeTag = if (res.isSandbox) "미결제테스트(0원)" else "실결제승인"
+                                    val modeTag = if (res.isSandbox) "선예약접수" else "실결제승인"
                                     val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
                                     " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
                                 }.orEmpty()
@@ -4042,7 +4087,7 @@ fun HomeScreenContent(
                                     assignedGuardName = aiGuardName,
                                     symptomNote = (combinedNote + pgAuditNote).take(990),
                                     estimatedPrice = if (pgResult?.isSandbox == true) {
-                                        "[$selectedPaymentMethod · 미결제] ${formattedPriceStr}원"
+                                        "[$selectedPaymentMethod · 배차후결제] ${formattedPriceStr}원"
                                     } else {
                                         "[$selectedPaymentMethod] ${formattedPriceStr}원"
                                     },
@@ -4086,6 +4131,13 @@ fun HomeScreenContent(
                                     PersistentStorageManager.saveCouponList(context, updatedCoupons)
                                     userCoupons.removeAll { it.id == sel.id }
                                 }
+                                // 2-4. 자주 가는 병원 & 기본 픽업 주소 자동 기억 (도어락 비밀번호는 보안상 절대 저장 안 함)
+                                PersistentStorageManager.saveLastBookingDefaults(
+                                    context = context,
+                                    hospitalName = finalHospital,
+                                    pickupAddress = userAddress,
+                                    pickupDetailAddress = userDetailAddress
+                                )
                                 onAddBooking(newBooking)
 
                                 // ☁️ Cloud Firestore 실시간 연동 및 FCM 알림 (오더 문서 생성 완료 후 서버 PG 승인 검증 호출)
@@ -4159,7 +4211,7 @@ fun HomeScreenContent(
                         val isActiveSandbox = com.baldong.app.ui.payment.TossPaymentsConfig.isProviderSandbox(activeProvider)
                         Text(
                             if (isActiveSandbox)
-                                "${activeProvider.icon} ${activeProvider.displayName} 미결제 진행 (${formattedPriceStr}원 · 0원)"
+                                "${activeProvider.icon} ${activeProvider.displayName}로 안심 예약 접수 (${formattedPriceStr}원)"
                             else
                                 "${activeProvider.icon} ${activeProvider.displayName} ${formattedPriceStr}원 결제 확정 🔒",
                             fontWeight = FontWeight.Bold
@@ -5132,7 +5184,7 @@ fun HomeScreenContent(
                         val submitEmergencyBooking: (com.baldong.app.ui.payment.TossPaymentResult?) -> Unit = { pgRes ->
                             val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentEmergencyPickup)
                             val pgAuditNote = pgRes?.let { res ->
-                                val modeTag = if (res.isSandbox) "미결제테스트(0원)" else "실결제승인"
+                                val modeTag = if (res.isSandbox) "선예약접수" else "실결제승인"
                                 val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
                                 " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
                             }.orEmpty()
@@ -5154,7 +5206,7 @@ fun HomeScreenContent(
                                 assignedGuardName = aiGuardName,
                                 symptomNote = (combinedEmergencyNote + pgAuditNote).take(990),
                                 estimatedPrice = if (pgRes?.isSandbox == true) {
-                                    "[$selectedEmergencyPaymentMethod · 미결제] ${formattedEmergencyPrice}원"
+                                    "[$selectedEmergencyPaymentMethod · 배차후결제] ${formattedEmergencyPrice}원"
                                 } else {
                                     "[$selectedEmergencyPaymentMethod] ${formattedEmergencyPrice}원"
                                 },
@@ -5180,9 +5232,15 @@ fun HomeScreenContent(
                                 homePointLogRefreshKey++
                             }
                             if (pgRes != null) {
-                                val pgDoneLabel = if (pgRes.isSandbox) "긴급 미결제 예약 승인" else "긴급출동 결제 승인"
-                                Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}이 완료되었습니다!", Toast.LENGTH_SHORT).show()
+                                val pgDoneLabel = if (pgRes.isSandbox) "긴급 선예약 접수" else "긴급출동 결제 승인"
+                                Toast.makeText(context, "⚡ ${pgRes.providerDisplayName} ${pgDoneLabel}가 완료되었습니다!", Toast.LENGTH_SHORT).show()
                             }
+                            PersistentStorageManager.saveLastBookingDefaults(
+                                context = context,
+                                hospitalName = finalEmergencyHospital,
+                                pickupAddress = userAddress,
+                                pickupDetailAddress = userDetailAddress
+                            )
                             onAddBooking(newEmergencyBooking)
                             com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newEmergencyBooking, context) { synced ->
                                 if (synced && pgRes != null) {
@@ -5219,7 +5277,7 @@ fun HomeScreenContent(
                     val isEmergencySandbox = com.baldong.app.ui.payment.TossPaymentsConfig.isProviderSandbox(emergencyProvider)
                     Text(
                         if (isEmergencySandbox)
-                            "🚨 $selectedEmergencyPaymentMethod 긴급출동 예약 (미결제)"
+                            "🚨 $selectedEmergencyPaymentMethod 긴급출동 선예약 (${formattedEmergencyPrice}원)"
                         else
                             "🚨 $selectedEmergencyPaymentMethod ${formattedEmergencyPrice}원 긴급출동 예약",
                         fontWeight = FontWeight.Bold

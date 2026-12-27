@@ -146,6 +146,9 @@ struct MainShellView: View {
     @State private var headerLogoTapCount: Int = 0
     @State private var showStaffLoginSheet: Bool = false
     @State private var visitedTabs: Set<MainTab> = [.home]
+    @State private var liveCardBodycamOrder: BookingItem? = nil
+    @State private var liveCardGpsOrder: BookingItem? = nil
+    @State private var liveCardChatOrder: BookingItem? = nil
 
     private var activeOrderCount: Int {
         store.activeOrderCount
@@ -156,8 +159,43 @@ struct MainShellView: View {
             // 1. 상단 웜 베이지 TopAppBar (Android BaldongMainScreen TopAppBar 동일)
             topHeaderBar
 
-            // 2. 진행 중 예약이 있으면 가드 직통 긴급 통화 배너 표시 (예약 내역 탭에서는 카드 내 가드 프로필과 중복 방지)
-            if let active = store.activeOrder, store.selectedTab != .orders {
+            // 1-2. 둘러보기(게스트) 모드 슬림 안내 배너
+            if store.isGuestMode {
+                HStack(spacing: 8) {
+                    Image(systemName: "eye.fill")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                    Text("둘러보기 모드 · 요금과 제휴병원을 자유롭게 확인하세요")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(BaldongTheme.textBody)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button(action: {
+                        store.requireLoginForAction("로그인 후 예약 및 실시간 케어를 이용하실 수 있습니다.")
+                    }) {
+                        Text("로그인/가입")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(BaldongTheme.accentSky)
+                            .cornerRadius(8)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(BaldongTheme.softSkyBg)
+                .overlay(
+                    Rectangle()
+                        .frame(height: 1)
+                        .foregroundColor(BaldongTheme.accentSky.opacity(0.25)),
+                    alignment: .bottom
+                )
+            }
+
+            // 2. 진행 중 예약이 있으면 실시간 동행 라이브 카드 표시 (이용내역 탭 및 둘러보기 모드에서는 숨김)
+            if let active = store.activeOrder, store.selectedTab != .orders, !store.isGuestMode {
                 activeOrderDirectCallBanner(order: active)
             }
 
@@ -226,6 +264,21 @@ struct MainShellView: View {
             StaffQuickLoginSheet()
                 .environmentObject(store)
         }
+        .sheet(item: $liveCardBodycamOrder) { order in
+            BodycamInfoSheet(order: store.liveOrder(for: order.id) ?? order)
+                .environmentObject(store)
+        }
+        .sheet(item: $liveCardGpsOrder) { order in
+            LiveGuardGpsMapSheet(order: store.liveOrder(for: order.id) ?? order)
+                .environmentObject(store)
+        }
+        .sheet(item: $liveCardChatOrder) { order in
+            OrderChatSheet(
+                order: store.liveOrder(for: order.id) ?? order,
+                isDriver: false,
+                senderName: store.profile.ownerName.isEmpty ? "보호자님" : store.profile.ownerName
+            )
+        }
     }
 
     private var topHeaderBar: some View {
@@ -271,17 +324,25 @@ struct MainShellView: View {
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 Button(action: { showDisplaySettings = true }) {
-                    Text("🔤")
-                        .font(.system(size: 16))
-                        .padding(6)
+                    Image(systemName: "textformat.size")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(Color.white.opacity(0.65))
+                        .clipShape(Circle())
                 }
+                .accessibilityLabel("글씨 크기 설정")
                 Button(action: { showNotificationCenter = true }) {
-                    Text("🔔")
-                        .font(.system(size: 16))
-                        .padding(6)
+                    Image(systemName: "bell.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                        .frame(width: 34, height: 34)
+                        .background(Color.white.opacity(0.65))
+                        .clipShape(Circle())
                 }
+                .accessibilityLabel("알림 센터")
             }
         }
         .padding(.horizontal, 14)
@@ -289,56 +350,153 @@ struct MainShellView: View {
         .background(BaldongTheme.background)
     }
 
+    private func activeOrderStageIndex(for order: BookingItem) -> Int {
+        let s = order.status
+        if order.isCompleted || s.contains("동행 완료") || s.contains("안전 귀가") || s.contains("귀가 완료") { return 4 }
+        if s.contains("귀가") || s.contains("복귀") || s.contains("진료 완료") { return 3 }
+        if s.contains("병원 도착") || s.contains("진료 중") || s.contains("병원") || s.contains("진료") { return 2 }
+        if s.contains("픽업") || s.contains("탑승") || s.contains("바디캠") { return 1 }
+        return 0
+    }
+
     private func activeOrderDirectCallBanner(order: BookingItem) -> some View {
         let guardProfile = AuthSecurityHelper.resolveGuardForBooking(
             assignedGuardName: order.assignedGuardName,
             vehicleInfo: order.vehicleInfo
         )
-        return Button(action: {
-            PhoneDialHelper.dial(guardProfile.phone)
-        }) {
-            HStack(spacing: 8) {
-                Text("🚗").font(.system(size: 20))
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text("아이 안심 이송 • 케어 진행 중")
-                            .font(.system(size: 12, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentRedDark)
-                        Text(order.status)
-                            .font(.system(size: 9.5, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(BaldongTheme.accentRed)
-                            .cornerRadius(4)
-                            .lineLimit(1)
-                    }
-                    Text("\(order.petName) • \(guardProfile.name) 직통 전화 연결")
-                        .font(.system(size: 11))
-                        .foregroundColor(Color(hex: 0xB91C1C))
-                        .lineLimit(1)
-                }
+        let stageIdx = activeOrderStageIndex(for: order)
+        let stageLabels = ["가드 출발", "픽업 완료", "병원 도착", "귀가 출발", "안전 귀가"]
+        let isBodycamLive = !order.bodycamLiveUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (stageIdx >= 1 && stageIdx <= 3)
+
+        return VStack(spacing: 8) {
+            // 상단: LIVE 배지 + 아이·병원명 + 현재 상태
+            HStack(spacing: 6) {
+                Text(isBodycamLive ? "LIVE" : "진행중")
+                    .font(.system(size: 9.5, weight: .heavy))
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2.5)
+                    .background(isBodycamLive ? BaldongTheme.accentRed : BaldongTheme.accentSky)
+                    .cornerRadius(6)
+
+                Text("\(order.petName) · \(order.hospitalName.isEmpty ? "병원 진료 동행" : order.hospitalName)")
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
+
                 Spacer(minLength: 4)
-                HStack(spacing: 3) {
-                    Text("📞").font(.system(size: 11))
-                    Text("가드 직통")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.white)
-                }
-                .padding(.horizontal, 9)
-                .padding(.vertical, 6)
-                .background(BaldongTheme.accentRed)
-                .cornerRadius(8)
+
+                Text(order.status)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(Color(hex: 0x7DD3FC))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: 0x1E293B))
+                    .cornerRadius(6)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0x38BDF8).opacity(0.5), lineWidth: 1))
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(BaldongTheme.softRedBg)
-            .cornerRadius(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xEF4444), lineWidth: 1.2))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+
+            // 중단: 가드·차량 정보
+            HStack {
+                Text("\(guardProfile.name) · \(order.vehicleInfo.isEmpty ? "발자국 안심케어카" : order.vehicleInfo)")
+                    .font(.system(size: 11))
+                    .foregroundColor(Color(hex: 0xCBD5E1))
+                    .lineLimit(1)
+                Spacer()
+                Text("실시간 케어 연동 중")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundColor(Color(hex: 0x34D399))
+            }
+
+            // 5단계 미니 진행 바
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    ForEach(0..<stageLabels.count, id: \.self) { idx in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(idx < stageIdx ? Color(hex: 0x10B981) : (idx == stageIdx ? Color(hex: 0x38BDF8) : Color(hex: 0x334155)))
+                            .frame(height: 4)
+                    }
+                }
+                HStack {
+                    ForEach(0..<stageLabels.count, id: \.self) { idx in
+                        Text(stageLabels[idx])
+                            .font(.system(size: 9, weight: idx == stageIdx ? .bold : .regular))
+                            .foregroundColor(idx <= stageIdx ? Color(hex: 0xE2E8F0) : Color(hex: 0x64748B))
+                            .lineLimit(1)
+                        if idx < stageLabels.count - 1 {
+                            Spacer(minLength: 2)
+                        }
+                    }
+                }
+            }
+
+            // 원터치 4종 빠른 실행 버튼 (바디캠 / 위치 / 가드 톡 / 전화)
+            HStack(spacing: 6) {
+                Button(action: { liveCardBodycamOrder = order }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "video.fill").font(.system(size: 11, weight: .bold))
+                        Text("바디캠").font(.system(size: 11, weight: .heavy))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(BaldongTheme.accentRed)
+                    .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { liveCardGpsOrder = order }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "location.fill").font(.system(size: 11, weight: .bold))
+                        Text("위치").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(BaldongTheme.accentSky)
+                    .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { liveCardChatOrder = order }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "bubble.left.fill").font(.system(size: 11, weight: .bold))
+                        Text("가드 톡").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color(hex: 0x0F766E))
+                    .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: { PhoneDialHelper.dial(guardProfile.phone) }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "phone.fill").font(.system(size: 11, weight: .bold))
+                        Text("전화").font(.system(size: 11, weight: .bold))
+                    }
+                    .foregroundColor(.white)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(Color(hex: 0x334155))
+                    .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 11)
+        .background(Color(hex: 0x0F172A))
+        .cornerRadius(16)
+        .overlay(
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(isBodycamLive ? Color(hex: 0xEF4444) : Color(hex: 0x38BDF8), lineWidth: 1.2)
+        )
+        .shadow(color: Color.black.opacity(0.14), radius: 6, x: 0, y: 3)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 6)
     }
 
     private var bottomNavigationBar: some View {
@@ -348,15 +506,20 @@ struct MainShellView: View {
                 ForEach(MainTab.allCases, id: \.self) { tab in
                     let isSelected = (store.selectedTab == tab)
                     Button(action: {
+                        if store.isGuestMode && tab != .home {
+                            store.requireLoginForAction("로그인 후 \(tab.title) 메뉴를 이용하실 수 있습니다.")
+                            return
+                        }
                         if store.selectedTab != tab {
                             store.selectedTab = tab
                         }
                     }) {
-                        VStack(spacing: 2) {
+                        VStack(spacing: 3) {
                             ZStack(alignment: .topTrailing) {
-                                Text(tab.emoji)
-                                    .font(.system(size: 19))
-                                    .padding(.horizontal, 6)
+                                Image(systemName: tab.sfSymbol)
+                                    .font(.system(size: 19, weight: isSelected ? .bold : .medium))
+                                    .foregroundColor(isSelected ? BaldongTheme.accentSky : BaldongTheme.textSecondary)
+                                    .frame(width: 28, height: 22)
                                 if tab == .orders && activeOrderCount > 0 {
                                     Text(activeOrderCount > 9 ? "9+" : "\(activeOrderCount)")
                                         .font(.system(size: 9, weight: .heavy))
@@ -365,11 +528,11 @@ struct MainShellView: View {
                                         .padding(.vertical, 1)
                                         .background(BaldongTheme.accentRed)
                                         .clipShape(Capsule())
-                                        .offset(x: 4, y: -3)
+                                        .offset(x: 6, y: -4)
                                 }
                             }
                             Text(tab.title)
-                                .font(.system(size: 11, weight: isSelected ? .bold : .regular))
+                                .font(.system(size: 11, weight: isSelected ? .bold : .medium))
                                 .foregroundColor(isSelected ? BaldongTheme.accentSky : BaldongTheme.textSecondary)
                         }
                         .frame(maxWidth: .infinity)

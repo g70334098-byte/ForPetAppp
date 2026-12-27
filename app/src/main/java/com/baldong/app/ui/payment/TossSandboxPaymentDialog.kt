@@ -51,7 +51,7 @@ enum class PaymentGatewayProvider(
         onBrandColor = 0xFFFFFFFF,
         accentBgColor = 0xFFECFDF5,
         orderPrefix = "NPAY",
-        unpaidBadgeText = "NAVER PAY 미결제"
+        unpaidBadgeText = "네이버페이 · 후결제"
     ),
     KAKAO_PAY(
         displayName = "카카오페이",
@@ -61,7 +61,7 @@ enum class PaymentGatewayProvider(
         onBrandColor = 0xFF191919,
         accentBgColor = 0xFFFEFCE8,
         orderPrefix = "KPAY",
-        unpaidBadgeText = "KAKAO PAY 미결제"
+        unpaidBadgeText = "카카오페이 · 후결제"
     ),
     TOSS_PAY(
         displayName = "토스페이",
@@ -71,7 +71,7 @@ enum class PaymentGatewayProvider(
         onBrandColor = 0xFFFFFFFF,
         accentBgColor = 0xFFEFF6FF,
         orderPrefix = "TOSS",
-        unpaidBadgeText = "TOSS PAY 미결제"
+        unpaidBadgeText = "토스페이 · 후결제"
     ),
     CREDIT_CARD(
         displayName = "신용/체크카드",
@@ -81,7 +81,7 @@ enum class PaymentGatewayProvider(
         onBrandColor = 0xFFFFFFFF,
         accentBgColor = 0xFFF1F5F9,
         orderPrefix = "CARD",
-        unpaidBadgeText = "카드 PG 미결제"
+        unpaidBadgeText = "카드 · 후결제"
     );
 
     companion object {
@@ -302,14 +302,14 @@ object TossPaymentsConfig {
             </head>
             <body>
               <div class="card">
-                <div class="badge">🧪 토스페이 미결제 테스트(Sandbox) · 실제 결제 0원</div>
+                <div class="badge">🛡️ 토스페이 안심 선예약 · 배차 확정 후 결제</div>
                 <h2>$safeOrderName</h2>
                 <div class="row"><span>선택 결제수단</span><strong>$selectedMethod</strong></div>
                 <div class="row"><span>주문번호</span><strong>$orderId</strong></div>
                 <div class="row"><span>보호자명</span><strong>$safeCustomerName</strong></div>
                 <div class="price">${NumberFormat.getNumberInstance(Locale.KOREA).format(amount)}원</div>
-                <button id="pay-btn" onclick="openTossCheckout()">💙 토스페이 테스트 결제창 열기</button>
-                <div id="status">토스페이 결제 모듈을 불러오는 중입니다... (하단 미결제 예약 승인 버튼으로 즉시 진행 가능)</div>
+                <button id="pay-btn" onclick="openTossCheckout()">토스페이 결제창 열기</button>
+                <div id="status">토스페이 결제 모듈을 준비 중입니다... (하단 예약 접수 버튼으로 즉시 진행 가능)</div>
               </div>
               <script>
                 async function openTossCheckout() {
@@ -329,7 +329,7 @@ object TossPaymentsConfig {
                       $cardOptionsJs
                     });
                   } catch (err) {
-                    statusEl.textContent = "안내: " + (err && err.message ? err.message : "하단 미결제 예약 승인 버튼을 이용해 주세요.");
+                    statusEl.textContent = "안내: " + (err && err.message ? err.message : "하단 예약 접수 버튼을 이용해 주세요.");
                   }
                 }
                 window.addEventListener("load", function() {
@@ -428,7 +428,7 @@ fun TossSandboxPaymentDialog(
                     }
                     Text(
                         if (isSandbox)
-                            "🧪 정식 PG 계약 전 [미결제 테스트 모드]입니다. 실제 카드/계좌에서 돈이 빠져나가지 않습니다 (0원)."
+                            "🛡️ 현재 예약은 선결제 없이 안전하게 먼저 접수되며, 가드 배정 확정 후 결제 안내해 드립니다."
                         else
                             "🔒 ${provider.displayName} 공식 보안 결제창으로 안전하게 진행됩니다.",
                         color = onBrandColor.copy(alpha = 0.9f),
@@ -574,7 +574,7 @@ private fun PaymentOrderSummaryBox(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("결제 예정 금액 (미결제 0원)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                Text("결제 예정 금액 (배차 확정 후 결제)", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
                 Text("${formattedAmount}원", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = priceColor)
             }
         }
@@ -609,10 +609,10 @@ private fun NaverPayUnpaidCheckoutContent(
             formattedAmount = formattedAmount,
             accentBgColor = accentBgColor,
             priceColor = Color(0xFF047857),
-            pgMetaText = "NaverPay SDK (${NaverPayConfig.MODE} · 미결제)"
+            pgMetaText = "네이버페이 간편결제 (선예약 접수)"
         )
 
-        Text("💚 네이버페이 결제 수단 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+        Text("네이버페이 결제 수단 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             subMethods.forEach { option ->
                 val isSelected = selectedSub == option
@@ -639,13 +639,13 @@ private fun NaverPayUnpaidCheckoutContent(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp),
-            color = Color(0xFFFFFBEB),
-            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+            color = Color(0xFFF0FDF4),
+            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
         ) {
             Text(
-                "ℹ️ 정식 출시 전 미결제 모드입니다. 사업자등록 후 NaverPayConfig.CLIENT_ID / CHAIN_ID만 교체하면 네이버페이 실결제로 즉시 전환됩니다.",
+                "안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 수단으로 결제를 안내해 드립니다.",
                 fontSize = 11.sp,
-                color = Color(0xFF92400E),
+                color = Color(0xFF166534),
                 lineHeight = 15.sp,
                 modifier = Modifier.padding(10.dp)
             )
@@ -659,7 +659,7 @@ private fun NaverPayUnpaidCheckoutContent(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = brandColor)
         ) {
-            Text("💚 네이버페이 미결제 예약 승인 (0원 청구)", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color.White)
+            Text("네이버페이로 예약 접수하기", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color.White)
         }
         OutlinedButton(
             onClick = onCancel,
@@ -699,10 +699,10 @@ private fun KakaoPayUnpaidCheckoutContent(
             formattedAmount = formattedAmount,
             accentBgColor = accentBgColor,
             priceColor = Color(0xFF191919),
-            pgMetaText = "KakaoPay API (CID: ${KakaoPayConfig.CID} · 미결제)"
+            pgMetaText = "카카오페이 간편결제 (선예약 접수)"
         )
 
-        Text("💛 카카오페이 결제 수단 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+        Text("카카오페이 결제 수단 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             subMethods.forEach { option ->
                 val isSelected = selectedSub == option
@@ -733,7 +733,7 @@ private fun KakaoPayUnpaidCheckoutContent(
             border = BorderStroke(1.dp, Color(0xFFFDE68A))
         ) {
             Text(
-                "ℹ️ 정식 출시 전 미결제 모드입니다. 카카오페이 가맹점 심사 완료 후 KakaoPayConfig.CID만 교체하면 카카오톡 실결제로 즉시 전환됩니다.",
+                "안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 수단으로 결제를 안내해 드립니다.",
                 fontSize = 11.sp,
                 color = Color(0xFF92400E),
                 lineHeight = 15.sp,
@@ -749,7 +749,7 @@ private fun KakaoPayUnpaidCheckoutContent(
             shape = RoundedCornerShape(12.dp),
             colors = ButtonDefaults.buttonColors(containerColor = brandColor, contentColor = Color(0xFF191919))
         ) {
-            Text("💛 카카오페이 미결제 예약 승인 (0원 청구)", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            Text("카카오페이로 예약 접수하기", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
         }
         OutlinedButton(
             onClick = onCancel,
@@ -789,10 +789,10 @@ private fun CreditCardUnpaidCheckoutContent(
             formattedAmount = formattedAmount,
             accentBgColor = accentBgColor,
             priceColor = Color(0xFF0F172A),
-            pgMetaText = "카드 PG (${CardPgConfig.MERCHANT_ID} · 미결제)"
+            pgMetaText = "신용·체크카드 결제 (선예약 접수)"
         )
 
-        Text("💳 카드사 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+        Text("카드사 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             CardPgConfig.SUPPORTED_CARDS.chunked(3).forEach { rowCards ->
                 Row(
@@ -824,7 +824,7 @@ private fun CreditCardUnpaidCheckoutContent(
             }
         }
 
-        Text("🗓️ 할부 개월 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+        Text("할부 개월 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -855,13 +855,13 @@ private fun CreditCardUnpaidCheckoutContent(
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(10.dp),
-            color = Color(0xFFFFFBEB),
-            border = BorderStroke(1.dp, Color(0xFFFDE68A))
+            color = Color(0xFFF8FAFC),
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
         ) {
             Text(
-                "ℹ️ 정식 출시 전 미결제 모드입니다. 카드사 PG(이니시스/KCP/토스) 가맹점 ID 연동 시 실카드 승인창으로 즉시 전환됩니다.",
+                "안심 선예약 안내: 지금 접수하셔도 즉시 결제되지 않으며, 전담 가드 배정이 확정된 후 선택하신 카드로 결제를 안내해 드립니다.",
                 fontSize = 11.sp,
-                color = Color(0xFF92400E),
+                color = Color(0xFF475569),
                 lineHeight = 15.sp,
                 modifier = Modifier.padding(10.dp)
             )
@@ -876,7 +876,7 @@ private fun CreditCardUnpaidCheckoutContent(
             colors = ButtonDefaults.buttonColors(containerColor = brandColor)
         ) {
             Text(
-                "💳 $selectedCard ($selectedInstallment) 미결제 예약 승인 (0원)",
+                "$selectedCard ($selectedInstallment) 예약 접수하기",
                 fontWeight = FontWeight.ExtraBold,
                 fontSize = 13.sp,
                 color = Color.White,
@@ -977,7 +977,7 @@ private fun TossPayWebViewCheckoutContent(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 isLoading = false
-                                statusMessage = "토스페이 테스트 결제창 준비 완료 (${formattedAmount}원 · 미결제 0원)"
+                                statusMessage = "토스페이 결제창 준비 완료 (${formattedAmount}원 · 배차 확정 후 결제)"
                             }
 
                             override fun shouldOverrideUrlLoading(
@@ -1045,9 +1045,9 @@ private fun TossPayWebViewCheckoutContent(
                                         }
                                         ctx.startActivity(intent)
                                     } catch (_: URISyntaxException) {
-                                        statusMessage = "결제 앱 실행이 지원되지 않는 환경입니다. 하단 미결제 예약 승인 버튼을 사용해 주세요."
+                                        statusMessage = "결제 앱 실행이 지원되지 않는 환경입니다. 하단 예약 접수 버튼을 사용해 주세요."
                                     } catch (_: Exception) {
-                                        statusMessage = "토스 앱이 미설치되어 있습니다. 하단 미결제 예약 승인 버튼을 이용해 주세요."
+                                        statusMessage = "토스 앱이 미설치되어 있습니다. 하단 예약 접수 버튼을 이용해 주세요."
                                     }
                                     return true
                                 }
@@ -1092,7 +1092,7 @@ private fun TossPayWebViewCheckoutContent(
                                     isSandbox = true,
                                     provider = PaymentGatewayProvider.TOSS_PAY,
                                     providerDisplayName = "토스페이",
-                                    detailLabel = "토스페이 테스트"
+                                    detailLabel = "토스페이 · 선예약"
                                 )
                             )
                         },
@@ -1101,7 +1101,7 @@ private fun TossPayWebViewCheckoutContent(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0064FF))
                     ) {
                         Text(
-                            "💙 토스페이 미결제 예약 승인 (0원 청구)",
+                            "토스페이로 예약 접수하기",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White

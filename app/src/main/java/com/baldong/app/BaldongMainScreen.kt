@@ -80,6 +80,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import com.baldong.app.ui.components.BaldongIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +111,7 @@ import java.util.Locale
 @Composable
 fun BaldongMainScreen(
     isAdminUser: Boolean = false,
+    isGuestMode: Boolean = false,
     isLargeFontMode: Boolean = false,
     showPetSetupOnSignUp: Boolean = false,
     initialTab: Int = 0,
@@ -194,9 +196,11 @@ fun BaldongMainScreen(
         PersistentStorageManager.getOrCreateUserReferralCode(context, currentUserId)
     }
 
-    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #8 안심톡)
+    // 스마트 업그레이드 다이얼로그 상태 (#4 예약수정, #8 안심톡, 2-1 홈 라이브 카드)
     var editingBooking by remember { mutableStateOf<BookingItem?>(null) }
     var activeChatBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var liveCardBodycamBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var liveCardGpsBooking by remember { mutableStateOf<BookingItem?>(null) }
     var unreadChatCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var driverMsgCountByOrder by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var latestUnreadBanner by remember { mutableStateOf<Pair<BookingItem, ChatMessage>?>(null) }
@@ -413,15 +417,52 @@ fun BaldongMainScreen(
                 }
             }
 
-            // 이전 상태와 비교하여 가드가 상태를 변경했으면 보호자에게 실시간 상단 푸시 알림 트리거
+            // 🔔 2-5. 5단계 상태별 자동 푸시 알림 (가드 출발 → 픽업 완료·바디캠 ON → 병원 도착 → 귀가 출발 → 안전 귀가)
             myOrders.forEach { newOrder ->
                 val prevOrder = bookingList.firstOrNull { it.id == newOrder.id }
-                if (prevOrder != null && prevOrder.status != newOrder.status) {
-                    sendSystemPushNotification(
-                        context,
-                        "🐾 [발자국동행 케어 현황] ${newOrder.petName}",
-                        newOrder.status
-                    )
+                if (prevOrder != null && (prevOrder.status != newOrder.status || prevOrder.isCompleted != newOrder.isCompleted)) {
+                    val s = newOrder.status
+                    val pet = newOrder.petName.ifBlank { "반려동물" }
+                    val hosp = newOrder.hospitalName.ifBlank { "동물병원" }
+                    val guard = newOrder.assignedGuardName.ifBlank { "담당 가드" }
+                    val (stageKey, notifTitle, notifBody) = when {
+                        newOrder.isCompleted || s.contains("동행 완료") || s.contains("안전 귀가") || s.contains("귀가 완료") -> Triple(
+                            "STAGE_5",
+                            "✅ [$pet] 안전 귀가 완료!",
+                            "$hosp 동행이 안전하게 마무리되었습니다. 디지털 진료 리포트와 영수증을 확인해 주세요."
+                        )
+                        s.contains("귀가") || s.contains("복귀") || s.contains("진료 완료") -> Triple(
+                            "STAGE_4",
+                            "🏠 [$pet] 진료 완료 · 안전 귀가 출발",
+                            "진료와 처방약·영수증 수령을 마치고 $guard 가드와 집으로 출발했습니다."
+                        )
+                        s.contains("병원 도착") || s.contains("진료 중") || s.contains("진료") || s.contains("병원") -> Triple(
+                            "STAGE_3",
+                            "🏥 [$pet] $hosp 도착 · 진료 동행 중",
+                            "$guard 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다."
+                        )
+                        s.contains("픽업") || s.contains("탑승") || s.contains("바디캠") -> Triple(
+                            "STAGE_2",
+                            "🔴 [$pet] 픽업 완료 · 바디캠 중계 시작",
+                            "$pet 아이가 안전하게 탑승해 ${hosp}(으)로 이동합니다. 앱에서 바디캠을 바로 보실 수 있어요."
+                        )
+                        s.contains("출발") || s.contains("출동") || s.contains("배차 완료") || s.contains("이동") -> Triple(
+                            "STAGE_1",
+                            "🛡️ [$pet] 담당 가드가 출발했습니다 ($guard)",
+                            "$guard 가드가 픽업지로 이동 중입니다. 실시간 위치와 도착 예정 시간을 확인해 보세요."
+                        )
+                        else -> Triple(
+                            "OTHER_${s.hashCode()}",
+                            "🐾 [$pet] 동행 상태 업데이트",
+                            "$s · $hosp ($guard)"
+                        )
+                    }
+                    val dedupeKey = "${newOrder.id}_$stageKey"
+                    val prefs = context.getSharedPreferences("baldong_stage_push_dedupe", Context.MODE_PRIVATE)
+                    if (!prefs.getBoolean(dedupeKey, false)) {
+                        prefs.edit { putBoolean(dedupeKey, true) }
+                        sendSystemPushNotification(context, notifTitle, notifBody)
+                    }
                 }
             }
 
@@ -589,9 +630,9 @@ fun BaldongMainScreen(
                             } else {
                                 Text(
                                     when(selectedTab) {
-                                        1 -> "📅 예약 내역"
-                                        2 -> "🐾 내 반려동물"
-                                        else -> "👤 마이페이지"
+                                        1 -> "이용내역"
+                                        2 -> "내 반려동물"
+                                        else -> "마이페이지"
                                     },
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 18.sp,
@@ -609,10 +650,36 @@ fun BaldongMainScreen(
                 },
                 actions = {
                     IconButton(onClick = { showDisplaySettingsDialog = true }) {
-                        Text("🔤", fontSize = 16.sp)
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = BaldongIcons.FontSize,
+                                    contentDescription = "글씨 크기 설정",
+                                    tint = Color(0xFF0F172A),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
                     IconButton(onClick = { showNotificationCenter = true }) {
-                        Text("🔔", fontSize = 16.sp)
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.65f),
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = BaldongIcons.Bell,
+                                    contentDescription = "알림 센터",
+                                    tint = Color(0xFF0F172A),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -630,29 +697,58 @@ fun BaldongMainScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .height(60.dp),
+                        .height(62.dp),
                     horizontalArrangement = Arrangement.SpaceAround,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val activeTint = Color(0xFF0284C7)
+                    val inactiveTint = Color(0xFF64748B)
                     Column(
-                        modifier = Modifier.clickable { selectedTab = 0 }.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { selectedTab = 0 }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("🏠", fontSize = 18.sp)
+                        Icon(
+                            imageVector = BaldongIcons.Home,
+                            contentDescription = "홈",
+                            tint = if (selectedTab == 0) activeTint else inactiveTint,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text(
                             "홈",
                             fontSize = 11.sp,
-                            color = if (selectedTab == 0) Color(0xFF0284C7) else Color(0xFF64748B),
-                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Normal
+                            color = if (selectedTab == 0) activeTint else inactiveTint,
+                            fontWeight = if (selectedTab == 0) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                     Column(
-                        modifier = Modifier.clickable { selectedTab = 1 }.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                if (isGuestMode) {
+                                    Toast.makeText(context, "로그인 후 이용내역을 확인하실 수 있습니다.", Toast.LENGTH_SHORT).show()
+                                    onLogout()
+                                } else {
+                                    selectedTab = 1
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Box(contentAlignment = Alignment.TopEnd) {
-                            Text("📅", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 6.dp))
-                            if (totalUnreadChats > 0) {
+                            Icon(
+                                imageVector = BaldongIcons.History,
+                                contentDescription = "이용내역",
+                                tint = if (selectedTab == 1) activeTint else inactiveTint,
+                                modifier = Modifier
+                                    .padding(horizontal = 6.dp)
+                                    .size(22.dp)
+                            )
+                            if (totalUnreadChats > 0 && !isGuestMode) {
                                 Surface(
                                     shape = CircleShape,
                                     color = Color(0xFFDC2626),
@@ -670,34 +766,66 @@ fun BaldongMainScreen(
                             }
                         }
                         Text(
-                            "예약",
+                            "이용내역",
                             fontSize = 11.sp,
-                            color = if (selectedTab == 1) Color(0xFF0284C7) else Color(0xFF64748B),
-                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Normal
+                            color = if (selectedTab == 1) activeTint else inactiveTint,
+                            fontWeight = if (selectedTab == 1) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                     Column(
-                        modifier = Modifier.clickable { selectedTab = 2 }.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                if (isGuestMode) {
+                                    Toast.makeText(context, "로그인 후 내 반려동물 정보를 등록하실 수 있습니다.", Toast.LENGTH_SHORT).show()
+                                    onLogout()
+                                } else {
+                                    selectedTab = 2
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("🐾", fontSize = 18.sp)
+                        Icon(
+                            imageVector = BaldongIcons.Paw,
+                            contentDescription = "내 반려동물",
+                            tint = if (selectedTab == 2) activeTint else inactiveTint,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text(
                             "내 반려동물",
                             fontSize = 11.sp,
-                            color = if (selectedTab == 2) Color(0xFF0284C7) else Color(0xFF64748B),
-                            fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Normal
+                            color = if (selectedTab == 2) activeTint else inactiveTint,
+                            fontWeight = if (selectedTab == 2) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                     Column(
-                        modifier = Modifier.clickable { selectedTab = 3 }.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                if (isGuestMode) {
+                                    Toast.makeText(context, "로그인 후 마이페이지를 이용하실 수 있습니다.", Toast.LENGTH_SHORT).show()
+                                    onLogout()
+                                } else {
+                                    selectedTab = 3
+                                }
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text("👤", fontSize = 18.sp)
+                        Icon(
+                            imageVector = BaldongIcons.Person,
+                            contentDescription = "마이페이지",
+                            tint = if (selectedTab == 3) activeTint else inactiveTint,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text(
                             "마이페이지",
                             fontSize = 11.sp,
-                            color = if (selectedTab == 3) Color(0xFF0284C7) else Color(0xFF64748B),
-                            fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Normal
+                            color = if (selectedTab == 3) activeTint else inactiveTint,
+                            fontWeight = if (selectedTab == 3) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -710,6 +838,45 @@ fun BaldongMainScreen(
                 .padding(paddingValues)
                 .background(Color(0xFFEFE5D5))
         ) {
+            // 👀 둘러보기(게스트) 모드 슬림 안내 배너
+            if (isGuestMode) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFFE0F2FE)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "둘러보기 모드 · 요금과 제휴병원을 자유롭게 확인하세요",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0369A1),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFF0284C7),
+                            modifier = Modifier.clickable { onLogout() }
+                        ) {
+                            Text(
+                                "로그인/가입",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+            }
             // 💬 #8 실시간 1:1 안심톡 새 메시지 인앱 알림 배너 (터치 시 즉시 안심톡 열기)
             latestUnreadBanner?.let { (bannerOrder, bannerMsg) ->
                 Surface(
@@ -758,85 +925,252 @@ fun BaldongMainScreen(
                 }
             }
 
-            // 🚨 운행/이송 중 실시간 가드 직통 긴급 통화 배너 (예약 내역 탭에서는 카드 내 가드 프로필에 직통 버튼이 있으므로 중복 노출 방지)
-            if (activeOrder != null && selectedTab != 1) {
+            // 🔴 2-1. 운행/이송 중 홈 상단 실시간 동행 라이브 카드 (바디캠·위치·가드톡·직통전화 원터치)
+            if (activeOrder != null && selectedTab != 1 && !isGuestMode) {
                 val assignedGuardProfile = remember(activeOrder.assignedGuardName, activeOrder.vehicleInfo) {
                     AuthSecurityHelper.resolveGuardForBooking(activeOrder.assignedGuardName, activeOrder.vehicleInfo)
                 }
                 val dialDigits = assignedGuardProfile.phone.filter { it.isDigit() }.ifBlank {
                     AuthSecurityHelper.OFFICIAL_SUPPORT_PHONE.filter { it.isDigit() }
                 }
+                val stageIdx = remember(activeOrder.status, activeOrder.isCompleted) {
+                    val s = activeOrder.status
+                    when {
+                        activeOrder.isCompleted || s.contains("동행 완료") || s.contains("안전 귀가") || s.contains("귀가 완료") -> 4
+                        s.contains("귀가") || s.contains("복귀") || s.contains("진료 완료") -> 3
+                        s.contains("병원 도착") || s.contains("진료 중") || s.contains("병원") || s.contains("진료") -> 2
+                        s.contains("픽업") || s.contains("탑승") || s.contains("바디캠") -> 1
+                        else -> 0
+                    }
+                }
+                val stageLabels = remember { listOf("가드 출발", "픽업 완료", "병원 도착", "귀가 출발", "안전 귀가") }
+                val isBodycamLive = !activeOrder.bodycamLiveUrl.isNullOrBlank() || stageIdx in 1..3
+                val activeUnread = unreadChatCountByOrder[activeOrder.id] ?: 0
+
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                        .clickable {
-                            try {
-                                val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "전화 앱을 열 수 없습니다. (${assignedGuardProfile.phone})", Toast.LENGTH_SHORT).show()
-                            }
-                        },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFFFEF2F2),
-                    border = BorderStroke(1.2.dp, Color(0xFFEF4444)),
-                    shadowElevation = 2.dp
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF0F172A),
+                    border = BorderStroke(1.2.dp, if (isBodycamLive) Color(0xFFEF4444) else Color(0xFF38BDF8)),
+                    shadowElevation = 6.dp
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // 상단: LIVE 배지 + 아이·병원명 + 현재 상태 배지
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text("🚗", fontSize = 20.sp)
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text("아이 안심 이송 • 케어 진행 중", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF991B1B))
-                                    Surface(
-                                        shape = RoundedCornerShape(4.dp),
-                                        color = Color(0xFFDC2626)
-                                    ) {
-                                        Text(
-                                            activeOrder.status,
-                                            fontSize = 9.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    "${activeOrder.petName} • ${assignedGuardProfile.name} 직통 전화 연결",
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFB91C1C),
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                LivePickupCountdownTimer()
-                            }
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFFDC2626)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = if (isBodycamLive) Color(0xFFDC2626) else Color(0xFF0284C7)
+                                ) {
+                                    Text(
+                                        text = if (isBodycamLive) "LIVE" else "진행중",
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${activeOrder.petName} · ${activeOrder.hospitalName.ifBlank { "병원 진료 동행" }}",
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 13.sp,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color(0xFF1E293B),
+                                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.5f))
+                            ) {
+                                Text(
+                                    text = activeOrder.status,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF7DD3FC),
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        // 중단: 가드·차량 정보 + 실시간 ETA 카운트다운
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${assignedGuardProfile.name} · ${activeOrder.vehicleInfo.ifBlank { "발자국 안심케어카" }}",
+                                fontSize = 11.sp,
+                                color = Color(0xFFCBD5E1),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            LivePickupCountdownTimer()
+                        }
+
+                        // 5단계 미니 진행 바
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text("📞", fontSize = 12.sp)
-                                Text("가드 직통", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                                stageLabels.indices.forEach { idx ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(
+                                                when {
+                                                    idx < stageIdx -> Color(0xFF10B981)
+                                                    idx == stageIdx -> Color(0xFF38BDF8)
+                                                    else -> Color(0xFF334155)
+                                                }
+                                            )
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                stageLabels.forEachIndexed { idx, label ->
+                                    Text(
+                                        text = label,
+                                        fontSize = 9.sp,
+                                        fontWeight = if (idx == stageIdx) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (idx <= stageIdx) Color(0xFFE2E8F0) else Color(0xFF64748B),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+
+                        // 하단: 원터치 4종 빠른 실행 버튼 (바디캠 / 위치 / 가드톡 / 직통전화)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFFDC2626),
+                                modifier = Modifier
+                                    .weight(1.15f)
+                                    .clickable { liveCardBodycamBooking = activeOrder }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = BaldongIcons.VideoCam,
+                                        contentDescription = "바디캠",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("바디캠", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color.White, maxLines = 1)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF0284C7),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { liveCardGpsBooking = activeOrder }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = BaldongIcons.LocationPin,
+                                        contentDescription = "가드 위치",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("위치", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF0F766E),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { openOrderChat(activeOrder) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = BaldongIcons.ChatBubble,
+                                        contentDescription = "가드 톡",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = if (activeUnread > 0) "톡($activeUnread)" else "가드 톡",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color(0xFF334155),
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .clickable {
+                                        try {
+                                            val intent = Intent(Intent.ACTION_DIAL, "tel:$dialDigits".toUri())
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, "전화 앱을 열 수 없습니다. (${assignedGuardProfile.phone})", Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = BaldongIcons.Phone,
+                                        contentDescription = "직통 전화",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text("전화", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
+                                }
                             }
                         }
                     }
@@ -851,6 +1185,8 @@ fun BaldongMainScreen(
                 when (selectedTab) {
                 0 -> HomeScreenContent(
                     isAdminUser = isAdminUser,
+                    isGuestMode = isGuestMode,
+                    onRequireLogin = onLogout,
                     userPoints = userPoints,
                     onUpdatePoints = {
                         val nowTs = System.currentTimeMillis()
@@ -1138,6 +1474,24 @@ fun BaldongMainScreen(
                 unreadChatCountByOrder = unreadChatCountByOrder + (chatBooking.id to 0)
                 activeChatBooking = null
             }
+        )
+    }
+
+    // 🔴 2-1 홈 라이브 카드 → 바디캠 실시간 뷰어 즉시 오픈
+    liveCardBodycamBooking?.let { target ->
+        val liveBooking = bookingList.firstOrNull { it.id == target.id } ?: target
+        BodycamStreamDialog(
+            booking = liveBooking,
+            onDismiss = { liveCardBodycamBooking = null }
+        )
+    }
+
+    // 📍 2-1 홈 라이브 카드 → 가드 실시간 GPS 위치 지도 즉시 오픈
+    liveCardGpsBooking?.let { target ->
+        val liveBooking = bookingList.firstOrNull { it.id == target.id } ?: target
+        LiveGpsMapDialog(
+            booking = liveBooking,
+            onDismiss = { liveCardGpsBooking = null }
         )
     }
 

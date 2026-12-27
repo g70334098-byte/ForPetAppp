@@ -577,6 +577,9 @@ object PersistentStorageManager {
             remove("pet_expense_list_json_ts")
             remove("favorite_hospitals_json")
             remove("favorite_addresses_json")
+            remove("last_booked_hospital")
+            remove("last_booked_pickup_address")
+            remove("last_booked_pickup_detail")
             remove("marketing_consent_agreed")
         }
         com.baldong.app.data.PetHealthExtrasStore.clearWeightRecords(context)
@@ -3187,6 +3190,51 @@ object PersistentStorageManager {
         }
         saveFavoriteAddresses(context, current)
         return loadFavoriteAddresses(context)
+    }
+
+    // 🏥 2-4. 최근 이용 병원 & 기본 픽업 주소 자동 기억 (보안상 도어락·공동현관 비밀번호는 절대 저장하지 않음)
+    fun saveLastBookingDefaults(
+        context: android.content.Context,
+        hospitalName: String,
+        pickupAddress: String,
+        pickupDetailAddress: String
+    ) {
+        val cleanHosp = hospitalName.trim()
+        val cleanAddr = pickupAddress.trim()
+        val cleanDetail = pickupDetailAddress.trim()
+        getPrefs(context).edit(commit = true) {
+            if (cleanHosp.isNotBlank() && !cleanHosp.contains("추천 병원")) {
+                putString("last_booked_hospital", cleanHosp)
+            }
+            if (cleanAddr.isNotBlank()) {
+                putString("last_booked_pickup_address", cleanAddr)
+                putString("last_booked_pickup_detail", cleanDetail)
+            }
+        }
+        if (cleanHosp.isNotBlank() && !cleanHosp.contains("추천 병원")) {
+            val favs = loadFavoriteHospitals(context).toMutableList()
+            favs.remove(cleanHosp)
+            favs.add(0, cleanHosp)
+            saveFavoriteHospitals(context, favs)
+        }
+        if (cleanAddr.isNotBlank()) {
+            val favAddrs = loadFavoriteAddresses(context).toMutableList()
+            favAddrs.removeAll { it.first == cleanAddr && it.second == cleanDetail }
+            favAddrs.add(0, cleanAddr to cleanDetail)
+            saveFavoriteAddresses(context, favAddrs)
+        }
+    }
+
+    fun loadLastBookedHospital(context: android.content.Context): String {
+        return getPrefs(context).getString("last_booked_hospital", "")?.trim().orEmpty()
+    }
+
+    fun loadLastBookedPickupAddress(context: android.content.Context): String {
+        return getPrefs(context).getString("last_booked_pickup_address", "")?.trim().orEmpty()
+    }
+
+    fun loadLastBookedPickupDetail(context: android.content.Context): String {
+        return getPrefs(context).getString("last_booked_pickup_detail", "")?.trim().orEmpty()
     }
 }
 

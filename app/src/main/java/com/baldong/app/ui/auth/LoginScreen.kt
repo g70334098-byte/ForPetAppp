@@ -35,7 +35,8 @@ import com.kakao.sdk.user.UserApiClient
 fun LoginScreen(
     onLoginSuccess: (Boolean, Boolean, String) -> Unit,
     onDriverLoginSuccess: () -> Unit = {},
-    onNavigateToSignUp: () -> Unit
+    onNavigateToSignUp: () -> Unit,
+    onBrowseAsGuest: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var showAdminLogin by remember { mutableStateOf(false) }
@@ -419,6 +420,26 @@ fun LoginScreen(
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0284C7),
                         modifier = Modifier.clickable { onNavigateToSignUp() }
+                    )
+                }
+
+                // 로그인 없이 요금·병원 먼저 둘러보기 (게스트 모드)
+                OutlinedButton(
+                    onClick = onBrowseAsGuest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = Color(0xFFF8FAFC),
+                        contentColor = Color(0xFF334155)
+                    )
+                ) {
+                    Text(
+                        "로그인 없이 요금·병원 먼저 둘러보기",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }

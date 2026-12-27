@@ -27,9 +27,13 @@ struct HomeView: View {
                 serviceCardsRow
 
                 // 3-2. 🔁 지난 동행 1초 재예약 퀵 카드 (최근 이용 내역이 있을 때 홈에서 바로 원터치 예약)
-                if let recentOrder = store.myOrders.first(where: { !$0.isCancelled && !$0.hospitalName.isEmpty }) {
+                if !store.isGuestMode,
+                   let recentOrder = store.myOrders.first(where: { !$0.isCancelled && !$0.hospitalName.isEmpty }) {
                     homeOneSecondRebookCard(recentOrder)
                 }
+
+                // 3-3. 🧮 2-2 10초 예상 요금 계산기 (출발 지역 + 제휴병원 선택 → 왕복 거리 & 총 요금 즉시 산출)
+                HomeQuickFareEstimatorCard()
 
                 // 4. 🏷️ 서비스 표준 요금표 카드 (4개 요금 박스 — Android 동일)
                 standardPricingCard
@@ -82,13 +86,29 @@ struct HomeView: View {
         .sheet(isPresented: $showAllReviewsSheet, onDismiss: {
             if pendingOpenReviewWrite {
                 pendingOpenReviewWrite = false
-                showReviewWriteSheet = true
+                if store.isGuestMode {
+                    store.requireLoginForAction("로그인 후 이용 후기를 작성하실 수 있습니다.")
+                } else {
+                    showReviewWriteSheet = true
+                }
             }
         }) {
             AllReviewsSheet(onOpenWrite: {
                 pendingOpenReviewWrite = true
                 showAllReviewsSheet = false
             }).environmentObject(store)
+        }
+        .onChange(of: showBookingNoticeSheet) { isPresented in
+            if isPresented && store.isGuestMode {
+                showBookingNoticeSheet = false
+                store.requireLoginForAction("로그인 후 동행 예약을 진행하실 수 있습니다.")
+            }
+        }
+        .onChange(of: showReviewWriteSheet) { isPresented in
+            if isPresented && store.isGuestMode {
+                showReviewWriteSheet = false
+                store.requireLoginForAction("로그인 후 이용 후기를 작성하실 수 있습니다.")
+            }
         }
     }
 
@@ -1316,3 +1336,341 @@ private struct VetHospitalIllustrationView: View {
         }
     }
 }
+
+// MARK: - 🧮 2-2. 홈 화면 10초 예상 요금 계산기 (Android QuickFareEstimatorCard 1:1)
+private struct HomeQuickFareEstimatorCard: View {
+    @EnvironmentObject private var store: BaldongAppStore
+
+    private struct DistrictCoord: Identifiable, Hashable {
+        let id: String
+        let label: String
+        let lat: Double
+        let lng: Double
+    }
+
+    private let districts: [DistrictCoord] = [
+        DistrictCoord(id: "해운대구", label: "해운대구", lat: 35.1631, lng: 129.1636),
+        DistrictCoord(id: "수영구", label: "수영구", lat: 35.1532, lng: 129.1186),
+        DistrictCoord(id: "부산진구", label: "부산진구", lat: 35.1629, lng: 129.0531),
+        DistrictCoord(id: "동래구", label: "동래구", lat: 35.2048, lng: 129.0837),
+        DistrictCoord(id: "남구", label: "남구", lat: 35.1366, lng: 129.0844),
+        DistrictCoord(id: "연제구", label: "연제구", lat: 35.1763, lng: 129.0798),
+        DistrictCoord(id: "금정구", label: "금정구", lat: 35.2430, lng: 129.0921),
+        DistrictCoord(id: "사하구", label: "사하구", lat: 35.1045, lng: 128.9748),
+        DistrictCoord(id: "북구", label: "북구", lat: 35.2116, lng: 129.0056),
+        DistrictCoord(id: "사상구", label: "사상구", lat: 35.1526, lng: 128.9912),
+        DistrictCoord(id: "강서구(명지)", label: "강서구(명지)", lat: 35.0942, lng: 128.9035),
+        DistrictCoord(id: "기장군", label: "기장군", lat: 35.2446, lng: 129.2223),
+        DistrictCoord(id: "서구", label: "서구", lat: 35.0979, lng: 129.0242),
+        DistrictCoord(id: "동구", label: "동구", lat: 35.1293, lng: 129.0454),
+        DistrictCoord(id: "중구", label: "중구", lat: 35.1060, lng: 129.0323),
+        DistrictCoord(id: "영도구", label: "영도구", lat: 35.0912, lng: 129.0679),
+        DistrictCoord(id: "양산시", label: "양산시", lat: 35.3350, lng: 129.0372)
+    ]
+
+    @State private var selectedOriginKey: String = "해운대구"
+    @State private var selectedTrim: ServiceTrim = .reserved
+    @State private var selectedHospital: HospitalInfo? = nil
+    @State private var showHospitalPicker: Bool = false
+    @State private var hospitalQuery: String = ""
+    @State private var didInitDefaults: Bool = false
+
+    private var originCoords: (Double, Double) {
+        if selectedOriginKey == "__SAVED__" {
+            let addr = store.profile.pickupAddress
+            if let matched = districts.first(where: { addr.contains($0.id.replacingOccurrences(of: "(명지)", with: "")) }) {
+                return (matched.lat, matched.lng)
+            }
+            return (35.1576, 129.0591)
+        }
+        if let found = districts.first(where: { $0.id == selectedOriginKey }) {
+            return (found.lat, found.lng)
+        }
+        return (35.1631, 129.1636)
+    }
+
+    private var distanceEstimate: DistanceEstimate? {
+        guard let h = selectedHospital else { return nil }
+        let coords = originCoords
+        return HospitalDistanceEngine.estimateRoundTrip(fromLat: coords.0, fromLng: coords.1, toHospital: h)
+    }
+
+    private var petWeightKg: Double {
+        let cleaned = store.activePet.weight
+            .replacingOccurrences(of: "kg", with: "", options: .caseInsensitive)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return Double(cleaned) ?? 4.5
+    }
+
+    private var breakdown: PriceBreakdown {
+        BookingPricingEngine.calculate(
+            trim: selectedTrim,
+            petCount: 1,
+            waitingPackageHours: 0,
+            petWeightKg: petWeightKg,
+            distanceSurcharge: distanceEstimate?.surchargeWon ?? 0,
+            couponDiscount: 0,
+            requestedPoints: 0,
+            availablePoints: 0
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("10초 예상 요금 계산기")
+                        .font(.system(size: 15, weight: .heavy))
+                        .foregroundColor(BaldongTheme.textPrimary)
+                    Text("출발 지역과 병원을 고르면 왕복 거리·총 요금을 바로 알려드려요")
+                        .font(.system(size: 11))
+                        .foregroundColor(BaldongTheme.textSecondary)
+                }
+                Spacer(minLength: 6)
+                Text("왕복 10km 무료")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(BaldongTheme.accentGreenDark)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Color(hex: 0xDCFCE7))
+                    .cornerRadius(6)
+            }
+
+            // 1. 출발 지역 선택
+            VStack(alignment: .leading, spacing: 5) {
+                Text("1. 출발 지역")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        if !store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            let isSaved = (selectedOriginKey == "__SAVED__")
+                            Button(action: { selectedOriginKey = "__SAVED__" }) {
+                                Text("내 기본 주소")
+                                    .font(.system(size: 11, weight: .bold))
+                                    .foregroundColor(isSaved ? .white : BaldongTheme.textBody)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(isSaved ? BaldongTheme.accentSky : Color(hex: 0xF1F5F9))
+                                    .cornerRadius(20)
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(isSaved ? BaldongTheme.accentSkyDark : Color(hex: 0xCBD5E1), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ForEach(districts) { d in
+                            let isSelected = (selectedOriginKey == d.id)
+                            Button(action: { selectedOriginKey = d.id }) {
+                                Text(d.label)
+                                    .font(.system(size: 11, weight: isSelected ? .bold : .medium))
+                                    .foregroundColor(isSelected ? .white : BaldongTheme.textSecondary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(isSelected ? BaldongTheme.accentSky : Color(hex: 0xF8FAFC))
+                                    .cornerRadius(20)
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(isSelected ? BaldongTheme.accentSkyDark : Color(hex: 0xE2E8F0), lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+
+            // 2. 방문할 동물병원 선택
+            VStack(alignment: .leading, spacing: 5) {
+                Text("2. 방문할 동물병원")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(BaldongTheme.textBody)
+                Button(action: { showHospitalPicker = true }) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(selectedHospital?.name ?? "제휴 동물병원을 선택해 주세요 (부산·양산 \(store.hospitals.count)곳)")
+                                .font(.system(size: 12.5, weight: selectedHospital != nil ? .bold : .medium))
+                                .foregroundColor(selectedHospital != nil ? BaldongTheme.textPrimary : BaldongTheme.textSecondary)
+                                .lineLimit(1)
+                            if let h = selectedHospital {
+                                Text("\(h.region) · \(h.address)")
+                                    .font(.system(size: 10.5))
+                                    .foregroundColor(BaldongTheme.textSecondary)
+                                    .lineLimit(1)
+                            }
+                        }
+                        Spacer(minLength: 6)
+                        Text("선택 ➔")
+                            .font(.system(size: 11.5, weight: .bold))
+                            .foregroundColor(BaldongTheme.accentSky)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color(hex: 0xF8FAFC))
+                    .cornerRadius(10)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(selectedHospital != nil ? BaldongTheme.accentSky : Color(hex: 0xCBD5E1), lineWidth: 1)
+                    )
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 3. 서비스 트림 3종
+            HStack(spacing: 6) {
+                trimPill(.reserved, title: "예약 진료", color: BaldongTheme.accentSky)
+                trimPill(.walkIn, title: "미예약 당일", color: BaldongTheme.accentAmber)
+                trimPill(.emergency, title: "긴급출동", color: BaldongTheme.accentRed)
+            }
+
+            // 4. 실시간 계산 결과 요약
+            VStack(alignment: .leading, spacing: 7) {
+                if let est = distanceEstimate, selectedHospital != nil {
+                    HStack {
+                        Text(String(format: "예상 왕복 약 %.1fkm (편도 약 %d분)", est.roundTripKm, est.estimatedOneWayMinutes))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(BaldongTheme.accentSkyDark)
+                        Spacer()
+                        Text(est.surchargeWon > 0 ? "거리 +\(est.surchargeWon.wonText)" : "거리요금 무료")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(est.surchargeWon > 0 ? BaldongTheme.accentOrange : BaldongTheme.accentGreenDark)
+                    }
+                } else {
+                    Text("병원을 선택하시면 왕복 거리와 거리 추가 요금까지 정확히 계산됩니다.")
+                        .font(.system(size: 11))
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                }
+
+                Divider()
+
+                HStack(alignment: .center) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("예상 총 동행 요금")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                        let parts: [String] = [
+                            "기본 \(breakdown.basePrice.wonText)",
+                            breakdown.weightSurcharge > 0 ? "체중 +\(breakdown.weightSurcharge.wonText)" : nil,
+                            breakdown.distanceSurcharge > 0 ? "거리 +\(breakdown.distanceSurcharge.wonText)" : nil
+                        ].compactMap { $0 }
+                        Text(parts.joined(separator: " · "))
+                            .font(.system(size: 10))
+                            .foregroundColor(BaldongTheme.textSecondary)
+                    }
+                    Spacer()
+                    Text(breakdown.grossTotal.wonText)
+                        .font(.system(size: 20, weight: .heavy))
+                        .foregroundColor(BaldongTheme.accentSky)
+                }
+
+                Button(action: {
+                    if let h = selectedHospital {
+                        let resolvedAddr = store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                            ? (selectedOriginKey == "__SAVED__" ? "" : "부산 \(selectedOriginKey)")
+                            : store.profile.pickupAddress
+                        let prefill = QuickBookingPrefill(
+                            hospitalName: h.name,
+                            pickupAddress: resolvedAddr,
+                            pickupDetailAddress: store.profile.detailAddress,
+                            symptomNote: "",
+                            trim: selectedTrim,
+                            bannerMessage: "🧮 [\(h.name)] 예상 견적 조건이 자동으로 입력되었습니다!"
+                        )
+                        store.openBooking(hospital: h, trim: selectedTrim, prefill: prefill)
+                    } else {
+                        showHospitalPicker = true
+                    }
+                }) {
+                    Text(selectedHospital != nil ? "이 조건으로 바로 예약하기 ➔" : "동물병원 선택하고 견적 확인하기")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(BaldongTheme.accentTealDark)
+                        .cornerRadius(10)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(12)
+            .background(BaldongTheme.softSkyBg)
+            .cornerRadius(12)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xBAE6FD), lineWidth: 1))
+        }
+        .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 14)
+        .onAppear {
+            guard !didInitDefaults else { return }
+            didInitDefaults = true
+            if !store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                selectedOriginKey = "__SAVED__"
+            }
+            let preferredHosp = store.lastBookedHospitalName.isEmpty ? store.activePet.hospital : store.lastBookedHospitalName
+            if !preferredHosp.isEmpty {
+                selectedHospital = store.hospitals.first(where: { $0.name.localizedCaseInsensitiveContains(preferredHosp) })
+            }
+        }
+        .sheet(isPresented: $showHospitalPicker) {
+            NavigationStack {
+                VStack(spacing: 8) {
+                    TextField("병원명 또는 구/동 검색 (예: 해운대, 24시)", text: $hospitalQuery)
+                        .textFieldStyle(.roundedBorder)
+                        .padding(.horizontal, 14)
+                        .padding(.top, 10)
+
+                    let q = hospitalQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let filtered = q.isEmpty
+                        ? store.hospitals
+                        : store.hospitals.filter {
+                            $0.name.localizedCaseInsensitiveContains(q) ||
+                            $0.region.localizedCaseInsensitiveContains(q) ||
+                            $0.address.localizedCaseInsensitiveContains(q)
+                        }
+
+                    List(filtered.prefix(80)) { h in
+                        Button(action: {
+                            selectedHospital = h
+                            showHospitalPicker = false
+                        }) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(h.name)
+                                        .font(.system(size: 13.5, weight: .bold))
+                                        .foregroundColor(BaldongTheme.textPrimary)
+                                    if h.is24Hour {
+                                        Text("24시")
+                                            .font(.system(size: 9.5, weight: .bold))
+                                            .foregroundColor(BaldongTheme.accentRed)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1.5)
+                                            .background(BaldongTheme.softRedBg)
+                                            .cornerRadius(4)
+                                    }
+                                }
+                                Text("\(h.region) · \(h.address)")
+                                    .font(.system(size: 11))
+                                    .foregroundColor(BaldongTheme.textSecondary)
+                            }
+                        }
+                    }
+                    .listStyle(.plain)
+                }
+                .navigationTitle("방문할 동물병원 선택")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button("닫기") { showHospitalPicker = false }
+                    }
+                }
+            }
+        }
+    }
+
+    private func trimPill(_ trim: ServiceTrim, title: String, color: Color) -> some View {
+        let isSelected = (selectedTrim == trim)
+        return Button(action: { selectedTrim = trim }) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                .background(isSelected ? color : Color(hex: 0xF1F5F9))
+                .cornerRadius(10)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
