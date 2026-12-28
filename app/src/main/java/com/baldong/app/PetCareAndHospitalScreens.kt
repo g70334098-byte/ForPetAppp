@@ -1674,7 +1674,53 @@ fun MyPetDetailScreen(
     var selectedBirthMillis by remember(activePetKey) { mutableStateOf(currentActivePet?.birthMillis ?: savedBirthMillis) }
     var genderDropdownExpanded by remember { mutableStateOf(false) }
 
-    // 클라우드 복원 또는 게스트 전환 시 반려동물 목록 및 사진 자동 반영
+    fun autoSaveCurrentPetIfChanged() {
+        val trimmedName = petName.trim()
+        if (trimmedName.isEmpty() || selectedPetIndex !in petProfileList.indices) return
+        val currentPet = petProfileList[selectedPetIndex]
+        val updatedPet = currentPet.copy(
+            name = trimmedName,
+            species = petSpecies,
+            ownerRealName = ownerRealName,
+            type = petType.trim(),
+            gender = selectedGender,
+            neutered = isNeutered,
+            isRegistered = isRegistered,
+            weight = petWeight.trim(),
+            hospital = petHospital.trim(),
+            symptoms = petSymptoms.trim(),
+            birthMillis = selectedBirthMillis,
+            imageUriStr = petImageUriStr
+        )
+        if (updatedPet == currentPet) return
+        petProfileList[selectedPetIndex] = updatedPet
+        PersistentStorageManager.saveMultiPetList(context, petProfileList)
+        PersistentStorageManager.saveActivePetId(context, updatedPet.id)
+        val savedUriObj = petImageUriStr?.let { try { it.toUri() } catch (_: Exception) { null } }
+        onSavePetProfile(
+            savedUriObj,
+            updatedPet.species,
+            updatedPet.name,
+            updatedPet.ownerRealName,
+            updatedPet.type,
+            updatedPet.gender,
+            updatedPet.neutered,
+            updatedPet.isRegistered,
+            updatedPet.weight,
+            updatedPet.hospital,
+            updatedPet.symptoms,
+            updatedPet.birthMillis
+        )
+    }
+
+    val latestAutoSavePet = rememberUpdatedState(::autoSaveCurrentPetIfChanged)
+    DisposableEffect(Unit) {
+        onDispose {
+            latestAutoSavePet.value.invoke()
+        }
+    }
+
+    // 클라우드 복원 또는 게스트 전환 시 반려동물 목록 및 전체 상세(중성화·동물등록 여부 포함) 자동 반영
     LaunchedEffect(cloudSyncRevision, isGuestMode) {
         val reloaded = PersistentStorageManager.loadMultiPetList(context, includeDemoFallback = isGuestMode)
         val curId = petProfileList.getOrNull(selectedPetIndex)?.id ?: PersistentStorageManager.loadActivePetId(context)
@@ -1685,10 +1731,21 @@ fun MyPetDetailScreen(
             selectedPetIndex = newIdx
             val refreshed = petProfileList.getOrNull(newIdx)
             if (refreshed != null) {
+                if (cloudSyncRevision > 0 || petName.isBlank()) {
+                    petSpecies = refreshed.species
+                    petName = refreshed.name
+                    petType = refreshed.type
+                    selectedGender = refreshed.gender
+                    isNeutered = refreshed.neutered
+                    isRegistered = refreshed.isRegistered
+                    petWeight = refreshed.weight
+                    petHospital = refreshed.hospital
+                    petSymptoms = refreshed.symptoms
+                    selectedBirthMillis = refreshed.birthMillis
+                }
                 if (petImageUriStr.isNullOrBlank() && !refreshed.imageUriStr.isNullOrBlank()) {
                     petImageUriStr = refreshed.imageUriStr
                 }
-                if (petName.isBlank() && refreshed.name.isNotBlank()) petName = refreshed.name
             }
         } else {
             selectedPetIndex = 0
@@ -1917,6 +1974,9 @@ fun MyPetDetailScreen(
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
+                                    if (selectedPetIndex != idx) {
+                                        autoSaveCurrentPetIfChanged()
+                                    }
                                     selectedPetIndex = idx
                                     val targetPet = petProfileList[idx]
                                     val targetUriStr = targetPet.imageUriStr?.takeIf { it.isNotBlank() }

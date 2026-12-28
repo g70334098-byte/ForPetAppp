@@ -1,5 +1,5 @@
 /**
- * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.304+)
+ * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.305+)
  * - #1 🚨 가드 현장 응급 SOS 실시간 수신 배너 & 처리 완료 + 실시간 알림음/토스트
  * - #2 💸 가드 주간 정산 입금 신청 승인(가드 적립금 자동 차감) / 반려(연결 오더 정산 잠금 롤백)
  * - #3 🟢 가드 출근/운행 가능 상태(ON/OFF) 실시간 표시 & 개별 PIN(SHA-256) 설정
@@ -1438,6 +1438,8 @@
                 detailAddress: detailAddrVal,
                 address: fullAddrVal || '주소 미등록 (마이페이지 설정 필요)',
                 pet: document.getElementById('form-user-pet').value || '반려동물',
+                pets: existingUser && Array.isArray(existingUser.pets) ? existingUser.pets : [],
+                profileImage: existingUser ? (existingUser.profileImage || '') : '',
                 points: finalPts,
                 pointLogs: existingLogs
             };

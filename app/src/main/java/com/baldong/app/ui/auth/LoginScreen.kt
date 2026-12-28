@@ -100,9 +100,10 @@ fun LoginScreen(
             } else {
                 // 가입되어 있는 회원 -> 정상 로그인 (타 계정 로컬 캐시 유출 방지)
                 val prevLocalUid = PersistentStorageManager.loadUserId(context)
-                val finalName = (userData?.get("ownerRealName") as? String)?.ifBlank { null }
-                    ?: (userData?.get("name") as? String)?.ifBlank { null }
-                    ?: displayName.ifBlank { "발자국보호자" }
+                val finalName = (userData?.get("ownerRealName") as? String)?.trim()?.takeUnless { it.isBlank() || it == "홍길동" }
+                    ?: (userData?.get("name") as? String)?.trim()?.takeUnless { it.isBlank() || it == "홍길동" }
+                    ?: displayName.trim().takeUnless { it.isBlank() || it == "홍길동" }
+                    ?: "발자국보호자"
                 val cloudPhone = (userData?.get("phone") as? String).orEmpty()
                 val targetUserId = if (targetEmail.isNotBlank()) targetEmail else if (cloudPhone.isNotBlank()) cloudPhone else "user_${System.currentTimeMillis()}"
                 val isSameLocalUser = prevLocalUid.isNotBlank() && prevLocalUid == targetUserId
