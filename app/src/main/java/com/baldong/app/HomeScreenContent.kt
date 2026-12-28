@@ -860,6 +860,7 @@ fun HomeScreenContent(
                                 .clickable {
                                     isHospitalReserved = true
                                     selectedTrimType = "📅 예약 진료 (예약 O)"
+                                    pendingPrefillWaitingPackage = 0
                                     showBookingDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
@@ -892,6 +893,7 @@ fun HomeScreenContent(
                                 .clickable {
                                     isHospitalReserved = false
                                     selectedTrimType = "🚗 당일 이동 (미예약)"
+                                    pendingPrefillWaitingPackage = 0
                                     showBookingDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
@@ -924,6 +926,7 @@ fun HomeScreenContent(
                                 .clickable {
                                     isHospitalReserved = false
                                     selectedTrimType = "🚨 긴급 출동 (응급)"
+                                    pendingPrefillWaitingPackage = 0
                                     showBookingDialog = true
                                 },
                             shape = RoundedCornerShape(12.dp),
@@ -2230,7 +2233,10 @@ fun HomeScreenContent(
                                             }
                                             selectedSpecies = if (selectedSpecies.contains("고양이")) "고양이 2마리" else "강아지 2마리"
                                         },
-                                        label = { Text("🐾 2마리 동반 (-15,000원)", fontSize = 11.sp, fontWeight = if (is2Pet) FontWeight.Bold else FontWeight.Medium) },
+                                        label = {
+                                            val extraPetFeeLabel = if (selectedServiceTrim.contains("긴급")) "+25,000원" else "+15,000원"
+                                            Text("🐾 2마리 동반 ($extraPetFeeLabel)", fontSize = 11.sp, fontWeight = if (is2Pet) FontWeight.Bold else FontWeight.Medium)
+                                        },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = Color(0xFF0D9488),
                                             selectedLabelColor = Color.White
@@ -4255,6 +4261,10 @@ fun HomeScreenContent(
                                 ).show()
                                 usePointsAmount = 0
                                 selectedCoupon = null
+                                pendingPrefillHospital = ""
+                                pendingPrefillNote = ""
+                                pendingPrefillBanner = ""
+                                pendingPrefillWaitingPackage = 0
                                 showBookingDialog = false
                                 bookingStep = 1
                                 onNavigateToBookingTab()

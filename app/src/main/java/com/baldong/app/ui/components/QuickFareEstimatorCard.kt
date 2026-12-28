@@ -481,8 +481,13 @@ fun QuickFareEstimatorCard(
                                     if (targetHospital == null) {
                                         showHospitalPicker = true
                                     } else {
+                                        val formattedOrigin = when {
+                                            selectedOriginLabel == savedPickupAddress -> savedPickupAddress
+                                            selectedOriginLabel.contains("양산") -> "경남 $selectedOriginLabel"
+                                            else -> "부산 $selectedOriginLabel"
+                                        }
                                         onBookWithEstimate(
-                                            if (selectedOriginLabel == savedPickupAddress) savedPickupAddress else "부산 $selectedOriginLabel",
+                                            formattedOrigin,
                                             targetHospital,
                                             selectedTrimType,
                                             selectedWaitingPackage

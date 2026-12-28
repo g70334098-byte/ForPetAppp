@@ -1304,6 +1304,14 @@ struct DigitalReceiptSheet: View {
                         row("담당 가드", order.assignedGuardName.isEmpty ? "배정 대기" : order.assignedGuardName)
                         row("최종 상태", order.status)
                         row("결제 금액", order.estimatedPrice)
+                        if order.waitingPackageHours > 0 {
+                            let pkgFee = BookingPricingEngine.waitingPackagePrice(for: order.waitingPackageHours)
+                            row("대기시간 패키지", "총 \(order.waitingPackageHours)시간 (+\(BaldongTheme.formatWon(pkgFee)))")
+                        }
+                        if order.distanceSurcharge > 0 {
+                            let kmSuffix = order.estimatedRoundTripKm > 0 ? String(format: " (왕복 약 %.1fkm)", order.estimatedRoundTripKm) : ""
+                            row("이동 거리 초과\(kmSuffix)", "+\(BaldongTheme.formatWon(order.distanceSurcharge))")
+                        }
                         if order.usedPoints > 0 {
                             row("사용 포인트", "-\(BaldongTheme.formatPoints(order.usedPoints))")
                         }

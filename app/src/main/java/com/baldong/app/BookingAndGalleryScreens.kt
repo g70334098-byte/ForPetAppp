@@ -1993,6 +1993,15 @@ fun DigitalReceiptDialog(
                                 Text("+ $weightFeeStr 원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
                             }
                         }
+                        if (booking.distanceSurcharge > 0) {
+                            val kmText = if (booking.estimatedRoundTripKm > 0.0) {
+                                " (왕복 약 ${String.format(java.util.Locale.US, "%.1f", booking.estimatedRoundTripKm)}km)"
+                            } else ""
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("이동 거리 초과 요금$kmText", fontSize = 12.sp, color = Color(0xFFEA580C))
+                                Text("+ ${numFmt.format(booking.distanceSurcharge)} 원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFEA580C))
+                            }
+                        }
                         if (booking.usedPoints > 0) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("보유 포인트 차감 할인", fontSize = 12.sp, color = Color(0xFFD97706))

@@ -1666,8 +1666,11 @@ private struct HomeQuickFareEstimatorCard: View {
 
                     Button(action: {
                         if let h = selectedHospital {
+                            let districtAddr = selectedOriginKey.contains("양산")
+                                ? "경남 \(selectedOriginKey)"
+                                : "부산 \(selectedOriginKey)"
                             let resolvedAddr = store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                                ? (selectedOriginKey == "__SAVED__" ? "" : "부산 \(selectedOriginKey)")
+                                ? (selectedOriginKey == "__SAVED__" ? "" : districtAddr)
                                 : store.profile.pickupAddress
                             let prefill = QuickBookingPrefill(
                                 hospitalName: h.name,
