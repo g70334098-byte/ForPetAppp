@@ -221,6 +221,25 @@ class MainActivity : ComponentActivity() {
 
 
 
+/**
+ * 🚪 로그아웃 시 Google · Kakao · Firebase Auth 외부 세션을 함께 종료하여
+ * 타 계정 재가입·재로그인 시 이전 계정 캐시/토큰/스태프 UID 혼입을 방지
+ */
+private fun signOutExternalAuthSessions(context: Context) {
+    try {
+        val gso = com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(
+            com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
+        ).requestEmail().build()
+        com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso).signOut()
+    } catch (_: Exception) {}
+    try {
+        com.kakao.sdk.user.UserApiClient.instance.logout {}
+    } catch (_: Exception) {}
+    try {
+        com.google.firebase.auth.FirebaseAuth.getInstance().signOut()
+    } catch (_: Exception) {}
+}
+
 @Composable
 fun BaldongApp(
     widgetBookingLaunchNonce: Int = 0,
@@ -485,11 +504,11 @@ fun BaldongApp(
                     }
                 )
                 ScreenState.SIGNUP -> SignUpScreen(
-                    onSignUpSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName ->
+                    onSignUpSuccess = { isAdmin, isDedicatedAdminWorkspace, adminName, isNewUser ->
                         isGuestMode = false
                         isAdminUser = isAdmin
                         currentAdminName = adminName
-                        showPetSetupOnSignUp = true
+                        showPetSetupOnSignUp = isNewUser
                         currentScreen = if (isDedicatedAdminWorkspace) {
                             ScreenState.ADMIN
                         } else {
@@ -517,8 +536,10 @@ fun BaldongApp(
                     onLogout = {
                         if (!isGuestMode) {
                             PersistentStorageManager.clearUserSession(context)
+                            signOutExternalAuthSessions(context)
                         }
                         isGuestMode = false
+                        isAdminUser = false
                         onResetWidgetBookingLaunch()
                         onResetCareCalendarLaunch()
                         showPetSetupOnSignUp = false
@@ -557,6 +578,7 @@ fun BaldongApp(
                         try {
                             context.stopService(Intent(context, com.baldong.app.service.GuardGpsForegroundService::class.java))
                         } catch (_: Exception) {}
+                        signOutExternalAuthSessions(context)
                         onResetWidgetBookingLaunch()
                         currentScreen = ScreenState.LOGIN
                     }
@@ -564,6 +586,8 @@ fun BaldongApp(
                 ScreenState.ADMIN -> AdminMainDashboardScreen(
                     adminName = currentAdminName,
                     onLogout = {
+                        isAdminUser = false
+                        signOutExternalAuthSessions(context)
                         onResetWidgetBookingLaunch()
                         onResetCareCalendarLaunch()
                         currentScreen = ScreenState.LOGIN

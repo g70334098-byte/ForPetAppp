@@ -591,6 +591,7 @@ object PersistentStorageManager {
             remove("pet_hospital")
             remove("pet_symptoms")
             remove("pet_birth_millis")
+            remove("active_pet_id")
             remove("pet_list_json")
             remove("pet_list_json_ts")
             remove("multi_pet_list_json")

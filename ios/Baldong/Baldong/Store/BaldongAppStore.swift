@@ -485,12 +485,25 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         ordersSaveWorkItem = nil
         isAdminUser = false
         loggedGuardProfile = nil
+        pendingSocialSignUp = nil
+        profile = GuardianProfile()
+        pets = []
+        activePetId = ""
+        pointLogs = []
+        medications = []
+        vaccines = []
+        expenses = []
+        coupons = []
+        favoriteHospitals = []
+        favoriteAddresses = []
         orders = []
         lastBookedHospitalName = ""
+        resetSyncTimestamps()
         UserDefaults.standard.removeObject(forKey: kLastBookedHospital)
         persistenceQueue.async { [kOrders] in
             UserDefaults.standard.removeObject(forKey: kOrders)
         }
+        saveAllLocal()
         liveGuards = []
         sosAlerts = []
         adminMembers = []

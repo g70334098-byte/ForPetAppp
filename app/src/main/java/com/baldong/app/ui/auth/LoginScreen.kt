@@ -270,7 +270,9 @@ fun LoginScreen(
                                     com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
                                 ).requestEmail().build()
                                 val googleSignInClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
-                                googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                                googleSignInClient.signOut().addOnCompleteListener {
+                                    googleSignInLauncher.launch(googleSignInClient.signInIntent)
+                                }
                             } catch (_: Exception) {
                                 isAuthProcessing = false
                                 Toast.makeText(context, "Google 로그인 실행 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()

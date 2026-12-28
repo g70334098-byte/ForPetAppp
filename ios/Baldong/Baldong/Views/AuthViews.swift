@@ -537,19 +537,26 @@ struct LoginView: View {
                 DispatchQueue.main.async {
                     self.isAuthProcessing = false
                     if exists, let d = data {
-                        let rawOwnerName = ((d["ownerRealName"] as? String) ?? (d["name"] as? String) ?? "")
+                        let isSameLocalUser = !self.store.profile.userId.isEmpty &&
+                            self.store.profile.userId.caseInsensitiveCompare(cleanId) == .orderedSame
+                        let rawOwnerReal = ((d["ownerRealName"] as? String) ?? "")
                             .trimmingCharacters(in: .whitespacesAndNewlines)
-                        let name = !rawOwnerName.isEmpty
-                            ? rawOwnerName
-                            : (cleanName.isEmpty ? "\(providerLabel) 보호자" : cleanName)
+                        let rawCloudName = ((d["name"] as? String) ?? "")
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                        let validReal = (!rawOwnerReal.isEmpty && rawOwnerReal != "홍길동") ? rawOwnerReal : ""
+                        let validCloud = (!rawCloudName.isEmpty && rawCloudName != "홍길동") ? rawCloudName : ""
+                        let validClean = (!cleanName.isEmpty && cleanName != "홍길동") ? cleanName : ""
+                        let name = !validReal.isEmpty
+                            ? validReal
+                            : (!validCloud.isEmpty ? validCloud : (!validClean.isEmpty ? validClean : "\(providerLabel) 보호자"))
                         let rawPhone = ((d["phone"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        let phone = !rawPhone.isEmpty ? rawPhone : self.store.profile.ownerPhone
+                        let phone = !rawPhone.isEmpty ? rawPhone : (isSameLocalUser ? self.store.profile.ownerPhone : "")
                         let rawRoad = ((d["address"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let rawFull = ((d["fullAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                         let resolvedCloudAddr = !rawRoad.isEmpty ? rawRoad : rawFull
-                        let addr = !resolvedCloudAddr.isEmpty ? resolvedCloudAddr : self.store.profile.pickupAddress
+                        let addr = !resolvedCloudAddr.isEmpty ? resolvedCloudAddr : (isSameLocalUser ? self.store.profile.pickupAddress : "")
                         let rawDetail = ((d["detailAddress"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                        let detail = !rawDetail.isEmpty ? rawDetail : self.store.profile.detailAddress
+                        let detail = !rawDetail.isEmpty ? rawDetail : (isSameLocalUser ? self.store.profile.detailAddress : "")
                         let pts = (d["points"] as? Int) ?? (d["points"] as? NSNumber)?.intValue
                         let lastRoulette = d["lastRouletteDate"] as? String
                         let referralRedeemed = d["referralRedeemed"] as? Bool

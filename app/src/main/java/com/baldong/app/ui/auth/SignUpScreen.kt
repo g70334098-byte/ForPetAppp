@@ -33,7 +33,7 @@ import com.kakao.sdk.user.UserApiClient
 
 @Composable
 fun SignUpScreen(
-    onSignUpSuccess: (Boolean, Boolean, String) -> Unit,
+    onSignUpSuccess: (Boolean, Boolean, String, Boolean) -> Unit,
     onBackToLogin: () -> Unit
 ) {
     val context = LocalContext.current
@@ -73,7 +73,7 @@ fun SignUpScreen(
     }
 
     fun processSignUpWithPhoneCheck(displayName: String) {
-        val finalName = displayName.ifBlank { "발자국보호자" }
+        val finalName = displayName.trim().takeUnless { it.isBlank() || it == "홍길동" } ?: "발자국보호자"
         val prevLocalUid = PersistentStorageManager.loadUserId(context)
         val targetUserId = if (currentAccountEmail.isNotBlank()) currentAccountEmail else "user_${System.currentTimeMillis()}"
         val isSameLocalUser = prevLocalUid.isNotBlank() && prevLocalUid == targetUserId
@@ -97,11 +97,13 @@ fun SignUpScreen(
             }
         ) { exists, userData ->
             if (exists) {
-                // 이미 가입된 회원이 회원가입 화면으로 진입한 경우: 기존 포인트/프로필 보존 (1,000P 중복 지급 및 초기화 방지)
+                // 이미 가입된 회원이 회원가입 화면으로 진입한 경우: 기존 포인트/실명/프로필 보존 (1,000P 중복 지급 및 초기화 방지)
                 if (!isSameLocalUser) {
                     PersistentStorageManager.clearUserSession(context)
                 }
-                val existingName = (userData?.get("name") as? String)?.ifBlank { finalName } ?: finalName
+                val existingName = (userData?.get("ownerRealName") as? String)?.trim()?.takeUnless { it.isBlank() || it == "홍길동" }
+                    ?: (userData?.get("name") as? String)?.trim()?.takeUnless { it.isBlank() || it == "홍길동" }
+                    ?: finalName
                 val existingPhone = (userData?.get("phone") as? String)?.ifBlank { savedPhone } ?: savedPhone
                 val existingAddr = (userData?.get("address") as? String)?.ifBlank { userAddr } ?: userAddr
                 val existingDetail = (userData?.get("detailAddress") as? String)?.ifBlank { userDetail } ?: userDetail
@@ -127,13 +129,25 @@ fun SignUpScreen(
                     card = userCard
                 )
 
+                FirebaseSyncManager.syncUserProfileToCloud(
+                    userId = targetUserId,
+                    name = existingName,
+                    ownerRealName = existingName,
+                    phone = existingPhone,
+                    email = currentAccountEmail,
+                    provider = currentProvider,
+                    address = existingAddr,
+                    detailAddress = existingDetail,
+                    points = -1
+                )
+
                 isAuthProcessing = false
                 Toast.makeText(
                     context,
                     "이미 가입된 계정입니다. 기존 정보와 포인트(${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(existingPts)}P)로 로그인합니다.",
                     Toast.LENGTH_LONG
                 ).show()
-                onSignUpSuccess(false, false, existingName)
+                onSignUpSuccess(false, false, existingName, false)
             } else {
                 // 신규 회원 -> 웰컴 1,000 포인트 최초 1회 지급 (서버 저장 완료 확인 후 진입)
                 val userPts = 1000
@@ -175,7 +189,7 @@ fun SignUpScreen(
                         card = null
                     )
                     Toast.makeText(context, "🎉 신규 회원가입 축하! 웰컴 1,000 포인트가 즉시 지급되었습니다! (미사용 시 1년 후 소멸)", Toast.LENGTH_LONG).show()
-                    onSignUpSuccess(false, false, finalName)
+                    onSignUpSuccess(false, false, finalName, true)
                 }
             }
         }
@@ -623,7 +637,9 @@ fun SignUpScreen(
                                     com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN
                                 ).requestEmail().build()
                                 val googleSignInClient = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(context, gso)
-                                googleSignUpLauncher.launch(googleSignInClient.signInIntent)
+                                googleSignInClient.signOut().addOnCompleteListener {
+                                    googleSignUpLauncher.launch(googleSignInClient.signInIntent)
+                                }
                             } catch (_: Exception) {
                                 isAuthProcessing = false
                                 Toast.makeText(context, "Google 회원가입 실행 중 오류가 발생했습니다.", Toast.LENGTH_SHORT).show()
