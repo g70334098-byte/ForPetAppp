@@ -10,6 +10,9 @@ import KakaoSDKCommon
 #if canImport(KakaoSDKAuth)
 import KakaoSDKAuth
 #endif
+#if canImport(GoogleSignIn)
+import GoogleSignIn
+#endif
 
 // MARK: - iOS APNs + Firebase Cloud Messaging (FCM) 원격 푸시 & Kakao OAuth 델리게이트
 final class BaldongAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
@@ -73,6 +76,11 @@ final class BaldongAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         open url: URL,
         options: [UIApplication.OpenURLOptionsKey: Any] = [:]
     ) -> Bool {
+        #if canImport(GoogleSignIn)
+        if GIDSignIn.sharedInstance.handle(url) {
+            return true
+        }
+        #endif
         #if canImport(KakaoSDKAuth)
         if AuthApi.isKakaoTalkLoginUrl(url) {
             return AuthController.handleOpenUrl(url: url)
@@ -114,6 +122,11 @@ struct BaldongApp: App {
                     }
                 }
                 .onOpenURL { url in
+                    #if canImport(GoogleSignIn)
+                    if GIDSignIn.sharedInstance.handle(url) {
+                        return
+                    }
+                    #endif
                     #if canImport(KakaoSDKAuth)
                     if AuthApi.isKakaoTalkLoginUrl(url) {
                         _ = AuthController.handleOpenUrl(url: url)

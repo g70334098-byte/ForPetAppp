@@ -187,6 +187,28 @@ final class FirebaseSyncService {
         #endif
     }
 
+    func signInWithGoogle(idToken: String, accessToken: String, completion: @escaping (Bool) -> Void) {
+        #if canImport(FirebaseAuth)
+        guard isConfigured else {
+            completion(true)
+            return
+        }
+        let credential = GoogleAuthProvider.credential(
+            withIDToken: idToken,
+            accessToken: accessToken
+        )
+        Auth.auth().signIn(with: credential) { result, _ in
+            if result != nil {
+                completion(true)
+            } else {
+                self.ensureAnonymousSession { _ in completion(true) }
+            }
+        }
+        #else
+        completion(true)
+        #endif
+    }
+
     #if canImport(FirebaseFirestore)
     private func parseOrderDocument(_ doc: QueryDocumentSnapshot) -> BookingItem {
         let d = doc.data()

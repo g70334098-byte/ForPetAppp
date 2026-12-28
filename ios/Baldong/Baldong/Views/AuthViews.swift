@@ -11,6 +11,12 @@ import KakaoSDKAuth
 #if canImport(KakaoSDKUser)
 import KakaoSDKUser
 #endif
+#if canImport(GoogleSignIn)
+import GoogleSignIn
+#endif
+#if canImport(FirebaseCore)
+import FirebaseCore
+#endif
 
 // MARK: - 소셜 인증 공통 검증 헬퍼 (가입 수단 불일치 차단 & 홍길동 필터 — Android 1:1)
 private enum SocialAuthProviderHelper {
@@ -177,6 +183,106 @@ private enum KakaoSignInHelper {
         #else
         DispatchQueue.main.async {
             completion(.failure(.misconfigured("⚠️ 카카오 iOS SDK가 프로젝트에 연결되지 않았습니다. 빌드 설정을 확인해 주세요.")))
+        }
+        #endif
+    }
+}
+
+// MARK: - Google 공식 OAuth 인증 헬퍼 (GoogleSignIn-iOS — Android Google 계정 100% 동일 연동)
+private struct GoogleAuthAccount {
+    let userId: String
+    let email: String
+    let nickname: String
+    let idToken: String
+    let accessToken: String
+}
+
+private enum GoogleAuthFailure: Error {
+    case cancelled
+    case failed(String)
+}
+
+private enum GoogleSignInHelper {
+    private static let fallbackIosClientId = "797590460763-vmt8gat08h3ak7m6blsb3796c8hs8m9p.apps.googleusercontent.com"
+
+    private static func topPresentingViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        let keyWindow = scenes
+            .first(where: { $0.activationState == .foregroundActive })?
+            .windows.first(where: { $0.isKeyWindow })
+            ?? scenes.flatMap(\.windows).first(where: { $0.isKeyWindow })
+            ?? scenes.flatMap(\.windows).first
+        var top = keyWindow?.rootViewController
+        while let presented = top?.presentedViewController {
+            top = presented
+        }
+        return top
+    }
+
+    static func authenticate(completion: @escaping (Result<GoogleAuthAccount, GoogleAuthFailure>) -> Void) {
+        #if canImport(GoogleSignIn)
+        DispatchQueue.main.async {
+            guard let presenter = topPresentingViewController() else {
+                completion(.failure(.failed("Google 로그인 화면을 열 수 없습니다. 다시 시도해 주세요.")))
+                return
+            }
+
+            var resolvedClientId = fallbackIosClientId
+            #if canImport(FirebaseCore)
+            if let firebaseClientId = FirebaseApp.app()?.options.clientID, !firebaseClientId.isEmpty {
+                resolvedClientId = firebaseClientId
+            }
+            #endif
+            GIDSignIn.sharedInstance.configuration = GIDConfiguration(clientID: resolvedClientId)
+
+            GIDSignIn.sharedInstance.signIn(withPresenting: presenter) { signInResult, error in
+                if let error = error {
+                    let nsErr = error as NSError
+                    if nsErr.domain == kGIDSignInErrorDomain && nsErr.code == GIDSignInError.canceled.rawValue {
+                        DispatchQueue.main.async {
+                            completion(.failure(.cancelled))
+                        }
+                        return
+                    }
+                    DispatchQueue.main.async {
+                        completion(.failure(.failed("Google 로그인에 실패했습니다: \(error.localizedDescription)")))
+                    }
+                    return
+                }
+                guard let result = signInResult else {
+                    DispatchQueue.main.async {
+                        completion(.failure(.failed("Google 계정 정보를 불러오지 못했습니다.")))
+                    }
+                    return
+                }
+                let user = result.user
+                let email = (user.profile?.email ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !email.isEmpty else {
+                    DispatchQueue.main.async {
+                        completion(.failure(.failed("Google 계정 이메일 정보를 불러오지 못했습니다.")))
+                    }
+                    return
+                }
+                let rawName = (user.profile?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let fallbackPrefix = email.components(separatedBy: "@").first ?? ""
+                let cleanName = SocialAuthProviderHelper.sanitizedOwnerName([rawName, fallbackPrefix], fallback: "")
+                let idToken = user.idToken?.tokenString ?? ""
+                let accessToken = user.accessToken.tokenString
+                DispatchQueue.main.async {
+                    completion(.success(GoogleAuthAccount(
+                        userId: email,
+                        email: email,
+                        nickname: cleanName,
+                        idToken: idToken,
+                        accessToken: accessToken
+                    )))
+                }
+            }
+        }
+        #else
+        DispatchQueue.main.async {
+            completion(.failure(.failed("⚠️ GoogleSignIn iOS SDK가 프로젝트에 연결되지 않았습니다. 빌드 설정을 확인해 주세요.")))
         }
         #endif
     }
@@ -430,12 +536,12 @@ struct LoginView: View {
                     }
                     .padding(.bottom, 18)
 
-                    // 1. iOS 전용 회원 로그인 카드 (Apple 로그인 + 카카오 공식 OAuth 로그인 2종)
+                    // 1. iOS 회원 로그인 카드 (Google + 카카오 + Apple 3종 공식 OAuth)
                     VStack(spacing: 12) {
                         Text("회원 로그인")
                             .font(.system(size: 16.5, weight: .bold))
                             .foregroundColor(BaldongTheme.textPrimary)
-                        Text("카카오톡 또는 Apple 계정으로 간편하게 시작하세요.")
+                        Text("Google, 카카오톡 또는 Apple 계정으로 간편하게 시작하세요.")
                             .font(.system(size: 12))
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
@@ -451,7 +557,23 @@ struct LoginView: View {
                             .padding(.vertical, 8)
                         }
 
-                        // 1) 💬 카카오톡으로 간편 로그인 (공식 KakaoSDK OAuth — Android 1:1)
+                        // 1) 🔴 Google 계정으로 로그인 (공식 GoogleSignIn SDK — Android Google 계정 100% 동일 연동)
+                        Button(action: handleGoogleLogin) {
+                            HStack(spacing: 8) {
+                                Text("🔴")
+                                    .font(.system(size: 15))
+                                Text("Google 계정으로 로그인")
+                                    .font(.system(size: 15, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 50)
+                            .background(BaldongTheme.accentSky)
+                            .cornerRadius(12)
+                        }
+                        .disabled(isAuthProcessing)
+
+                        // 2) 💬 카카오톡으로 간편 로그인 (공식 KakaoSDK OAuth — Android 1:1)
                         Button(action: handleKakaoLogin) {
                             HStack(spacing: 8) {
                                 Text("💬")
@@ -467,7 +589,7 @@ struct LoginView: View {
                         }
                         .disabled(isAuthProcessing)
 
-                        // 2) 🍎 Apple로 로그인 (Apple 공식 SignInWithAppleButton)
+                        // 3) 🍎 Apple로 로그인 (Apple 공식 SignInWithAppleButton)
                         SignInWithAppleButton(.signIn) { request in
                             let nonce = AppleSignInHelper.randomNonceString()
                             currentAppleNonce = nonce
@@ -613,6 +735,42 @@ struct LoginView: View {
         }
     }
 
+    // MARK: - Google 공식 OAuth 로그인
+    private func handleGoogleLogin() {
+        guard !isAuthProcessing else { return }
+        memberError = ""
+        isAuthProcessing = true
+        GoogleSignInHelper.authenticate { result in
+            switch result {
+            case .success(let account):
+                let finishLogin = {
+                    self.completeSocialLogin(
+                        provider: "Google",
+                        userId: account.userId,
+                        email: account.email,
+                        displayName: account.nickname
+                    )
+                }
+                if !account.idToken.isEmpty {
+                    FirebaseSyncService.shared.signInWithGoogle(
+                        idToken: account.idToken,
+                        accessToken: account.accessToken
+                    ) { _ in
+                        DispatchQueue.main.async { finishLogin() }
+                    }
+                } else {
+                    finishLogin()
+                }
+            case .failure(.cancelled):
+                self.isAuthProcessing = false
+                self.store.showToast("Google 로그인이 취소되었습니다.")
+            case .failure(.failed(let msg)):
+                self.isAuthProcessing = false
+                self.memberError = msg
+            }
+        }
+    }
+
     // MARK: - 카카오 공식 OAuth 로그인
     private func handleKakaoLogin() {
         guard !isAuthProcessing else { return }
@@ -696,7 +854,7 @@ struct LoginView: View {
                 return // 사용자가 직접 취소
             }
             // 이메일 수동 우회 로그인 차단: 유료 Apple Developer 서명 필요 안내
-            memberError = "⚠️ Apple 로그인을 실행할 수 없습니다. (유료 Apple Developer 서명/TestFlight·App Store 빌드에서 활성화됩니다. 현재 테스트 빌드에서는 카카오톡 로그인을 이용해 주세요.)"
+            memberError = "⚠️ Apple 로그인을 실행할 수 없습니다. (유료 Apple Developer 서명 후 활성화됩니다. 현재는 Google 또는 카카오톡 로그인을 이용해 주세요.)"
         }
     }
 
@@ -909,6 +1067,26 @@ struct SignUpView: View {
                             .padding(.vertical, 4)
                         }
 
+                        // Google 공식 OAuth 회원가입 인증 버튼 (Android Google 가입 1:1 동일 연동)
+                        Button(action: handleGoogleSignUp) {
+                            HStack(spacing: 6) {
+                                Text("🔴")
+                                Text("Google 계정으로 간편 회원가입 인증")
+                                    .font(.system(size: 14, weight: .bold))
+                            }
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 46)
+                            .background(BaldongTheme.accentSky)
+                            .cornerRadius(11)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 11)
+                                    .stroke(isSocialVerified && selectedProvider == "Google" ? BaldongTheme.textPrimary : Color.clear, lineWidth: 2)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isAuthProcessing)
+
                         // 카카오 공식 OAuth 회원가입 인증 버튼
                         Button(action: handleKakaoSignUp) {
                             HStack(spacing: 6) {
@@ -977,7 +1155,7 @@ struct SignUpView: View {
 
                         fieldLabel("인증된 소셜 계정 이메일 (자동 연동)")
                         HStack {
-                            Text(isSocialVerified ? (email.isEmpty ? socialUserId : email) : "위에서 카카오 또는 Apple 계정 인증을 먼저 진행해 주세요.")
+                            Text(isSocialVerified ? (email.isEmpty ? socialUserId : email) : "위에서 Google, 카카오 또는 Apple 계정 인증을 먼저 진행해 주세요.")
                                 .font(.system(size: 13, weight: isSocialVerified ? .semibold : .regular))
                                 .foregroundColor(isSocialVerified ? BaldongTheme.textPrimary : .gray)
                                 .lineLimit(1)
@@ -1029,20 +1207,28 @@ struct SignUpView: View {
                             Text(
                                 !isSocialVerified
                                     ? "소셜 인증 후 가입 완료하기"
-                                    : (selectedProvider == "Apple" ? "🍎 Apple 가입 완료 및 1,000P 받기" : "💬 카카오 가입 완료 및 1,000P 받기")
+                                    : (selectedProvider == "Apple"
+                                        ? "🍎 Apple 가입 완료 및 1,000P 받기"
+                                        : (selectedProvider == "Google"
+                                            ? "🔴 Google 가입 완료 및 1,000P 받기"
+                                            : "💬 카카오 가입 완료 및 1,000P 받기"))
                             )
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(
                                 !isSocialVerified
                                     ? .white
-                                    : (selectedProvider == "Apple" ? .white : Color(hex: 0x191919))
+                                    : (selectedProvider == "Kakao" ? Color(hex: 0x191919) : .white)
                             )
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
                             .background(
                                 !isSocialVerified
                                     ? Color.gray.opacity(0.45)
-                                    : (selectedProvider == "Apple" ? Color.black : Color(hex: 0xFEE500))
+                                    : (selectedProvider == "Apple"
+                                        ? Color.black
+                                        : (selectedProvider == "Google"
+                                            ? BaldongTheme.accentSky
+                                            : Color(hex: 0xFEE500)))
                             )
                             .cornerRadius(12)
                         }
@@ -1082,6 +1268,37 @@ struct SignUpView: View {
                     let cleanRoad = road.trimmingCharacters(in: .whitespacesAndNewlines)
                     address = cleanZip.isEmpty ? cleanRoad : "[\(cleanZip)] \(cleanRoad)"
                 }
+            }
+        }
+    }
+
+    private func handleGoogleSignUp() {
+        guard !isAuthProcessing else { return }
+        errorMsg = ""
+        isAuthProcessing = true
+        GoogleSignInHelper.authenticate { result in
+            self.isAuthProcessing = false
+            switch result {
+            case .success(let account):
+                self.selectedProvider = "Google"
+                self.socialUserId = account.userId
+                self.email = account.email
+                if !account.nickname.isEmpty && self.ownerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.ownerName = account.nickname
+                }
+                self.isSocialVerified = true
+                self.errorMsg = ""
+                if !account.idToken.isEmpty {
+                    FirebaseSyncService.shared.signInWithGoogle(
+                        idToken: account.idToken,
+                        accessToken: account.accessToken
+                    ) { _ in }
+                }
+                self.store.showToast("✅ Google 계정이 인증되었습니다! 아래 정보를 입력해 가입을 완료해 주세요.")
+            case .failure(.cancelled):
+                self.store.showToast("Google 회원가입 인증이 취소되었습니다.")
+            case .failure(.failed(let msg)):
+                self.errorMsg = msg
             }
         }
     }
@@ -1153,7 +1370,7 @@ struct SignUpView: View {
             if nsErr.domain == ASAuthorizationError.errorDomain && nsErr.code == ASAuthorizationError.canceled.rawValue {
                 return
             }
-            errorMsg = "⚠️ Apple 회원가입을 실행할 수 없습니다. (유료 Apple Developer 서명/TestFlight·App Store 빌드에서 활성화됩니다. 현재 테스트 빌드에서는 카카오톡 간편 회원가입을 이용해 주세요.)"
+            errorMsg = "⚠️ Apple 회원가입을 실행할 수 없습니다. (유료 Apple Developer 서명 후 활성화됩니다. 현재는 Google 또는 카카오톡 간편 회원가입을 이용해 주세요.)"
         }
     }
 
