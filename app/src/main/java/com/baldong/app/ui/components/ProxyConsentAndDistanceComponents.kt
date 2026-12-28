@@ -223,7 +223,7 @@ fun DistanceFarePreviewCard(
                 }
                 if (estimate.distanceSurcharge > 0) {
                     Text(
-                        "• 기본 왕복 10.0km 무료 초과분 약 ${String.format(Locale.US, "%.1f", estimate.excessKm)}km × 400원 = 예상 +${nf.format(estimate.distanceSurcharge)}원 반영",
+                        "• 기본 왕복 10.0km 무료 초과분 약 ${String.format(Locale.US, "%.1f", estimate.excessKm)}km × 850원 = 예상 +${nf.format(estimate.distanceSurcharge)}원 반영",
                         fontSize = 10.8.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFFC2410C),

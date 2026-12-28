@@ -37,7 +37,7 @@ fun QuickFareEstimatorCard(
     savedPickupAddress: String,
     defaultHospitalName: String,
     defaultPetWeightKg: Double,
-    onBookWithEstimate: (pickupAreaOrAddress: String, hospital: HospitalInfo, trimType: String) -> Unit
+    onBookWithEstimate: (pickupAreaOrAddress: String, hospital: HospitalInfo, trimType: String, waitingPackageHours: Int) -> Unit
 ) {
     val context = LocalContext.current
     val nf = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -57,6 +57,7 @@ fun QuickFareEstimatorCard(
         )
     }
     var selectedTrimType by remember { mutableStateOf("📅 예약 진료 (예약 O)") }
+    var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 기본 30분 무료, 2: 총 2시간(+20,000원), 3: 총 3시간(+35,000원)
     var selectedHospital by remember(hospitals, defaultHospitalName) {
         mutableStateOf(
             if (defaultHospitalName.isNotBlank()) {
@@ -101,12 +102,12 @@ fun QuickFareEstimatorCard(
     }
 
     val safeWeight = defaultPetWeightKg.takeIf { it > 0.0 } ?: 4.5
-    val breakdown = remember(selectedTrimType, safeWeight, distanceEstimate) {
+    val breakdown = remember(selectedTrimType, selectedWaitingPackage, safeWeight, distanceEstimate) {
         BookingPricingEngine.calculatePrice(
             serviceTrim = selectedTrimType,
             isMultiPet = false,
             petCount = 1,
-            waitingPackageHours = 0,
+            waitingPackageHours = selectedWaitingPackage,
             couponDiscount = 0,
             requestedPoints = 0,
             availableUserPoints = 0,
@@ -294,16 +295,16 @@ fun QuickFareEstimatorCard(
                     // 3) 서비스 트림 3종
                     val trimOptions = remember {
                         listOf(
-                            "📅 예약 진료 (예약 O)" to "예약 진료",
-                            "🚗 당일 이동 (미예약)" to "미예약 당일",
-                            "🚨 긴급 출동 (응급)" to "긴급출동"
+                            Triple("📅 예약 진료 (예약 O)", "예약 진료", "35,000원"),
+                            Triple("🚗 당일 이동 (미예약)", "미예약 당일", "42,000원"),
+                            Triple("🚨 긴급 출동 (응급)", "긴급출동", "59,000원")
                         )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        trimOptions.forEach { (trimValue, shortLabel) ->
+                        trimOptions.forEach { (trimValue, shortLabel, priceLabel) ->
                             val isSelected = selectedTrimType == trimValue
                             val accent = when {
                                 trimValue.contains("긴급") -> Color(0xFFDC2626)
@@ -317,14 +318,78 @@ fun QuickFareEstimatorCard(
                                     .weight(1f)
                                     .clickable { selectedTrimType = trimValue }
                             ) {
-                                Text(
-                                    text = shortLabel,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) Color.White else Color(0xFF475569),
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
+                                Column(
+                                    modifier = Modifier.padding(vertical = 7.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                ) {
+                                    Text(
+                                        text = shortLabel,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) Color.White else Color(0xFF334155),
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = priceLabel,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (isSelected) Color.White.copy(alpha = 0.95f) else accent,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 3-2) 병원 대기 패키지 선택 (기본 30분 무료 / 총 2시간 +20,000원 / 총 3시간 +35,000원)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text("3. 병원 대기 옵션", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                        val waitingOptions = remember {
+                            listOf(
+                                Triple(0, "기본 30분", "무료 포함"),
+                                Triple(2, "총 2시간", "+20,000원"),
+                                Triple(3, "총 3시간", "+35,000원")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            waitingOptions.forEach { (hours, title, priceText) ->
+                                val isSelected = selectedWaitingPackage == hours
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isSelected) Color(0xFF0284C7) else Color(0xFFF8FAFC),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isSelected) Color(0xFF0284C7) else Color(0xFFE2E8F0)
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { selectedWaitingPackage = hours }
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                                    ) {
+                                        Text(
+                                            text = title,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) Color.White else Color(0xFF334155),
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = priceText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isSelected) Color.White.copy(alpha = 0.92f) else Color(0xFF0284C7),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -362,9 +427,18 @@ fun QuickFareEstimatorCard(
                                         color = if (est.distanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF0F766E)
                                     )
                                 }
+                                Text(
+                                    text = if (est.distanceSurcharge > 0) {
+                                        "왕복 10km 무료 초과 약 ${String.format(Locale.US, "%.1f", est.excessKm)}km × 850원 반영"
+                                    } else {
+                                        "왕복 10km 이내 무료 구간 (초과 시 1km당 850원)"
+                                    },
+                                    fontSize = 10.sp,
+                                    color = if (est.distanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF0F766E)
+                                )
                             } else {
                                 Text(
-                                    "병원을 선택하시면 왕복 거리와 거리 추가 요금까지 정확히 계산됩니다.",
+                                    "병원을 선택하시면 왕복 거리(10km 무료 · 초과 1km당 850원)까지 정확히 계산됩니다.",
                                     fontSize = 11.sp,
                                     color = Color(0xFF0F766E)
                                 )
@@ -386,6 +460,7 @@ fun QuickFareEstimatorCard(
                                     )
                                     Text(
                                         "기본 ${nf.format(breakdown.basePrice)}원" +
+                                            (if (breakdown.waitingPackagePrice > 0) " + 대기 ${nf.format(breakdown.waitingPackagePrice)}원" else "") +
                                             (if (breakdown.weightSurcharge > 0) " + 체중 ${nf.format(breakdown.weightSurcharge)}원" else "") +
                                             (if (breakdown.distanceSurcharge > 0) " + 거리 ${nf.format(breakdown.distanceSurcharge)}원" else ""),
                                         fontSize = 10.sp,
@@ -409,7 +484,8 @@ fun QuickFareEstimatorCard(
                                         onBookWithEstimate(
                                             if (selectedOriginLabel == savedPickupAddress) savedPickupAddress else "부산 $selectedOriginLabel",
                                             targetHospital,
-                                            selectedTrimType
+                                            selectedTrimType,
+                                            selectedWaitingPackage
                                         )
                                     }
                                 },

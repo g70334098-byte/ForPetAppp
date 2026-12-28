@@ -216,7 +216,7 @@ final class FirebaseSyncService {
             dispatchRejectReason: (d["dispatchRejectReason"] as? String) ?? "",
             vehicleInfo: (d["vehicleInfo"] as? String) ?? "발동 케어카 (펫전용차)",
             symptomNote: (d["symptomNote"] as? String) ?? "",
-            estimatedPrice: (d["estimatedPrice"] as? String) ?? "33,000원 (가결제)",
+            estimatedPrice: (d["estimatedPrice"] as? String) ?? "35,000원 (가결제)",
             waitingPackageHours: (d["waitingPackageHours"] as? Int) ?? 0,
             isCompleted: (d["isCompleted"] as? Bool) ?? false,
             doctorNote: (d["doctorNote"] as? String) ?? "",

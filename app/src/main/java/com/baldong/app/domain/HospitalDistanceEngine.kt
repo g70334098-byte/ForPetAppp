@@ -85,11 +85,11 @@ object HospitalDistanceEngine {
     )
 
     const val FREE_ROUND_TRIP_KM = 10.0
-    const val SURCHARGE_PER_KM = 400
+    const val SURCHARGE_PER_KM = 850
     private const val ROAD_CURVATURE_FACTOR = 1.32
 
     /**
-     * 픽업지 ↔ 병원 예상 왕복 주행거리 및 10km 초과 거리요금 계산 (100원 단위 반올림)
+     * 픽업지 ↔ 병원 예상 왕복 주행거리 및 10km 초과 거리요금 계산 (1km당 850원 · 50원 단위 반올림)
      */
     fun estimateRoundTripDistanceAndFare(
         pickupLat: Double,
@@ -105,7 +105,7 @@ object HospitalDistanceEngine {
         val roundTripRoadKm = ((oneWayRoadKm * 2.0) * 10.0).roundToInt() / 10.0
         val excessKm = ((roundTripRoadKm - FREE_ROUND_TRIP_KM).coerceAtLeast(0.0) * 10.0).roundToInt() / 10.0
         val rawSurcharge = excessKm * SURCHARGE_PER_KM
-        val roundedSurcharge = if (excessKm <= 0.0) 0 else ((rawSurcharge / 100.0).roundToInt() * 100).coerceAtLeast(100)
+        val roundedSurcharge = if (excessKm <= 0.0) 0 else ((rawSurcharge / 50.0).roundToInt() * 50).coerceAtLeast(50)
         return RoundTripEstimate(
             oneWayRoadKm = oneWayRoadKm,
             roundTripRoadKm = roundTripRoadKm,

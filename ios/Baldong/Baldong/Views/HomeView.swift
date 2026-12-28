@@ -452,13 +452,13 @@ struct HomeView: View {
             }
 
             VStack(spacing: 8) {
-                // 1) 예약 진료 동행 (33,000원)
+                // 1) 예약 진료 동행 (35,000원)
                 pricingBoxButton(
                     title: "예약 진료 동행 · 바로 예약 ›",
                     titleColor: BaldongTheme.accentTealDark,
                     subtitle: "사전 지정 일시 1:1 수석가드 안심 케어",
                     subtitleColor: BaldongTheme.textSecondary,
-                    price: "33,000원",
+                    price: "35,000원",
                     priceColor: BaldongTheme.textPrimary,
                     bg: Color(hex: 0xF0FDFA),
                     border: Color(hex: 0x99F6E4)
@@ -466,13 +466,13 @@ struct HomeView: View {
                     store.openBooking(trim: .reserved)
                 }
 
-                // 2) 당일 미예약 이동 (38,500원)
+                // 2) 당일 미예약 이동 (42,000원)
                 pricingBoxButton(
                     title: "당일 미예약 이동 · 바로 예약 ›",
                     titleColor: Color(hex: 0xB45309),
                     subtitle: "당일 즉시 픽업 & 현장 수속 접수 동행",
                     subtitleColor: BaldongTheme.textSecondary,
-                    price: "38,500원",
+                    price: "42,000원",
                     priceColor: BaldongTheme.textPrimary,
                     bg: BaldongTheme.softAmberBg,
                     border: BaldongTheme.softAmberBorder
@@ -480,13 +480,13 @@ struct HomeView: View {
                     store.openBooking(trim: .walkIn)
                 }
 
-                // 3) 긴급출동 (55,000원)
+                // 3) 긴급출동 (59,000원)
                 pricingBoxButton(
                     title: "긴급출동 · 즉시 출동 ›",
                     titleColor: BaldongTheme.accentRed,
                     subtitle: "09:00~19:00 운영 · 응급실 연계 최우선 배차",
                     subtitleColor: Color(hex: 0x991B1B),
-                    price: "55,000원",
+                    price: "59,000원",
                     priceColor: BaldongTheme.accentRed,
                     bg: BaldongTheme.softRedBg,
                     border: BaldongTheme.softRedBorder
@@ -498,10 +498,10 @@ struct HomeView: View {
                 Button(action: { showPricingDetailSheet = true }) {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("기본 대기 30분 무료 · 초과 30분당 7,000원")
-                                .font(.system(size: 11.5, weight: .bold))
+                            Text("기본 대기 30분 무료 · 초과 10분 3,000원 / 30분 8,000원")
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BaldongTheme.textPrimary)
-                            Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 400원")
+                            Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 850원")
                                 .font(.system(size: 10))
                                 .foregroundColor(BaldongTheme.accentTealDark)
                         }
@@ -956,7 +956,7 @@ struct BookingTrimSelectSheet: View {
 
                     trimCard(
                         emoji: "📅",
-                        title: "예약 진료 동행 (33,000원)",
+                        title: "예약 진료 동행 (35,000원)",
                         desc: "지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행",
                         titleColor: BaldongTheme.accentSky,
                         bg: BaldongTheme.softSkyBg,
@@ -965,7 +965,7 @@ struct BookingTrimSelectSheet: View {
 
                     trimCard(
                         emoji: "🚗",
-                        title: "당일 미예약 이동 (38,500원)",
+                        title: "당일 미예약 이동 (42,000원)",
                         desc: "당일 현장 접수, 인근 추천 병원 동행 및 이동 케어",
                         titleColor: BaldongTheme.accentAmber,
                         bg: BaldongTheme.softAmberBg,
@@ -974,7 +974,7 @@ struct BookingTrimSelectSheet: View {
 
                     trimCard(
                         emoji: "🚨",
-                        title: "긴급출동 (55,000원 | 09:00~19:00)",
+                        title: "긴급출동 (59,000원 | 09:00~19:00)",
                         desc: "운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)",
                         titleColor: BaldongTheme.accentRed,
                         bg: BaldongTheme.softRedBg,
@@ -1043,7 +1043,7 @@ struct PricingDetailSheet: View {
                         HStack {
                             Text("• 30분 초과 요금:").font(.caption)
                             Spacer()
-                            Text("30분당 7,000원 (10분당 2,800원)")
+                            Text("10분당 3,000원 / 30분당 8,000원")
                                 .font(.caption.bold())
                                 .foregroundColor(BaldongTheme.accentAmber)
                         }
@@ -1059,18 +1059,18 @@ struct PricingDetailSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("🚗 기본 서비스 트림 운임").font(.subheadline.bold())
                         Divider()
-                        priceRow("📅 예약 진료 (사전 예약)", "33,000원", BaldongTheme.accentSky)
-                        priceRow("🚗 당일 이동 (미예약 이동)", "38,500원", BaldongTheme.accentAmber)
-                        priceRow("🚨 긴급출동 (운영시간 내)", "55,000원", BaldongTheme.accentRed)
+                        priceRow("📅 예약 진료 (사전 예약)", "35,000원", BaldongTheme.accentSky)
+                        priceRow("🚗 당일 이동 (미예약 이동)", "42,000원", BaldongTheme.accentAmber)
+                        priceRow("🚨 긴급출동 (운영시간 내)", "59,000원", BaldongTheme.accentRed)
                         Divider()
                         Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)")
                             .font(.caption.bold())
                             .foregroundColor(BaldongTheme.accentSky)
-                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 400원 추가")
+                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 850원 추가")
                             .font(.caption2)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리").font(.caption)
-                        Text("⏱️ 대기시간 패키지: 2시간 28,000원 / 3시간 40,000원 (선결제)").font(.caption)
+                        Text("⏱️ 대기시간 패키지: 총 2시간 +20,000원 / 총 3시간 +35,000원 (기본 30분 포함 · 선결제)").font(.caption)
                     }
                     .baldongCard(borderColor: BaldongTheme.softSlateBorder)
 
@@ -1149,11 +1149,11 @@ struct FaqGuideSheet: View {
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.accentSkyDark)
                         Divider()
-                        Text("• 🚨 긴급출동 (운영시간 내): 55,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentRed)
-                        Text("• 🚗 미예약 당일 이동: 38,500원").font(.caption.bold()).foregroundColor(BaldongTheme.accentAmber)
-                        Text("• 📅 예약 진료 (예약 O): 33,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentSky)
-                        Text("• 📏 이동 거리: 왕복 총 10km 무료 (초과 1km당 400원)").font(.caption).foregroundColor(BaldongTheme.textBody)
-                        Text("• ⏳ 병원 대기: 기본 30분 무료 (초과 30분당 7,000원 · 10분당 2,800원)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                        Text("• 🚨 긴급출동 (운영시간 내): 59,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentRed)
+                        Text("• 🚗 미예약 당일 이동: 42,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentAmber)
+                        Text("• 📅 예약 진료 (예약 O): 35,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentSky)
+                        Text("• 📏 이동 거리: 왕복 총 10km 무료 (초과 1km당 850원)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                        Text("• ⏳ 병원 대기: 기본 30분 무료 (초과 10분당 3,000원 · 30분당 8,000원)").font(.caption).foregroundColor(BaldongTheme.textBody)
                     }
                     .padding(14)
                     .background(BaldongTheme.softSkyBg)
@@ -1429,6 +1429,7 @@ private struct HomeQuickFareEstimatorCard: View {
     @State private var isExpanded: Bool = false
     @State private var selectedOriginKey: String = "해운대구"
     @State private var selectedTrim: ServiceTrim = .reserved
+    @State private var selectedWaitingHours: Int = 0
     @State private var selectedHospital: HospitalInfo? = nil
     @State private var showHospitalPicker: Bool = false
     @State private var hospitalQuery: String = ""
@@ -1465,7 +1466,7 @@ private struct HomeQuickFareEstimatorCard: View {
         BookingPricingEngine.calculate(
             trim: selectedTrim,
             petCount: 1,
-            waitingPackageHours: 0,
+            waitingPackageHours: selectedWaitingHours,
             petWeightKg: petWeightKg,
             distanceSurcharge: distanceEstimate?.surchargeWon ?? 0,
             couponDiscount: 0,
@@ -1600,9 +1601,21 @@ private struct HomeQuickFareEstimatorCard: View {
 
                 // 3. 서비스 트림 3종
                 HStack(spacing: 6) {
-                    trimPill(.reserved, title: "예약 진료", color: BaldongTheme.accentTealDark)
-                    trimPill(.walkIn, title: "미예약 당일", color: BaldongTheme.accentAmber)
-                    trimPill(.emergency, title: "긴급출동", color: BaldongTheme.accentRed)
+                    trimPill(.reserved, title: "예약 진료", price: "35,000원", color: BaldongTheme.accentTealDark)
+                    trimPill(.walkIn, title: "미예약 당일", price: "42,000원", color: BaldongTheme.accentAmber)
+                    trimPill(.emergency, title: "긴급출동", price: "59,000원", color: BaldongTheme.accentRed)
+                }
+
+                // 3-2. 병원 대기 패키지 옵션 (기본 30분 무료 / 총 2시간 +20,000원 / 총 3시간 +35,000원)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("3. 병원 대기 옵션")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundColor(BaldongTheme.textBody)
+                    HStack(spacing: 6) {
+                        waitingPill(0, title: "기본 30분", price: "무료 포함")
+                        waitingPill(2, title: "총 2시간", price: "+20,000원")
+                        waitingPill(3, title: "총 3시간", price: "+35,000원")
+                    }
                 }
 
                 // 4. 실시간 계산 결과 요약
@@ -1617,8 +1630,13 @@ private struct HomeQuickFareEstimatorCard: View {
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0xC2410C) : BaldongTheme.accentTealDark)
                         }
+                        Text(est.surchargeWon > 0
+                             ? String(format: "왕복 10km 무료 초과 약 %.1fkm × 850원 반영", est.excessKm)
+                             : "왕복 10km 이내 무료 구간 (초과 시 1km당 850원)")
+                            .font(.system(size: 10))
+                            .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0xC2410C) : BaldongTheme.accentTealDark)
                     } else {
-                        Text("병원을 선택하시면 왕복 거리와 거리 추가 요금까지 정확히 계산됩니다.")
+                        Text("병원을 선택하시면 왕복 거리(10km 무료 · 초과 1km당 850원)까지 정확히 계산됩니다.")
                             .font(.system(size: 11))
                             .foregroundColor(BaldongTheme.accentTealDark)
                     }
@@ -1632,6 +1650,7 @@ private struct HomeQuickFareEstimatorCard: View {
                                 .foregroundColor(BaldongTheme.textPrimary)
                             let parts: [String] = [
                                 "기본 \(BaldongTheme.formatWon(breakdown.basePrice))",
+                                breakdown.waitingPackagePrice > 0 ? "대기 +\(BaldongTheme.formatWon(breakdown.waitingPackagePrice))" : nil,
                                 breakdown.weightSurcharge > 0 ? "체중 +\(BaldongTheme.formatWon(breakdown.weightSurcharge))" : nil,
                                 breakdown.distanceSurcharge > 0 ? "거리 +\(BaldongTheme.formatWon(breakdown.distanceSurcharge))" : nil
                             ].compactMap { $0 }
@@ -1656,6 +1675,7 @@ private struct HomeQuickFareEstimatorCard: View {
                                 pickupDetailAddress: store.profile.detailAddress,
                                 symptomNote: "",
                                 trim: selectedTrim,
+                                waitingPackageHours: selectedWaitingHours,
                                 bannerMessage: "[\(h.name)] 예상 견적 조건이 자동으로 입력되었습니다!"
                             )
                             store.openBooking(hospital: h, trim: selectedTrim, prefill: prefill)
@@ -1747,16 +1767,48 @@ private struct HomeQuickFareEstimatorCard: View {
         }
     }
 
-    private func trimPill(_ trim: ServiceTrim, title: String, color: Color) -> some View {
+    private func trimPill(_ trim: ServiceTrim, title: String, price: String, color: Color) -> some View {
         let isSelected = (selectedTrim == trim)
         return Button(action: { selectedTrim = trim }) {
-            Text(title)
-                .font(.system(size: 11.5, weight: .bold))
-                .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
-                .background(isSelected ? color : Color(hex: 0xF1F5F9))
-                .cornerRadius(10)
+            VStack(spacing: 1) {
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
+                    .lineLimit(1)
+                Text(price)
+                    .font(.system(size: 10, weight: .heavy))
+                    .foregroundColor(isSelected ? Color.white.opacity(0.95) : color)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background(isSelected ? color : Color(hex: 0xF1F5F9))
+            .cornerRadius(10)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func waitingPill(_ hours: Int, title: String, price: String) -> some View {
+        let isSelected = (selectedWaitingHours == hours)
+        return Button(action: { selectedWaitingHours = hours }) {
+            VStack(spacing: 1) {
+                Text(title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundColor(isSelected ? .white : BaldongTheme.textBody)
+                    .lineLimit(1)
+                Text(price)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundColor(isSelected ? Color.white.opacity(0.92) : BaldongTheme.accentSky)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
+            .background(isSelected ? BaldongTheme.accentSky : Color(hex: 0xF8FAFC))
+            .cornerRadius(10)
+            .overlay(
+                RoundedRectangle(cornerRadius: 10)
+                    .stroke(isSelected ? BaldongTheme.accentSky : Color(hex: 0xE2E8F0), lineWidth: 1)
+            )
         }
         .buttonStyle(.plain)
     }

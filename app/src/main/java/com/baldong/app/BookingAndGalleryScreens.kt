@@ -1965,11 +1965,7 @@ fun DigitalReceiptDialog(
                             trimSource.contains("미예약") -> "발자국동행 당일 미예약 기본료"
                             else -> "발자국동행 예약 진료 동행 기본료"
                         }
-                        val receiptWaitingFee = when (booking.waitingPackageHours) {
-                            2 -> 28_000
-                            3 -> 40_000
-                            else -> 0
-                        }
+                        val receiptWaitingFee = com.baldong.app.domain.BookingPricingEngine.waitingPackagePrice(booking.waitingPackageHours)
                         val weightSurchargeMatch = Regex("""체중구간\(([^)]*)\):\s*\+([\d,]+)원""").find(booking.symptomNote)
                         val numFmt = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA)
 
@@ -1985,7 +1981,7 @@ fun DigitalReceiptDialog(
                         }
                         if (receiptWaitingFee > 0) {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("대기시간 안심 패키지 (${booking.waitingPackageHours}시간)", fontSize = 12.sp, color = Color(0xFF0284C7))
+                                Text("대기시간 안심 패키지 (총 ${booking.waitingPackageHours}시간)", fontSize = 12.sp, color = Color(0xFF0284C7))
                                 Text("+ ${numFmt.format(receiptWaitingFee)} 원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
                             }
                         }

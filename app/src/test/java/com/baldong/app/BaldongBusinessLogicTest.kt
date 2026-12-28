@@ -24,11 +24,11 @@ class BaldongBusinessLogicTest {
             requestedPoints = 3_000,
             availableUserPoints = 10_000
         )
-        assertEquals(33_000, result.basePrice)
+        assertEquals(35_000, result.basePrice)
         assertEquals(0, result.multiPetAddOn)
         assertEquals(5_000, result.couponDiscount)
         assertEquals(3_000, result.appliedPoints)
-        assertEquals(25_000, result.finalPayableAmount)
+        assertEquals(27_000, result.finalPayableAmount)
     }
 
     @Test
@@ -42,11 +42,11 @@ class BaldongBusinessLogicTest {
             requestedPoints = 5_000,
             availableUserPoints = 5_000
         )
-        // 55,000 + (2 * 25,000) + 28,000 - 5,000 = 128,000
-        assertEquals(55_000, result.basePrice)
+        // 59,000 + (2 * 25,000) + 20,000 - 5,000 = 124,000
+        assertEquals(59_000, result.basePrice)
         assertEquals(50_000, result.multiPetAddOn)
-        assertEquals(28_000, result.waitingPackagePrice)
-        assertEquals(128_000, result.finalPayableAmount)
+        assertEquals(20_000, result.waitingPackagePrice)
+        assertEquals(124_000, result.finalPayableAmount)
     }
 
     @Test
@@ -57,7 +57,7 @@ class BaldongBusinessLogicTest {
             requestedPoints = 999_999,
             availableUserPoints = 500_000
         )
-        assertEquals(23_000, result.appliedPoints)
+        assertEquals(25_000, result.appliedPoints)
         assertEquals(0, result.finalPayableAmount)
     }
 
@@ -279,15 +279,48 @@ class BaldongBusinessLogicTest {
             availableUserPoints = 10_000,
             petWeightKg = 12.5
         )
-        // 38,500 + 15,000 + 40,000 + 10,000 = 103,500; -5,000 -2,000 = 96,500
-        assertEquals(38_500, result.basePrice)
+        // 42,000 + 15,000 + 35,000 + 10,000 = 102,000; -5,000 -2,000 = 95,000
+        assertEquals(42_000, result.basePrice)
         assertEquals(15_000, result.multiPetAddOn)
-        assertEquals(40_000, result.waitingPackagePrice)
+        assertEquals(35_000, result.waitingPackagePrice)
         assertEquals(10_000, result.weightSurcharge)
-        assertEquals(103_500, result.grossTotal)
+        assertEquals(102_000, result.grossTotal)
         assertEquals(5_000, result.couponDiscount)
         assertEquals(2_000, result.appliedPoints)
-        assertEquals(96_500, result.finalPayableAmount)
+        assertEquals(95_000, result.finalPayableAmount)
+    }
+
+    @Test
+    fun comboB_waitingIncludedMinutesAndExtraWaitFee_followFairCappedFormula() {
+        assertEquals(30, BookingPricingEngine.includedWaitingMinutes(0))
+        assertEquals(120, BookingPricingEngine.includedWaitingMinutes(2))
+        assertEquals(180, BookingPricingEngine.includedWaitingMinutes(3))
+
+        assertEquals(0, BookingPricingEngine.calculateExtraWaitingFee(0))
+        assertEquals(3_000, BookingPricingEngine.calculateExtraWaitingFee(1))
+        assertEquals(3_000, BookingPricingEngine.calculateExtraWaitingFee(10))
+        assertEquals(6_000, BookingPricingEngine.calculateExtraWaitingFee(11))
+        assertEquals(6_000, BookingPricingEngine.calculateExtraWaitingFee(20))
+        assertEquals(8_000, BookingPricingEngine.calculateExtraWaitingFee(21))
+        assertEquals(8_000, BookingPricingEngine.calculateExtraWaitingFee(30))
+        assertEquals(11_000, BookingPricingEngine.calculateExtraWaitingFee(35))
+        assertEquals(16_000, BookingPricingEngine.calculateExtraWaitingFee(60))
+    }
+
+    @Test
+    fun distanceSurcharge_uses850WonPerExcessKmOver10Km() {
+        assertEquals(850, HospitalDistanceEngine.SURCHARGE_PER_KM)
+        // 부산시청(35.1796, 129.0756) ~ 해운대(35.1631, 129.1636) 왕복 약 21.6km -> 초과 약 11.6km * 850 = 약 9,850원
+        val est = HospitalDistanceEngine.estimateRoundTripDistanceAndFare(
+            pickupLat = 35.1796,
+            pickupLng = 129.0756,
+            hospitalLat = 35.1631,
+            hospitalLng = 129.1636
+        )
+        assertNotNull(est)
+        assertTrue(est!!.excessKm > 10.0)
+        assertTrue(est.distanceSurcharge >= 8_500)
+        assertEquals(0, est.distanceSurcharge % 50)
     }
 
     @Test

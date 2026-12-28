@@ -811,7 +811,7 @@
                 '<td><span class="district-badge-cell ' + badgeCls + '" title="' + esc(tip) + '">' + esc(rowDist) + '</span></td>',
                 '<td>' + esc(sale.type || '🏥 병원 진료 동행') + '</td>',
                 '<td><b>' + esc(sale.owner || '보호자') + '</b></td>',
-                '<td>' + esc(sale.price || '33,000원') + '</td>',
+                '<td>' + esc(sale.price || '35,000원') + '</td>',
                 '<td><span style="color:#ef4444; font-weight:bold;">' + esc(sale.discount || '0원') + '</span></td>',
                 '<td><b style="color:#f59e0b;">' + finalVal.toLocaleString() + ' 원</b></td>',
                 '<td>' + esc(sale.method || '💳 카드 가결제') + '</td>',

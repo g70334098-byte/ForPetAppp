@@ -334,6 +334,7 @@ private final class BookingFormModel: ObservableObject {
 
         if let pre = store.quickBookingPrefill {
             selectedTrim = pre.trim
+            if pre.waitingPackageHours > 0 { waitingHours = pre.waitingPackageHours }
             if !pre.hospitalName.isEmpty {
                 selectedHospital = store.findHospital(named: pre.hospitalName) ?? selectedHospital
             }
@@ -957,9 +958,9 @@ private struct BookingSection0TrimAndPetsView: View {
 
     private var trimSummaryLabel: String {
         switch form.selectedTrim {
-        case .reserved: return "📅 예약 진료 · 33,000원"
-        case .walkIn: return "🚗 당일 미예약 · 38,500원"
-        case .emergency: return "🚨 긴급 출동 · 55,000원"
+        case .reserved: return "📅 예약 진료 · 35,000원"
+        case .walkIn: return "🚗 당일 미예약 · 42,000원"
+        case .emergency: return "🚨 긴급 출동 · 59,000원"
         }
     }
 
@@ -988,9 +989,9 @@ private struct BookingSection0TrimAndPetsView: View {
                 if showTrimSelector {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
-                            trimChip(.reserved, label: "📅 예약 진료 (33,000원)", activeColor: BaldongTheme.accentSky)
-                            trimChip(.walkIn, label: "🚗 당일 미예약 (38,500원)", activeColor: BaldongTheme.accentAmber)
-                            trimChip(.emergency, label: "🚨 긴급 출동 (55,000원)", activeColor: BaldongTheme.accentRed)
+                            trimChip(.reserved, label: "📅 예약 진료 (35,000원)", activeColor: BaldongTheme.accentSky)
+                            trimChip(.walkIn, label: "🚗 당일 미예약 (42,000원)", activeColor: BaldongTheme.accentAmber)
+                            trimChip(.emergency, label: "🚨 긴급 출동 (59,000원)", activeColor: BaldongTheme.accentRed)
                         }
                     }
                 }
@@ -1759,9 +1760,9 @@ private struct BookingSection75WaitingPackageView: View {
                     .cornerRadius(6)
             }
 
-            waitingPackageOption(hours: 0, title: "선택 안 함 (기본 30분 무료 · 초과 30분당 7,000원 / 10분당 2,800원)", priceLabel: "+0원")
-            waitingPackageOption(hours: 2, title: "⏱️ 2시간 안심 대기 패키지 (정가 대비 할인)", priceLabel: "+28,000원")
-            waitingPackageOption(hours: 3, title: "⏱️ 3시간 집중 대기 패키지 (수술·정밀검사 추천)", priceLabel: "+40,000원")
+            waitingPackageOption(hours: 0, title: "선택 안 함 (기본 30분 무료 · 초과 10분 3,000원 / 30분 8,000원)", priceLabel: "+0원")
+            waitingPackageOption(hours: 2, title: "⏱️ 총 2시간 안심 대기 패키지 (기본 30분 포함 · 4,000원 절약)", priceLabel: "+20,000원")
+            waitingPackageOption(hours: 3, title: "⏱️ 총 3시간 집중 대기 패키지 (기본 30분 포함 · 5,000원 절약)", priceLabel: "+35,000원")
 
             if form.waitingHours > 0 {
                 VStack(alignment: .leading, spacing: 3) {
@@ -1978,7 +1979,7 @@ private struct BookingSection82PointsAndSummaryView: View {
                             .font(.system(size: 12, weight: .heavy))
                             .foregroundColor(est.surchargeWon > 0 ? BaldongTheme.accentOrange : BaldongTheme.accentGreen)
                     }
-                    Text("편도 약 \(String(format: "%.1f", est.oneWayKm))km · 왕복 약 \(String(format: "%.1f", est.roundTripKm))km (왕복 10km 무료 · 초과 1km당 400원)")
+                    Text("편도 약 \(String(format: "%.1f", est.oneWayKm))km · 왕복 약 \(String(format: "%.1f", est.roundTripKm))km (왕복 10km 무료 · 초과 1km당 850원)")
                         .font(.system(size: 11))
                         .foregroundColor(BaldongTheme.textSecondary)
                 }
@@ -2103,7 +2104,7 @@ private struct BookingStep2PriceCardView: View {
                 priceRow("🐾 다둥이 추가 동행 (\(form.effectivePetCount)마리)", value: "+\(BaldongTheme.formatWon(bd.multiPetAddOn))", color: Color(hex: 0x7C3AED), bold: true)
             }
             if bd.waitingPackagePrice > 0 {
-                priceRow("⏱️ 대기시간 안심 패키지 (\(form.waitingHours)시간)", value: "+\(BaldongTheme.formatWon(bd.waitingPackagePrice))", color: BaldongTheme.accentSky, bold: true)
+                priceRow("⏱️ 대기시간 안심 패키지 (총 \(form.waitingHours)시간)", value: "+\(BaldongTheme.formatWon(bd.waitingPackagePrice))", color: BaldongTheme.accentSky, bold: true)
             }
             if bd.weightSurcharge > 0 {
                 priceRow("⚖️ 반려견 몸무게 추가 (\(BookingPricingEngine.weightRangeLabel(for: form.petWeightKg)))", value: "+\(BaldongTheme.formatWon(bd.weightSurcharge))", color: BaldongTheme.accentAmber, bold: true)
@@ -2219,7 +2220,7 @@ private struct BookingStep2PriceCardView: View {
                 }
             }
 
-            Text("📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)")
+            Text("📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)")
                 .font(.system(size: 10))
                 .foregroundColor(BaldongTheme.accentAmberDark)
                 .lineSpacing(2)

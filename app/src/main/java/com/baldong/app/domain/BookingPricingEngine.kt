@@ -5,6 +5,16 @@ package com.baldong.app.domain
  */
 object BookingPricingEngine {
 
+    const val BASE_RESERVED_PRICE = 35_000
+    const val BASE_WALKIN_PRICE = 42_000
+    const val BASE_EMERGENCY_PRICE = 59_000
+
+    const val BASE_FREE_WAITING_MINUTES = 30
+    const val WAITING_PACKAGE_2H_PRICE = 20_000 // 기본 30분 포함 총 2시간(120분) 보장
+    const val WAITING_PACKAGE_3H_PRICE = 35_000 // 기본 30분 포함 총 3시간(180분) 보장
+    const val EXTRA_WAIT_PER_10_MIN = 3_000
+    const val EXTRA_WAIT_PER_30_MIN = 8_000
+
     data class PriceBreakdown(
         val basePrice: Int,
         val multiPetAddOn: Int,
@@ -17,6 +27,40 @@ object BookingPricingEngine {
     ) {
         val grossTotal: Int
             get() = basePrice + multiPetAddOn + waitingPackagePrice + weightSurcharge + distanceSurcharge
+    }
+
+    fun waitingPackagePrice(waitingPackageHours: Int): Int {
+        return when (waitingPackageHours) {
+            2 -> WAITING_PACKAGE_2H_PRICE
+            3 -> WAITING_PACKAGE_3H_PRICE
+            else -> 0
+        }
+    }
+
+    /**
+     * 기본 포함 또는 대기 패키지 선택 시 보장되는 총 병원 대기시간(분)
+     * - 미선택(0): 기본 30분 무료 포함
+     * - 총 2시간 패키지(2): 기본 30분 포함 총 120분 보장
+     * - 총 3시간 패키지(3): 기본 30분 포함 총 180분 보장
+     */
+    fun includedWaitingMinutes(waitingPackageHours: Int): Int {
+        return when (waitingPackageHours) {
+            2 -> 120
+            3 -> 180
+            else -> BASE_FREE_WAITING_MINUTES
+        }
+    }
+
+    /**
+     * 보장 대기시간 초과분(분)에 대한 공정 요금 계산
+     * - 10분당 3,000원 / 30분당 8,000원 (21~30분 구간은 30분 상한 8,000원 적용)
+     */
+    fun calculateExtraWaitingFee(overtimeMinutes: Int): Int {
+        if (overtimeMinutes <= 0) return 0
+        val blocks30 = overtimeMinutes / 30
+        val rem = overtimeMinutes % 30
+        val remFee = if (rem == 0) 0 else minOf(EXTRA_WAIT_PER_30_MIN, ((rem + 9) / 10) * EXTRA_WAIT_PER_10_MIN)
+        return blocks30 * EXTRA_WAIT_PER_30_MIN + remFee
     }
 
     fun calculateWeightSurcharge(petWeightKg: Double): Int {
@@ -61,20 +105,16 @@ object BookingPricingEngine {
         val isWalkIn = serviceTrim.contains("미예약")
 
         val singleBase = when {
-            isEmergency -> 55_000
-            isWalkIn -> 38_500
-            else -> 33_000
+            isEmergency -> BASE_EMERGENCY_PRICE
+            isWalkIn -> BASE_WALKIN_PRICE
+            else -> BASE_RESERVED_PRICE
         }
 
         val extraPets = if (isMultiPet && petCount >= 2) (petCount - 1) else 0
         val perExtraPet = if (isEmergency) 25_000 else 15_000
         val multiPetAddOn = extraPets * perExtraPet
 
-        val waitingPrice = when (waitingPackageHours) {
-            2 -> 28_000
-            3 -> 40_000
-            else -> 0
-        }
+        val waitingPrice = waitingPackagePrice(waitingPackageHours)
 
         val weightSurcharge = calculateWeightSurcharge(petWeightKg)
         val safeDistanceSurcharge = distanceSurcharge.coerceAtLeast(0)

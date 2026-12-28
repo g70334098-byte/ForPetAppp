@@ -1116,7 +1116,7 @@ struct GuardMyPageTabView: View {
 
     private var claimableGrossWon: Int {
         claimableOrders.reduce(0) { acc, item in
-            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
         }
     }
 
@@ -1126,7 +1126,7 @@ struct GuardMyPageTabView: View {
 
     private var grossWon: Int {
         filteredOrders.reduce(0) { acc, item in
-            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
         }
     }
 
@@ -1322,7 +1322,7 @@ struct GuardMyPageTabView: View {
                             .padding(.vertical, 12)
                     } else {
                         ForEach(filteredOrders) { item in
-                            let gross = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+                            let gross = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
                             let net = Int(Double(gross) * 0.85)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {

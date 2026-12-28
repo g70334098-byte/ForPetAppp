@@ -1039,7 +1039,7 @@ fun EmergencyHotlineGuideDialog(
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text("🚨 긴급출동 예약하기 (55,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("🚨 긴급출동 예약하기 (59,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 }
             }
         },

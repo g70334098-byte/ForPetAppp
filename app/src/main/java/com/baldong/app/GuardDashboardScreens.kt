@@ -109,7 +109,7 @@ internal fun parseGuardOrderWonAmount(priceText: String): Int {
     val match = Regex("""([\d,]+)\s*원""").find(priceText)
     val parsed = match?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
     if (parsed != null && parsed > 0) return parsed
-    return priceText.replace("[^0-9]".toRegex(), "").take(7).toIntOrNull()?.takeIf { it > 0 } ?: 33000
+    return priceText.replace("[^0-9]".toRegex(), "").take(7).toIntOrNull()?.takeIf { it > 0 } ?: 35000
 }
 
 /** 가드 본인의 정산 대상 유효 콜만 필터링 (환불/취소/거절/타 가드 배정/미완료/기정산 제외 옵션 지원) */
@@ -797,7 +797,7 @@ fun DriverMainDashboardScreen(
             timerNowMillis = System.currentTimeMillis()
             driverOrders.forEach { o ->
                 if (!o.isCompleted && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L) {
-                    val allowedMinutes = 30 + (o.waitingPackageHours * 60) + o.extraWaitingMinutes
+                    val allowedMinutes = com.baldong.app.domain.BookingPricingEngine.includedWaitingMinutes(o.waitingPackageHours) + o.extraWaitingMinutes
                     val elapsedMinutes = ((timerNowMillis - o.hospitalArrivedAt) / 60_000L).toInt()
                     val remaining = allowedMinutes - elapsedMinutes
                     if (remaining in 1..5 && o.id !in warnedWaitingOrderIds) {
@@ -1690,10 +1690,10 @@ fun DriverMainDashboardScreen(
                                         val elapsedSec = ((timerNowMillis - order.hospitalArrivedAt).coerceAtLeast(0L) / 1000L).toInt()
                                         val elapsedMin = elapsedSec / 60
                                         val remSec = elapsedSec % 60
-                                        val allowedMin = 30 + (order.waitingPackageHours * 60) + order.extraWaitingMinutes
+                                        val allowedMin = com.baldong.app.domain.BookingPricingEngine.includedWaitingMinutes(order.waitingPackageHours) + order.extraWaitingMinutes
                                         val remainMin = allowedMin - elapsedMin
                                         val overtimeMin = (-remainMin).coerceAtLeast(0)
-                                        val autoOvertimeFee = if (overtimeMin > 0) ((overtimeMin + 29) / 30) * 7000 else 0
+                                        val autoOvertimeFee = com.baldong.app.domain.BookingPricingEngine.calculateExtraWaitingFee(overtimeMin)
                                         val isOvertime = remainMin <= 0
                                         val isNearExpiry = remainMin in 1..5
 
@@ -1750,8 +1750,7 @@ fun DriverMainDashboardScreen(
                                                     verticalAlignment = Alignment.CenterVertically
                                                 ) {
                                                     Text(
-                                                        "기본 30분" +
-                                                            (if (order.waitingPackageHours > 0) " + 패키지 ${order.waitingPackageHours}시간" else "") +
+                                                        (if (order.waitingPackageHours > 0) "총 ${order.waitingPackageHours}시간 패키지 (기본 30분 포함)" else "기본 30분") +
                                                             (if (order.extraWaitingMinutes > 0) " + 연장 ${order.extraWaitingMinutes}분" else ""),
                                                         fontSize = 10.5.sp,
                                                         color = Color(0xFF475569)

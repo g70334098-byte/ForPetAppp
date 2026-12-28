@@ -198,9 +198,9 @@ enum ServiceTrim: String, CaseIterable, Identifiable, Codable {
 
     var basePrice: Int {
         switch self {
-        case .reserved: return 33_000
-        case .walkIn: return 38_500
-        case .emergency: return 55_000
+        case .reserved: return 35_000
+        case .walkIn: return 42_000
+        case .emergency: return 59_000
         }
     }
 
@@ -302,8 +302,8 @@ struct BookingItem: Identifiable, Encodable, Hashable {
     var dispatchRejectReason: String = ""
     var vehicleInfo: String = "발동 케어카 (펫전용차)"
     var symptomNote: String = ""
-    var estimatedPrice: String = "33,000원 (가결제)"
-    var waitingPackageHours: Int = 0
+    var estimatedPrice: String = "35,000원 (가결제)"
+    var waitingPackageHours: Int = 0 // 0: 기본 30분 무료, 2: 총 2시간(20,000원), 3: 총 3시간(35,000원)
     var isCompleted: Bool = false
     var doctorNote: String = ""
     var prescription: String = ""
@@ -459,6 +459,7 @@ struct QuickBookingPrefill: Equatable {
     var pickupDetailAddress: String = ""
     var symptomNote: String = ""
     var trim: ServiceTrim = .reserved
+    var waitingPackageHours: Int = 0
     var bannerMessage: String = ""
 }
 
@@ -638,6 +639,38 @@ struct PriceBreakdown {
 }
 
 enum BookingPricingEngine {
+    static let baseFreeWaitingMinutes: Int = 30
+    static let waitingPackage2hPrice: Int = 20_000 // 기본 30분 포함 총 2시간(120분) 보장
+    static let waitingPackage3hPrice: Int = 35_000 // 기본 30분 포함 총 3시간(180분) 보장
+    static let extraWaitPer10Min: Int = 3_000
+    static let extraWaitPer30Min: Int = 8_000
+
+    static func waitingPackagePrice(for waitingPackageHours: Int) -> Int {
+        switch waitingPackageHours {
+        case 2: return waitingPackage2hPrice
+        case 3: return waitingPackage3hPrice
+        default: return 0
+        }
+    }
+
+    /// 기본 포함 또는 대기 패키지 선택 시 보장되는 총 병원 대기시간(분) (Android 100% 동일)
+    static func includedWaitingMinutes(for waitingPackageHours: Int) -> Int {
+        switch waitingPackageHours {
+        case 2: return 120
+        case 3: return 180
+        default: return baseFreeWaitingMinutes
+        }
+    }
+
+    /// 보장 대기시간 초과분(분)에 대한 공정 요금 계산 (10분당 3,000원 / 30분당 8,000원 상한 — Android 100% 동일)
+    static func calculateExtraWaitingFee(overtimeMinutes: Int) -> Int {
+        guard overtimeMinutes > 0 else { return 0 }
+        let blocks30 = overtimeMinutes / 30
+        let rem = overtimeMinutes % 30
+        let remFee = rem == 0 ? 0 : min(extraWaitPer30Min, ((rem + 9) / 10) * extraWaitPer10Min)
+        return (blocks30 * extraWaitPer30Min) + remFee
+    }
+
     static func weightSurcharge(for weightKg: Double) -> Int {
         switch weightKg {
         case ...5.0: return 0
@@ -679,12 +712,7 @@ enum BookingPricingEngine {
         let extraPets = max(0, petCount - 1)
         let perExtra = (trim == .emergency) ? 25_000 : 15_000
         let multiPet = extraPets * perExtra
-        let waiting: Int
-        switch waitingPackageHours {
-        case 2: waiting = 28_000
-        case 3: waiting = 40_000
-        default: waiting = 0
-        }
+        let waiting = waitingPackagePrice(for: waitingPackageHours)
         let weight = weightSurcharge(for: petWeightKg)
         let safeDist = max(0, distanceSurcharge)
         let gross = base + multiPet + waiting + weight + safeDist
@@ -734,8 +762,8 @@ enum BookingPricingEngine {
         return 0
     }
 
-    /// estimatedPrice 문자열에서 실제 원화 금액만 정확히 추출 (예: "[토스페이 · 미결제] 33,000원" -> 33000)
-    static func parseWonAmount(from estimatedPrice: String, fallback: Int = 33_000) -> Int {
+    /// estimatedPrice 문자열에서 실제 원화 금액만 정확히 추출 (예: "[토스페이 · 미결제] 35,000원" -> 35000)
+    static func parseWonAmount(from estimatedPrice: String, fallback: Int = 35_000) -> Int {
         let trimmed = estimatedPrice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return fallback }
         if let regex = wonAmountRegex,
@@ -964,7 +992,7 @@ struct DistanceEstimate {
 
 enum HospitalDistanceEngine {
     static let freeRoundTripKm: Double = 10.0
-    static let extraWonPerKm: Int = 400
+    static let extraWonPerKm: Int = 850
     private static let roadDetourFactor: Double = 1.32
 
     /// Haversine 직선 거리 (km)
@@ -980,7 +1008,7 @@ enum HospitalDistanceEngine {
         return r * c
     }
 
-    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +400원 산정 (Android 100% 동일: 굴곡 1.32, 100원 단위 반올림)
+    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +850원 산정 (Android 100% 동일: 굴곡 1.32, 50원 단위 반올림)
     static func estimateRoundTrip(fromLat: Double, fromLng: Double, toHospital: HospitalInfo) -> DistanceEstimate {
         let straight = straightDistanceKm(lat1: fromLat, lng1: fromLng, lat2: toHospital.lat, lng2: toHospital.lng)
         let oneWayRaw = max(0.5, straight * roadDetourFactor)
@@ -988,7 +1016,7 @@ enum HospitalDistanceEngine {
         let roundTrip = (oneWay * 2.0 * 10.0).rounded() / 10.0
         let excess = (max(0.0, roundTrip - freeRoundTripKm) * 10.0).rounded() / 10.0
         let rawSurcharge = excess * Double(extraWonPerKm)
-        let surcharge = excess <= 0.0 ? 0 : max(100, Int((rawSurcharge / 100.0).rounded()) * 100)
+        let surcharge = excess <= 0.0 ? 0 : max(50, Int((rawSurcharge / 50.0).rounded()) * 50)
         let oneWayMinutes = max(2, Int(((straight * roadDetourFactor) / 26.0 * 60.0).rounded()))
         return DistanceEstimate(
             oneWayKm: oneWay,
@@ -1095,7 +1123,7 @@ extension BookingItem: Decodable {
         dispatchRejectReason = try c.decodeIfPresent(String.self, forKey: .dispatchRejectReason) ?? ""
         vehicleInfo = try c.decodeIfPresent(String.self, forKey: .vehicleInfo) ?? "발동 케어카 (펫전용차)"
         symptomNote = try c.decodeIfPresent(String.self, forKey: .symptomNote) ?? ""
-        estimatedPrice = try c.decodeIfPresent(String.self, forKey: .estimatedPrice) ?? "33,000원 (가결제)"
+        estimatedPrice = try c.decodeIfPresent(String.self, forKey: .estimatedPrice) ?? "35,000원 (가결제)"
         waitingPackageHours = try c.decodeIfPresent(Int.self, forKey: .waitingPackageHours) ?? 0
         isCompleted = try c.decodeIfPresent(Bool.self, forKey: .isCompleted) ?? false
         doctorNote = try c.decodeIfPresent(String.self, forKey: .doctorNote) ?? ""

@@ -74,11 +74,11 @@ fun HomeFaqDialog(
                             HorizontalDivider()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("🏥 발자국동행 3가지 서비스 트림 정찰 요금", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
-                                Text("• 🚨 긴급출동 (운영시간 내): 55,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                                Text("• 🚗 미예약 당일 이동: 38,500원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
-                                Text("• 📅 예약 진료 (예약 O): 33,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                Text("• 📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)", fontSize = 10.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Medium)
-                                Text("• ⏱️ 병원 대기: 기본 30분 무료 포함 · 30분 초과 시 30분당 7,000원 (10분당 2,800원)", fontSize = 10.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
+                                Text("• 🚨 긴급출동 (운영시간 내): 59,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
+                                Text("• 🚗 미예약 당일 이동: 42,000원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                Text("• 📅 예약 진료 (예약 O): 35,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                Text("• 📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)", fontSize = 10.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Medium)
+                                Text("• ⏱️ 병원 대기: 기본 30분 무료 포함 · 초과 시 10분당 3,000원 / 30분당 8,000원", fontSize = 10.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
                             }
                             HorizontalDivider()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -383,7 +383,7 @@ fun HomePricingDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // 1. ⏱️ 병원 대기시간 요금 규정 (기본 30분 무료 · 초과 시 30분당 7,000원 / 10분당 2,800원)
+                // 1. ⏱️ 병원 대기시간 요금 규정 (기본 30분 무료 · 초과 시 10분당 3,000원 / 30분당 8,000원)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFFFFBEB),
@@ -413,7 +413,7 @@ fun HomePricingDetailDialog(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text("• 30분 초과 대기 요금:", fontSize = 12.sp, color = Color(0xFF78350F))
-                            Text("30분당 7,000원 (10분당 2,800원)", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
+                            Text("10분당 3,000원 / 30분당 8,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFB45309))
                         }
                         Text(
                             "※ 병원 도착 후 접수부터 진료/처방 수납 완료 시점까지의 실제 가드 대기시간 기준 (기본 30분 무료 초과분부터 투명하게 정산됩니다).",
@@ -424,7 +424,7 @@ fun HomePricingDetailDialog(
                     }
                 }
 
-                // 2. 🚗 기본 서비스 운임 (3대 트림 & 기본 10km 무료 / 1km당 400원 추가)
+                // 2. 🚗 기본 서비스 운임 (3대 트림 & 기본 10km 무료 / 1km당 850원 추가)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = Color(0xFFF8FAFC),
@@ -447,7 +447,7 @@ fun HomePricingDetailDialog(
                                 Text("지정 일시 1:1 수석가드 안심 동행", fontSize = 10.sp, color = Color.Gray)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("33,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                            Text("35,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                         }
 
                         Row(
@@ -460,7 +460,7 @@ fun HomePricingDetailDialog(
                                 Text("당일 즉시 픽업 & 현장 수속 접수", fontSize = 10.sp, color = Color.Gray)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("38,500원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                            Text("42,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                         }
 
                         Row(
@@ -473,14 +473,14 @@ fun HomePricingDetailDialog(
                                 Text("09:00~19:00 운영시간 내 최우선 즉시 출동", fontSize = 10.sp, color = Color.Gray)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("55,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                            Text("59,000원", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                         }
 
                         HorizontalDivider()
                         Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 400원 추가", fontSize = 10.sp, color = Color(0xFF0369A1), lineHeight = 14.sp)
+                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 850원 추가", fontSize = 10.sp, color = Color(0xFF0369A1), lineHeight = 14.sp)
                         Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리", fontSize = 11.sp, color = Color(0xFF334155))
-                        Text("⏱️ 대기시간 패키지: 2시간 28,000원 / 3시간 40,000원 (선결제)", fontSize = 11.sp, color = Color(0xFF334155))
+                        Text("⏱️ 대기시간 패키지: 총 2시간 +20,000원 / 총 3시간 +35,000원 (기본 30분 포함 · 선결제)", fontSize = 11.sp, color = Color(0xFF334155))
                     }
                 }
 
@@ -556,7 +556,7 @@ fun HomeBookingNoticeDialog(
             ) {
                 Text("보호자님, 원하시는 서비스 유형(트림)을 선택해 주세요.", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF0F172A))
 
-                // 1. 📅 예약 진료 동행 (33,000원)
+                // 1. 📅 예약 진료 동행 (35,000원)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -567,13 +567,13 @@ fun HomeBookingNoticeDialog(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("📅", fontSize = 18.sp)
-                            Text("예약 진료 동행 (33,000원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
+                            Text("예약 진료 동행 (35,000원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0284C7))
                         }
                         Text("지정 일시 자택 픽업 & 수석 가드 1:1 진료 동행", fontSize = 11.sp, color = Color(0xFF0369A1))
                     }
                 }
 
-                // 2. 🚗 당일 미예약 이동 (38,500원)
+                // 2. 🚗 당일 미예약 이동 (42,000원)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -584,13 +584,13 @@ fun HomeBookingNoticeDialog(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("🚗", fontSize = 18.sp)
-                            Text("당일 미예약 이동 (38,500원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
+                            Text("당일 미예약 이동 (42,000원)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFD97706))
                         }
                         Text("당일 현장 접수, 인근 추천 병원 동행 및 이동 케어", fontSize = 11.sp, color = Color(0xFFB45309))
                     }
                 }
 
-                // 3. 🚨 긴급출동 (55,000원)
+                // 3. 🚨 긴급출동 (59,000원)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -601,7 +601,7 @@ fun HomeBookingNoticeDialog(
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("🚨", fontSize = 18.sp)
-                            Text("긴급출동 (55,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFDC2626))
+                            Text("긴급출동 (59,000원 | 09:00~19:00)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFFDC2626))
                         }
                         Text("운영시간 내 최우선 케어카 즉시 배차 (※ 19시 이후 심야 출동 불가)", fontSize = 11.sp, color = Color(0xFF991B1B))
                     }

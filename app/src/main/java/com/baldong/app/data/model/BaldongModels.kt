@@ -54,7 +54,7 @@ fun generateFormattedOrderId(): String {
     return "$dateStr-$suffix"
 }
 
-// 📅 예약 정보 데이터 클래스 (3가지 트림: 긴급 55,000원 / 당일미예약 38,500원 / 예약진료 33,000원)
+// 📅 예약 정보 데이터 클래스 (3가지 트림: 긴급 59,000원 / 당일미예약 42,000원 / 예약진료 35,000원)
 data class BookingItem(
     val id: String = generateFormattedOrderId(),
     val userId: String = "",
@@ -71,8 +71,8 @@ data class BookingItem(
     val status: String = "예약 확정 (배차 완료)",
     val vehicleInfo: String = "발동 케어카 (펫전용차)",
     val symptomNote: String,
-    val estimatedPrice: String = "33,000원 (가결제)",
-    val waitingPackageHours: Int = 0, // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
+    val estimatedPrice: String = "35,000원 (가결제)",
+    val waitingPackageHours: Int = 0, // 0: 미선택(기본 30분 무료), 2: 총 2시간 패키지(20,000원), 3: 총 3시간 패키지(35,000원)
     val isCompleted: Boolean = false,
     val doctorNote: String = "",
     val prescription: String = "",

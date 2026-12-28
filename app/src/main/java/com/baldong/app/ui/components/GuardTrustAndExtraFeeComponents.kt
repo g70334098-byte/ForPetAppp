@@ -296,8 +296,8 @@ fun GuardExtraFeeRequestDialog(
     val suggestedAmount = remember(effectiveExtraMin, order.extraFeeAmount) {
         when {
             order.extraFeeAmount > 0 -> order.extraFeeAmount
-            effectiveExtraMin > 0 -> ((effectiveExtraMin + 29) / 30) * 7000
-            else -> 7000
+            effectiveExtraMin > 0 -> com.baldong.app.domain.BookingPricingEngine.calculateExtraWaitingFee(effectiveExtraMin)
+            else -> com.baldong.app.domain.BookingPricingEngine.EXTRA_WAIT_PER_30_MIN
         }
     }
     var amountText by remember(order.id, suggestedAmount) { mutableStateOf(suggestedAmount.toString()) }
@@ -305,10 +305,9 @@ fun GuardExtraFeeRequestDialog(
         mutableStateOf(
             order.extraFeeReason.ifBlank {
                 if (overtimeMinutes > 0) {
-                    val blocksMin = ((overtimeMinutes + 29) / 30) * 30
-                    "병원 대기 ${overtimeMinutes}분 초과 (${blocksMin}분 구간 연장)"
+                    "병원 대기 ${overtimeMinutes}분 초과 (10분 3,000원 / 30분 8,000원)"
                 } else if (order.extraWaitingMinutes > 0) {
-                    "병원 대기 30분 초과 (+${order.extraWaitingMinutes}분 연장)"
+                    "병원 대기 초과 (+${order.extraWaitingMinutes}분 연장)"
                 } else {
                     "병원 대기 30분 초과 (+30분 연장)"
                 }
@@ -346,16 +345,16 @@ fun GuardExtraFeeRequestDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        Pair(2800, "+10분\n2,800원"),
-                        Pair(7000, "+30분\n7,000원"),
-                        Pair(14000, "+60분\n14,000원")
+                        Pair(3000, "+10분\n3,000원"),
+                        Pair(8000, "+30분\n8,000원"),
+                        Pair(16000, "+60분\n16,000원")
                     ).forEach { (amt, label) ->
                         OutlinedButton(
                             onClick = {
                                 amountText = amt.toString()
                                 reasonText = when (amt) {
-                                    2800 -> "병원 대기 초과 (+10분 연장)"
-                                    7000 -> "병원 대기 초과 (+30분 연장)"
+                                    3000 -> "병원 대기 초과 (+10분 연장)"
+                                    8000 -> "병원 대기 초과 (+30분 연장)"
                                     else -> "병원 대기 초과 (+60분 연장)"
                                 }
                             },

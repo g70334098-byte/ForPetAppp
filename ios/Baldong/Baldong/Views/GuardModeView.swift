@@ -158,7 +158,7 @@ struct GuardModeView: View {
     @State private var pickupHandoffOrder: BookingItem? = nil
     @State private var proxyCertOrder: BookingItem? = nil
     @State private var extraFeeOrderTarget: BookingItem? = nil
-    @State private var extraFeeAmountText: String = "7000"
+    @State private var extraFeeAmountText: String = "8000"
     @State private var extraFeeReasonText: String = "병원 대기 30분 초과 (+30분 연장)"
     @State private var extraFeeOvertimeMinutes: Int = 0
     @State private var showDistrictPicker: Bool = false
@@ -378,7 +378,7 @@ struct GuardModeView: View {
 
         // 2. 3단계 병원 대기 5분 전 / 30분 초과 경보
         for o in activeOrders where isAssignedToMe(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0 {
-            let totalLimitSec = (30 + max(0, o.waitingPackageHours) * 60 + max(0, o.extraWaitingMinutes)) * 60
+            let totalLimitSec = (BookingPricingEngine.includedWaitingMinutes(for: o.waitingPackageHours) + max(0, o.extraWaitingMinutes)) * 60
             let elapsedSec = Int(max(0, now - o.hospitalArrivedAt) / 1000)
             let remainSec = totalLimitSec - elapsedSec
             if remainSec <= 0 && !warnedOvertimeOrderIds.contains(o.id) {
@@ -434,7 +434,7 @@ struct GuardModeView: View {
 
     private var totalGrossWon: Int {
         unsettledCompletedOrders.reduce(0) { acc, item in
-            let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+            let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
             return acc + paidWon
         }
     }
@@ -1683,7 +1683,7 @@ struct GuardModeView: View {
 
     // MARK: - 3단계 병원 대기 실시간 타이머 배너
     private func hospitalWaitingTimerBanner(_ order: BookingItem) -> some View {
-        let totalLimitMin = 30 + max(0, order.waitingPackageHours) * 60 + max(0, order.extraWaitingMinutes)
+        let totalLimitMin = BookingPricingEngine.includedWaitingMinutes(for: order.waitingPackageHours) + max(0, order.extraWaitingMinutes)
         let totalLimitSec = totalLimitMin * 60
         let elapsedSec = Int(max(0, liveNowMillis - order.hospitalArrivedAt) / 1000)
         let remainSec = totalLimitSec - elapsedSec
@@ -1694,8 +1694,9 @@ struct GuardModeView: View {
         let ss = absSec % 60
         let timeStr = String(format: "%02d:%02d", mm, ss)
         let overtimeMinutes = isOvertime ? max(1, (absSec + 59) / 60) : 0
-        let autoOvertimeBlocks = isOvertime ? max(1, Int(ceil(Double(overtimeMinutes) / 30.0))) : 1
-        let autoOvertimeWon = autoOvertimeBlocks * 7_000
+        let autoOvertimeWon = isOvertime
+            ? BookingPricingEngine.calculateExtraWaitingFee(overtimeMinutes: overtimeMinutes)
+            : BookingPricingEngine.extraWaitPer30Min
 
         let bgColor: Color = isOvertime ? BaldongTheme.softRedBg : (isWarning5Min ? BaldongTheme.softAmberBg : BaldongTheme.softGreenBg)
         let borderColor: Color = isOvertime ? BaldongTheme.accentRed : (isWarning5Min ? BaldongTheme.accentAmber : BaldongTheme.softGreenBorder)
@@ -1711,7 +1712,7 @@ struct GuardModeView: View {
                     .font(.system(size: 15, weight: .heavy, design: .monospaced))
                     .foregroundColor(accentText)
             }
-            Text("기본 30분\(order.waitingPackageHours > 0 ? " + 패키지 \(order.waitingPackageHours)시간" : "")\(order.extraWaitingMinutes > 0 ? " + 연장 \(order.extraWaitingMinutes)분" : "") (총 \(totalLimitMin)분 기준)")
+            Text("\(order.waitingPackageHours > 0 ? "총 \(order.waitingPackageHours)시간 패키지 (기본 30분 포함)" : "기본 30분")\(order.extraWaitingMinutes > 0 ? " + 연장 \(order.extraWaitingMinutes)분" : "") (총 \(totalLimitMin)분 기준)")
                 .font(.caption2)
                 .foregroundColor(BaldongTheme.textSecondary)
 
@@ -1733,9 +1734,9 @@ struct GuardModeView: View {
 
                 Button {
                     extraFeeOvertimeMinutes = overtimeMinutes
-                    extraFeeAmountText = String(isOvertime ? autoOvertimeWon : 7000)
+                    extraFeeAmountText = String(isOvertime ? autoOvertimeWon : 8000)
                     extraFeeReasonText = isOvertime
-                        ? "병원 대기 초과 (+\(overtimeMinutes)분 · 30분당 7,000원)"
+                        ? "병원 대기 초과 (+\(overtimeMinutes)분 · 10분 3,000원 / 30분 8,000원)"
                         : "병원 대기 30분 초과 (+30분 연장)"
                     extraFeeOrderTarget = order
                 } label: {
@@ -1871,7 +1872,7 @@ struct GuardModeView: View {
             HStack(spacing: 6) {
                 Button {
                     extraFeeOvertimeMinutes = 0
-                    extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "7000"
+                    extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "8000"
                     extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
                     extraFeeOrderTarget = order
                 } label: {
@@ -2449,7 +2450,7 @@ private struct GuardEarningsSheet: View {
                                 .padding(.vertical, 12)
                         } else {
                             ForEach(completedOrders) { item in
-                                let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 33_000)
+                                let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
                                 let gross = paidWon
                                 let net = Int(Double(gross) * 0.85)
                                 let fee = max(0, gross - net)
@@ -2526,9 +2527,9 @@ private struct GuardExtraFeeRequestSheet: View {
     @State private var reasonText: String = ""
 
     private let presets: [GuardExtraFeePreset] = [
-        GuardExtraFeePreset(id: 2800, amount: 2800, buttonLabel: "+10분\n2,800원", reason: "병원 대기 초과 (+10분 연장)"),
-        GuardExtraFeePreset(id: 7000, amount: 7000, buttonLabel: "+30분\n7,000원", reason: "병원 대기 초과 (+30분 연장)"),
-        GuardExtraFeePreset(id: 14000, amount: 14000, buttonLabel: "+60분\n14,000원", reason: "병원 대기 초과 (+60분 연장)")
+        GuardExtraFeePreset(id: 3000, amount: 3000, buttonLabel: "+10분\n3,000원", reason: "병원 대기 초과 (+10분 연장)"),
+        GuardExtraFeePreset(id: 8000, amount: 8000, buttonLabel: "+30분\n8,000원", reason: "병원 대기 초과 (+30분 연장)"),
+        GuardExtraFeePreset(id: 16000, amount: 16000, buttonLabel: "+60분\n16,000원", reason: "병원 대기 초과 (+60분 연장)")
     ]
 
     var body: some View {
@@ -2542,8 +2543,7 @@ private struct GuardExtraFeeRequestSheet: View {
                     .foregroundColor(BaldongTheme.textSecondary)
 
                 if overtimeMinutes > 0 {
-                    let blocks = max(1, Int(ceil(Double(overtimeMinutes) / 30.0)))
-                    let suggested = blocks * 7_000
+                    let suggested = BookingPricingEngine.calculateExtraWaitingFee(overtimeMinutes: overtimeMinutes)
                     HStack {
                         Text("⏱️ 타이머 초과 +\(overtimeMinutes)분 자동 계산: \(BaldongTheme.formatWon(suggested))")
                             .font(.caption.bold())
@@ -2579,7 +2579,7 @@ private struct GuardExtraFeeRequestSheet: View {
                     Text("청구 금액 (원)")
                         .font(.caption.bold())
                         .foregroundColor(BaldongTheme.textSecondary)
-                    TextField("예: 7000", text: $amountText)
+                    TextField("예: 8000", text: $amountText)
                         .keyboardType(.numberPad)
                         .padding(10)
                         .background(Color.white)

@@ -235,6 +235,7 @@ fun HomeScreenContent(
     var pendingPrefillHospital by remember { mutableStateOf("") }
     var pendingPrefillNote by remember { mutableStateOf("") }
     var pendingPrefillBanner by remember { mutableStateOf("") }
+    var pendingPrefillWaitingPackage by remember { mutableIntStateOf(0) }
     var showBookingNoticeDialog by remember { mutableStateOf(false) }
     var showPricingDetailDialog by remember { mutableStateOf(false) }
     var isHospitalReserved by remember { mutableStateOf(true) }
@@ -800,10 +801,11 @@ fun HomeScreenContent(
                 savedPickupAddress = userAddress,
                 defaultHospitalName = defaultEstimatorHospital,
                 defaultPetWeightKg = estimatorWeight,
-                onBookWithEstimate = { originAddr, hospital, trim ->
+                onBookWithEstimate = { originAddr, hospital, trim, waitingPkg ->
                     selectedTrimType = trim
                     isHospitalReserved = trim.contains("예약 O")
                     pendingPrefillHospital = hospital.name
+                    pendingPrefillWaitingPackage = waitingPkg
                     pendingPrefillBanner = "🧮 [${hospital.name}] 예상 견적 조건이 자동으로 입력되었습니다!"
                     if (userAddress.isBlank() && originAddr.isNotBlank()) {
                         userAddress = originAddr
@@ -850,7 +852,7 @@ fun HomeScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // 1번 박스: 예약 진료 동행 (33,000원)
+                        // 1번 박스: 예약 진료 동행 (35,000원)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -878,11 +880,11 @@ fun HomeScreenContent(
                                     Text("예약 진료 동행 · 바로 예약 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F766E))
                                     Text("사전 지정 일시 1:1 수석가드 안심 케어", fontSize = 10.5.sp, color = Color(0xFF64748B))
                                 }
-                                Text("33,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("35,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
-                        // 2번 박스: 당일 미예약 이동 (38,500원)
+                        // 2번 박스: 당일 미예약 이동 (42,000원)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -910,11 +912,11 @@ fun HomeScreenContent(
                                     Text("당일 미예약 이동 · 바로 예약 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB45309))
                                     Text("당일 즉시 픽업 & 현장 수속 접수 동행", fontSize = 10.5.sp, color = Color(0xFF64748B))
                                 }
-                                Text("38,500원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
+                                Text("42,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A), softWrap = false, maxLines = 1)
                             }
                         }
 
-                        // 3번 박스: 긴급출동 (55,000원 - 95% 와이드 풀스크린 예약창으로 100% 동일 연동)
+                        // 3번 박스: 긴급출동 (59,000원 - 95% 와이드 풀스크린 예약창으로 100% 동일 연동)
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -942,7 +944,7 @@ fun HomeScreenContent(
                                     Text("긴급출동 · 즉시 출동 ›", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                                     Text("09:00~19:00 운영 · 응급실 연계 최우선 배차", fontSize = 10.5.sp, color = Color(0xFF991B1B))
                                 }
-                                Text("55,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
+                                Text("59,000원", fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626), softWrap = false, maxLines = 1)
                             }
                         }
 
@@ -967,8 +969,8 @@ fun HomeScreenContent(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text("기본 대기 30분 무료 · 초과 30분당 7,000원", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                    Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 400원", fontSize = 10.sp, color = Color(0xFF0F766E))
+                                    Text("기본 대기 30분 무료 · 초과 10분 3,000원 / 30분 8,000원", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                    Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 850원", fontSize = 10.sp, color = Color(0xFF0F766E))
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
@@ -1783,7 +1785,7 @@ fun HomeScreenContent(
 
         // 0. 서비스 트림 선택 (3가지 트림: 🚨 긴급 출동 / 📅 예약 진료 / 🚗 미예약 이동)
         var selectedServiceTrim by remember(selectedTrimType) { mutableStateOf(selectedTrimType) }
-        var selectedWaitingPackage by remember { mutableIntStateOf(0) } // 0: 미선택, 2: 2시간 패키지(28,000원), 3: 3시간 패키지(40,000원)
+        var selectedWaitingPackage by remember(pendingPrefillWaitingPackage) { mutableIntStateOf(pendingPrefillWaitingPackage) } // 0: 기본 30분 무료, 2: 총 2시간 패키지(20,000원), 3: 총 3시간 패키지(35,000원)
 
         // 1. 진료 목적 다중 선택 (중복 체크 가능)
         var isCareSelected by remember { mutableStateOf(true) }
@@ -1988,6 +1990,7 @@ fun HomeScreenContent(
                 pendingPrefillHospital = ""
                 pendingPrefillNote = ""
                 pendingPrefillBanner = ""
+                pendingPrefillWaitingPackage = 0
             },
             title = {
                 val cleanTrimTitle = selectedTrimType
@@ -2064,9 +2067,9 @@ fun HomeScreenContent(
                             ) {
                                 // 선택한 서비스 트림 1줄 요약 바 (중복 제거 · 필요 시 터치해서 변경)
                                 val trimPriceBadge = when {
-                                    selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> "55,000원"
-                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> "38,500원"
-                                    else -> "33,000원"
+                                    selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> "59,000원"
+                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> "42,000원"
+                                    else -> "35,000원"
                                 }
                                 val trimTintColor = when {
                                     selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> Color(0xFFDC2626)
@@ -2127,7 +2130,7 @@ fun HomeScreenContent(
                                                 selectedTrimType = "📅 예약 진료 (예약 O)"
                                                 showTrimSelector = false
                                             },
-                                            label = { Text("📅 예약 진료 (33,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim1) FontWeight.Bold else FontWeight.Medium) },
+                                            label = { Text("📅 예약 진료 (35,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim1) FontWeight.Bold else FontWeight.Medium) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = Color(0xFF0284C7),
                                                 selectedLabelColor = Color.White
@@ -2143,7 +2146,7 @@ fun HomeScreenContent(
                                                 selectedTrimType = "🚗 당일 이동 (미예약)"
                                                 showTrimSelector = false
                                             },
-                                            label = { Text("🚗 당일 미예약 (38,500원)", fontSize = 11.5.sp, fontWeight = if (isTrim2) FontWeight.Bold else FontWeight.Medium) },
+                                            label = { Text("🚗 당일 미예약 (42,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim2) FontWeight.Bold else FontWeight.Medium) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = Color(0xFFD97706),
                                                 selectedLabelColor = Color.White
@@ -2159,7 +2162,7 @@ fun HomeScreenContent(
                                                 selectedTrimType = "🚨 긴급 출동 (응급)"
                                                 showTrimSelector = false
                                             },
-                                            label = { Text("🚨 긴급 출동 (55,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim3) FontWeight.Bold else FontWeight.Medium) },
+                                            label = { Text("🚨 긴급 출동 (59,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim3) FontWeight.Bold else FontWeight.Medium) },
                                             colors = FilterChipDefaults.filterChipColors(
                                                 selectedContainerColor = Color(0xFFDC2626),
                                                 selectedLabelColor = Color.White
@@ -3118,7 +3121,7 @@ fun HomeScreenContent(
                                     FilterChip(
                                         selected = isPkg0,
                                         onClick = { selectedWaitingPackage = 0 },
-                                        label = { Text("선택 안 함 (기본 30분 무료 · 초과 시 30분 7,000원 / 10분당 2,800원)", fontSize = 11.sp, fontWeight = if (isPkg0) FontWeight.Bold else FontWeight.Medium) },
+                                        label = { Text("선택 안 함 (기본 30분 무료 · 초과 10분 3,000원 / 30분 8,000원)", fontSize = 11.sp, fontWeight = if (isPkg0) FontWeight.Bold else FontWeight.Medium) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF475569), selectedLabelColor = Color.White)
                                     )
 
@@ -3126,7 +3129,7 @@ fun HomeScreenContent(
                                     FilterChip(
                                         selected = isPkg2,
                                         onClick = { selectedWaitingPackage = 2 },
-                                        label = { Text("⏱️ 2시간 패키지 (28,000원) · 10분 정산 대비 5,600원 절약!", fontSize = 11.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
+                                        label = { Text("⏱️ 총 2시간 패키지 (+20,000원) · 기본 30분 포함 · 30분 정산 대비 4,000원 절약!", fontSize = 11.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
                                     )
 
@@ -3134,7 +3137,7 @@ fun HomeScreenContent(
                                     FilterChip(
                                         selected = isPkg3,
                                         onClick = { selectedWaitingPackage = 3 },
-                                        label = { Text("⏱️ 3시간 패키지 (40,000원) · 10분 정산 대비 10,400원 절약!", fontSize = 11.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
+                                        label = { Text("⏱️ 총 3시간 패키지 (+35,000원) · 기본 30분 포함 · 30분 정산 대비 5,000원 절약!", fontSize = 11.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
                                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE11D48), selectedLabelColor = Color.White)
                                     )
                                 }
@@ -3568,7 +3571,7 @@ fun HomeScreenContent(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "⏱️ 대기시간 안심 패키지 (${selectedWaitingPackage}시간)",
+                                            text = "⏱️ 대기시간 안심 패키지 (총 ${selectedWaitingPackage}시간)",
                                             fontSize = 12.sp,
                                             color = Color(0xFF0284C7),
                                             fontWeight = FontWeight.Bold,
@@ -3869,7 +3872,7 @@ fun HomeScreenContent(
                                     }
                                 }
                                 Text(
-                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)",
+                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)",
                                     fontSize = 10.sp,
                                     color = Color(0xFF92400E),
                                     lineHeight = 14.sp
@@ -5185,7 +5188,7 @@ fun HomeScreenContent(
                                     }
                                 }
                                 Text(
-                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 400원, 내비 추천 경로 기준)",
+                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)",
                                     fontSize = 10.sp,
                                     color = Color(0xFF9F1239),
                                     lineHeight = 14.sp
