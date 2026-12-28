@@ -396,7 +396,7 @@ fun HomeScreenContent(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
-                            color = Color(0xFF0F766E)
+                            color = Color(0xFF475569)
                         ) {
                             Text("안내", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                         }
@@ -456,13 +456,13 @@ fun HomeScreenContent(
                         if (petList.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(4.dp),
-                                color = Color(0xFFF0FDFA)
+                                color = Color(0xFFF5EFE6)
                             ) {
                                 Text(
                                     "대표: ${activePet.name} (${activePet.type.ifBlank { activePet.species }})",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F766E),
+                                    color = Color(0xFF7C5836),
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
@@ -486,8 +486,8 @@ fun HomeScreenContent(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0FDFA),
-                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                            color = Color(0xFFFAF6F0),
+                            border = BorderStroke(1.dp, Color(0xFFE5D8C5))
                         ) {
                             Row(
                                 modifier = Modifier
@@ -516,7 +516,7 @@ fun HomeScreenContent(
                                 Button(
                                     onClick = { showAddPetModal = true },
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748)),
                                     contentPadding = PaddingValues(horizontal = 11.dp, vertical = 6.dp)
                                 ) {
                                     Text(
@@ -544,8 +544,8 @@ fun HomeScreenContent(
                                     val petThumbBitmap = com.baldong.app.util.rememberCloudImageBitmap(pet.imageUriStr)
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
-                                        color = if (isSelected) Color(0xFF0F766E) else Color.White,
-                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF0F766E) else Color(0xFFB08968)),
+                                        color = if (isSelected) Color(0xFF8D6748) else Color.White,
+                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF8D6748) else Color(0xFFD6C7B2)),
                                         modifier = Modifier.clickable {
                                             activePetId = pet.id
                                             PersistentStorageManager.saveActivePetId(context, pet.id)
@@ -591,15 +591,15 @@ fun HomeScreenContent(
                             if (!isGuestMode) {
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+                                    color = Color(0xFFFAF6F0),
+                                    border = BorderStroke(1.dp, Color(0xFFD6C7B2)),
                                     modifier = Modifier.clickable { showAddPetModal = true }
                                 ) {
                                     Text(
                                         "+ 추가",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0F766E),
+                                        color = Color(0xFF7C5836),
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
@@ -5701,12 +5701,20 @@ fun HomeScreenContent(
                             selected = newPetSpecies == "강아지",
                             onClick = { newPetSpecies = "강아지" },
                             label = { Text("🐶 강아지") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = newPetSpecies == "고양이",
                             onClick = { newPetSpecies = "고양이" },
                             label = { Text("🐱 고양이") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -5725,12 +5733,20 @@ fun HomeScreenContent(
                             selected = newPetGender == "남아",
                             onClick = { newPetGender = "남아" },
                             label = { Text("남아 ♂") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = newPetGender == "여아",
                             onClick = { newPetGender = "여아" },
                             label = { Text("여아 ♀") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -5772,7 +5788,7 @@ fun HomeScreenContent(
                         Toast.makeText(context, "[${newPet.name}] 아이 프로필이 등록되었습니다!", Toast.LENGTH_SHORT).show()
                         showAddPetModal = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748))
                 ) {
                     Text("등록 완료", fontWeight = FontWeight.Bold, color = Color.White)
                 }

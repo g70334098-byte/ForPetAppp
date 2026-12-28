@@ -222,7 +222,7 @@ struct MyPetView: View {
                             .font(.system(size: 11.5, weight: .bold))
                             .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(BaldongTheme.accentTealDark)
+                            .background(Color(hex: 0x8D6748))
                             .foregroundColor(.white)
                             .cornerRadius(20)
                     }
@@ -245,16 +245,16 @@ struct MyPetView: View {
                             .font(.system(size: 12.5, weight: .bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
-                            .background(BaldongTheme.accentTealDark)
+                            .background(Color(hex: 0x8D6748))
                             .foregroundColor(.white)
                             .cornerRadius(10)
                     }
                     .buttonStyle(.plain)
                 }
                 .padding(14)
-                .background(Color(hex: 0xF0FDFA))
+                .background(Color(hex: 0xFAF6F0))
                 .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x99F6E4), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xE5D8C5), lineWidth: 1))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -288,11 +288,11 @@ struct MyPetView: View {
                                 .padding(.leading, 7)
                                 .padding(.trailing, 12)
                                 .padding(.vertical, 6)
-                                .background(isSelected ? BaldongTheme.accentTealDark : BaldongTheme.softCardBg)
+                                .background(isSelected ? Color(hex: 0x8D6748) : BaldongTheme.softCardBg)
                                 .cornerRadius(16)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 16)
-                                        .stroke(isSelected ? BaldongTheme.accentTealDark : BaldongTheme.softSlateBorder, lineWidth: 1)
+                                        .stroke(isSelected ? Color(hex: 0x8D6748) : Color(hex: 0xD6C7B2), lineWidth: 1)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -312,7 +312,7 @@ struct MyPetView: View {
                     BaldongCloudImageView(uri: editingPet.photoDataUri, contentMode: .fill, cornerRadius: 32)
                         .frame(width: 64, height: 64)
                         .clipShape(Circle())
-                        .overlay(Circle().stroke(BaldongTheme.accentSky, lineWidth: 2))
+                        .overlay(Circle().stroke(Color(hex: 0x8D6748), lineWidth: 2))
                 } else {
                     ZStack {
                         Circle()
@@ -334,7 +334,7 @@ struct MyPetView: View {
                             maxDimension: 640,
                             maxCharLength: 90_000,
                             showCameraButton: true,
-                            tintColor: BaldongTheme.accentSky
+                            tintColor: Color(hex: 0x7C5836)
                         ) { uri in
                             editingPet.photoDataUri = uri
                             store.savePet(editingPet)
@@ -374,10 +374,10 @@ struct MyPetView: View {
                                 .font(.system(size: 13, weight: .bold))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(sel ? BaldongTheme.accentSky : BaldongTheme.softCardBg)
+                                .background(sel ? Color(hex: 0x8D6748) : BaldongTheme.softCardBg)
                                 .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
                                 .cornerRadius(10)
-                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentSkyDark : BaldongTheme.softSlateBorder, lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? Color(hex: 0x7C5836) : Color(hex: 0xD6C7B2), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                     }
@@ -422,7 +422,7 @@ struct MyPetView: View {
                         HStack(spacing: 4) {
                             Image(systemName: editingPet.neutered ? "checkmark.square.fill" : "square")
                                 .font(.system(size: 17))
-                                .foregroundColor(editingPet.neutered ? BaldongTheme.accentSky : .gray)
+                                .foregroundColor(editingPet.neutered ? Color(hex: 0x8D6748) : .gray)
                             Text("중성화")
                                 .font(.system(size: 12.5, weight: .medium))
                                 .foregroundColor(BaldongTheme.textPrimary)
@@ -439,7 +439,7 @@ struct MyPetView: View {
                             HStack(spacing: 4) {
                                 Image(systemName: editingPet.isRegistered ? "checkmark.square.fill" : "square")
                                     .font(.system(size: 17))
-                                    .foregroundColor(editingPet.isRegistered ? BaldongTheme.accentSky : .gray)
+                                    .foregroundColor(editingPet.isRegistered ? Color(hex: 0x8D6748) : .gray)
                                 Text("등록여부")
                                     .font(.system(size: 12.5, weight: .medium))
                                     .foregroundColor(BaldongTheme.textPrimary)
@@ -469,12 +469,12 @@ struct MyPetView: View {
                 } label: {
                     Text("날짜 선택")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundColor(BaldongTheme.accentSky)
+                        .foregroundColor(Color(hex: 0x7C5836))
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color.white)
                         .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.accentSky, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xD6C7B2), lineWidth: 1))
                 }
             }
 
@@ -510,17 +510,17 @@ struct MyPetView: View {
                         Spacer()
                         Text("병원 선택 ▾")
                             .font(.system(size: 11.5, weight: .bold))
-                            .foregroundColor(BaldongTheme.accentSky)
+                            .foregroundColor(Color(hex: 0x7C5836))
                             .padding(.horizontal, 8)
                             .padding(.vertical, 5)
-                            .background(Color(hex: 0xE0F2FE))
+                            .background(Color(hex: 0xF5EFE6))
                             .cornerRadius(6)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 13)
-                    .background(BaldongTheme.softCardBg)
+                    .background(Color(hex: 0xFAF6F0))
                     .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(editingPet.hospital.isEmpty ? BaldongTheme.softSlateBorder : BaldongTheme.accentSky, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(editingPet.hospital.isEmpty ? Color(hex: 0xD6C7B2) : Color(hex: 0x8D6748), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
@@ -556,7 +556,7 @@ struct MyPetView: View {
                     .font(.system(size: 14.5, weight: .bold))
                     .frame(maxWidth: .infinity)
                     .frame(height: 48)
-                    .background(BaldongTheme.accentTealDark)
+                    .background(Color(hex: 0x8D6748))
                     .foregroundColor(.white)
                     .cornerRadius(12)
             }
@@ -651,10 +651,10 @@ private struct AddPetSheet: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 14)
-                                .background(sel ? BaldongTheme.accentSky : BaldongTheme.surface)
+                                .background(sel ? Color(hex: 0x8D6748) : BaldongTheme.surface)
                                 .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
                                 .cornerRadius(12)
-                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(sel ? BaldongTheme.accentSky : BaldongTheme.warmBrown, lineWidth: 1))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(sel ? Color(hex: 0x7C5836) : Color(hex: 0xD6C7B2), lineWidth: 1))
                         }
                     }
                 }
@@ -675,7 +675,7 @@ private struct AddPetSheet: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : BaldongTheme.accentTeal)
+                        .background(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : Color(hex: 0x8D6748))
                         .foregroundColor(.white)
                         .cornerRadius(12)
                 }

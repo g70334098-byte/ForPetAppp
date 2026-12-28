@@ -128,7 +128,7 @@ struct HomeView: View {
                     .foregroundColor(.white)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 3)
-                    .background(BaldongTheme.accentTealDark)
+                    .background(Color(hex: 0x475569))
                     .cornerRadius(4)
 
                 Text("연중무휴 09:00~19:00 운영 · 긴급출동 지원")
@@ -176,10 +176,10 @@ struct HomeView: View {
                 if !displayed.isEmpty {
                     Text("대표: \(store.activePet.name) (\(store.activePet.type.isEmpty ? store.activePet.species : store.activePet.type))")
                         .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(BaldongTheme.accentTealDark)
+                        .foregroundColor(Color(hex: 0x7C5836))
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
-                        .background(Color(hex: 0xF0FDFA))
+                        .background(Color(hex: 0xF5EFE6))
                         .cornerRadius(4)
                 } else {
                     Text("미등록")
@@ -210,7 +210,7 @@ struct HomeView: View {
                             .foregroundColor(.white)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 8)
-                            .background(BaldongTheme.accentTealDark)
+                            .background(Color(hex: 0x8D6748))
                             .cornerRadius(10)
                             .fixedSize()
                     }
@@ -218,9 +218,9 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
-                .background(Color(hex: 0xF0FDFA))
+                .background(Color(hex: 0xFAF6F0))
                 .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x99F6E4), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xE5D8C5), lineWidth: 1))
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -251,11 +251,11 @@ struct HomeView: View {
                                 .padding(.leading, 7)
                                 .padding(.trailing, 11)
                                 .padding(.vertical, 5)
-                                .background(isSelected ? BaldongTheme.accentTealDark : Color.white)
+                                .background(isSelected ? Color(hex: 0x8D6748) : Color.white)
                                 .cornerRadius(20)
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 20)
-                                        .stroke(isSelected ? BaldongTheme.accentTealDark : BaldongTheme.warmBrown, lineWidth: 1)
+                                        .stroke(isSelected ? Color(hex: 0x8D6748) : Color(hex: 0xD6C7B2), lineWidth: 1)
                                 )
                             }
                             .buttonStyle(.plain)
@@ -264,12 +264,12 @@ struct HomeView: View {
                             Button(action: { showHomeAddPetSheet = true }) {
                                 Text("+ 추가")
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundColor(BaldongTheme.accentTealDark)
+                                    .foregroundColor(Color(hex: 0x7C5836))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
-                                    .background(Color(hex: 0xF8FAFC))
+                                    .background(Color(hex: 0xFAF6F0))
                                     .cornerRadius(20)
-                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0xCBD5E1), lineWidth: 1))
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Color(hex: 0xD6C7B2), lineWidth: 1))
                             }
                             .buttonStyle(.plain)
                         }
@@ -1790,10 +1790,10 @@ private struct HomeQuickAddPetSheet: View {
                                         .font(.system(size: 14, weight: .bold))
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 12)
-                                        .background(sel ? BaldongTheme.accentTealDark : Color.white)
+                                        .background(sel ? Color(hex: 0x8D6748) : Color.white)
                                         .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
                                         .cornerRadius(10)
-                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? BaldongTheme.accentTealDark : BaldongTheme.warmBrown, lineWidth: 1))
+                                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(sel ? Color(hex: 0x8D6748) : Color(hex: 0xD6C7B2), lineWidth: 1))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -1835,10 +1835,10 @@ private struct HomeQuickAddPetSheet: View {
                                             .font(.system(size: 12.5, weight: .bold))
                                             .frame(maxWidth: .infinity)
                                             .padding(.vertical, 10)
-                                            .background(sel ? BaldongTheme.accentTealDark : Color.white)
+                                            .background(sel ? Color(hex: 0x8D6748) : Color.white)
                                             .foregroundColor(sel ? .white : BaldongTheme.textPrimary)
                                             .cornerRadius(9)
-                                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(sel ? BaldongTheme.accentTealDark : BaldongTheme.softSlateBorder, lineWidth: 1))
+                                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(sel ? Color(hex: 0x8D6748) : Color(hex: 0xD6C7B2), lineWidth: 1))
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -1879,7 +1879,7 @@ private struct HomeQuickAddPetSheet: View {
                             .font(.system(size: 15, weight: .bold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
-                            .background(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : BaldongTheme.accentTealDark)
+                            .background(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color.gray : Color(hex: 0x8D6748))
                             .foregroundColor(.white)
                             .cornerRadius(12)
                     }

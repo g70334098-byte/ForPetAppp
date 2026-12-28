@@ -1920,7 +1920,7 @@ fun MyPetDetailScreen(
                             Button(
                                 onClick = { showAddPetModal = true },
                                 shape = RoundedCornerShape(20.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748)),
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text("+ 아이 추가", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -1932,8 +1932,8 @@ fun MyPetDetailScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFF0FDFA),
-                            border = BorderStroke(1.dp, Color(0xFF99F6E4))
+                            color = Color(0xFFFAF6F0),
+                            border = BorderStroke(1.dp, Color(0xFFE5D8C5))
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
@@ -1955,7 +1955,7 @@ fun MyPetDetailScreen(
                                     onClick = { showAddPetModal = true },
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748))
                                 ) {
                                     Text("+ 우리 아이 등록하기", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color.White)
                                 }
@@ -2042,8 +2042,14 @@ fun MyPetDetailScreen(
                                     }
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Color(0xFF0F766E),
+                                    selectedContainerColor = Color(0xFF8D6748),
                                     selectedLabelColor = Color.White
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = Color(0xFFD6C7B2),
+                                    selectedBorderColor = Color(0xFF8D6748)
                                 )
                             )
                         }
@@ -2078,7 +2084,7 @@ fun MyPetDetailScreen(
                             color = Color(0xFFFEF3C7),
                             border = BorderStroke(
                                 width = if (petPhotoBitmap != null) 2.dp else 1.5.dp,
-                                color = if (petPhotoBitmap != null) Color(0xFF0284C7) else Color(0xFFB08968)
+                                color = if (petPhotoBitmap != null) Color(0xFF8D6748) else Color(0xFFB08968)
                             )
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -2086,7 +2092,7 @@ fun MyPetDetailScreen(
                                     CircularProgressIndicator(
                                         modifier = Modifier.size(24.dp),
                                         strokeWidth = 2.5.dp,
-                                        color = Color(0xFF0284C7)
+                                        color = Color(0xFF8D6748)
                                     )
                                 } else if (petPhotoBitmap != null) {
                                     Image(
@@ -2115,7 +2121,7 @@ fun MyPetDetailScreen(
                                     onClick = { petPhotoPickerLauncher.launch("image/*") },
                                     enabled = !isSavingPetPhoto,
                                     shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                                    border = BorderStroke(1.dp, Color(0xFF8D6748)),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                                     modifier = Modifier.height(30.dp)
                                 ) {
@@ -2123,7 +2129,7 @@ fun MyPetDetailScreen(
                                         if (isSavingPetPhoto) "저장 중..." else if (petImageUriStr.isNullOrBlank()) "📷 프로필 사진 등록" else "📷 사진 변경",
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0284C7)
+                                        color = Color(0xFF7C5836)
                                     )
                                 }
                                 if (!petImageUriStr.isNullOrBlank()) {
@@ -2164,6 +2170,16 @@ fun MyPetDetailScreen(
                                     if (petType == "코리안 숏헤어") petType = "말티즈"
                                 },
                                 label = { Text("🐶 강아지", fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF8D6748),
+                                    selectedLabelColor = Color.White
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = (petSpecies == "강아지"),
+                                    borderColor = Color(0xFFD6C7B2),
+                                    selectedBorderColor = Color(0xFF8D6748)
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
@@ -2173,6 +2189,16 @@ fun MyPetDetailScreen(
                                     if (petType == "말티즈") petType = "코리안 숏헤어"
                                 },
                                 label = { Text("🐱 고양이", fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF8D6748),
+                                    selectedLabelColor = Color.White
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = (petSpecies == "고양이"),
+                                    borderColor = Color(0xFFD6C7B2),
+                                    selectedBorderColor = Color(0xFF8D6748)
+                                ),
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -2254,7 +2280,11 @@ fun MyPetDetailScreen(
                             ) {
                                 Checkbox(
                                     checked = isNeutered,
-                                    onCheckedChange = { isNeutered = it }
+                                    onCheckedChange = { isNeutered = it },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Color(0xFF8D6748),
+                                        checkmarkColor = Color.White
+                                    )
                                 )
                                 Text("중성화", fontSize = 12.5.sp, maxLines = 1)
                             }
@@ -2269,7 +2299,11 @@ fun MyPetDetailScreen(
                                 ) {
                                     Checkbox(
                                         checked = isRegistered,
-                                        onCheckedChange = { isRegistered = it }
+                                        onCheckedChange = { isRegistered = it },
+                                        colors = CheckboxDefaults.colors(
+                                            checkedColor = Color(0xFF8D6748),
+                                            checkmarkColor = Color.White
+                                        )
                                     )
                                     Text("등록여부", fontSize = 12.5.sp, maxLines = 1)
                                 }
@@ -2289,9 +2323,10 @@ fun MyPetDetailScreen(
                         }
                         OutlinedButton(
                             onClick = { showDatePickerDialog = true },
-                            shape = RoundedCornerShape(8.dp)
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFFD6C7B2))
                         ) {
-                            Text("날짜 선택", fontSize = 12.sp, color = Color(0xFF0284C7))
+                            Text("날짜 선택", fontSize = 12.sp, color = Color(0xFF7C5836), fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -2340,10 +2375,10 @@ fun MyPetDetailScreen(
                                 .fillMaxWidth()
                                 .clickable { showHospitalPickerDialog = true },
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF8FAFC),
+                            color = Color(0xFFFAF6F0),
                             border = BorderStroke(
                                 1.dp,
-                                if (petHospital.isNotBlank()) Color(0xFF0284C7) else Color(0xFFCBD5E1)
+                                if (petHospital.isNotBlank()) Color(0xFF8D6748) else Color(0xFFD6C7B2)
                             )
                         ) {
                             Row(
@@ -2370,13 +2405,13 @@ fun MyPetDetailScreen(
                                 }
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = Color(0xFFE0F2FE)
+                                    color = Color(0xFFF5EFE6)
                                 ) {
                                     Text(
                                         text = "병원 선택 ▾",
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color(0xFF0284C7),
+                                        color = Color(0xFF7C5836),
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -2451,7 +2486,7 @@ fun MyPetDetailScreen(
                             .fillMaxWidth()
                             .height(48.dp),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F766E))
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748))
                     ) {
                         Text(if (isSaved) "프로필 저장 완료 ✓" else "프로필 저장하기", fontWeight = FontWeight.Bold)
                     }
@@ -2545,12 +2580,20 @@ fun MyPetDetailScreen(
                             selected = (newPetSpeciesInput == "강아지"),
                             onClick = { newPetSpeciesInput = "강아지" },
                             label = { Text("🐶 강아지", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = (newPetSpeciesInput == "고양이"),
                             onClick = { newPetSpeciesInput = "고양이" },
                             label = { Text("🐱 고양이", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Color(0xFF8D6748),
+                                selectedLabelColor = Color.White
+                            ),
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2620,7 +2663,7 @@ fun MyPetDetailScreen(
                             Toast.makeText(context, "아이 이름을 입력해 주세요.", Toast.LENGTH_SHORT).show()
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8D6748))
                 ) {
                     Text("추가 저장", fontWeight = FontWeight.Bold)
                 }
