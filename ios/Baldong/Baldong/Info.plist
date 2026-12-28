@@ -24,6 +24,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>GIDClientID</key>
+	<string>797590460763-vmt8gat08h3ak7m6blsb3796c8hs8m9p.apps.googleusercontent.com</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -32,6 +34,14 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>kakaoa1f087e3d3c32d7724ebbcc750b89649</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.797590460763-vmt8gat08h3ak7m6blsb3796c8hs8m9p</string>
 			</array>
 		</dict>
 	</array>
