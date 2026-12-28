@@ -96,13 +96,13 @@ fun GuardMyPageTabScreen(
     val claimableGross = remember(claimableOrders) {
         claimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) }
     }
-    val claimableNet = (claimableGross * 0.85).toInt()
+    val claimableNet = (claimableGross * 0.80).toInt()
     val claimableFee = claimableGross - claimableNet
     val filteredNetSum = remember(filteredHistoryOrders) {
-        (filteredHistoryOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.85).toInt()
+        (filteredHistoryOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
     }
     val inProgressNetEst = remember(inProgressOrders) {
-        (inProgressOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.85).toInt()
+        (inProgressOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
     }
 
     val wonFmt = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -191,7 +191,7 @@ fun GuardMyPageTabScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("💵", fontSize = 18.sp)
-                            Text("정산 가능 실수령액 (완료·미정산 85%)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF166534))
+                            Text("정산 가능 실수령액 (완료·미정산 80%)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF166534))
                         }
                         Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFF166534)) {
                             Text("미정산 ${claimableOrders.size}건", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
@@ -212,7 +212,7 @@ fun GuardMyPageTabScreen(
                         Text("${wonFmt.format(claimableGross)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("회사 수수료 (15% 차감):", fontSize = 12.sp, color = Color(0xFFDC2626))
+                        Text("회사 수수료 (20% 차감):", fontSize = 12.sp, color = Color(0xFFDC2626))
                         Text("-${wonFmt.format(claimableFee)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                     }
                     if (inProgressOrders.isNotEmpty()) {
@@ -368,7 +368,7 @@ fun GuardMyPageTabScreen(
         } else {
             items(filteredHistoryOrders, key = { it.id }) { order ->
                 val orderPrice = parseGuardOrderWonAmount(order.estimatedPrice)
-                val guardEarn = (orderPrice * 0.85).toInt()
+                val guardEarn = (orderPrice * 0.80).toInt()
                 val feeAmt = orderPrice - guardEarn
 
                 Card(
@@ -392,7 +392,7 @@ fun GuardMyPageTabScreen(
                                 color = if (order.isSettled) Color(0xFFE2E8F0) else Color(0xFFDCFCE7)
                             ) {
                                 Text(
-                                    if (order.isSettled) "✓ 정산 신청됨" else "미정산 · 85%",
+                                    if (order.isSettled) "✓ 정산 신청됨" else "미정산 · 80%",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (order.isSettled) Color(0xFF475569) else Color(0xFF15803D),

@@ -1545,4 +1545,78 @@ fun BaldongMainScreen(
             onDismiss = { showDisplaySettingsDialog = false }
         )
     }
+
+    // 💳 전역 보호자 추가 요금(초과 대기·거리) 중앙 결제 팝업 (어느 탭/화면에서든 즉시 노출)
+    var dismissedExtraFeeRequestKey by remember(currentUserId) { mutableStateOf("") }
+    var globalExtraFeePaymentBooking by remember { mutableStateOf<BookingItem?>(null) }
+
+    val pendingGlobalExtraFeeOrder = remember(bookingList.toList(), dismissedExtraFeeRequestKey, isGuestMode) {
+        if (isGuestMode) {
+            null
+        } else {
+            bookingList.firstOrNull { order ->
+                val cancelled = order.status.contains("취소") || order.status.contains("환불")
+                val reqKey = "${order.id}_${order.extraFeeAmount}"
+                !cancelled &&
+                    order.extraFeeAmount > 0 &&
+                    !order.extraFeePaid &&
+                    reqKey != dismissedExtraFeeRequestKey
+            }
+        }
+    }
+
+    if (globalExtraFeePaymentBooking == null && pendingGlobalExtraFeeOrder != null) {
+        val targetOrder = pendingGlobalExtraFeeOrder
+        val reqKey = "${targetOrder.id}_${targetOrder.extraFeeAmount}"
+        com.baldong.app.ui.components.GuardianExtraFeeGlobalModalDialog(
+            booking = targetOrder,
+            onPayNow = { selected ->
+                dismissedExtraFeeRequestKey = reqKey
+                globalExtraFeePaymentBooking = selected
+            },
+            onLater = {
+                dismissedExtraFeeRequestKey = reqKey
+            }
+        )
+    }
+
+    globalExtraFeePaymentBooking?.let { feeBooking ->
+        com.baldong.app.ui.payment.TossSandboxPaymentDialog(
+            orderName = "발자국동행 추가 요금 (${feeBooking.petName} · ${feeBooking.extraFeeReason.ifBlank { "현장 초과 정산" }})",
+            amount = feeBooking.extraFeeAmount,
+            customerName = feeBooking.ownerName.ifBlank { "보호자님" },
+            selectedMethod = "💙 토스페이",
+            onPaymentSuccess = { pgResult ->
+                val paidNow = System.currentTimeMillis()
+                val idx = bookingList.indexOfFirst { it.id == feeBooking.id }
+                if (idx >= 0) {
+                    bookingList[idx] = bookingList[idx].copy(
+                        extraFeePaid = true,
+                        extraFeePaymentKey = pgResult.paymentKey,
+                        extraFeePaidAt = paidNow
+                    )
+                    PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
+                }
+                com.baldong.app.data.firebase.FirebaseSyncManager.markExtraFeePaidToCloud(
+                    orderId = feeBooking.id,
+                    paymentKey = pgResult.paymentKey,
+                    amount = feeBooking.extraFeeAmount
+                ) { ok ->
+                    Toast.makeText(
+                        context,
+                        if (ok) "✅ 추가 요금 ${java.text.NumberFormat.getNumberInstance(Locale.KOREA).format(feeBooking.extraFeeAmount)}원 결제가 완료되었습니다!"
+                        else "⚠️ 결제가 접수되었으나 서버 반영을 재시도 중입니다.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                globalExtraFeePaymentBooking = null
+            },
+            onPaymentFail = { errMsg ->
+                globalExtraFeePaymentBooking = null
+                Toast.makeText(context, "추가 요금 결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
+            },
+            onDismiss = { globalExtraFeePaymentBooking = null }
+        )
+    }
 }
+

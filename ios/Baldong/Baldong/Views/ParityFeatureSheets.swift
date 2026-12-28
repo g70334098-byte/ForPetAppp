@@ -1121,7 +1121,7 @@ struct GuardMyPageTabView: View {
     }
 
     private var claimableNetWon: Int {
-        Int(Double(claimableGrossWon) * 0.85)
+        Int(Double(claimableGrossWon) * 0.80)
     }
 
     private var grossWon: Int {
@@ -1135,7 +1135,7 @@ struct GuardMyPageTabView: View {
            let override = store.loggedGuardProfile?.netEarningsOverride, override > 0 {
             return override
         }
-        return Int(Double(grossWon) * 0.85)
+        return Int(Double(grossWon) * 0.80)
     }
 
     private var feeWon: Int {
@@ -1201,7 +1201,7 @@ struct GuardMyPageTabView: View {
                             .font(.caption.bold())
                     }
                     HStack {
-                        Text("플랫폼 운영 수수료 (15%)")
+                        Text("플랫폼 운영 수수료 (20%)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Spacer()
@@ -1211,7 +1211,7 @@ struct GuardMyPageTabView: View {
                     }
                     Divider()
                     HStack {
-                        Text("예상 실수령액 (85%)")
+                        Text("예상 실수령액 (80%)")
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.textPrimary)
                         Spacer()
@@ -1323,7 +1323,7 @@ struct GuardMyPageTabView: View {
                     } else {
                         ForEach(filteredOrders) { item in
                             let gross = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
-                            let net = Int(Double(gross) * 0.85)
+                            let net = Int(Double(gross) * 0.80)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 4) {

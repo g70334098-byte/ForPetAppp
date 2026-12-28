@@ -1,5 +1,5 @@
 /**
- * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.308+)
+ * 🛡️ 발자국동행 웹 관리자 포털 실시간 관제 & PC↔모바일 동기화 확장 모듈 (v1.0.309+)
  * - #1 🚨 가드 현장 응급 SOS 실시간 수신 배너 & 처리 완료 + 실시간 알림음/토스트
  * - #2 💸 가드 주간 정산 입금 신청 승인(가드 적립금 자동 차감) / 반려(연결 오더 정산 잠금 롤백)
  * - #3 🟢 가드 출근/운행 가능 상태(ON/OFF) 실시간 표시 & 개별 PIN(SHA-256) 설정
@@ -1970,7 +1970,7 @@
             '    <span>💸 가드 주간 정산 입금 신청 승인 센터 (Firestore 실시간 연동)</span>' +
             '    <span class="badge ' + (pendingCount > 0 ? 'badge-pending' : 'badge-active') + '">대기 ' + pendingCount + '건 / 전체 ' + settlementReqsCache.length + '건</span>' +
             '  </div>' +
-            '  <table><thead><tr><th>가드 / 차량</th><th>입금 계좌</th><th>완료 건수</th><th>총 매출</th><th>실지급액 (85%)</th><th>신청 상태</th><th>승인 / 반려</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+            '  <table><thead><tr><th>가드 / 차량</th><th>입금 계좌</th><th>완료 건수</th><th>총 매출</th><th>실지급액 (80%)</th><th>신청 상태</th><th>승인 / 반려</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
             '</div>' +
             '<div style="background:#ffffff;border-radius:14px;padding:20px;border:1px solid #fecaca;box-shadow:0 4px 12px rgba(0,0,0,0.03);">' +
             '  <div style="font-weight:800;font-size:15px;color:#991b1b;margin-bottom:12px;">🚨 가드 현장 응급 SOS 수신 이력</div>' +

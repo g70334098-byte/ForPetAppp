@@ -1154,7 +1154,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 필수 버전:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.308 (Code 308)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.309 (Code 309)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 버전 설정</button>
                     <button type="button" onclick="if(window.openFcmBroadcastModal) window.openFcmBroadcastModal()" style="background:#7c3aed; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">📣 전체 푸시 공지</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
@@ -1402,7 +1402,7 @@
 
             <div style="background: #ffffff; border-radius: 14px; padding: 20px; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
                 <div style="font-weight: 800; font-size: 15px; color: #0f172a; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center;">
-                    <span>👨‍✈️ 출동 가드 기사님 전용 계정, 등록 계좌 & 85% 수입 적립금 현황 (관리자 수동 금액 수정 가능)</span>
+                    <span>👨‍✈️ 출동 가드 기사님 전용 계정, 등록 계좌 & 80% 수입 적립금 현황 (관리자 수동 금액 수정 가능)</span>
                     <button type="button" class="btn-action btn-blue" onclick="openAddGuardModal()">➕ 신규 가드 등록</button>
                 </div>
                 <table>
@@ -1412,8 +1412,8 @@
                             <th>담당 케어카 차량번호</th>
                             <th>어플 등록 입금 계좌번호</th>
                             <th>7일간 총 매출 (100%)</th>
-                            <th>회사 수수료 (15%)</th>
-                            <th>가드 현재 적립금 (85%)</th>
+                            <th>회사 수수료 (20%)</th>
+                            <th>가드 현재 적립금 (80%)</th>
                             <th>관리자 금액 수정 & 입금</th>
                         </tr>
                     </thead>
@@ -1887,7 +1887,7 @@
             <div class="form-group" style="background:#f0fdf4; border:1.5px solid #86efac; border-radius:10px; padding:12px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                     <label style="margin:0; color:#166534; font-weight:800;">💰 가드 매출 &amp; 현재 적립금 수동 수정</label>
-                    <button type="button" onclick="autoCalcGuardEarningsFromGross()" style="background:#16a34a; color:#ffffff; border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">🔄 매출 기준 15%/85% 자동계산</button>
+                    <button type="button" onclick="autoCalcGuardEarningsFromGross()" style="background:#16a34a; color:#ffffff; border:none; border-radius:6px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer;">🔄 매출 기준 20%/80% 자동계산</button>
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
                     <div>
@@ -1895,7 +1895,7 @@
                         <input type="number" id="form-guard-gross" min="0" step="100" placeholder="0" style="width:100%; padding:8px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px;">
                     </div>
                     <div>
-                        <label style="font-size:11px; color:#dc2626; margin-bottom:4px;">회사 수수료 15%</label>
+                        <label style="font-size:11px; color:#dc2626; margin-bottom:4px;">회사 수수료 20%</label>
                         <input type="number" id="form-guard-fee" min="0" step="100" placeholder="0" style="width:100%; padding:8px; border:1px solid #fecaca; border-radius:6px; font-size:13px; color:#dc2626;">
                     </div>
                     <div>
@@ -3780,7 +3780,7 @@
                 if (!doc.exists) {
                     db.collection("app_config").doc("version_control").set({
                         minVersionCode: 273,
-                        latestVersionName: "1.0.308",
+                        latestVersionName: "1.0.309",
                         updateMessage: "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
                         updatedAt: Date.now()
                     }, { merge: true }).catch(e => console.warn("Auto version write skipped:", e));
@@ -3856,8 +3856,8 @@
                     .onSnapshot((doc) => {
                         if (doc && doc.exists) {
                             const data = doc.data();
-                            const minCode = data.minVersionCode || 308;
-                            const verName = data.latestVersionName || "1.0.308";
+                            const minCode = data.minVersionCode || 309;
+                            const verName = data.latestVersionName || "1.0.309";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = `v${verName} (Code ${minCode})`;
@@ -4110,7 +4110,7 @@
             const netEl = document.getElementById('form-guard-net');
             if (!grossEl || !feeEl || !netEl) return;
             const grossVal = Math.max(0, parseInt(grossEl.value, 10) || 0);
-            const feeVal = Math.round(grossVal * 0.15);
+            const feeVal = Math.round(grossVal * 0.20);
             const netVal = Math.max(0, grossVal - feeVal);
             feeEl.value = String(feeVal);
             netEl.value = String(netVal);
@@ -4292,8 +4292,8 @@
 
         // 🚀 관리자 버전 제어 모달 기능
         function openVersionControlModal() {
-            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.308 (Code 308)';
-            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 308 이상으로 설정하면 307 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "308");
+            const currentText = document.getElementById('current-min-version') ? document.getElementById('current-min-version').innerText : 'v1.0.309 (Code 309)';
+            const inputCode = prompt(`[📱 발자국동행 앱 강제 업데이트 설정]\n\n현재 필수 최소 버전: ${currentText}\n\n새로 요구할 최소 VersionCode(숫자)를 입력하세요.\n(예: 309 이상으로 설정하면 308 이하 사용자는 무조건 구글플레이 업데이트 팝업이 뜹니다.)`, "309");
             if (!inputCode) return;
 
             const parsedCode = parseInt(inputCode, 10);
@@ -4302,7 +4302,7 @@
                 return;
             }
 
-            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.308):", "1.0.308") || "1.0.308";
+            const inputName = prompt("표시할 최신 버전명을 입력하세요 (예: 1.0.309):", "1.0.309") || "1.0.309";
 
             try {
                 const db = firebase.firestore();

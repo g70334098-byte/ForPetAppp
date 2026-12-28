@@ -103,7 +103,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-// 💰 가드 기사님 전용 마이페이지 & 7일간 운행 콜 수입 정산 다이얼로그 (수수료 85% 적립)
+// 💰 가드 기사님 전용 마이페이지 & 7일간 운행 콜 수입 정산 다이얼로그 (가드 수익 80% · 플랫폼 수수료 20%)
 @Composable
 fun GuardEarningsDialog(
     guardName: String = "박찬헌 가드",
@@ -134,9 +134,9 @@ fun GuardEarningsDialog(
     }
 
     val totalGrossRevenue = claimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) }
-    val guardNetEarnings = (totalGrossRevenue * 0.85).toInt()
+    val guardNetEarnings = (totalGrossRevenue * 0.80).toInt()
     val companyFeeTotal = totalGrossRevenue - guardNetEarnings
-    val inProgressEstimatedNet = (inProgressOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.85).toInt()
+    val inProgressEstimatedNet = (inProgressOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
 
     val wonFmt = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA) }
     val formattedGross = wonFmt.format(totalGrossRevenue)
@@ -190,7 +190,7 @@ fun GuardEarningsDialog(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("💵 정산 가능 실수령액 (완료·미정산 ${claimableOrders.size}건 · 85%)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
+                        Text("💵 정산 가능 실수령액 (완료·미정산 ${claimableOrders.size}건 · 80%)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
                         Text(
                             text = "${formattedNet}원",
                             fontWeight = FontWeight.ExtraBold,
@@ -203,7 +203,7 @@ fun GuardEarningsDialog(
                             Text("${formattedGross}원", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("회사 플랫폼 수수료 (15%):", fontSize = 11.sp, color = Color(0xFFDC2626))
+                            Text("회사 플랫폼 수수료 (20%):", fontSize = 11.sp, color = Color(0xFFDC2626))
                             Text("-${formattedFee}원", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                         }
                         if (inProgressOrders.isNotEmpty()) {
@@ -257,7 +257,7 @@ fun GuardEarningsDialog(
                         items(claimableOrders.size) { idx ->
                             val order = claimableOrders[idx]
                             val orderPrice = parseGuardOrderWonAmount(order.estimatedPrice)
-                            val guardEarn = (orderPrice * 0.85).toInt()
+                            val guardEarn = (orderPrice * 0.80).toInt()
                             val feeAmt = orderPrice - guardEarn
 
                             Card(

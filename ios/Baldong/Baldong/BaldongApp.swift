@@ -193,12 +193,27 @@ struct MainShellView: View {
     @State private var liveCardBodycamOrder: BookingItem? = nil
     @State private var liveCardGpsOrder: BookingItem? = nil
     @State private var liveCardChatOrder: BookingItem? = nil
+    @State private var dismissedExtraFeeRequestKey: String = ""
+    @State private var globalExtraFeePaymentOrder: BookingItem? = nil
 
     private var activeOrderCount: Int {
         store.activeOrderCount
     }
 
+    /// 💳 보호자 전역 중앙 추가 요금 결제 요청 모달 대상 (어느 탭/화면에 있더라도 미결제 추가금 발생 시 즉시 표시)
+    private var pendingExtraFeeOrder: BookingItem? {
+        guard !store.isGuestMode else { return nil }
+        return store.orders.first { order in
+            order.extraFeeAmount > 0 &&
+            !order.extraFeePaid &&
+            !order.status.contains("취소") &&
+            !order.dispatchStatus.contains("취소") &&
+            dismissedExtraFeeRequestKey != "\(order.id)_\(order.extraFeeAmount)"
+        }
+    }
+
     var body: some View {
+        ZStack {
         VStack(spacing: 0) {
             // 1. 상단 웜 베이지 TopAppBar (Android BaldongMainScreen TopAppBar 동일)
             topHeaderBar
@@ -322,6 +337,44 @@ struct MainShellView: View {
                 isDriver: false,
                 senderName: store.profile.ownerName.isEmpty ? "보호자님" : store.profile.ownerName
             )
+        }
+        .sheet(item: $globalExtraFeePaymentOrder) { order in
+            PaymentGatewaySheet(
+                orderName: "발자국동행 추가 요금 (\(order.petName) · \(order.extraFeeReason.isEmpty ? "현장 초과 정산" : order.extraFeeReason))",
+                amount: order.extraFeeAmount,
+                customerName: order.ownerName.isEmpty ? "보호자님" : order.ownerName,
+                selectedMethod: "💙 토스페이",
+                onPaymentSuccess: { result in
+                    store.completeExtraFeePayment(
+                        order: order,
+                        paymentKey: result.paymentKey,
+                        amount: order.extraFeeAmount
+                    )
+                    globalExtraFeePaymentOrder = nil
+                },
+                onPaymentFail: { err in
+                    store.showToast("추가 요금 결제가 취소/실패되었습니다: \(err)")
+                    globalExtraFeePaymentOrder = nil
+                }
+            )
+        }
+
+        if let pendingOrder = pendingExtraFeeOrder,
+           globalExtraFeePaymentOrder == nil,
+           !store.isBookingSheetPresented {
+            GuardianExtraFeeGlobalModalOverlay(
+                order: pendingOrder,
+                onPayNow: {
+                    globalExtraFeePaymentOrder = pendingOrder
+                },
+                onLater: {
+                    dismissedExtraFeeRequestKey = "\(pendingOrder.id)_\(pendingOrder.extraFeeAmount)"
+                    store.showToast("예약 내역 탭에서 언제든지 추가 요금을 결제하실 수 있습니다.")
+                }
+            )
+            .transition(.opacity)
+            .zIndex(900)
+        }
         }
     }
 
@@ -681,6 +734,165 @@ struct NotificationCenterSheet: View {
                     Button("닫기") { dismiss() }
                 }
             }
+        }
+    }
+}
+
+// MARK: - 💳 보호자 전역 중앙 추가 요금 결제 요청 모달 (Android GuardianExtraFeeGlobalModalDialog 1:1)
+struct GuardianExtraFeeGlobalModalOverlay: View {
+    let order: BookingItem
+    let onPayNow: () -> Void
+    let onLater: () -> Void
+
+    private var resolvedGuardName: String {
+        let raw = order.assignedGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.isEmpty ? "전담 발동 가드" : raw
+    }
+
+    private var resolvedReason: String {
+        let raw = order.extraFeeReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        return raw.isEmpty ? "병원 기본 대기 30분 초과 또는 현장 추가 정산" : raw
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { onLater() }
+
+            VStack(spacing: 0) {
+                // 상단 앰버 헤더
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text("💳 현장 추가 요금 요청")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(Color(hex: 0x7C2D12))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Color(hex: 0xFEF3C7))
+                            .cornerRadius(6)
+                        Spacer()
+                        Button(action: onLater) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(.white.opacity(0.9))
+                                .padding(4)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    Text("현장 추가 요금 결제 요청이 도착했습니다")
+                        .font(.system(size: 16.5, weight: .heavy))
+                        .foregroundColor(.white)
+                    Text("대기시간 패키지 미선택 또는 현장 초과 발생 시 가드가 요청한 정산 안내입니다.")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    LinearGradient(
+                        colors: [Color(hex: 0xEA580C), Color(hex: 0xD97706)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+
+                VStack(alignment: .leading, spacing: 12) {
+                    // 예약 대상 & 담당 가드 요약
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            Text("🐾")
+                            Text("\(order.petName) · \(order.hospitalName.isEmpty ? "동물병원 동행" : order.hospitalName)")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundColor(BaldongTheme.textPrimary)
+                                .lineLimit(1)
+                        }
+                        HStack(spacing: 8) {
+                            Text("담당 가드: \(resolvedGuardName)")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundColor(BaldongTheme.textSecondary)
+                            Spacer()
+                            Text(order.status)
+                                .font(.system(size: 10.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.accentSkyDark)
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(BaldongTheme.softSkyBg)
+                                .cornerRadius(6)
+                        }
+                    }
+                    .padding(11)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(BaldongTheme.softCardBg)
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(BaldongTheme.softSlateBorder, lineWidth: 1))
+
+                    // 청구 사유 & 결제 금액 강조 박스
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("청구 사유")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(Color(hex: 0x9A3412))
+                        Text(resolvedReason)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundColor(BaldongTheme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Divider().background(Color(hex: 0xFDBA74))
+
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("추가 결제 요청 금액")
+                                .font(.system(size: 12.5, weight: .bold))
+                                .foregroundColor(Color(hex: 0x9A3412))
+                            Spacer()
+                            Text("+\(BaldongTheme.formatWon(order.extraFeeAmount))")
+                                .font(.system(size: 22, weight: .heavy))
+                                .foregroundColor(Color(hex: 0xDC2626))
+                        }
+
+                        Text("※ 기본 30분 무료 대기 초과 시 10분당 3,000원 / 30분당 8,000원 · 결제 완료 시 영수증이 예약 내역에 자동 기록됩니다.")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(Color(hex: 0x9A3412))
+                            .lineSpacing(2)
+                    }
+                    .padding(13)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(hex: 0xFFF7ED))
+                    .cornerRadius(12)
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xFB923C), lineWidth: 1.4))
+
+                    // 하단 버튼 2개
+                    HStack(spacing: 10) {
+                        Button(action: onLater) {
+                            Text("나중에 보기")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(BaldongTheme.textBody)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(BaldongTheme.softSlateBg)
+                                .cornerRadius(12)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: onPayNow) {
+                            Text("💳 바로 결제하기")
+                                .font(.system(size: 14, weight: .heavy))
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 46)
+                                .background(Color(hex: 0xEA580C))
+                                .cornerRadius(12)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(16)
+                .background(Color.white)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .shadow(color: Color.black.opacity(0.24), radius: 18, x: 0, y: 8)
+            .padding(.horizontal, 20)
         }
     }
 }

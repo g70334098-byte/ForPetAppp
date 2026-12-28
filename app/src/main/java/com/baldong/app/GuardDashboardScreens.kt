@@ -838,7 +838,7 @@ fun DriverMainDashboardScreen(
         filterEligibleGuardOrders(driverOrders, activeGuardName, completedOnly = true, unsettledOnly = true)
     }
     val myClaimableNet = remember(myClaimableOrders) {
-        (myClaimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.85).toInt()
+        (myClaimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
     }
     val formattedMyNet = remember(myClaimableNet) {
         NumberFormat.getNumberInstance(Locale.KOREA).format(myClaimableNet)

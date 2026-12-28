@@ -283,6 +283,182 @@ fun GuardianExtraFeePaymentBanner(
 }
 
 /**
+ * 🔔 보호자 전역 중앙 모달 팝업 — 어느 탭/화면에 있든 현장 추가 요금 청구 시 즉시 팝업
+ */
+@Composable
+fun GuardianExtraFeeGlobalModalDialog(
+    booking: BookingItem,
+    onPayNow: (BookingItem) -> Unit,
+    onLater: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onLater,
+        properties = androidx.compose.ui.window.DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false
+        )
+    ) {
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Color.White,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.5.dp, Color(0xFFF59E0B)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFFFEF3C7),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("💳", fontSize = 20.sp)
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFFEF3C7)
+                        ) {
+                            Text(
+                                "현장 추가 요금 결제 요청",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFB45309),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            "현장 추가 요금 결제 요청이 도착했습니다",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF0F172A)
+                        )
+                    }
+                }
+
+                // 아이 / 병원 / 담당 가드 요약
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFFF8FAFC),
+                    border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            "🐾 ${booking.petName.ifBlank { "반려동물" }} · 🏥 ${booking.hospitalName.ifBlank { "동물병원" }}",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0F172A),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val guardLabel = booking.assignedGuardName.ifBlank { "담당 케어가드" }
+                        Text(
+                            "👨‍✈️ $guardLabel 요청 · ${booking.time.ifBlank { "진행 중 동행" }}",
+                            fontSize = 11.sp,
+                            color = Color(0xFF64748B)
+                        )
+                    }
+                }
+
+                // 사유 & 청구 금액 하이라이트
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFFFFFBEB),
+                    border = BorderStroke(1.5.dp, Color(0xFFFCD34D)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "청구 금액",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF92400E)
+                            )
+                            Text(
+                                formatWon(booking.extraFeeAmount),
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFDC2626)
+                            )
+                        }
+                        HorizontalDivider(color = Color(0xFFFDE68A))
+                        Text(
+                            "사유: ${booking.extraFeeReason.ifBlank { "병원 기본 대기 30분 초과 또는 왕복 거리 추가 요금 정산" }}",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF78350F),
+                            lineHeight = 16.sp
+                        )
+                        Text(
+                            "💡 기본 대기 30분 무료 · 초과 10분 3,000원 / 30분 8,000원 (공정 상한제)",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFB45309)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onLater,
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                    ) {
+                        Text(
+                            "나중에 보기",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF475569)
+                        )
+                    }
+                    Button(
+                        onClick = { onPayNow(booking) },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
+                    ) {
+                        Text(
+                            "💳 바로 결제하기",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
  * 💳 가드 전용: 현장 초과 대기·거리 추가금 청구 요청 다이얼로그
  */
 @Composable

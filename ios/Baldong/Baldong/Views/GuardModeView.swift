@@ -443,7 +443,7 @@ struct GuardModeView: View {
         if let overrideVal = store.loggedGuardProfile?.netEarningsOverride, overrideVal > 0 {
             return overrideVal
         }
-        return Int(Double(totalGrossWon) * 0.85)
+        return Int(Double(totalGrossWon) * 0.80)
     }
 
     var body: some View {
@@ -1179,7 +1179,7 @@ struct GuardModeView: View {
                     showEarningsSheet = true
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("예상 정산 순수익 (85%) ➔")
+                        Text("예상 정산 순수익 (80%) ➔")
                             .font(.caption2.bold())
                             .foregroundColor(BaldongTheme.accentAmberDark)
                         Text(BaldongTheme.formatWon(netEarningsWon))
@@ -2402,9 +2402,9 @@ private struct GuardEarningsSheet: View {
 
                         statRow("완료 동행 건수", "\(completedOrders.count)건", BaldongTheme.textPrimary)
                         statRow("완료 미정산 결제액 (100%)", BaldongTheme.formatWon(totalGrossWon), BaldongTheme.textBody)
-                        statRow("플랫폼 운영 수수료 (15%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
+                        statRow("플랫폼 운영 수수료 (20%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
                         Divider()
-                        statRow("가드 최종 정산 예상액 (85%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
+                        statRow("가드 최종 정산 예상액 (80%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
                     }
                     .baldongCard(borderColor: BaldongTheme.accentAmber)
 
@@ -2452,7 +2452,7 @@ private struct GuardEarningsSheet: View {
                             ForEach(completedOrders) { item in
                                 let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
                                 let gross = paidWon
-                                let net = Int(Double(gross) * 0.85)
+                                let net = Int(Double(gross) * 0.80)
                                 let fee = max(0, gross - net)
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {

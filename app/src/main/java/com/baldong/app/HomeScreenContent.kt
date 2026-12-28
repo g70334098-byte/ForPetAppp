@@ -1984,503 +1984,96 @@ fun HomeScreenContent(
             (bookingBreakdown.grossTotal - bookingBreakdown.couponDiscount).coerceAtLeast(0)
         )
 
-        AlertDialog(
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            modifier = Modifier.fillMaxWidth(0.95f),
-            onDismissRequest = {
-                showBookingDialog = false
-                bookingStep = 1
-                pendingPrefillHospital = ""
-                pendingPrefillNote = ""
-                pendingPrefillBanner = ""
-                pendingPrefillWaitingPackage = 0
-            },
-            title = {
-                val cleanTrimTitle = selectedTrimType
-                    .replace("📅", "")
-                    .replace("🚗", "")
-                    .replace("🚨", "")
-                    .trim()
-                if (bookingStep == 1) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "$cleanTrimTitle (1/2: 정보 입력)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = if (selectedTrimType.contains("긴급")) Color(0xFFDC2626) else Color(0xFF0F172A)
-                        )
-                        if (pendingPrefillBanner.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color(0xFFECFDF5),
-                                border = BorderStroke(1.dp, Color(0xFFA7F3D0))
-                            ) {
-                                Text(
-                                    pendingPrefillBanner,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF0F766E),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            if (selectedTrimType.contains("긴급")) "운영시간(09:00~19:00) 내 최우선 속응 케어카가 즉시 배차됩니다. 동물병원 리스트에서 병원을 선택해 주세요."
-                            else if (selectedTrimType.contains("예약 O")) "예약 완료하신 동물병원을 동물병원 리스트에서 선택해 주시면 가드가 1:1 안심 케어합니다."
-                            else "당일 미예약 건: 동물병원 리스트에서 희망 병원을 선택해 주시면 가드가 현장 접수를 도와드립니다.",
-                            fontSize = 11.sp,
-                            color = Color(0xFF0F766E)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            "최종 주문 확인 및 가결제 (2/2)",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 17.sp,
-                            color = Color(0xFF0F172A)
-                        )
-                        Text(
-                            "예약 상세 내역을 확인하시고 간편결제 수단으로 사전 가승인을 진행해 주세요.",
-                            fontSize = 11.sp,
-                            color = Color(0xFF0F766E)
-                        )
-                    }
-                }
-            },
-            text = {
-                if (bookingStep == 1) {
-                    LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(580.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // ═══ 그룹 1: 이용 서비스 & 아이 정보 (트림·아이·구분·이름·성격 태그 통합) ═══
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                // 선택한 서비스 트림 1줄 요약 바 (중복 제거 · 필요 시 터치해서 변경)
-                                val trimPriceBadge = when {
-                                    selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> "59,000원"
-                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> "42,000원"
-                                    else -> "35,000원"
-                                }
-                                val trimTintColor = when {
-                                    selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급") -> Color(0xFFDC2626)
-                                    selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") -> Color(0xFFB45309)
-                                    else -> Color(0xFF0F766E)
-                                }
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { showTrimSelector = !showTrimSelector },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = trimTintColor.copy(alpha = 0.08f),
-                                    border = BorderStroke(1.dp, trimTintColor.copy(alpha = 0.35f))
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Text(
-                                                text = "$selectedServiceTrim · $trimPriceBadge",
-                                                fontWeight = FontWeight.ExtraBold,
-                                                fontSize = 12.5.sp,
-                                                color = trimTintColor,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Text(
-                                            text = if (showTrimSelector) "접기 ▴" else "서비스 변경 ▾",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = trimTintColor
-                                        )
-                                    }
-                                }
+        var showPetAddressEditor by remember(showBookingDialog) {
+            mutableStateOf(userAddress.trim().isBlank() || bookingPetName.trim().isBlank())
+        }
+        var expandMedicalAccordion by remember(showBookingDialog, pendingPrefillNote) {
+            mutableStateOf(pendingPrefillNote.isNotBlank())
+        }
+        var expandInsuranceAccordion by remember(showBookingDialog) { mutableStateOf(false) }
+        var expandPersonalityAccordion by remember(showBookingDialog) { mutableStateOf(false) }
 
-                                if (showTrimSelector) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        val isTrim1 = selectedServiceTrim.contains("예약 진료") || selectedServiceTrim.contains("사전")
-                                        FilterChip(
-                                            selected = isTrim1,
-                                            onClick = {
-                                                isHospitalReserved = true
-                                                selectedServiceTrim = "📅 예약 진료 (예약 O)"
-                                                selectedTrimType = "📅 예약 진료 (예약 O)"
-                                                showTrimSelector = false
-                                            },
-                                            label = { Text("📅 예약 진료 (35,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim1) FontWeight.Bold else FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFF0284C7),
-                                                selectedLabelColor = Color.White
-                                            )
-                                        )
+        val wonFormatter = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA) }
+        val stickyTotalFormatted = wonFormatter.format(bookingBreakdown.finalPayableAmount)
+        val stickyBreakdownParts = buildList {
+            add("기본 ${wonFormatter.format(bookingBreakdown.basePrice)}")
+            if (bookingBreakdown.multiPetAddOn > 0) add("다둥이 +${wonFormatter.format(bookingBreakdown.multiPetAddOn)}")
+            if (bookingDistanceSurcharge > 0) add("거리 +${wonFormatter.format(bookingDistanceSurcharge)}")
+            if (bookingBreakdown.waitingPackagePrice > 0) add("대기 +${wonFormatter.format(bookingBreakdown.waitingPackagePrice)}")
+            if (bookingBreakdown.weightSurcharge > 0) add("체중 +${wonFormatter.format(bookingBreakdown.weightSurcharge)}")
+            val totalDiscount = bookingBreakdown.couponDiscount + bookingBreakdown.appliedPoints
+            if (totalDiscount > 0) add("할인 -${wonFormatter.format(totalDiscount)}")
+        }
+        val stickyBreakdownSummary = stickyBreakdownParts.joinToString(" · ")
 
-                                        val isTrim2 = selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일")
-                                        FilterChip(
-                                            selected = isTrim2,
-                                            onClick = {
-                                                isHospitalReserved = false
-                                                selectedServiceTrim = "🚗 당일 이동 (미예약)"
-                                                selectedTrimType = "🚗 당일 이동 (미예약)"
-                                                showTrimSelector = false
-                                            },
-                                            label = { Text("🚗 당일 미예약 (42,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim2) FontWeight.Bold else FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFFD97706),
-                                                selectedLabelColor = Color.White
-                                            )
-                                        )
+        val closeBookingDialog = {
+            showBookingDialog = false
+            bookingStep = 1
+            pendingPrefillHospital = ""
+            pendingPrefillNote = ""
+            pendingPrefillBanner = ""
+            pendingPrefillWaitingPackage = 0
+        }
 
-                                        val isTrim3 = selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급")
-                                        FilterChip(
-                                            selected = isTrim3,
-                                            onClick = {
-                                                isHospitalReserved = false
-                                                selectedServiceTrim = "🚨 긴급 출동 (응급)"
-                                                selectedTrimType = "🚨 긴급 출동 (응급)"
-                                                showTrimSelector = false
-                                            },
-                                            label = { Text("🚨 긴급 출동 (59,000원)", fontSize = 11.5.sp, fontWeight = if (isTrim3) FontWeight.Bold else FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFFDC2626),
-                                                selectedLabelColor = Color.White
-                                            )
-                                        )
-                                    }
-                                }
+        val step1ValidateAndNext = {
+            if (bookingPetName.trim().isBlank()) {
+                Toast.makeText(context, "🐾 동행할 반려동물 이름을 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                showPetAddressEditor = true
+            } else if (userAddress.trim().isBlank()) {
+                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
+                showPetAddressEditor = true
+                showPostalCodeSearchDialog = true
+            } else if (customHospitalName.isBlank()) {
+                Toast.makeText(context, "방문하실 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
+                showBookingHospitalPicker = true
+            } else if (bookingHoursResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
+                Toast.makeText(context, "${bookingHoursResult.title} — 다른 날짜 또는 시간을 선택해 주세요.", Toast.LENGTH_LONG).show()
+            } else if (bookingSlotResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
+                Toast.makeText(context, "${bookingSlotResult.title} — 추천 빈 시간대를 선택해 주세요.", Toast.LENGTH_LONG).show()
+            } else if (isHospitalReserved && allBookingTimeSlots.indexOf(hospitalReservedTime) > 0 && allBookingTimeSlots.indexOf(selectedBookingTime) >= allBookingTimeSlots.indexOf(hospitalReservedTime)) {
+                Toast.makeText(context, "🕒 가드 픽업 시각($selectedBookingTime)은 병원 예약 시각($hospitalReservedTime)보다 이전이어야 합니다.", Toast.LENGTH_LONG).show()
+                showTimeSlotPicker = true
+            } else {
+                bookingStep = 2
+            }
+        }
 
-                                // 동행할 아이 원터치 선택 & 다견·다묘 콤보
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("🐾 동행할 아이 정보", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = Color(0xFF0F172A))
-                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFEFF6FF)) {
-                                        Text(
-                                            if (isMultiPetSelected) "🎉 ${multiPetCount}마리 콤보 할인" else "원터치 선택",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isMultiPetSelected) Color(0xFFD97706) else Color(0xFF0284C7),
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
+        val step2ValidateAndNext = {
+            if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
+                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
+                showDoorlockAgreementDialog = true
+            } else if (homeEntryType.contains("도어락") && doorlockPassword.trim().isBlank()) {
+                Toast.makeText(context, "🔑 자택 도어락 비밀번호를 입력해 주세요.", Toast.LENGTH_SHORT).show()
+            } else {
+                bookingStep = 3
+            }
+        }
 
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    petList.forEach { pet ->
-                                        val isPetSel = (!isMultiPetSelected && bookingPetName == pet.name)
-                                        FilterChip(
-                                            selected = isPetSel,
-                                            onClick = {
-                                                isMultiPetSelected = false
-                                                multiPetCount = 1
-                                                bookingPetName = pet.name
-                                                selectedSpecies = pet.species
-                                                if (pet.hospital.isNotBlank()) {
-                                                    customHospitalName = pet.hospital.trim()
-                                                    selectedHospitalName = pet.hospital.trim()
-                                                }
-                                            },
-                                            label = { Text("${if (pet.species == "고양이") "🐱" else "🐶"} ${pet.name} (${pet.type})", fontSize = 11.sp, fontWeight = if (isPetSel) FontWeight.Bold else FontWeight.Medium) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFF0284C7),
-                                                selectedLabelColor = Color.White
-                                            )
-                                        )
-                                    }
-
-                                    val is2Pet = (isMultiPetSelected && multiPetCount == 2)
-                                    FilterChip(
-                                        selected = is2Pet,
-                                        onClick = {
-                                            isMultiPetSelected = true
-                                            multiPetCount = 2
-                                            bookingPetName = if (petList.size >= 2) {
-                                                "${petList[0].name} + ${petList[1].name} (동반)"
-                                            } else {
-                                                "${activePet.name.ifBlank { "우리 아이" }} 외 1마리 (2마리 동반)"
-                                            }
-                                            selectedSpecies = if (selectedSpecies.contains("고양이")) "고양이 2마리" else "강아지 2마리"
-                                        },
-                                        label = {
-                                            val extraPetFeeLabel = if (selectedServiceTrim.contains("긴급")) "+25,000원" else "+15,000원"
-                                            Text("🐾 2마리 동반 ($extraPetFeeLabel)", fontSize = 11.sp, fontWeight = if (is2Pet) FontWeight.Bold else FontWeight.Medium)
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0D9488),
-                                            selectedLabelColor = Color.White
-                                        )
-                                    )
-                                }
-
-                                // 반려동물 구분 (강아지 / 고양이)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    val option1Text = if (isMultiPetSelected) "🐶 강아지만" else "🐶 강아지"
-                                    FilterChip(
-                                        selected = (selectedSpecies.contains("강아지") && !selectedSpecies.contains("고양이")),
-                                        onClick = { selectedSpecies = if (isMultiPetSelected) "강아지 ${multiPetCount}마리" else "강아지" },
-                                        label = { Text(option1Text, fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0284C7),
-                                            selectedLabelColor = Color.White
-                                        ),
-                                        modifier = Modifier.weight(1f)
-                                    )
-
-                                    val option2Text = if (isMultiPetSelected) "🐱 고양이만" else "🐱 고양이"
-                                    FilterChip(
-                                        selected = (selectedSpecies.contains("고양이") && !selectedSpecies.contains("강아지")),
-                                        onClick = { selectedSpecies = if (isMultiPetSelected) "고양이 ${multiPetCount}마리" else "고양이" },
-                                        label = { Text(option2Text, fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0284C7),
-                                            selectedLabelColor = Color.White
-                                        ),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-
-                                // 반려동물 이름 & 가족 소식 알림 연락처
-                                OutlinedTextField(
-                                    value = bookingPetName,
-                                    onValueChange = { bookingPetName = it },
-                                    label = { Text("반려동물 이름") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-
-                                OutlinedTextField(
-                                    value = familyPhone,
-                                    onValueChange = { familyPhone = it },
-                                    label = { Text("👨‍👩‍👧‍👦 가족 소식 알림 연락처 (선택)") },
-                                    placeholder = { Text("예: 010-1234-5678 (부모님/가족)") },
-                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-
-                                // 아이 성격 & 케어 주의 태그 (가드 맞춤 수속)
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("🏷️ 아이 성격 & 케어 주의 태그 (가드 맞춤 수속)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
-                                    val availablePetTags = listOf("겁이 많음 🥺", "차 멀미 있음 🤢", "간식 좋아함 🦴", "낯선 사람 안 짖음 🐶", "관절/슬개골 주의 🦵", "소리에 예민함 🔊")
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        items(availablePetTags.size) { idx ->
-                                            val tag = availablePetTags[idx]
-                                            val isSel = selectedTagsList.contains(tag)
-                                            FilterChip(
-                                                selected = isSel,
-                                                onClick = {
-                                                    if (isSel) selectedTagsList.remove(tag) else selectedTagsList.add(tag)
-                                                },
-                                                label = { Text(tag + if (isSel) " ✓" else "", fontSize = 11.5.sp, fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = Color(0xFF0D9488),
-                                                    selectedLabelColor = Color.White
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ═══ 그룹 2: 📍 픽업 주소 · 동물병원 · 방문 일시 (필수 이동 정보) ═══
-                    item {
-                        val isCurrentAddrFav = favoriteAddresses.any {
-                            it.first == userAddress.trim() && it.second == userDetailAddress.trim()
-                        }
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.2.dp, Color(0xFFBAE6FD))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text("📍 자택 픽업 주소 (단골 주소 1초 선택)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    Surface(
-                                        modifier = Modifier.clickable {
-                                            if (userAddress.isBlank()) {
-                                                Toast.makeText(context, "주소를 먼저 입력해 주세요.", Toast.LENGTH_SHORT).show()
-                                            } else {
-                                                val updated = PersistentStorageManager.toggleFavoriteAddress(context, userAddress, userDetailAddress)
-                                                favoriteAddresses.clear()
-                                                favoriteAddresses.addAll(updated)
-                                                Toast.makeText(
-                                                    context,
-                                                    if (!isCurrentAddrFav) "⭐ 단골 픽업 주소에 즐겨찾기 등록되었습니다!" else "단골 주소 즐겨찾기가 해제되었습니다.",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        },
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isCurrentAddrFav) Color(0xFFFEF3C7) else Color(0xFFE0F2FE),
-                                        border = BorderStroke(1.dp, if (isCurrentAddrFav) Color(0xFFF59E0B) else Color(0xFF7DD3FC))
-                                    ) {
-                                        Text(
-                                            if (isCurrentAddrFav) "★ 단골 주소 해제" else "⭐ 즐겨찾기 저장",
-                                            fontSize = 10.sp,
-                                            color = if (isCurrentAddrFav) Color(0xFFB45309) else Color(0xFF0284C7),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                }
-
-                                if (favoriteAddresses.isNotEmpty()) {
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        items(favoriteAddresses.size) { idx ->
-                                            val (favAddr, favDetail) = favoriteAddresses[idx]
-                                            val isSelected = (userAddress.trim() == favAddr && userDetailAddress.trim() == favDetail)
-                                            FilterChip(
-                                                selected = isSelected,
-                                                onClick = {
-                                                    userAddress = favAddr
-                                                    userDetailAddress = favDetail
-                                                    PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, favAddr, favDetail, PersistentStorageManager.loadRegisteredCard(context))
-                                                    val realName = PersistentStorageManager.loadOwnerRealName(context, userNickname).ifBlank { userNickname }
-                                                    com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
-                                                        userId = PersistentStorageManager.loadUserId(context),
-                                                        name = realName,
-                                                        ownerRealName = realName,
-                                                        phone = userPhone,
-                                                        email = PersistentStorageManager.loadUserEmail(context),
-                                                        provider = PersistentStorageManager.loadUserProvider(context),
-                                                        address = favAddr,
-                                                        detailAddress = favDetail,
-                                                        points = -1,
-                                                        syncAddressFields = true
-                                                    )
-                                                    Toast.makeText(context, "📍 단골 주소가 1초 입력 및 클라우드 동기화되었습니다!", Toast.LENGTH_SHORT).show()
-                                                },
-                                                label = {
-                                                    Text(
-                                                        "⭐ ${favAddr.take(16)}${if (favAddr.length > 16) "…" else ""}",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                                    )
-                                                },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = Color(0xFFFEF3C7),
-                                                    selectedLabelColor = Color(0xFF92400E)
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedTextField(
-                                        value = userAddress,
-                                        onValueChange = {
-                                            userAddress = it
-                                            PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
-                                        },
-                                        label = { Text("자택 도로명 / 아파트 주소") },
-                                        placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
-                                        modifier = Modifier.weight(1f),
-                                        maxLines = 2
-                                    )
-                                    Button(
-                                        onClick = { showPostalCodeSearchDialog = true },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                                        modifier = Modifier.height(54.dp)
-                                    ) {
-                                        Text("🔍\n주소검색", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = userDetailAddress,
-                                    onValueChange = {
-                                        userDetailAddress = it
-                                        PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, userAddress, it, PersistentStorageManager.loadRegisteredCard(context))
-                                    },
-                                    label = { Text("동/호수 및 건물 상세 주소 (예: 101동 1502호)") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    singleLine = true
-                                )
-                            }
-                        }
-                    }
-
-                    // 2-3. 🏥 동물병원 리스트에서 병원 선택 (필수) — 주 이용 병원 우선 표시 및 클릭 선택 지원
-                    item {
-                        val currentBookingPet = petList.firstOrNull { !isMultiPetSelected && it.name == bookingPetName } ?: activePet
-                        val primaryPetHospital = currentBookingPet.hospital.trim()
-                        val selectedHospitalObj = hospitals.firstOrNull { it.name == customHospitalName }
-                        val hospitalSectionTitle = when {
-                            selectedServiceTrim.contains("긴급") -> "🏥 이송 희망 동물병원 선택 (필수)"
-                            isHospitalReserved -> "🏥 예약 완료하신 동물병원 선택 (필수)"
-                            else -> "🏥 방문 희망 동물병원 선택 (필수)"
-                        }
-                        val isCurrentHospitalFav = customHospitalName.isNotBlank() && favoriteHospitals.contains(customHospitalName.trim())
-                        val otherFavoriteHospitals = favoriteHospitals.filter { fav ->
-                            fav.isNotBlank() && !fav.equals(primaryPetHospital, ignoreCase = true)
-                        }
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.2.dp, Color(0xFFBAE6FD))
-                        ) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = closeBookingDialog,
+            properties = androidx.compose.ui.window.DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnClickOutside = false
+            )
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.95f)
+                    .fillMaxHeight(0.92f),
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xFFF8FAFC),
+                shadowElevation = 12.dp
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    // ═══ 상단 3단계 프로그레스 헤더 ═══
+                    Surface(
+                        color = Color.White,
+                        shadowElevation = 2.dp
+                    ) {
                         Column(
-                            modifier = Modifier.padding(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
@@ -2488,603 +2081,1375 @@ fun HomeScreenContent(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    hospitalSectionTitle,
-                                    fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A),
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (customHospitalName.isNotBlank()) {
-                                    Surface(
-                                        modifier = Modifier.clickable {
-                                            val updated = PersistentStorageManager.toggleFavoriteHospital(context, customHospitalName)
-                                            favoriteHospitals.clear()
-                                            favoriteHospitals.addAll(updated)
-                                            Toast.makeText(
-                                                context,
-                                                if (!isCurrentHospitalFav) "⭐ [${customHospitalName}] 단골 병원으로 즐겨찾기 등록되었습니다!" else "단골 병원 즐겨찾기가 해제되었습니다.",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (bookingStep) {
+                                            1 -> "🚗 병원 동행 예약"
+                                            2 -> "🔑 출입 방식 · 케어 옵션"
+                                            else -> "💳 최종 확인 · 서명 · 결제"
                                         },
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isCurrentHospitalFav) Color(0xFFFEF3C7) else Color(0xFFF1F5F9),
-                                        border = BorderStroke(1.dp, if (isCurrentHospitalFav) Color(0xFFF59E0B) else Color(0xFFCBD5E1))
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 17.sp,
+                                        color = if (selectedServiceTrim.contains("긴급") && bookingStep == 1) Color(0xFFDC2626) else Color(0xFF0F172A)
+                                    )
+                                    Text(
+                                        text = when (bookingStep) {
+                                            1 -> "필수 정보 4가지만 확인하면 30초 만에 예약됩니다"
+                                            2 -> "자택 출입 방식과 필요한 케어 옵션만 선택하세요"
+                                            else -> "대리 위임 서명과 최종 금액을 확인하고 접수하세요"
+                                        },
+                                        fontSize = 11.sp,
+                                        color = Color(0xFF64748B)
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xFFE0F2FE)
                                     ) {
                                         Text(
-                                            if (isCurrentHospitalFav) "★ 단골 병원" else "⭐ 단골 등록",
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (isCurrentHospitalFav) Color(0xFFB45309) else Color(0xFF475569),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                            text = "$bookingStep / 3 단계",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF0284C7),
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                         )
                                     }
-                                }
-                            }
-
-                            // ⭐ 내 반려동물 탭에서 설정한 주 이용 병원 우선 표시 및 원터치 선택 카드
-                            if (primaryPetHospital.isNotBlank()) {
-                                val isPrimarySelected = customHospitalName.trim().equals(primaryPetHospital, ignoreCase = true)
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            customHospitalName = primaryPetHospital
-                                            selectedHospitalName = primaryPetHospital
-                                            Toast.makeText(context, "⭐ 주 이용 병원 [$primaryPetHospital] 선택 완료!", Toast.LENGTH_SHORT).show()
-                                        },
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (isPrimarySelected) Color(0xFFFEF3C7) else Color(0xFFFFFBEB),
-                                    border = BorderStroke(
-                                        width = if (isPrimarySelected) 1.8.dp else 1.dp,
-                                        color = if (isPrimarySelected) Color(0xFFD97706) else Color(0xFFFCD34D)
-                                    )
-                                ) {
-                                    Row(
+                                    Surface(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .size(28.dp)
+                                            .clickable { closeBookingDialog() },
+                                        shape = CircleShape,
+                                        color = Color(0xFFF1F5F9)
                                     ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            Text(
-                                                text = "⭐ 내 반려동물 주 이용 병원",
-                                                fontSize = 10.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFB45309)
-                                            )
-                                            Text(
-                                                text = primaryPetHospital,
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFF78350F),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = if (isPrimarySelected) Color(0xFFD97706) else Color.White,
-                                            border = if (isPrimarySelected) null else BorderStroke(1.dp, Color(0xFFD97706))
-                                        ) {
-                                            Text(
-                                                text = if (isPrimarySelected) "선택됨 ✓" else "바로 선택",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isPrimarySelected) Color.White else Color(0xFFB45309),
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                            )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text("✕", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
                                         }
                                     }
                                 }
                             }
 
-                            if (otherFavoriteHospitals.isNotEmpty()) {
-                                LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            if (pendingPrefillBanner.isNotBlank() && bookingStep == 1) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(otherFavoriteHospitals.size) { idx ->
-                                        val favHosp = otherFavoriteHospitals[idx]
-                                        val isPicked = (customHospitalName == favHosp)
-                                        FilterChip(
-                                            selected = isPicked,
-                                            onClick = {
-                                                customHospitalName = favHosp
-                                                selectedHospitalName = favHosp
-                                                Toast.makeText(context, "🏥 단골 병원 [$favHosp] 1초 선택 완료!", Toast.LENGTH_SHORT).show()
-                                            },
-                                            label = {
-                                                Text(
-                                                    "⭐ $favHosp",
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
+                                    Text(
+                                        pendingPrefillBanner,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF0F766E),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+
+                            // 3단계 프로그레스 세그먼트 바 (이전 단계 클릭 이동 지원)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val stepLabels = listOf("1. 기본 예약", "2. 출입·옵션", "3. 서명·결제")
+                                stepLabels.forEachIndexed { idx, label ->
+                                    val stepNum = idx + 1
+                                    val isCurrent = bookingStep == stepNum
+                                    val isPassed = bookingStep > stepNum
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable(enabled = stepNum < bookingStep) { bookingStep = stepNum },
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(4.dp)
+                                                .background(
+                                                    when {
+                                                        isCurrent -> Color(0xFF0284C7)
+                                                        isPassed -> Color(0xFF10B981)
+                                                        else -> Color(0xFFE2E8F0)
+                                                    },
+                                                    RoundedCornerShape(999.dp)
                                                 )
+                                        )
+                                        Text(
+                                            text = if (isPassed) "✓ $label" else label,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (isCurrent || isPassed) FontWeight.Bold else FontWeight.Medium,
+                                            color = when {
+                                                isCurrent -> Color(0xFF0284C7)
+                                                isPassed -> Color(0xFF059669)
+                                                else -> Color(0xFF94A3B8)
                                             },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFFE0F2FE),
-                                                selectedLabelColor = Color(0xFF0369A1)
-                                            )
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ═══ 중앙 스크롤 컨텐츠 (Step 1 / 2 / 3) ═══
+                    if (bookingStep == 1) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // 1) 서비스 유형 3분할 칩
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Text("1. 서비스 유형 선택", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        val isTrim1 = !(selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일") || selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급"))
+                                        val isTrim2 = selectedServiceTrim.contains("미예약") || selectedServiceTrim.contains("당일")
+                                        val isTrim3 = selectedServiceTrim.contains("긴급") || selectedServiceTrim.contains("응급")
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable {
+                                                        isHospitalReserved = true
+                                                        selectedServiceTrim = "📅 예약 진료 (예약 O)"
+                                                        selectedTrimType = "📅 예약 진료 (예약 O)"
+                                                    },
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (isTrim1) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                                                border = BorderStroke(if (isTrim1) 1.8.dp else 1.dp, if (isTrim1) Color(0xFF0284C7) else Color(0xFFE2E8F0))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text("📅 예약 진료", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim1) Color(0xFF0369A1) else Color(0xFF334155), maxLines = 1)
+                                                    Text("35,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim1) Color(0xFF0284C7) else Color(0xFF64748B))
+                                                }
+                                            }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable {
+                                                        isHospitalReserved = false
+                                                        selectedServiceTrim = "🚗 당일 이동 (미예약)"
+                                                        selectedTrimType = "🚗 당일 이동 (미예약)"
+                                                    },
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (isTrim2) Color(0xFFFFFBEB) else Color(0xFFF8FAFC),
+                                                border = BorderStroke(if (isTrim2) 1.8.dp else 1.dp, if (isTrim2) Color(0xFFD97706) else Color(0xFFE2E8F0))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text("🚗 당일 미예약", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim2) Color(0xFFB45309) else Color(0xFF334155), maxLines = 1)
+                                                    Text("42,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim2) Color(0xFFD97706) else Color(0xFF64748B))
+                                                }
+                                            }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable {
+                                                        isHospitalReserved = false
+                                                        selectedServiceTrim = "🚨 긴급 출동 (응급)"
+                                                        selectedTrimType = "🚨 긴급 출동 (응급)"
+                                                    },
+                                                shape = RoundedCornerShape(11.dp),
+                                                color = if (isTrim3) Color(0xFFFEF2F2) else Color(0xFFF8FAFC),
+                                                border = BorderStroke(if (isTrim3) 1.8.dp else 1.dp, if (isTrim3) Color(0xFFDC2626) else Color(0xFFE2E8F0))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                ) {
+                                                    Text("🚨 긴급 출동", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim3) Color(0xFFB91C1C) else Color(0xFF334155), maxLines = 1)
+                                                    Text("59,000원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = if (isTrim3) Color(0xFFDC2626) else Color(0xFF64748B))
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            text = when {
+                                                isTrim3 -> "🚨 운영시간(09:00~19:00) 내 최우선 속응 케어카 즉시 배차"
+                                                isTrim1 -> "📅 병원 예약 완료 건 · 왕복 10km & 기본 대기 30분 무료 포함"
+                                                else -> "🚗 당일 미예약 현장 접수 대행 · 왕복 10km & 기본 대기 30분 무료 포함"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = Color(0xFF64748B)
                                         )
                                     }
                                 }
                             }
 
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { showBookingHospitalPicker = true },
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (customHospitalName.isNotBlank()) Color(0xFFF0F9FF) else Color(0xFFF8FAFC),
-                                border = BorderStroke(
-                                    width = if (customHospitalName.isNotBlank()) 1.5.dp else 1.dp,
-                                    color = if (customHospitalName.isNotBlank()) Color(0xFF0284C7) else Color(0xFFCBD5E1)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            // 2) 아이 & 픽업 주소 자동완성 요약 카드 (클릭 시 상세 편집 펼침)
+                            item {
+                                val isCurrentAddrFav = favoriteAddresses.any {
+                                    it.first == userAddress.trim() && it.second == userDetailAddress.trim()
+                                }
+                                val activeSummaryPet = petList.firstOrNull { !isMultiPetSelected && it.name == bookingPetName } ?: activePet
+                                val extraPetFeeLabel = if (selectedServiceTrim.contains("긴급")) "+25,000원" else "+15,000원"
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, if (userAddress.isBlank()) Color(0xFFF59E0B) else Color(0xFFE2E8F0))
                                 ) {
                                     Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(9.dp)
                                     ) {
-                                        if (customHospitalName.isNotBlank()) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                Text("2. 아이 & 픽업 주소", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFECFDF5)) {
+                                                    Text(
+                                                        "자동 완성",
+                                                        fontSize = 9.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color(0xFF059669),
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = if (showPetAddressEditor) "접기 ▴" else "변경 ›",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF0284C7),
+                                                modifier = Modifier
+                                                    .clickable { showPetAddressEditor = !showPetAddressEditor }
+                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                                            )
+                                        }
+
+                                        // 요약 박스 (항상 간결하게 핵심 표시 + 원터치 2마리 동반 토글)
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showPetAddressEditor = !showPetAddressEditor },
+                                            shape = RoundedCornerShape(11.dp),
+                                            color = Color(0xFFF8FAFC),
+                                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(11.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    val petEmoji = if (selectedSpecies.contains("고양이")) "🐱" else "🐶"
+                                                    val petSubInfo = listOfNotNull(
+                                                        activeSummaryPet.type.takeIf { it.isNotBlank() },
+                                                        activeSummaryPet.weight.takeIf { it.isNotBlank() }
+                                                    ).joinToString(" · ")
+                                                    Text(
+                                                        text = "$petEmoji ${bookingPetName.ifBlank { "이름 미입력" }}" + if (petSubInfo.isNotBlank() && !isMultiPetSelected) " ($petSubInfo)" else "",
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        fontSize = 13.sp,
+                                                        color = Color(0xFF0F172A),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Surface(
+                                                        modifier = Modifier.clickable {
+                                                            if (isMultiPetSelected) {
+                                                                isMultiPetSelected = false
+                                                                multiPetCount = 1
+                                                                bookingPetName = activePet.name
+                                                                selectedSpecies = activePet.species
+                                                            } else {
+                                                                isMultiPetSelected = true
+                                                                multiPetCount = 2
+                                                                bookingPetName = if (petList.size >= 2) {
+                                                                    "${petList[0].name} + ${petList[1].name} (동반)"
+                                                                } else {
+                                                                    "${activePet.name.ifBlank { "우리 아이" }} 외 1마리 (2마리 동반)"
+                                                                }
+                                                                selectedSpecies = if (selectedSpecies.contains("고양이")) "고양이 2마리" else "강아지 2마리"
+                                                            }
+                                                        },
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = if (isMultiPetSelected) Color(0xFF0D9488) else Color(0xFFE0F2FE),
+                                                        border = if (isMultiPetSelected) null else BorderStroke(1.dp, Color(0xFF7DD3FC))
+                                                    ) {
+                                                        Text(
+                                                            text = if (isMultiPetSelected) "✓ 2마리 동반 ($extraPetFeeLabel)" else "+ 2마리 동반",
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = if (isMultiPetSelected) Color.White else Color(0xFF0369A1),
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = "📍 ${("$userAddress $userDetailAddress").trim().ifBlank { "자택 픽업 주소를 입력해 주세요 (터치)" }}",
+                                                    fontSize = 12.sp,
+                                                    color = if (userAddress.isBlank()) Color(0xFFD97706) else Color(0xFF334155),
+                                                    fontWeight = if (userAddress.isBlank()) FontWeight.Bold else FontWeight.Medium,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "👤 ${bookingOwnerName.ifBlank { "보호자" }} · ${userPhone.ifBlank { "연락처 미등록" }}",
+                                                    fontSize = 11.sp,
+                                                    color = Color(0xFF64748B)
+                                                )
+                                            }
+                                        }
+
+                                        if (showPetAddressEditor) {
+                                            HorizontalDivider(color = Color(0xFFF1F5F9))
+                                            // 아이 원터치 선택 칩
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .horizontalScroll(rememberScrollState()),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                petList.forEach { pet ->
+                                                    val isPetSel = (!isMultiPetSelected && bookingPetName == pet.name)
+                                                    FilterChip(
+                                                        selected = isPetSel,
+                                                        onClick = {
+                                                            isMultiPetSelected = false
+                                                            multiPetCount = 1
+                                                            bookingPetName = pet.name
+                                                            selectedSpecies = pet.species
+                                                            if (pet.hospital.isNotBlank()) {
+                                                                customHospitalName = pet.hospital.trim()
+                                                                selectedHospitalName = pet.hospital.trim()
+                                                            }
+                                                        },
+                                                        label = { Text("${if (pet.species == "고양이") "🐱" else "🐶"} ${pet.name} (${pet.type})", fontSize = 11.sp) },
+                                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
+                                                    )
+                                                }
+                                            }
+
+                                            // 강아지 / 고양이 구분
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                FilterChip(
+                                                    selected = (selectedSpecies.contains("강아지") && !selectedSpecies.contains("고양이")),
+                                                    onClick = { selectedSpecies = if (isMultiPetSelected) "강아지 ${multiPetCount}마리" else "강아지" },
+                                                    label = { Text(if (isMultiPetSelected) "🐶 강아지만" else "🐶 강아지", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
+                                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                FilterChip(
+                                                    selected = (selectedSpecies.contains("고양이") && !selectedSpecies.contains("강아지")),
+                                                    onClick = { selectedSpecies = if (isMultiPetSelected) "고양이 ${multiPetCount}마리" else "고양이" },
+                                                    label = { Text(if (isMultiPetSelected) "🐱 고양이만" else "🐱 고양이", fontWeight = FontWeight.Bold, fontSize = 11.5.sp) },
+                                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+
+                                            OutlinedTextField(
+                                                value = bookingPetName,
+                                                onValueChange = { bookingPetName = it },
+                                                label = { Text("반려동물 이름") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                singleLine = true
+                                            )
+
+                                            // 단골 주소 즐겨찾기 바
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("📍 자택 픽업 주소", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
+                                                Surface(
+                                                    modifier = Modifier.clickable {
+                                                        if (userAddress.isBlank()) {
+                                                            Toast.makeText(context, "주소를 먼저 입력해 주세요.", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            val updated = PersistentStorageManager.toggleFavoriteAddress(context, userAddress, userDetailAddress)
+                                                            favoriteAddresses.clear()
+                                                            favoriteAddresses.addAll(updated)
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (!isCurrentAddrFav) "⭐ 단골 픽업 주소에 등록되었습니다!" else "단골 주소 즐겨찾기가 해제되었습니다.",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    },
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = if (isCurrentAddrFav) Color(0xFFFEF3C7) else Color(0xFFE0F2FE)
+                                                ) {
+                                                    Text(
+                                                        if (isCurrentAddrFav) "★ 단골 해제" else "⭐ 단골 저장",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isCurrentAddrFav) Color(0xFFB45309) else Color(0xFF0284C7),
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+
+                                            if (favoriteAddresses.isNotEmpty()) {
+                                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                    items(favoriteAddresses.size) { idx ->
+                                                        val (favAddr, favDetail) = favoriteAddresses[idx]
+                                                        val isSelected = (userAddress.trim() == favAddr && userDetailAddress.trim() == favDetail)
+                                                        FilterChip(
+                                                            selected = isSelected,
+                                                            onClick = {
+                                                                userAddress = favAddr
+                                                                userDetailAddress = favDetail
+                                                                PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, favAddr, favDetail, PersistentStorageManager.loadRegisteredCard(context))
+                                                                val realName = PersistentStorageManager.loadOwnerRealName(context, userNickname).ifBlank { userNickname }
+                                                                com.baldong.app.data.firebase.FirebaseSyncManager.syncUserProfileToCloud(
+                                                                    userId = PersistentStorageManager.loadUserId(context),
+                                                                    name = realName,
+                                                                    ownerRealName = realName,
+                                                                    phone = userPhone,
+                                                                    email = PersistentStorageManager.loadUserEmail(context),
+                                                                    provider = PersistentStorageManager.loadUserProvider(context),
+                                                                    address = favAddr,
+                                                                    detailAddress = favDetail,
+                                                                    points = -1,
+                                                                    syncAddressFields = true
+                                                                )
+                                                                Toast.makeText(context, "📍 단골 주소가 선택되었습니다!", Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            label = { Text("⭐ ${favAddr.take(16)}${if (favAddr.length > 16) "…" else ""}", fontSize = 11.sp) },
+                                                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFEF3C7), selectedLabelColor = Color(0xFF92400E))
+                                                        )
+                                                    }
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                OutlinedTextField(
+                                                    value = userAddress,
+                                                    onValueChange = {
+                                                        userAddress = it
+                                                        PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, it, userDetailAddress, PersistentStorageManager.loadRegisteredCard(context))
+                                                    },
+                                                    label = { Text("자택 도로명 / 아파트 주소") },
+                                                    placeholder = { Text("예: 부산 강서구 명지국제8로 150") },
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 2
+                                                )
+                                                Button(
+                                                    onClick = { showPostalCodeSearchDialog = true },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                                    modifier = Modifier.height(54.dp)
+                                                ) {
+                                                    Text("🔍\n주소검색", fontSize = 10.5.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                                                }
+                                            }
+
+                                            OutlinedTextField(
+                                                value = userDetailAddress,
+                                                onValueChange = {
+                                                    userDetailAddress = it
+                                                    PersistentStorageManager.saveUserProfile(context, userNickname, userPhone, userAddress, it, PersistentStorageManager.loadRegisteredCard(context))
+                                                },
+                                                label = { Text("동/호수 및 건물 상세 주소 (예: 101동 1502호)") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                singleLine = true
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3) 방문할 동물병원 & 예상 왕복 거리 카드 (10km 초과 시 오렌지 하이라이트 자동 전환)
+                            item {
+                                val currentBookingPet = petList.firstOrNull { !isMultiPetSelected && it.name == bookingPetName } ?: activePet
+                                val primaryPetHospital = currentBookingPet.hospital.trim()
+                                val selectedHospitalObj = hospitals.firstOrNull { it.name == customHospitalName }
+                                val isCurrentHospitalFav = customHospitalName.isNotBlank() && favoriteHospitals.contains(customHospitalName.trim())
+                                val otherFavoriteHospitals = favoriteHospitals.filter { fav ->
+                                    fav.isNotBlank() && !fav.equals(primaryPetHospital, ignoreCase = true)
+                                }
+                                val isOver10Km = bookingDistanceSurcharge > 0
+                                val estKm = bookingDistanceEstimate?.roundTripRoadKm ?: 0.0
+                                val excessKm = (estKm - 10.0).coerceAtLeast(0.0)
+
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(
+                                        width = if (isOver10Km) 1.8.dp else 1.2.dp,
+                                        color = if (isOver10Km) Color(0xFFFB923C) else Color(0xFFBAE6FD)
+                                    )
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text("3. 방문할 동물병원", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
-                                                Text(
-                                                    "✅ $customHospitalName",
-                                                    fontSize = 13.5.sp,
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = Color(0xFF0369A1),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false)
-                                                )
-                                                if (selectedHospitalObj != null) {
+                                                if (bookingDistanceEstimate != null) {
                                                     Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFFFE4E6) else Color(0xFFDCFCE7)
+                                                        shape = RoundedCornerShape(999.dp),
+                                                        color = if (isOver10Km) Color(0xFFFFEDD5) else Color(0xFFDCFCE7)
                                                     ) {
                                                         Text(
-                                                            selectedHospitalObj.type,
-                                                            fontSize = 9.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFE11D48) else Color(0xFF059669),
-                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                                            softWrap = false,
-                                                            maxLines = 1
+                                                            text = if (isOver10Km) {
+                                                                "거리 +${wonFormatter.format(bookingDistanceSurcharge)}원"
+                                                            } else {
+                                                                "왕복 ${String.format(java.util.Locale.US, "%.1f", estKm)}km · 무료"
+                                                            },
+                                                            fontSize = 10.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (isOver10Km) Color(0xFFC2410C) else Color(0xFF15803D),
+                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                                         )
                                                     }
                                                 }
+                                                if (customHospitalName.isNotBlank()) {
+                                                    Text(
+                                                        text = if (isCurrentHospitalFav) "★" else "☆",
+                                                        fontSize = 15.sp,
+                                                        color = if (isCurrentHospitalFav) Color(0xFFF59E0B) else Color(0xFF94A3B8),
+                                                        modifier = Modifier.clickable {
+                                                            val updated = PersistentStorageManager.toggleFavoriteHospital(context, customHospitalName)
+                                                            favoriteHospitals.clear()
+                                                            favoriteHospitals.addAll(updated)
+                                                            Toast.makeText(
+                                                                context,
+                                                                if (!isCurrentHospitalFav) "⭐ [$customHospitalName] 단골 병원 등록됨" else "단골 병원 해제됨",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    )
+                                                }
                                             }
-                                            if (selectedHospitalObj != null) {
+                                        }
+
+                                        // 선택 병원 메인 박스
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { showBookingHospitalPicker = true },
+                                            shape = RoundedCornerShape(11.dp),
+                                            color = when {
+                                                isOver10Km -> Color(0xFFFFF7ED)
+                                                customHospitalName.isNotBlank() -> Color(0xFFF0F9FF)
+                                                else -> Color(0xFFF8FAFC)
+                                            },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                when {
+                                                    isOver10Km -> Color(0xFFFDBA74)
+                                                    customHospitalName.isNotBlank() -> Color(0xFF7DD3FC)
+                                                    else -> Color(0xFFCBD5E1)
+                                                }
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                    if (customHospitalName.isNotBlank()) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                                            Text(
+                                                                text = "🏥 $customHospitalName",
+                                                                fontSize = 13.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = if (isOver10Km) Color(0xFF9A3412) else Color(0xFF0369A1),
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                modifier = Modifier.weight(1f, fill = false)
+                                                            )
+                                                            if (selectedHospitalObj != null) {
+                                                                Surface(
+                                                                    shape = RoundedCornerShape(4.dp),
+                                                                    color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFFFE4E6) else Color(0xFFDCFCE7)
+                                                                ) {
+                                                                    Text(
+                                                                        selectedHospitalObj.type,
+                                                                        fontSize = 9.sp,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = if (selectedHospitalObj.type.contains("24시")) Color(0xFFE11D48) else Color(0xFF059669),
+                                                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                                                        maxLines = 1
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
+                                                        Text(
+                                                            text = selectedHospitalObj?.let { "📍 ${it.region} · ${it.address}" }
+                                                                ?: "왕복 10km 무료 · 초과 1km당 850원 자동 반영",
+                                                            fontSize = 11.sp,
+                                                            color = Color(0xFF64748B),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    } else {
+                                                        Text("🏥 동물병원 리스트에서 선택 (필수)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                                        Text("터치하여 부산·양산 동물병원을 선택해 주세요", fontSize = 11.sp, color = Color(0xFF64748B))
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.width(8.dp))
                                                 Text(
-                                                    "📍 ${selectedHospitalObj.region} · ${selectedHospitalObj.address}",
-                                                    fontSize = 11.sp,
-                                                    color = Color(0xFF475569),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    text = if (customHospitalName.isNotBlank()) "병원 변경 ›" else "선택 ›",
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = if (isOver10Km) Color(0xFFEA580C) else Color(0xFF0284C7)
+                                                )
+                                            }
+                                        }
+
+                                        // 10km 초과 시 거리요금 산정 공식 안내 박스 (오렌지 강조)
+                                        if (isOver10Km && bookingDistanceEstimate != null) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = Color(0xFFFFEDD5),
+                                                border = BorderStroke(1.dp, Color(0xFFFB923C))
+                                            ) {
+                                                Text(
+                                                    text = "📏 왕복 약 ${String.format(java.util.Locale.US, "%.1f", estKm)}km · 무료 10.0km 초과분 ${String.format(java.util.Locale.US, "%.1f", excessKm)}km × 850원 = +${wonFormatter.format(bookingDistanceSurcharge)}원 자동 합산",
+                                                    fontSize = 10.5.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color(0xFF9A3412),
+                                                    lineHeight = 14.5.sp,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                                 )
                                             }
                                         } else {
                                             Text(
-                                                "🏥 동물병원 리스트에서 병원 선택 (필수)",
-                                                fontSize = 13.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF0F172A)
-                                            )
-                                            Text(
-                                                "터치하여 각 지역별 동물병원 리스트에서 체크해 주세요",
-                                                fontSize = 11.sp,
-                                                color = Color(0xFF64748B)
+                                                text = "💡 왕복 10km 무료 포함 · 초과 시 1km당 850원 자동 계산",
+                                                fontSize = 10.5.sp,
+                                                color = Color(0xFF059669)
                                             )
                                         }
+
+                                        // 주 이용 병원 & 단골 병원 원터치 칩
+                                        if (primaryPetHospital.isNotBlank() || otherFavoriteHospitals.isNotEmpty()) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                if (primaryPetHospital.isNotBlank()) {
+                                                    item {
+                                                        val isPrimarySel = customHospitalName.trim().equals(primaryPetHospital, ignoreCase = true)
+                                                        FilterChip(
+                                                            selected = isPrimarySel,
+                                                            onClick = {
+                                                                customHospitalName = primaryPetHospital
+                                                                selectedHospitalName = primaryPetHospital
+                                                            },
+                                                            label = { Text("⭐ 주 이용: $primaryPetHospital", fontSize = 10.5.sp, fontWeight = FontWeight.Bold) },
+                                                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFFEF3C7), selectedLabelColor = Color(0xFF92400E))
+                                                        )
+                                                    }
+                                                }
+                                                items(otherFavoriteHospitals.size) { idx ->
+                                                    val favHosp = otherFavoriteHospitals[idx]
+                                                    val isPicked = customHospitalName == favHosp
+                                                    FilterChip(
+                                                        selected = isPicked,
+                                                        onClick = {
+                                                            customHospitalName = favHosp
+                                                            selectedHospitalName = favHosp
+                                                        },
+                                                        label = { Text("⭐ $favHosp", fontSize = 10.5.sp) },
+                                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE0F2FE), selectedLabelColor = Color(0xFF0369A1))
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color(0xFF0284C7)
+                                }
+                            }
+
+                            // 4) 예약 날짜 & 픽업 시각 카드
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(9.dp)
                                     ) {
                                         Text(
-                                            if (customHospitalName.isNotBlank()) "변경 ➔" else "병원 선택 ➔",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                            softWrap = false
+                                            text = if (selectedServiceTrim.contains("긴급")) "4. 출동 날짜 & 픽업 시각" else "4. 예약 날짜 & 픽업 시각",
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 13.sp,
+                                            color = Color(0xFF0F172A)
+                                        )
+
+                                        com.baldong.app.ui.components.BookingDateChipRow(
+                                            dateOptions = bookingDateOptions,
+                                            selectedYmd = selectedBookingDateOpt.ymd,
+                                            hospitalName = matchedBookingHospitalObj?.name ?: customHospitalName,
+                                            hospitalBusinessHours = matchedBookingHospitalObj?.businessHours.orEmpty(),
+                                            hospitalTags = matchedBookingHospitalObj?.additionalServices.orEmpty(),
+                                            onSelectDate = { selectedBookingDateOpt = it }
+                                        )
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            if (isHospitalReserved) {
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { showHospitalTimePicker = true },
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = Color(0xFFF0F9FF),
+                                                    border = BorderStroke(1.dp, Color(0xFF7DD3FC))
+                                                ) {
+                                                    Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                        Text("🏥 병원 예약 시각", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1))
+                                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                            Text(hospitalReservedTime, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
+                                                            Text("변경", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clickable { showTimeSlotPicker = true },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xFFF8FAFC),
+                                                border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                            ) {
+                                                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    Text("🚙 가드 자택 픽업", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
+                                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(selectedBookingTime, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0F172A))
+                                                        Text("변경", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (isHospitalReserved) {
+                                            Text(
+                                                text = "※ 가드 픽업 시각은 병원 예약 시각($hospitalReservedTime) 이전으로 선택해 주세요.",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF0284C7)
+                                            )
+                                        }
+
+                                        com.baldong.app.ui.components.ScheduleValidationBanner(
+                                            hoursResult = bookingHoursResult,
+                                            slotResult = bookingSlotResult,
+                                            onPickSuggestedSlot = { suggestedSlot ->
+                                                val hospIdx = allBookingTimeSlots.indexOf(hospitalReservedTime)
+                                                val suggIdx = allBookingTimeSlots.indexOf(suggestedSlot)
+                                                if (isHospitalReserved && hospIdx > 0 && suggIdx >= hospIdx) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        "🏥 병원 예약 시각($hospitalReservedTime) 이전 시간만 선택 가능합니다.",
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                } else {
+                                                    selectedBookingTime = suggestedSlot
+                                                }
+                                            }
                                         )
                                     }
                                 }
                             }
                         }
+                    } else if (bookingStep == 2) {
+                        // ═══ STEP 2: 출입 방식 & 케어 옵션 (동적 펼침 + 아코디언 3종) ═══
+                        val purposeLabels = buildList {
+                            if (isCareSelected) add("진찰")
+                            if (isMedicineSelected) add("처방약")
+                            if (isSurgerySelected) add("수술/마취")
                         }
-                    }
+                        val medicalAccordionSummary = (if (purposeLabels.isEmpty()) "일반 진료" else purposeLabels.joinToString("·")) +
+                            " · $selectedDepartment" +
+                            (if (selectedSymptoms.isNotEmpty()) " (${selectedSymptoms.size}증상)" else "") +
+                            (if (vetQuestionsInput.isNotBlank()) " · 질문있음" else "")
 
-                    // 📅 방문 날짜 · 병원 예약 시각 & 픽업 시각 (필수 이동 정보 — 병원 선택 바로 아래 배치)
-                    item {
-                        val scheduleSectionTitle = when {
-                            selectedServiceTrim.contains("긴급") -> "📅 출동 날짜 & 가드 픽업 시각"
-                            isHospitalReserved -> "📅 방문 날짜 · 병원 예약 시각 & 픽업 시각"
-                            else -> "📅 방문 날짜 & 가드 픽업 시각"
-                        }
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.2.dp, Color(0xFFBAE6FD))
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    scheduleSectionTitle,
-                                    fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A)
-                                )
-
-                                // 📅 동행 예약 날짜 선택 (선택 병원의 휴무일은 '휴무' 뱃지 자동 표시)
-                                com.baldong.app.ui.components.BookingDateChipRow(
-                                    dateOptions = bookingDateOptions,
-                                    selectedYmd = selectedBookingDateOpt.ymd,
-                                    hospitalName = matchedBookingHospitalObj?.name ?: customHospitalName,
-                                    hospitalBusinessHours = matchedBookingHospitalObj?.businessHours.orEmpty(),
-                                    hospitalTags = matchedBookingHospitalObj?.additionalServices.orEmpty(),
-                                    onSelectDate = { selectedBookingDateOpt = it }
-                                )
-
-                                if (isHospitalReserved) {
-                                    // 🏥 병원 사전 예약 시각 선택 버튼
-                                    OutlinedButton(
-                                        onClick = { showHospitalTimePicker = true },
+                            // 10km 초과 시 상단 요약 스트립
+                            if (bookingDistanceSurcharge > 0 && bookingDistanceEstimate != null) {
+                                item {
+                                    val kmStr = String.format(java.util.Locale.US, "%.1f", bookingDistanceEstimate!!.roundTripRoadKm)
+                                    val excessStr = String.format(java.util.Locale.US, "%.1f", (bookingDistanceEstimate!!.roundTripRoadKm - 10.0).coerceAtLeast(0.0))
+                                    Surface(
                                         modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp)
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color(0xFFFFF7ED),
+                                        border = BorderStroke(1.dp, Color(0xFFFB923C))
                                     ) {
                                         Row(
-                                            modifier = Modifier.fillMaxWidth(),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 8.dp),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text("🏥", fontSize = 16.sp)
-                                                Text("병원 진료 예약 시각: $hospitalReservedTime", fontWeight = FontWeight.Bold, color = Color(0xFF0284C7), fontSize = 13.sp)
-                                            }
-                                            Text("시간 선택 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-                                }
-
-                                // 🚙 가드 자택 픽업 희망 시각 선택 버튼 (09:00 ~ 18:30 전용 팝업)
-                                OutlinedButton(
-                                    onClick = { showTimeSlotPicker = true },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Text("🚙", fontSize = 16.sp)
-                                            Text("가드 자택 픽업 시각: $selectedBookingTime", fontWeight = FontWeight.Bold, color = Color(0xFF0F172A), fontSize = 13.sp)
-                                        }
-                                        Text("시간 변경 ➔", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                                if (isHospitalReserved) {
-                                    Text(
-                                        text = "※ 병원 예약 시각($hospitalReservedTime) 이전 시간대만 선택할 수 있습니다.",
-                                        fontSize = 10.5.sp,
-                                        color = Color(0xFF0284C7)
-                                    )
-                                }
-
-                                // 🚨 병원 휴무·점심·접수마감 + 동시간대 배차 정원 자동 검증 배너
-                                com.baldong.app.ui.components.ScheduleValidationBanner(
-                                    hoursResult = bookingHoursResult,
-                                    slotResult = bookingSlotResult,
-                                    onPickSuggestedSlot = { suggestedSlot ->
-                                        val hospIdx = allBookingTimeSlots.indexOf(hospitalReservedTime)
-                                        val suggIdx = allBookingTimeSlots.indexOf(suggestedSlot)
-                                        if (isHospitalReserved && hospIdx > 0 && suggIdx >= hospIdx) {
-                                            Toast.makeText(
-                                                context,
-                                                "🏥 병원 예약 시각($hospitalReservedTime) 이전 시간만 선택 가능합니다. 병원 예약 시각을 먼저 변경해 주세요.",
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        } else {
-                                            selectedBookingTime = suggestedSlot
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    // ═══ 그룹 3: 🩺 진료 · 케어 상세 & 옵션 (목적·과목·증상·메모·수의사 질문·펫보험·대기 패키지) ═══
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // 서비스 이용 목적 (중복 선택 가능)
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("🎯 서비스 이용 목적 (중복 선택 가능)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        FilterChip(
-                                            selected = isCareSelected,
-                                            onClick = { isCareSelected = !isCareSelected },
-                                            label = { Text("🩺 병원 진찰" + if (isCareSelected) " ✓" else "", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFF0284C7),
-                                                selectedLabelColor = Color.White
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = isCareSelected,
-                                                borderColor = Color(0xFFCBD5E1),
-                                                selectedBorderColor = Color(0xFF0369A1),
-                                                borderWidth = 1.dp,
-                                                selectedBorderWidth = 2.dp
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        )
-
-                                        FilterChip(
-                                            selected = isMedicineSelected,
-                                            onClick = { isMedicineSelected = !isMedicineSelected },
-                                            label = { Text("💊 처방약 수령" + if (isMedicineSelected) " ✓" else "", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = Color(0xFF0284C7),
-                                                selectedLabelColor = Color.White
-                                            ),
-                                            border = FilterChipDefaults.filterChipBorder(
-                                                enabled = true,
-                                                selected = isMedicineSelected,
-                                                borderColor = Color(0xFFCBD5E1),
-                                                selectedBorderColor = Color(0xFF0369A1),
-                                                borderWidth = 1.dp,
-                                                selectedBorderWidth = 2.dp
-                                            ),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-
-                                    FilterChip(
-                                        selected = isSurgerySelected,
-                                        onClick = { isSurgerySelected = !isSurgerySelected },
-                                        label = { Text("💉 수술 및 마취 검사" + if (isSurgerySelected) " ✓" else "", fontWeight = FontWeight.Bold, fontSize = 12.sp) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0284C7),
-                                            selectedLabelColor = Color.White
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isSurgerySelected,
-                                            borderColor = Color(0xFFCBD5E1),
-                                            selectedBorderColor = Color(0xFF0369A1),
-                                            borderWidth = 1.dp,
-                                            selectedBorderWidth = 2.dp
-                                        ),
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-
-                                HorizontalDivider(color = Color(0xFFF1F5F9))
-
-                                // 희망 진료 과목 / 센터 선택
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("🏥 희망 진료 과목 / 센터", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    androidx.compose.foundation.lazy.LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        items(departments.size) { index ->
-                                            val dept = departments[index]
-                                            val isDeptSelected = (selectedDepartment == dept)
-                                            FilterChip(
-                                                selected = isDeptSelected,
-                                                onClick = {
-                                                    selectedDepartment = dept
-                                                    selectedSymptoms.clear()
-                                                },
-                                                label = { Text(dept + if (isDeptSelected) " ✓" else "", fontSize = 12.sp, fontWeight = FontWeight.Bold) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = Color(0xFF0284C7),
-                                                    selectedLabelColor = Color.White
-                                                ),
-                                                border = FilterChipDefaults.filterChipBorder(
-                                                    enabled = true,
-                                                    selected = isDeptSelected,
-                                                    borderColor = Color(0xFFCBD5E1),
-                                                    selectedBorderColor = Color(0xFF0369A1),
-                                                    borderWidth = 1.dp,
-                                                    selectedBorderWidth = 2.dp
-                                                )
+                                            Text(
+                                                text = "📏 $targetBookingHospitalForDist · 왕복 ${kmStr}km (초과 ${excessStr}km)",
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF9A3412),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "+${wonFormatter.format(bookingDistanceSurcharge)}원",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = Color(0xFFEA580C)
                                             )
                                         }
                                     }
                                 }
+                            }
 
-                                // 과목별 대표 세부 증상 체크 (다중 선택)
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("🩺 [$selectedDepartment] 대표 세부 증상 (다중 선택)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    val currentDepartmentSymptoms = departmentSymptomsMap[selectedDepartment] ?: emptyList()
-
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        currentDepartmentSymptoms.chunked(2).forEach { rowSymptoms ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                rowSymptoms.forEach { symptom ->
-                                                    val isChecked = selectedSymptoms.contains(symptom)
+                            // 1. 자택 출입 방식 (선택 시에만 해당 보안 입력란 동적 노출)
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(9.dp)
+                                    ) {
+                                        Text("1. 자택 출입 방식 (필수)", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        val entryGrid = listOf(
+                                            Pair("보호자 자택 상주 (직접 배웅)", "🏠 직접 배웅"),
+                                            Pair("🔑 도어락 비밀번호", "🔑 도어락 비번"),
+                                            Pair("📱 스마트키 / 블루투스", "📱 스마트키"),
+                                            Pair("📦 경비실 / 열쇠보관함", "📦 경비실")
+                                        )
+                                        entryGrid.chunked(2).forEach { pairRow ->
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                pairRow.forEach { (entryValue, shortLabel) ->
+                                                    val isSel = (entryValue.contains("상주") && homeEntryType.contains("상주")) ||
+                                                        (entryValue.contains("도어락") && homeEntryType.contains("도어락")) ||
+                                                        (entryValue.contains("스마트키") && (homeEntryType.contains("스마트키") || homeEntryType.contains("블루투스"))) ||
+                                                        (entryValue.contains("경비실") && (homeEntryType.contains("경비실") || homeEntryType.contains("보관함")))
                                                     Surface(
                                                         modifier = Modifier
                                                             .weight(1f)
                                                             .clickable {
-                                                                if (isChecked) selectedSymptoms.remove(symptom)
-                                                                else selectedSymptoms.add(symptom)
+                                                                if (entryValue.contains("도어락")) {
+                                                                    if (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank()) {
+                                                                        showDoorlockAgreementDialog = true
+                                                                    } else {
+                                                                        homeEntryType = entryValue
+                                                                    }
+                                                                } else {
+                                                                    homeEntryType = entryValue
+                                                                }
                                                             },
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color = if (isChecked) Color(0xFFFEF08A) else Color(0xFFF8FAFC),
-                                                        border = BorderStroke(if (isChecked) 2.dp else 1.dp, if (isChecked) Color(0xFFD97706) else Color(0xFFE2E8F0))
+                                                        shape = RoundedCornerShape(10.dp),
+                                                        color = if (isSel) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                                                        border = BorderStroke(if (isSel) 1.6.dp else 1.dp, if (isSel) Color(0xFF0284C7) else Color(0xFFE2E8F0))
                                                     ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Checkbox(
-                                                                checked = isChecked,
-                                                                onCheckedChange = { checked ->
-                                                                    if (checked) selectedSymptoms.add(symptom)
-                                                                    else selectedSymptoms.remove(symptom)
-                                                                },
-                                                                colors = CheckboxDefaults.colors(
-                                                                    checkedColor = Color(0xFFD97706),
-                                                                    checkmarkColor = Color.White
-                                                                )
-                                                            )
-                                                            Text(symptom, fontSize = 11.sp, fontWeight = if (isChecked) FontWeight.ExtraBold else FontWeight.Medium, color = if (isChecked) Color(0xFF78350F) else Color(0xFF334155))
-                                                        }
+                                                        Text(
+                                                            text = if (isSel) "$shortLabel ✓" else shortLabel,
+                                                            fontSize = 12.sp,
+                                                            fontWeight = if (isSel) FontWeight.ExtraBold else FontWeight.Medium,
+                                                            color = if (isSel) Color(0xFF0369A1) else Color(0xFF334155),
+                                                            textAlign = TextAlign.Center,
+                                                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp)
+                                                        )
                                                     }
-                                                }
-                                                if (rowSymptoms.size == 1) {
-                                                    Spacer(modifier = Modifier.weight(1f))
                                                 }
                                             }
                                         }
-                                    }
-                                }
 
-                                // 기타 상세 증상 및 요청사항 직접 작성
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("✍️ 기타 상세 증상 및 요청사항", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                    OutlinedTextField(
-                                        value = customSymptomNote,
-                                        onValueChange = { customSymptomNote = it },
-                                        placeholder = { Text("예: 중성화 수술 전 마취 사전 검사를 희망하며, 치과 스케일링도 함께 가능한지 확인해주세요.") },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        minLines = 2
-                                    )
-                                }
-
-                                HorizontalDivider(color = Color(0xFFF1F5F9))
-
-                                // 수의사 사전 진료 질문함 (가드 1:1 전달)
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("📝 수의사 사전 진료 질문함 (가드 1:1 전달)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFFDCFCE7)) {
-                                            Text("수의사 1:1 답변 ✍️", fontSize = 10.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                        }
-                                    }
-
-                                    val quickVetQuestions = listOf(
-                                        "귀를 자주 긁는데 외이도염 검진 부탁드려요 귓",
-                                        "슬개골 방사선 X-Ray 촬영 비용 문의해 주세요 🦵",
-                                        "식욕 부진 및 구토 원인 정밀 검사 부탁드려요 🩺",
-                                        "스케일링 및 구강 검진 가능 여부 확인해 주세요 🦷"
-                                    )
-
-                                    Text("자주 묻는 추천 질문 칩 (터치 시 자동 입력):", fontSize = 11.sp, color = Color.Gray)
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        items(quickVetQuestions.size) { qIdx ->
-                                            val qText = quickVetQuestions[qIdx]
-                                            SuggestionChip(
-                                                onClick = {
-                                                    if (vetQuestionsInput.isBlank()) {
-                                                        vetQuestionsInput = qText
-                                                    } else {
-                                                        vetQuestionsInput += "\n• " + qText
+                                        if (homeEntryType.contains("상주")) {
+                                            Text(
+                                                text = "✅ 보호자님께서 현관에서 직접 아이를 배웅해 주시는 안심 방식입니다.",
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF059669),
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        } else if (homeEntryType.contains("도어락")) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF86EFAC) else Color(0xFFFCA5A5)
+                                                )
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Text(
+                                                        text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank())
+                                                            "✅ 도어락 보안 유의사항 동의 · 전자서명 완료"
+                                                        else
+                                                            "⚠️ 도어락 보안 유의사항 동의 및 전자서명 필요",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF15803D) else Color(0xFFB91C1C),
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                    TextButton(
+                                                        onClick = { showDoorlockAgreementDialog = true },
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                                    ) {
+                                                        Text(
+                                                            text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) "서명 확인" else "동의·서명",
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = Color(0xFF0284C7)
+                                                        )
                                                     }
+                                                }
+                                            }
+
+                                            OutlinedTextField(
+                                                value = lobbyPassword,
+                                                onValueChange = { lobbyPassword = it },
+                                                label = { Text("🏢 공동현관 비밀번호 (선택)") },
+                                                placeholder = { Text("예: #1234* 또는 경비실 호출") },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                visualTransformation = if (isLobbyPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                                                trailingIcon = {
+                                                    IconButton(onClick = { isLobbyPasswordVisible = !isLobbyPasswordVisible }) {
+                                                        Text(if (isLobbyPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
+                                                    }
+                                                }
+                                            )
+
+                                            OutlinedTextField(
+                                                value = doorlockPassword,
+                                                onValueChange = { doorlockPassword = it },
+                                                label = { Text("🔑 세대 도어락 비밀번호 (필수)") },
+                                                placeholder = { Text("예: 5678* (일회용 임시 비밀번호 권장)") },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                visualTransformation = if (isPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                                                trailingIcon = {
+                                                    IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
+                                                        Text(if (isPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
+                                                    }
+                                                }
+                                            )
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("📸 현관/도어락 위치 사진 (선택)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                                                OutlinedButton(
+                                                    onClick = { doorlockPhotoLauncher.launch("image/*") },
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(if (doorlockPhotoUri != null) "사진 첨부됨 ✓" else "사진 첨부 📷", fontSize = 11.sp)
+                                                }
+                                            }
+                                            if (doorlockPhotoUri != null) {
+                                                Text("첨부된 사진: ${doorlockPhotoUri.toString().takeLast(25)}", fontSize = 10.sp, color = Color(0xFF0284C7))
+                                            }
+
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFF0FDF4),
+                                                border = BorderStroke(1.dp, Color(0xFFBBF7D0))
+                                            ) {
+                                                Text(
+                                                    text = "🔒 AES-256 암호화 보관 · 동행 완료 즉시 자동 영구 파기됩니다. 배차 종료 후 비밀번호를 꼭 변경해 주세요. 아파트 차단기는 배차 후 가드 차량번호로 등록해 주세요.",
+                                                    fontSize = 10.sp,
+                                                    color = Color(0xFF15803D),
+                                                    lineHeight = 14.sp,
+                                                    modifier = Modifier.padding(9.dp)
+                                                )
+                                            }
+                                        } else {
+                                            OutlinedTextField(
+                                                value = homeEntryNote,
+                                                onValueChange = { homeEntryNote = it },
+                                                label = {
+                                                    Text(
+                                                        if (homeEntryType.contains("스마트키") || homeEntryType.contains("블루투스"))
+                                                            "📱 블루투스 / 스마트키 출입 안내"
+                                                        else
+                                                            "📦 경비실 / 열쇠 보관함 위치 및 비번"
+                                                    )
                                                 },
-                                                label = { Text(qText, fontSize = 11.sp) }
+                                                placeholder = {
+                                                    Text(
+                                                        if (homeEntryType.contains("스마트키") || homeEntryType.contains("블루투스"))
+                                                            "예: 아파트 스마트원패스 임시 출입권 공유"
+                                                        else
+                                                            "예: 101동 경비실에 '발자국동행' 맡겨둠"
+                                                    )
+                                                },
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("📸 현관/보관함 위치 사진 (선택)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
+                                                OutlinedButton(
+                                                    onClick = { doorlockPhotoLauncher.launch("image/*") },
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text(if (doorlockPhotoUri != null) "사진 첨부됨 ✓" else "사진 첨부 📷", fontSize = 11.sp)
+                                                }
+                                            }
+                                            Text(
+                                                text = "🏢 아파트 차단기 출입이 필요하면 배차 수락 후 수신되는 가드 차량번호를 방문차량으로 등록해 주세요.",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF1E40AF),
+                                                lineHeight = 14.sp
                                             )
                                         }
                                     }
-
-                                    OutlinedTextField(
-                                        value = vetQuestionsInput,
-                                        onValueChange = { vetQuestionsInput = it },
-                                        label = { Text("수의사 선생님께 물어볼 질문 (가드가 수의사에게 직접 전달 후 리포트에 기재)") },
-                                        placeholder = { Text("예: 귀 염증 유무 확인, 무이자 할부 가능 여부 등") },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        minLines = 2
-                                    )
                                 }
+                            }
 
-                                HorizontalDivider(color = Color(0xFFF1F5F9))
-
-                                // 🐾 펫보험 가입 유무 체크 & 보험사 선택
-                                Surface(
+                            // 2. 병원 대기시간 옵션 (조합 B: 기본 30분 무료 / 총 2시간 +20,000원 / 총 3시간 +35,000원)
+                            item {
+                                Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (hasPetInsurance) Color(0xFFFEF3C7) else Color(0xFFF8FAFC),
-                                    border = BorderStroke(1.dp, if (hasPetInsurance) Color(0xFFFDE68A) else Color(0xFFE2E8F0))
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFBAE6FD))
                                 ) {
                                     Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                Text("🐾", fontSize = 16.sp)
-                                                Text("펫보험 가입 유무 체크 (서류 발급 요청)", fontWeight = FontWeight.Bold, fontSize = 12.5.sp, color = Color(0xFF0F172A))
+                                            Text("2. 병원 대기시간 옵션", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                            Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFE0F2FE)) {
+                                                Text("사전할인 최대 5,000원", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0369A1), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                                             }
-                                            Checkbox(
-                                                checked = hasPetInsurance,
-                                                onCheckedChange = { hasPetInsurance = it }
+                                        }
+
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            val waitOpts = listOf(
+                                                Triple(0, "기본 30분", "무료 포함"),
+                                                Triple(2, "총 2시간", "+20,000원"),
+                                                Triple(3, "총 3시간", "+35,000원")
+                                            )
+                                            waitOpts.forEach { (hours, title, priceLabel) ->
+                                                val isSel = selectedWaitingPackage == hours
+                                                Surface(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { selectedWaitingPackage = hours },
+                                                    shape = RoundedCornerShape(11.dp),
+                                                    color = if (isSel) Color(0xFFEFF6FF) else Color(0xFFF8FAFC),
+                                                    border = BorderStroke(if (isSel) 1.8.dp else 1.dp, if (isSel) Color(0xFF0284C7) else Color(0xFFE2E8F0))
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier.padding(vertical = 9.dp, horizontal = 4.dp),
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                                    ) {
+                                                        Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = if (isSel) Color(0xFF0369A1) else Color(0xFF334155))
+                                                        Text(
+                                                            priceLabel,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            color = if (hours == 0) Color(0xFF059669) else if (isSel) Color(0xFF0284C7) else Color(0xFF64748B)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Text(
+                                            text = when (selectedWaitingPackage) {
+                                                2 -> "✨ 기본 30분 포함 총 2시간 · 30분 현장 정산 대비 4,000원 절약!"
+                                                3 -> "✨ 기본 30분 포함 총 3시간 · 30분 현장 정산 대비 5,000원 절약!"
+                                                else -> "💡 기본 30분 무료 · 초과 시 10분 3,000원 / 30분 8,000원 (공정 상한제 · 앱 팝업 간편결제)"
+                                            },
+                                            fontSize = 10.5.sp,
+                                            color = if (selectedWaitingPackage > 0) Color(0xFF0369A1) else Color(0xFF64748B)
+                                        )
+
+                                        if (selectedWaitingPackage > 0) {
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = Color(0xFFFFFBEB),
+                                                border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                            ) {
+                                                Text(
+                                                    text = "⚠️ 대기 패키지는 할인 선결제 상품으로, 진료가 일찍 끝나도 잔여 시간 차액은 환불되지 않습니다.",
+                                                    fontSize = 10.sp,
+                                                    color = Color(0xFF92400E),
+                                                    lineHeight = 13.5.sp,
+                                                    modifier = Modifier.padding(8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 3. 세부 케어 요청 아코디언 3종 (필요할 때만 펼쳐 입력)
+                            item {
+                                Text("3. 세부 케어 요청 (필요한 항목만 터치)", fontWeight = FontWeight.ExtraBold, fontSize = 12.5.sp, color = Color(0xFF475569))
+                            }
+
+                            // 아코디언 A: 진료 목적 · 증상 · 수의사 질문
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, if (expandMedicalAccordion) Color(0xFF0284C7) else Color(0xFFE2E8F0))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { expandMedicalAccordion = !expandMedicalAccordion },
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("🩺 진료 목적 · 증상 · 수의사 질문", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                                Text(medicalAccordionSummary, fontSize = 11.sp, color = Color(0xFF0284C7), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Text(if (expandMedicalAccordion) "접기 ▴" else "펼치기 ▾", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+                                        }
+
+                                        if (expandMedicalAccordion) {
+                                            HorizontalDivider(color = Color(0xFFF1F5F9))
+                                            // 이용 목적 다중 선택
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                FilterChip(
+                                                    selected = isCareSelected,
+                                                    onClick = { isCareSelected = !isCareSelected },
+                                                    label = { Text("🩺 진찰", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                FilterChip(
+                                                    selected = isMedicineSelected,
+                                                    onClick = { isMedicineSelected = !isMedicineSelected },
+                                                    label = { Text("💊 처방약", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                FilterChip(
+                                                    selected = isSurgerySelected,
+                                                    onClick = { isSurgerySelected = !isSurgerySelected },
+                                                    label = { Text("💉 수술", fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+
+                                            // 진료 과목
+                                            Text("희망 진료 과목", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                items(departments.size) { index ->
+                                                    val dept = departments[index]
+                                                    val isDeptSel = (selectedDepartment == dept)
+                                                    FilterChip(
+                                                        selected = isDeptSel,
+                                                        onClick = {
+                                                            selectedDepartment = dept
+                                                            selectedSymptoms.clear()
+                                                        },
+                                                        label = { Text(dept, fontSize = 11.5.sp, fontWeight = FontWeight.Bold) },
+                                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
+                                                    )
+                                                }
+                                            }
+
+                                            // 세부 증상
+                                            val currentDepartmentSymptoms = departmentSymptomsMap[selectedDepartment] ?: emptyList()
+                                            Text("[$selectedDepartment] 대표 세부 증상 (다중 선택)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                currentDepartmentSymptoms.chunked(2).forEach { rowSymptoms ->
+                                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                        rowSymptoms.forEach { symptom ->
+                                                            val isChecked = selectedSymptoms.contains(symptom)
+                                                            Surface(
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .clickable {
+                                                                        if (isChecked) selectedSymptoms.remove(symptom) else selectedSymptoms.add(symptom)
+                                                                    },
+                                                                shape = RoundedCornerShape(8.dp),
+                                                                color = if (isChecked) Color(0xFFFEF08A) else Color(0xFFF8FAFC),
+                                                                border = BorderStroke(1.dp, if (isChecked) Color(0xFFD97706) else Color(0xFFE2E8F0))
+                                                            ) {
+                                                                Text(
+                                                                    text = (if (isChecked) "✓ " else "") + symptom,
+                                                                    fontSize = 11.sp,
+                                                                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Medium,
+                                                                    color = if (isChecked) Color(0xFF78350F) else Color(0xFF334155),
+                                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        if (rowSymptoms.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
+
+                                            OutlinedTextField(
+                                                value = customSymptomNote,
+                                                onValueChange = { customSymptomNote = it },
+                                                label = { Text("상세 증상 및 요청사항") },
+                                                placeholder = { Text("예: 기침이 3일째 계속돼서 청진 부탁드려요.") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                minLines = 2
+                                            )
+
+                                            // 수의사 사전 질문
+                                            Text("📝 수의사 사전 질문 (추천 칩 터치 가능)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF334155))
+                                            val quickVetQuestions = listOf(
+                                                "귀를 자주 긁는데 외이도염 검진 부탁드려요",
+                                                "슬개골 X-Ray 촬영 비용 문의해 주세요",
+                                                "식욕 부진 및 구토 원인 검사 부탁드려요",
+                                                "스케일링 및 구강 검진 가능 여부 확인해 주세요"
+                                            )
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                items(quickVetQuestions.size) { qIdx ->
+                                                    val qText = quickVetQuestions[qIdx]
+                                                    SuggestionChip(
+                                                        onClick = {
+                                                            vetQuestionsInput = if (vetQuestionsInput.isBlank()) qText else "$vetQuestionsInput\n• $qText"
+                                                        },
+                                                        label = { Text(qText, fontSize = 10.5.sp) }
+                                                    )
+                                                }
+                                            }
+                                            OutlinedTextField(
+                                                value = vetQuestionsInput,
+                                                onValueChange = { vetQuestionsInput = it },
+                                                label = { Text("수의사 선생님께 전달할 질문") },
+                                                placeholder = { Text("예: 귀 염증 유무 확인, 약 복용 기간 등") },
+                                                modifier = Modifier.fillMaxWidth(),
+                                                minLines = 2
                                             )
                                         }
-                                        if (hasPetInsurance) {
-                                            LazyRow(
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
+                                    }
+                                }
+                            }
+
+                            // 아코디언 B: 펫보험 서류 발급 요청
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = if (hasPetInsurance) Color(0xFFFFFBEB) else Color.White),
+                                    border = BorderStroke(1.dp, if (hasPetInsurance) Color(0xFFF59E0B) else Color(0xFFE2E8F0))
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { expandInsuranceAccordion = !expandInsuranceAccordion },
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("🛡️ 펫보험 서류 발급 요청", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                                Text(
+                                                    if (hasPetInsurance) "요청 ON · $selectedInsuranceCompany (진단서·영수증 발급)" else "선택 안 함 (진단서·세부영수증 필요 시 켜기)",
+                                                    fontSize = 11.sp,
+                                                    color = if (hasPetInsurance) Color(0xFFB45309) else Color(0xFF64748B)
+                                                )
+                                            }
+                                            Switch(
+                                                checked = hasPetInsurance,
+                                                onCheckedChange = {
+                                                    hasPetInsurance = it
+                                                    if (it) expandInsuranceAccordion = true
+                                                }
+                                            )
+                                        }
+                                        if (expandInsuranceAccordion && hasPetInsurance) {
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                                 items(insuranceCompanies.size) { iIdx ->
                                                     val company = insuranceCompanies[iIdx]
-                                                    val isCompSel = (selectedInsuranceCompany == company)
+                                                    val isCompSel = selectedInsuranceCompany == company
                                                     FilterChip(
                                                         selected = isCompSel,
                                                         onClick = { selectedInsuranceCompany = company },
                                                         label = { Text(company, fontSize = 11.sp, fontWeight = if (isCompSel) FontWeight.Bold else FontWeight.Medium) },
-                                                        colors = FilterChipDefaults.filterChipColors(
-                                                            selectedContainerColor = Color(0xFFD97706),
-                                                            selectedLabelColor = Color.White
-                                                        )
+                                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFD97706), selectedLabelColor = Color.White)
                                                     )
                                                 }
                                             }
@@ -3092,1284 +3457,724 @@ fun HomeScreenContent(
                                     }
                                 }
                             }
-                        }
-                    }
 
-                    // ⏱️ 병원 대기시간 안심 패키지 (선택)
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF0F9FF)),
-                            border = BorderStroke(1.5.dp, Color(0xFFBAE6FD))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
+                            // 아코디언 C: 아이 성격 태그 · 가족 알림 연락처
+                            item {
+                                Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, if (expandPersonalityAccordion) Color(0xFF0D9488) else Color(0xFFE2E8F0))
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("⏱️", fontSize = 16.sp)
-                                        Text("병원 대기시간 안심 패키지 (선택)", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0369A1))
-                                    }
-                                    Surface(shape = RoundedCornerShape(4.dp), color = Color(0xFF0284C7)) {
-                                        Text("할인 혜택", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-                                    }
-                                }
-                                Text("정밀 검사 및 대기 긴 병원 진료 시 대폭 할인을 받을 수 있는 인기 플랜입니다.", fontSize = 11.sp, color = Color(0xFF0284C7))
-
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val isPkg0 = (selectedWaitingPackage == 0)
-                                    FilterChip(
-                                        selected = isPkg0,
-                                        onClick = { selectedWaitingPackage = 0 },
-                                        label = { Text("선택 안 함 (기본 30분 무료 · 초과 10분 3,000원 / 30분 8,000원)", fontSize = 11.sp, fontWeight = if (isPkg0) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF475569), selectedLabelColor = Color.White)
-                                    )
-
-                                    val isPkg2 = (selectedWaitingPackage == 2)
-                                    FilterChip(
-                                        selected = isPkg2,
-                                        onClick = { selectedWaitingPackage = 2 },
-                                        label = { Text("⏱️ 총 2시간 패키지 (+20,000원) · 기본 30분 포함 · 30분 정산 대비 4,000원 절약!", fontSize = 11.sp, fontWeight = if (isPkg2) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0284C7), selectedLabelColor = Color.White)
-                                    )
-
-                                    val isPkg3 = (selectedWaitingPackage == 3)
-                                    FilterChip(
-                                        selected = isPkg3,
-                                        onClick = { selectedWaitingPackage = 3 },
-                                        label = { Text("⏱️ 총 3시간 패키지 (+35,000원) · 기본 30분 포함 · 30분 정산 대비 5,000원 절약!", fontSize = 11.sp, fontWeight = if (isPkg3) FontWeight.Bold else FontWeight.Medium) },
-                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFFE11D48), selectedLabelColor = Color.White)
-                                    )
-                                }
-
-                                if (selectedWaitingPackage > 0) {
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = Color(0xFFFFFBEB),
-                                        border = BorderStroke(1.dp, Color(0xFFFDE68A))
-                                    ) {
-                                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text("⚠️ [필수 환불 불가 고지]", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color(0xFFB45309))
-                                            Text("대기시간 패키지는 사전 대량 할인 적용 선결제 상품으로, 진료가 패키지 시간보다 일찍 완료되더라도 미사용 잔여 시간 차액은 환불되지 않습니다.", fontSize = 10.sp, color = Color(0xFF78350F), lineHeight = 13.5.sp)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // ═══ 그룹 4: 🔑 자택 안심 출입 & 도어락 보안 + 아파트 차단기 안내 ═══
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text("🔑 자택 안심 출입 & 도어락 보안 설정", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                            Text("부재 시 픽업 전담 가드가 아이를 안심하고 픽업할 수 있도록 설정하세요.", fontSize = 11.sp, color = Color.Gray)
-
-                            androidx.compose.foundation.lazy.LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(entryTypes.size) { index ->
-                                    val entry = entryTypes[index]
-                                    val isEntrySelected = (homeEntryType == entry)
-                                    FilterChip(
-                                        selected = isEntrySelected,
-                                        onClick = {
-                                            if (entry.contains("도어락")) {
-                                                if (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank()) {
-                                                    showDoorlockAgreementDialog = true
-                                                } else {
-                                                    homeEntryType = entry
-                                                }
-                                            } else {
-                                                homeEntryType = entry
-                                            }
-                                        },
-                                        label = { Text(entry + if (isEntrySelected) " ✓" else "", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = Color(0xFF0284C7),
-                                            selectedLabelColor = Color.White
-                                        ),
-                                        border = FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = isEntrySelected,
-                                            borderColor = Color(0xFFCBD5E1),
-                                            selectedBorderColor = Color(0xFF0369A1),
-                                            borderWidth = 1.dp,
-                                            selectedBorderWidth = 2.dp
-                                        )
-                                    )
-                                }
-                            }
-
-                            if (homeEntryType.contains("도어락")) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFFF0FDF4) else Color(0xFFFEF2F2),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF86EFAC) else Color(0xFFFCA5A5)
-                                    )
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank())
-                                                "✅ 도어락 보안 유의사항 동의 · 전자서명 완료"
-                                            else
-                                                "⚠️ 도어락 보안 유의사항 동의 및 전자서명 필요",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) Color(0xFF15803D) else Color(0xFFB91C1C),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        TextButton(
-                                            onClick = { showDoorlockAgreementDialog = true },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                        ) {
-                                            Text(
-                                                text = if (doorlockLiabilityAgreed && doorlockSignatureDataUrl.isNotBlank()) "서명 확인" else "동의·서명하기",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFF0284C7)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                OutlinedTextField(
-                                    value = lobbyPassword,
-                                    onValueChange = { lobbyPassword = it },
-                                    label = { Text("🏢 공동현관: 비밀번호 (선택)") },
-                                    placeholder = { Text("예: #1234* 또는 경비실 호출") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    visualTransformation = if (isLobbyPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                                    trailingIcon = {
-                                        IconButton(onClick = { isLobbyPasswordVisible = !isLobbyPasswordVisible }) {
-                                            Text(if (isLobbyPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
-                                        }
-                                    }
-                                )
-
-                                OutlinedTextField(
-                                    value = doorlockPassword,
-                                    onValueChange = { doorlockPassword = it },
-                                    label = { Text("🔑 도어락: 자택 비밀번호 (필수)") },
-                                    placeholder = { Text("예: 5678* (일회용 임시 비밀번호 권장)") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    visualTransformation = if (isPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
-                                    trailingIcon = {
-                                        IconButton(onClick = { isPasswordVisible = !isPasswordVisible }) {
-                                            Text(if (isPasswordVisible) "👁️" else "🔒", fontSize = 16.sp)
-                                        }
-                                    }
-                                )
-
-                                Text(
-                                    text = "⚠️ 배차 종료 즉시 반드시 자택 도어락 비밀번호를 변경해 주세요.",
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFB91C1C)
-                                )
-                            } else if (homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키")) {
-                                OutlinedTextField(
-                                    value = homeEntryNote,
-                                    onValueChange = { homeEntryNote = it },
-                                    label = { Text("📱 블루투스 / 스마트키 원패스 연동 안내") },
-                                    placeholder = { Text("예: 아파트 스마트원패스 앱 임시 출입권 공유 또는 안내") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else if (homeEntryType.contains("경비실") || homeEntryType.contains("보관함")) {
-                                OutlinedTextField(
-                                    value = homeEntryNote,
-                                    onValueChange = { homeEntryNote = it },
-                                    label = { Text("📦 경비실 / 열쇠 보관함 위치 및 비번") },
-                                    placeholder = { Text("예: 101동 경비실에 '발자국동행 픽업' 맡겨둠 / 보관함 #04 비번 1111") },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-
-                            // 📸 현관/도어락 안심 사진 첨부
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("📸 현관/도어락 위치 사진", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF334155))
-                                OutlinedButton(
-                                    onClick = { doorlockPhotoLauncher.launch("image/*") },
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(if (doorlockPhotoUri != null) "사진 첨부됨 ✓" else "사진 첨부하기 📷", fontSize = 11.sp)
-                                }
-                            }
-                            if (doorlockPhotoUri != null) {
-                                Text("첨부된 사진: ${doorlockPhotoUri.toString().takeLast(25)}", fontSize = 10.sp, color = Color(0xFF0284C7))
-                            }
-
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
-                                color = Color(0xFFF0FDF4),
-                                border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text("🔒", fontSize = 18.sp)
-                                    Text(
-                                        text = "보안 보증: 입력하신 자택 출입 정보는 픽업 전담 가드 출동 시 시한부 암호화 제공되며, 이송 완료 즉시 시스템에서 영구 파기됩니다.",
-                                        fontSize = 10.sp,
-                                        color = Color(0xFF15803D),
-                                        lineHeight = 14.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-
-                            // 🏢 아파트/오피스텔 차단기 출입 등록 안내 (출입 설정 바로 아래 통합)
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = Color(0xFFEFF6FF),
-                                border = BorderStroke(1.dp, Color(0xFFBFDBFE))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text("🏢", fontSize = 15.sp)
-                                        Text("아파트/오피스텔 차단기 출입 등록 안내", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF1E40AF))
-                                    }
-                                    Text(
-                                        "단지 내 차단기 출입이 필요한 아파트는 배차 수락 시 수신되는 가드 차량 번호판을 방문차량으로 등록해 주시면 더 빠른 무인 픽업이 가능합니다.",
-                                        fontSize = 10.5.sp,
-                                        color = Color(0xFF1E3A8A),
-                                        lineHeight = 14.5.sp
-                                    )
-                                }
-                            }
-                        }
-                        }
-                    }
-
-                    // 예상 이동거리 & 거리요금 자동 계산 미리보기
-                    item {
-                        com.baldong.app.ui.components.DistanceFarePreviewCard(
-                            estimate = bookingDistanceEstimate,
-                            pickupAddress = userAddress,
-                            hospitalName = targetBookingHospitalForDist
-                        )
-                    }
-
-                    // 예상 금액 미리보기 카드 (쿠폰·포인트 할인은 Step 2 결제 단계에서 통합 적용)
-                    item {
-                        val finalPrice = bookingBreakdown.finalPayableAmount
-                        val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = Color(0xFFFFFBEB),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text("💳 예상 가결제 금액", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF92400E))
-                                    Text("정찰제 기준 · 쿠폰/포인트는 다음 결제 단계에서 적용", fontSize = 10.5.sp, color = Color(0xFFB45309))
-                                }
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Row(
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = formattedPriceStr,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 20.sp,
-                                        color = Color(0xFFD97706),
-                                        softWrap = false,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = "원",
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.5.sp,
-                                        color = Color(0xFFB45309),
-                                        modifier = Modifier.padding(bottom = 2.dp),
-                                        softWrap = false,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                // 💳 Step 2: 최종 주문 확인 및 가결제 독립 화면
-                val purposeList = mutableListOf<String>()
-                if (isCareSelected) purposeList.add("병원 진찰")
-                if (isMedicineSelected) purposeList.add("처방약 수령")
-                if (isSurgerySelected) purposeList.add("수술/마취 검사")
-                val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
-
-                val entrySummary = when {
-                    homeEntryType.contains("도어락") && (doorlockPassword.isNotBlank() || lobbyPassword.isNotBlank()) -> "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
-                    homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "출입: 블루투스 스마트키 ($homeEntryNote)"
-                    homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "출입: 경비실/보관함 ($homeEntryNote)"
-                    else -> "출입: 보호자 직접 배웅"
-                }
-
-                val symptomStr = if (selectedSymptoms.isNotEmpty()) selectedSymptoms.joinToString(", ") else "상세상담"
-                val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
-                val reservationTag = if (isHospitalReserved) "(병원 예약 완료)" else "(당일 현장 접수)"
-                val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
-
-                val basePrice = bookingBreakdown.basePrice
-                val multiPetAddOn = bookingBreakdown.multiPetAddOn
-                val waitingPackagePrice = bookingBreakdown.waitingPackagePrice
-                val weightSurcharge = bookingBreakdown.weightSurcharge
-                val couponDiscount = bookingBreakdown.couponDiscount
-                val appliedPointsStep2 = bookingBreakdown.appliedPoints
-                val finalPrice = bookingBreakdown.finalPayableAmount
-                val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
-                val maxUsablePoints = bookingMaxUsablePoints
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(460.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // 1. 📋 예약 상세 내역 확인 카드
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFF8FAFC)),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("📋", fontSize = 16.sp)
-                                    Text("예약 상세 내역 확인", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                }
-                                HorizontalDivider(color = Color(0xFFE2E8F0))
-                                Text("• 동행 서비스: $selectedServiceTrim", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
-                                Text("• 대상 아이: $bookingPetName ($selectedSpecies)", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                Text("• 보호자 정보: $bookingOwnerName ($userPhone)", fontSize = 12.sp, color = Color(0xFF475569))
-                                Text("• 방문 병원: $finalHospital $reservationTag", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                Text("• 픽업 일시: $formattedBookingDateTime", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                Text("• 픽업 위치: $currentPickupAddr", fontSize = 12.sp, color = Color(0xFF475569))
-                                Text("• 자택 출입: $entrySummary", fontSize = 12.sp, color = Color(0xFF0284C7))
-                                Text("• 목적/과목: $purposeStr | $selectedDepartment ($symptomStr)", fontSize = 12.sp, color = Color(0xFF334155))
-                                if (customSymptomNote.isNotEmpty()) {
-                                    Text("• 특이사항 메모: $customSymptomNote", fontSize = 11.sp, color = Color.Gray)
-                                }
-                                if (hasPetInsurance) {
-                                    Text("• 🐾 펫보험: $selectedInsuranceCompany (서류 발급 요청)", fontSize = 11.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-
-                    // 2. 💰 결제 금액 산정 카드
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
-                            border = BorderStroke(1.dp, Color(0xFFFDE68A))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text("💰 최종 결제 금액 산정", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF92400E))
-                                HorizontalDivider(color = Color(0xFFFDE68A))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "기본 케어 이동 요금",
-                                        fontSize = 12.sp,
-                                        color = Color(0xFF78350F),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = "${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(basePrice)}원",
-                                        fontSize = 12.sp,
-                                        softWrap = false,
-                                        maxLines = 1
-                                    )
-                                }
-                                if (multiPetAddOn > 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "🐾 다둥이 추가 동행 (${multiPetCount}마리)",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF7C3AED),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(multiPetAddOn)}원",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF7C3AED),
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                if (waitingPackagePrice > 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "⏱️ 대기시간 안심 패키지 (총 ${selectedWaitingPackage}시간)",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF0284C7),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(waitingPackagePrice)}원",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF0284C7),
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                if (weightSurcharge > 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        val weightRange = com.baldong.app.domain.BookingPricingEngine.weightRangeLabel(activePetWeightNum)
-                                        Text(
-                                            text = "⚖️ 반려견 몸무게 추가 ($weightRange)",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFFD97706),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(weightSurcharge)}원",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFFD97706),
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                bookingDistanceEstimate?.let { est ->
-                                    if (est.distanceSurcharge > 0) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "📏 예상 거리 추가금 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
-                                                fontSize = 12.sp,
-                                                color = Color(0xFFEA580C),
-                                                fontWeight = FontWeight.Bold,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "+${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원",
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFFEA580C),
-                                                softWrap = false,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    } else {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = "📏 예상 이동거리 (왕복 약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)",
-                                                fontSize = 11.5.sp,
-                                                color = Color(0xFF047857),
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "무료 (10km 이내)",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = Color(0xFF047857),
-                                                softWrap = false,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-                                if (userCoupons.isNotEmpty()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(
-                                            text = "🎟️ 보유 쿠폰 선택 (${userCoupons.size}장 사용 가능)",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF065F46)
-                                        )
-                                        userCoupons.forEach { coupon ->
-                                            val isEligible = bookingBreakdown.grossTotal >= coupon.minOrderAmount
-                                            val isSelected = validSelectedCoupon?.id == coupon.id
-                                            Surface(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .clickable(enabled = isEligible) {
-                                                        selectedCoupon = if (isSelected) null else coupon
-                                                        val maxPtsAfter = kotlin.math.min(
-                                                            userPoints,
-                                                            (bookingBreakdown.grossTotal - (if (isSelected) 0 else coupon.discountAmount)).coerceAtLeast(0)
-                                                        )
-                                                        if (usePointsAmount > maxPtsAfter) usePointsAmount = maxPtsAfter
-                                                    },
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = when {
-                                                    isSelected -> Color(0xFFD1FAE5)
-                                                    isEligible -> Color.White
-                                                    else -> Color(0xFFF1F5F9)
-                                                },
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    when {
-                                                        isSelected -> Color(0xFF059669)
-                                                        isEligible -> Color(0xFFA7F3D0)
-                                                        else -> Color(0xFFCBD5E1)
-                                                    }
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = coupon.title,
-                                                            fontSize = 11.5.sp,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (isEligible) Color(0xFF064E3B) else Color(0xFF94A3B8)
-                                                        )
-                                                        Text(
-                                                            text = if (isEligible) {
-                                                                "${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(coupon.discountAmount)}원 할인 · 유효기간 ~${coupon.validUntil}"
-                                                            } else {
-                                                                "최소 주문 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(coupon.minOrderAmount)}원 이상 사용 가능"
-                                                            },
-                                                            fontSize = 10.sp,
-                                                            color = if (isEligible) Color(0xFF047857) else Color(0xFF94A3B8)
-                                                        )
-                                                    }
-                                                    Text(
-                                                        text = if (isSelected) "✅ 적용됨" else if (isEligible) "적용" else "조건미달",
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        color = if (isSelected) Color(0xFF059669) else if (isEligible) Color(0xFF0284C7) else Color(0xFF94A3B8)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                                if (couponDiscount > 0) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "🎟️ 쿠폰 할인 (${validSelectedCoupon?.title ?: "쿠폰"})",
-                                            fontSize = 12.sp,
-                                            color = Color(0xFF059669),
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(couponDiscount)}원",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF059669),
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                // 💰 보유 포인트 차감 사용 (결제 단계 단일화 — 쿠폰과 함께 한 곳에서 적용)
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "💰 보유 포인트 차감 (${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(userPoints)}P 보유)",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF92400E),
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        if (appliedPointsStep2 > 0) {
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = "-${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPointsStep2)}원 적용",
-                                                fontSize = 11.5.sp,
-                                                fontWeight = FontWeight.ExtraBold,
-                                                color = Color(0xFFDC2626),
-                                                softWrap = false,
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                    if (maxUsablePoints > 0) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                .clickable { expandPersonalityAccordion = !expandPersonalityAccordion },
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            FilterChip(
-                                                selected = (appliedPointsStep2 == 0),
-                                                onClick = { usePointsAmount = 0 },
-                                                label = { Text("미사용", fontSize = 11.sp) }
-                                            )
-                                            if (userPoints >= 1000 && maxUsablePoints >= 1000) {
-                                                FilterChip(
-                                                    selected = (appliedPointsStep2 == 1000),
-                                                    onClick = {
-                                                        usePointsAmount = 1000
-                                                        Toast.makeText(context, "💰 1,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    label = { Text("1,000P", fontSize = 11.sp) }
-                                                )
+                                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("🏷️ 아이 성격 태그 · 가족 알림 연락처", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                                val tagHint = when {
+                                                    selectedTagsList.isNotEmpty() -> selectedTagsList.joinToString(", ")
+                                                    familyPhone.isNotBlank() -> "가족 알림: $familyPhone"
+                                                    else -> "겁이 많음·멀미 등 주의사항 & 가족 공유 연락처"
+                                                }
+                                                Text(tagHint, fontSize = 11.sp, color = Color(0xFF0D9488), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
-                                            if (userPoints >= 2000 && maxUsablePoints >= 2000) {
-                                                FilterChip(
-                                                    selected = (appliedPointsStep2 == 2000),
-                                                    onClick = {
-                                                        usePointsAmount = 2000
-                                                        Toast.makeText(context, "💰 2,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    label = { Text("2,000P", fontSize = 11.sp) }
-                                                )
+                                            Text(if (expandPersonalityAccordion) "접기 ▴" else "펼치기 ▾", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
+                                        }
+
+                                        if (expandPersonalityAccordion) {
+                                            HorizontalDivider(color = Color(0xFFF1F5F9))
+                                            val availablePetTags = listOf("겁이 많음 🥺", "차 멀미 있음 🤢", "간식 좋아함 🦴", "낯선 사람 안 짖음 🐶", "관절/슬개골 주의 🦵", "소리에 예민함 🔊")
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                                items(availablePetTags.size) { idx ->
+                                                    val tag = availablePetTags[idx]
+                                                    val isSel = selectedTagsList.contains(tag)
+                                                    FilterChip(
+                                                        selected = isSel,
+                                                        onClick = { if (isSel) selectedTagsList.remove(tag) else selectedTagsList.add(tag) },
+                                                        label = { Text(tag + if (isSel) " ✓" else "", fontSize = 11.sp) },
+                                                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Color(0xFF0D9488), selectedLabelColor = Color.White)
+                                                    )
+                                                }
                                             }
-                                            if (userPoints >= 3000 && maxUsablePoints >= 3000) {
-                                                FilterChip(
-                                                    selected = (appliedPointsStep2 == 3000),
-                                                    onClick = {
-                                                        usePointsAmount = 3000
-                                                        Toast.makeText(context, "💰 3,000P 포인트 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                                    },
-                                                    label = { Text("3,000P", fontSize = 11.sp) }
-                                                )
-                                            }
-                                            FilterChip(
-                                                selected = (appliedPointsStep2 == maxUsablePoints && appliedPointsStep2 != 1000 && appliedPointsStep2 != 2000 && appliedPointsStep2 != 3000),
-                                                onClick = {
-                                                    usePointsAmount = maxUsablePoints
-                                                    Toast.makeText(context, "💰 보유 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(maxUsablePoints)}P 전액 차감이 적용되었습니다!", Toast.LENGTH_SHORT).show()
-                                                },
-                                                label = { Text("전액 사용 (${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(maxUsablePoints)}P)", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                            OutlinedTextField(
+                                                value = familyPhone,
+                                                onValueChange = { familyPhone = it },
+                                                label = { Text("👨‍👩‍👧‍👦 가족 소식 알림 연락처 (선택)") },
+                                                placeholder = { Text("예: 010-1234-5678") },
+                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                                singleLine = true,
+                                                modifier = Modifier.fillMaxWidth()
                                             )
                                         }
-                                        Text(
-                                            text = "※ 결제 확정 시 사용한 포인트가 즉시 차감되며 포인트 내역에 기록됩니다. (적립 후 1년 뒤 자동 소멸)",
-                                            fontSize = 10.sp,
-                                            color = Color(0xFFB45309),
-                                            lineHeight = 13.5.sp
-                                        )
                                     }
                                 }
-                                HorizontalDivider(color = Color(0xFFFDE68A))
-                                Row(
+                            }
+                        }
+                    } else {
+                        // ═══ STEP 3: 최종 확인 · 대리 위임 서명 · 할인 & 결제 ═══
+                        val purposeList = buildList {
+                            if (isCareSelected) add("병원 진찰")
+                            if (isMedicineSelected) add("처방약 수령")
+                            if (isSurgerySelected) add("수술/마취 검사")
+                        }
+                        val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
+                        val entrySummary = when {
+                            homeEntryType.contains("도어락") && (doorlockPassword.isNotBlank() || lobbyPassword.isNotBlank()) -> "도어락 비번 암호화 (서명 완료)"
+                            homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "스마트키 ($homeEntryNote)"
+                            homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "경비실/보관함 ($homeEntryNote)"
+                            else -> "보호자 직접 배웅"
+                        }
+                        val symptomStr = if (selectedSymptoms.isNotEmpty()) selectedSymptoms.joinToString(", ") else "상세상담"
+                        val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
+                        val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택" }
+
+                        val basePrice = bookingBreakdown.basePrice
+                        val multiPetAddOn = bookingBreakdown.multiPetAddOn
+                        val waitingPackagePrice = bookingBreakdown.waitingPackagePrice
+                        val weightSurcharge = bookingBreakdown.weightSurcharge
+                        val couponDiscount = bookingBreakdown.couponDiscount
+                        val appliedPointsStep3 = bookingBreakdown.appliedPoints
+                        val finalPrice = bookingBreakdown.finalPayableAmount
+                        val formattedPriceStr = wonFormatter.format(finalPrice)
+                        val maxUsablePoints = bookingMaxUsablePoints
+
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            contentPadding = PaddingValues(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            // 1. 📋 예약 요약 카드
+                            item {
+                                Card(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
                                 ) {
-                                    Text("최종 가결제 승인액", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF92400E), modifier = Modifier.weight(1f))
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
+                                    Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text("📋 예약 요약", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        HorizontalDivider(color = Color(0xFFF1F5F9))
+                                        Text("• 서비스: $selectedServiceTrim", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        Text("• 아이: $bookingPetName ($selectedSpecies) · 보호자: $bookingOwnerName", fontSize = 12.sp, color = Color(0xFF1E293B))
+                                        Text("• 병원: $finalHospital" + (bookingDistanceEstimate?.let { " (왕복 약 ${String.format(java.util.Locale.US, "%.1f", it.roundTripRoadKm)}km)" } ?: ""), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                                        Text("• 일시: $formattedBookingDateTime", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0284C7))
+                                        Text("• 픽업지: $currentPickupAddr", fontSize = 11.5.sp, color = Color(0xFF475569))
+                                        Text("• 출입: $entrySummary · 대기: ${if (selectedWaitingPackage > 0) "총 ${selectedWaitingPackage}시간 패키지" else "기본 30분 무료"}", fontSize = 11.5.sp, color = Color(0xFF334155))
+                                        Text("• 진료: $purposeStr · $selectedDepartment ($symptomStr)", fontSize = 11.5.sp, color = Color(0xFF475569))
+                                        if (hasPetInsurance) {
+                                            Text("• 🛡️ 펫보험 서류 요청: $selectedInsuranceCompany", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF059669))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 2. ✍️ 병원 대리 수속 위임 & 자필 전자서명 + 진료비 직접 수납 안내
+                            item {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFEFF6FF),
+                                    border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                                ) {
+                                    Text(
+                                        text = "💡 병원 진료비 수납 원칙: 가드 사비·회사 대납 불가. 진료 후 동물병원 데스크에서 보호자님께 직접 결제 진행 후 안전 귀가합니다.",
+                                        fontSize = 10.5.sp,
+                                        color = Color(0xFF1E3A8A),
+                                        lineHeight = 14.5.sp,
+                                        modifier = Modifier.padding(10.dp)
+                                    )
+                                }
+                            }
+                            item {
+                                com.baldong.app.ui.components.ProxyAuthorizationConsentCard(
+                                    ownerName = bookingOwnerName,
+                                    petName = bookingPetName,
+                                    hospitalName = finalHospital,
+                                    vetFeeApprovalLimit = vetFeeApprovalLimit,
+                                    onVetFeeApprovalLimitChange = { vetFeeApprovalLimit = it },
+                                    proxyConsentAgreed = proxyConsentAgreed,
+                                    onProxyConsentAgreedChange = { proxyConsentAgreed = it },
+                                    signatureDataUrl = proxySignatureDataUrl,
+                                    onSignatureChanged = { proxySignatureDataUrl = it }
+                                )
+                            }
+
+                            // 3. 💰 최종 결제 금액 & 쿠폰/포인트 할인 카드
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFBEB)),
+                                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                                ) {
+                                    Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                        Text("💰 최종 결제 금액 & 할인", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF92400E))
+                                        HorizontalDivider(color = Color(0xFFFDE68A))
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("기본 케어 이동 요금", fontSize = 12.sp, color = Color(0xFF78350F))
+                                            Text("${wonFormatter.format(basePrice)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        if (multiPetAddOn > 0) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("🐾 다둥이 추가 동행 (${multiPetCount}마리)", fontSize = 12.sp, color = Color(0xFF7C3AED), fontWeight = FontWeight.Bold)
+                                                Text("+${wonFormatter.format(multiPetAddOn)}원", fontSize = 12.sp, color = Color(0xFF7C3AED), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        bookingDistanceEstimate?.let { est ->
+                                            if (est.distanceSurcharge > 0) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = Color(0xFFFFEDD5),
+                                                    border = BorderStroke(1.dp, Color(0xFFFB923C)),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 9.dp, vertical = 6.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            "📏 거리 초과 (왕복 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km · 초과 ${String.format(java.util.Locale.US, "%.1f", (est.roundTripRoadKm - 10.0).coerceAtLeast(0.0))}km)",
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color(0xFF9A3412),
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                        Text("+${wonFormatter.format(est.distanceSurcharge)}원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFEA580C))
+                                                    }
+                                                }
+                                            } else {
+                                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                    Text("📏 왕복 이동거리 (약 ${String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)}km)", fontSize = 11.5.sp, color = Color(0xFF047857))
+                                                    Text("무료 (10km 이내)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF047857))
+                                                }
+                                            }
+                                        }
+                                        if (waitingPackagePrice > 0) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("⏱️ 대기시간 안심 패키지 (총 ${selectedWaitingPackage}시간)", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                                Text("+${wonFormatter.format(waitingPackagePrice)}원", fontSize = 12.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (weightSurcharge > 0) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("⚖️ 체중 추가 (${com.baldong.app.domain.BookingPricingEngine.weightRangeLabel(activePetWeightNum)})", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                                Text("+${wonFormatter.format(weightSurcharge)}원", fontSize = 12.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+
+                                        if (userCoupons.isNotEmpty()) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Text("🎟️ 보유 쿠폰 (${userCoupons.size}장)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF065F46))
+                                                userCoupons.forEach { coupon ->
+                                                    val isEligible = bookingBreakdown.grossTotal >= coupon.minOrderAmount
+                                                    val isSelected = validSelectedCoupon?.id == coupon.id
+                                                    Surface(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .clickable(enabled = isEligible) {
+                                                                selectedCoupon = if (isSelected) null else coupon
+                                                                val maxPtsAfter = kotlin.math.min(
+                                                                    userPoints,
+                                                                    (bookingBreakdown.grossTotal - (if (isSelected) 0 else coupon.discountAmount)).coerceAtLeast(0)
+                                                                )
+                                                                if (usePointsAmount > maxPtsAfter) usePointsAmount = maxPtsAfter
+                                                            },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        color = if (isSelected) Color(0xFFD1FAE5) else if (isEligible) Color.White else Color(0xFFF1F5F9),
+                                                        border = BorderStroke(1.dp, if (isSelected) Color(0xFF059669) else Color(0xFFA7F3D0))
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically
+                                                        ) {
+                                                            Column(modifier = Modifier.weight(1f)) {
+                                                                Text(coupon.title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (isEligible) Color(0xFF064E3B) else Color(0xFF94A3B8))
+                                                                Text(
+                                                                    if (isEligible) "${wonFormatter.format(coupon.discountAmount)}원 할인 · ~${coupon.validUntil}" else "최소 ${wonFormatter.format(coupon.minOrderAmount)}원 이상",
+                                                                    fontSize = 10.sp,
+                                                                    color = if (isEligible) Color(0xFF047857) else Color(0xFF94A3B8)
+                                                                )
+                                                            }
+                                                            Text(if (isSelected) "✅ 적용됨" else if (isEligible) "적용" else "불가", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (isSelected) Color(0xFF059669) else Color(0xFF0284C7))
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        if (couponDiscount > 0) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("🎟️ 쿠폰 할인", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                                                Text("-${wonFormatter.format(couponDiscount)}원", fontSize = 12.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+
+                                        // 포인트 차감
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                                Text("💰 보유 포인트 (${wonFormatter.format(userPoints)}P)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+                                                if (appliedPointsStep3 > 0) {
+                                                    Text("-${wonFormatter.format(appliedPointsStep3)}원", fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFDC2626))
+                                                }
+                                            }
+                                            if (maxUsablePoints > 0) {
+                                                Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    FilterChip(selected = appliedPointsStep3 == 0, onClick = { usePointsAmount = 0 }, label = { Text("미사용", fontSize = 11.sp) })
+                                                    listOf(1000, 2000, 3000).forEach { pt ->
+                                                        if (userPoints >= pt && maxUsablePoints >= pt) {
+                                                            FilterChip(
+                                                                selected = appliedPointsStep3 == pt,
+                                                                onClick = { usePointsAmount = pt },
+                                                                label = { Text("${wonFormatter.format(pt)}P", fontSize = 11.sp) }
+                                                            )
+                                                        }
+                                                    }
+                                                    FilterChip(
+                                                        selected = appliedPointsStep3 == maxUsablePoints && appliedPointsStep3 !in listOf(0, 1000, 2000, 3000),
+                                                        onClick = { usePointsAmount = maxUsablePoints },
+                                                        label = { Text("전액 (${wonFormatter.format(maxUsablePoints)}P)", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalDivider(color = Color(0xFFFDE68A))
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text("최종 가결제 승인액", fontWeight = FontWeight.ExtraBold, fontSize = 13.5.sp, color = Color(0xFF92400E))
+                                            Text("${formattedPriceStr}원", fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, color = Color(0xFFD97706))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 4. 💳 결제 수단 선택 + 무료 취소 보장
+                            item {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                                    border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                                ) {
+                                    Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("💳 결제 수단 선택", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp, color = Color(0xFF0F172A))
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            listOf(
+                                                Triple("네이버페이", "N pay", Color(0xFF03C75A) to Color.White),
+                                                Triple("카카오페이", "카카오페이", Color(0xFFFFEB00) to Color(0xFF381E1F)),
+                                                Triple("토스페이", "toss pay", Color(0xFF0064FF) to Color.White),
+                                                Triple("신용/체크카드", "일반카드", Color(0xFF0F172A) to Color.White)
+                                            ).forEach { (method, label, colors) ->
+                                                val isSel = selectedPaymentMethod == method
+                                                Surface(
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    color = if (isSel) colors.first else Color(0xFFF1F5F9),
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .clickable { selectedPaymentMethod = method }
+                                                ) {
+                                                    Text(
+                                                        label,
+                                                        modifier = Modifier.padding(vertical = 10.dp),
+                                                        textAlign = TextAlign.Center,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.5.sp,
+                                                        color = if (isSel) colors.second else Color(0xFF475569)
+                                                    )
+                                                }
+                                            }
+                                        }
                                         Text(
-                                            text = formattedPriceStr,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 20.sp,
-                                            color = Color(0xFFD97706),
-                                            softWrap = false,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            text = "원",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.5.sp,
-                                            color = Color(0xFFB45309),
-                                            modifier = Modifier.padding(bottom = 2.dp),
-                                            softWrap = false,
-                                            maxLines = 1
+                                            text = "🛡️ 배차 수락 전까지 [예약 내역]에서 100% 무료 취소 및 가승인 자동 취소가 가능합니다.",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF15803D)
                                         )
                                     }
                                 }
-                                Text(
-                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)",
-                                    fontSize = 10.sp,
-                                    color = Color(0xFF92400E),
-                                    lineHeight = 14.sp
-                                )
                             }
                         }
                     }
 
-                    // 💡 병원 진료비 수납 원칙 안내 카드 (가드 사비 & 회사 대납 절대 금지 원칙)
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFEFF6FF),
-                            border = BorderStroke(1.dp, Color(0xFFBFDBFE))
+                    // ═══ 하단 고정 Sticky 바 (실시간 예상금액 + 단계별 버튼) ═══
+                    Surface(
+                        color = Color.White,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0))
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stickyBreakdownSummary,
+                                    fontSize = 10.5.sp,
+                                    color = if (bookingDistanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF64748B),
+                                    fontWeight = if (bookingDistanceSurcharge > 0) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "${stickyTotalFormatted}원",
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF0F172A),
+                                    softWrap = false
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("💡", fontSize = 18.sp)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("동물병원 진료비 수납 원칙 안내", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF1E40AF))
-                                    Text("가드 개인 사비 지불 및 회사 대납 결제는 일체 불가합니다. 진료 후 동물병원 데스크에서 보호자님께 직접 전화/문자 결제를 진행하며, 결제 수납 확인 즉시 안전 귀가가 진행됩니다.", fontSize = 10.5.sp, color = Color(0xFF1E3A8A), lineHeight = 14.sp)
-                                }
-                            }
-                        }
-                    }
-
-                    // 📋 병원 대리 수속 위임장 · 진료비 사전 승인 상한 동의 + 보호자 자필 전자서명
-                    item {
-                        com.baldong.app.ui.components.ProxyAuthorizationConsentCard(
-                            ownerName = bookingOwnerName,
-                            petName = bookingPetName,
-                            hospitalName = finalHospital,
-                            vetFeeApprovalLimit = vetFeeApprovalLimit,
-                            onVetFeeApprovalLimitChange = { vetFeeApprovalLimit = it },
-                            proxyConsentAgreed = proxyConsentAgreed,
-                            onProxyConsentAgreedChange = { proxyConsentAgreed = it },
-                            signatureDataUrl = proxySignatureDataUrl,
-                            onSignatureChanged = { proxySignatureDataUrl = it }
-                        )
-                    }
-
-                    // 3. ⚡ 간편결제 수단 선택 카드
-                    item {
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
-                            border = BorderStroke(1.dp, Color(0xFFE2E8F0))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text("⚡", fontSize = 15.sp)
-                                    Text("결제 수단 선택", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF0F172A))
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    // 💚 네이버페이
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (selectedPaymentMethod == "네이버페이") Color(0xFF03C75A) else Color(0xFFF1F5F9),
+                                if (bookingStep == 1) {
+                                    OutlinedButton(
+                                        onClick = closeBookingDialog,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { selectedPaymentMethod = "네이버페이" }
+                                            .weight(0.55f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
                                     ) {
-                                        Text(
-                                            "N pay",
-                                            modifier = Modifier.padding(vertical = 10.dp),
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = if (selectedPaymentMethod == "네이버페이") Color.White else Color(0xFF475569)
-                                        )
+                                        Text("취소", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
                                     }
-
-                                    // 💛 카카오페이
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (selectedPaymentMethod == "카카오페이") Color(0xFFFFEB00) else Color(0xFFF1F5F9),
+                                    Button(
+                                        onClick = step1ValidateAndNext,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { selectedPaymentMethod = "카카오페이" }
+                                            .weight(1.45f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                                     ) {
-                                        Text(
-                                            "카카오페이",
-                                            modifier = Modifier.padding(vertical = 10.dp),
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = if (selectedPaymentMethod == "카카오페이") Color(0xFF381E1F) else Color(0xFF475569)
-                                        )
+                                        Text("다음: 출입·옵션 ➔", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                     }
-
-                                    // 💙 토스페이
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (selectedPaymentMethod == "토스페이") Color(0xFF0064FF) else Color(0xFFF1F5F9),
+                                } else if (bookingStep == 2) {
+                                    OutlinedButton(
+                                        onClick = { bookingStep = 1 },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { selectedPaymentMethod = "토스페이" }
+                                            .weight(0.6f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
                                     ) {
-                                        Text(
-                                            "toss pay",
-                                            modifier = Modifier.padding(vertical = 10.dp),
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = if (selectedPaymentMethod == "토스페이") Color.White else Color(0xFF475569)
-                                        )
+                                        Text("← 이전", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
                                     }
-
-                                    // 💳 일반카드
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (selectedPaymentMethod == "신용/체크카드") Color(0xFF0F172A) else Color(0xFFF1F5F9),
+                                    Button(
+                                        onClick = step2ValidateAndNext,
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .clickable { selectedPaymentMethod = "신용/체크카드" }
+                                            .weight(1.4f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                                     ) {
-                                        Text(
-                                            "일반카드",
-                                            modifier = Modifier.padding(vertical = 10.dp),
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = if (selectedPaymentMethod == "신용/체크카드") Color.White else Color(0xFF475569)
-                                        )
+                                        Text("다음: 서명·결제 ➔", fontSize = 13.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
                                     }
-                                }
-
-                                Text(
-                                    when (selectedPaymentMethod) {
-                                        "네이버페이" -> "• 네이버페이 포인트/머니 및 등록 카드로 1초 간편 결제됩니다."
-                                        "카카오페이" -> "• 카카오톡 및 카카오페이 머니/카드로 안전 결제됩니다."
-                                        "토스페이" -> "• 토스 앱 인증을 통해 쉽고 안전하게 결제됩니다."
-                                        else -> "• 앱에 등록된 신용/체크카드로 안심 정산됩니다."
-                                    },
-                                    fontSize = 11.sp,
-                                    color = Color(0xFF64748B)
-                                )
-                            }
-                        }
-                    }
-
-                    // 4. 🛡️ 안심 결제 및 무료 취소 정책 카드
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFFF0FDF4),
-                            border = BorderStroke(1.dp, Color(0xFFBBF7D0))
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("🛡️", fontSize = 14.sp)
-                                    Text("안심 사전 가결제 & 무료 취소 보장 안내", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF166534))
-                                }
-                                Text("• 사전 가결제(한도 가승인)는 진료 완료 후 실제 케어 시간에 따라 최종 정산(차액 환불/추가 청구)됩니다.", fontSize = 11.sp, color = Color(0xFF14532D), lineHeight = 15.sp)
-                                Text("• 💡 관리자(가드)가 배차를 승낙하기 전까지 [예약 내역]에서 본인이 직접 언제든지 100% 무료 취소/삭제 및 가결제 승인 자동 취소가 가능합니다.", fontSize = 11.sp, color = Color(0xFF166534), fontWeight = FontWeight.Bold, lineHeight = 15.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            },
-            confirmButton = {
-                if (bookingStep == 1) {
-                    Button(
-                        onClick = {
-                            if (userAddress.trim().isBlank()) {
-                                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
-                                showPostalCodeSearchDialog = true
-                            } else if (customHospitalName.isBlank()) {
-                                Toast.makeText(context, "방문하실 동물병원을 부산 동물병원 리스트에서 선택해 주세요.", Toast.LENGTH_SHORT).show()
-                                showBookingHospitalPicker = true
-                            } else if (bookingHoursResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
-                                Toast.makeText(context, "${bookingHoursResult.title} — 다른 날짜 또는 시간을 선택해 주세요.", Toast.LENGTH_LONG).show()
-                            } else if (bookingSlotResult.severity == com.baldong.app.domain.BookingScheduleValidator.ScheduleSeverity.BLOCKED) {
-                                Toast.makeText(context, "${bookingSlotResult.title} — 추천 빈 시간대를 선택해 주세요.", Toast.LENGTH_LONG).show()
-                            } else if (isHospitalReserved && allBookingTimeSlots.indexOf(hospitalReservedTime) > 0 && allBookingTimeSlots.indexOf(selectedBookingTime) >= allBookingTimeSlots.indexOf(hospitalReservedTime)) {
-                                Toast.makeText(context, "🕒 가드 픽업 시각($selectedBookingTime)은 병원 예약 시각($hospitalReservedTime)보다 이전이어야 합니다.", Toast.LENGTH_LONG).show()
-                                showTimeSlotPicker = true
-                            } else if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
-                                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
-                                showDoorlockAgreementDialog = true
-                            } else if (homeEntryType.contains("도어락") && doorlockPassword.trim().isBlank()) {
-                                Toast.makeText(context, "🔑 자택 도어락 비밀번호를 입력해 주세요.", Toast.LENGTH_SHORT).show()
-                            } else {
-                                bookingStep = 2
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
-                    ) {
-                        Text("다음: 주문 확인 및 가결제 ➔", fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    val appliedPoints = bookingBreakdown.appliedPoints
-                    val finalPrice = bookingBreakdown.finalPayableAmount
-                    val formattedPriceStr = java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(finalPrice)
-
-                    Button(
-                        onClick = {
-                            if (userAddress.trim().isBlank()) {
-                                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
-                                showPostalCodeSearchDialog = true
-                                return@Button
-                            }
-                            if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
-                                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
-                                showDoorlockAgreementDialog = true
-                                return@Button
-                            }
-                            if (!proxyConsentAgreed) {
-                                Toast.makeText(context, "📋 동물병원 대리 수속·진료 동행 위임에 체크 동의해 주세요!", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            if (proxySignatureDataUrl.isBlank()) {
-                                Toast.makeText(context, "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!", Toast.LENGTH_SHORT).show()
-                                return@Button
-                            }
-                            val purposeList = mutableListOf<String>()
-                            if (isCareSelected) purposeList.add("병원 진찰")
-                            if (isMedicineSelected) purposeList.add("처방약 수령")
-                            if (isSurgerySelected) purposeList.add("수술/마취 검사")
-                            val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
-
-                            val combinedDoorlockText = listOfNotNull(
-                                lobbyPassword.trim().takeIf { it.isNotBlank() }?.let { "공동현관: $it" },
-                                doorlockPassword.trim().takeIf { it.isNotBlank() }?.let { "도어락: $it" }
-                            ).joinToString(" / ")
-
-                            val entrySummary = when {
-                                homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank() -> "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
-                                homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "출입: 블루투스 스마트키 ($homeEntryNote)"
-                                homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "출입: 경비실/보관함 ($homeEntryNote)"
-                                else -> "출입: 보호자 직접 배웅"
-                            }
-
-                            val symptomStr = if (selectedSymptoms.isNotEmpty()) selectedSymptoms.joinToString(", ") else "상세상담"
-                            val addressSummary = "📍 주소: $userAddress $userDetailAddress"
-                            val insuranceNote = if (hasPetInsurance) " | 🐾 펫보험: $selectedInsuranceCompany (진단서/영수증 첨부 필수)" else ""
-                            val weightNote = if (bookingBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)}): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(bookingBreakdown.weightSurcharge)}원" else ""
-                            val distNote = bookingDistanceEstimate?.let { est ->
-                                val kmStr = String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)
-                                if (est.distanceSurcharge > 0) " | 📏 예상거리(왕복 ${kmStr}km): +${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(est.distanceSurcharge)}원"
-                                else " | 📏 예상거리(왕복 ${kmStr}km 무료)"
-                            }.orEmpty()
-                            val proxyNote = " | 📋 대리위임서명완료($vetFeeApprovalLimit)"
-                            val pointNote = if (appliedPoints > 0) " | 💰 포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPoints)}P 차감 결제 적용 (가결제 승인액: ${formattedPriceStr}원)" else ""
-                            val combinedNote = ("$addressSummary | 목적: $purposeStr | 과목: $selectedDepartment ($symptomStr) | $entrySummary" +
-                                    (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + insuranceNote + weightNote + distNote + proxyNote + pointNote).take(950)
-
-                            val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
-                            val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
-                            val currentUserId = PersistentStorageManager.loadUserId(context)
-                            val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
-                            val currentUserProvider = PersistentStorageManager.loadUserProvider(context)
-
-                            val encryptedDoorlock = if (homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank()) {
-                                com.baldong.app.security.DoorlockSecurityManager.encrypt(combinedDoorlockText)
-                            } else null
-
-                            val processBookingSubmission = { verifiedName: String, verifiedPhone: String, pgResult: com.baldong.app.ui.payment.TossPaymentResult? ->
-                                val finalOwnerName = if (verifiedName.isNotBlank()) verifiedName else bookingOwnerName
-                                val finalPhone = if (verifiedPhone.isNotBlank()) verifiedPhone else userPhone
-                                val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentPickupAddr)
-                                val pgAuditNote = pgResult?.let { res ->
-                                    val modeTag = if (res.isSandbox) "선예약접수" else "실결제승인"
-                                    val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
-                                    " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
-                                }.orEmpty()
-
-                                val newBooking = BookingItem(
-                                    userId = currentUserId,
-                                    userEmail = currentUserEmail,
-                                    serviceTrim = selectedServiceTrim,
-                                    serviceType = if (selectedServiceTrim.contains("긴급")) "🚨 긴급 응급 출동" else if (selectedServiceTrim.contains("미예약")) "🚗 당일 미예약 이동" else "📅 병원 예약 진료 동행",
-                                    species = selectedSpecies,
-                                    petName = bookingPetName,
-                                    ownerName = "$finalOwnerName ($finalPhone)",
-                                    ownerPhone = finalPhone,
-                                    pickupAddress = currentPickupAddr,
-                                    hospitalName = finalHospital,
-                                    time = formattedBookingDateTime,
-                                    status = "접수 대기 (AI 배차 추천: $aiGuardName)",
-                                    vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
-                                    dispatchStatus = "배차 대기",
-                                    assignedGuardName = aiGuardName,
-                                    symptomNote = (combinedNote + pgAuditNote).take(990),
-                                    estimatedPrice = if (pgResult?.isSandbox == true) {
-                                        "[$selectedPaymentMethod · 배차후결제] ${formattedPriceStr}원"
-                                    } else {
-                                        "[$selectedPaymentMethod] ${formattedPriceStr}원"
-                                    },
-                                    waitingPackageHours = selectedWaitingPackage,
-                                    doorlockPhotoUri = doorlockPhotoUri?.toString(),
-                                    encryptedDoorlock = encryptedDoorlock,
-                                    doorlockPurged = false,
-                                    usedPoints = appliedPoints,
-                                    couponId = validSelectedCoupon?.id,
-                                    multiPetDiscountAmount = bookingBreakdown.multiPetAddOn,
-                                    vetQuestions = vetQuestionsInput.trim(),
-                                    estimatedRoundTripKm = bookingDistanceEstimate?.roundTripRoadKm ?: 0.0,
-                                    distanceSurcharge = bookingDistanceSurcharge,
-                                    proxyConsentAgreed = proxyConsentAgreed,
-                                    vetFeeApprovalLimit = vetFeeApprovalLimit,
-                                    proxySignatureDataUrl = proxySignatureDataUrl,
-                                    proxySignedAt = System.currentTimeMillis(),
-                                    doorlockLiabilityAgreed = homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
-                                    doorlockSignatureDataUrl = if (homeEntryType.contains("도어락")) doorlockSignatureDataUrl else "",
-                                    doorlockSignedAt = if (homeEntryType.contains("도어락")) doorlockSignedAt else 0L
-                                )
-                                Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
-                                if (appliedPoints > 0) {
-                                    val remainingPoints = (userPoints - appliedPoints).coerceAtLeast(0)
-                                    PersistentStorageManager.recordPointTransaction(
-                                        context = context,
-                                        title = "🚙 [${newBooking.serviceType}] 예약 결제 차감 ($bookingPetName / $finalHospital)",
-                                        amount = -appliedPoints,
-                                        isEarned = false,
-                                        customStatusText = "예약 결제 사용 차감 완료 (잔여: ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(remainingPoints)}P)",
-                                        userId = currentUserId
-                                    )
-                                    onUpdatePoints(remainingPoints)
-                                    homePointLogRefreshKey++
-                                }
-                                validSelectedCoupon?.let { sel ->
-                                    val allCoupons = PersistentStorageManager.loadCouponList(context)
-                                    val updatedCoupons = allCoupons.map { c ->
-                                        if (c.id == sel.id) c.copy(isUsed = true) else c
-                                    }
-                                    PersistentStorageManager.saveCouponList(context, updatedCoupons)
-                                    userCoupons.removeAll { it.id == sel.id }
-                                }
-                                // 2-4. 자주 가는 병원 & 기본 픽업 주소 자동 기억 (도어락 비밀번호는 보안상 절대 저장 안 함)
-                                PersistentStorageManager.saveLastBookingDefaults(
-                                    context = context,
-                                    hospitalName = finalHospital,
-                                    pickupAddress = userAddress,
-                                    pickupDetailAddress = userDetailAddress
-                                )
-                                onAddBooking(newBooking)
-
-                                // ☁️ Cloud Firestore 실시간 연동 및 FCM 알림 (오더 문서 생성 완료 후 서버 PG 승인 검증 호출)
-                                com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newBooking, context) { synced ->
-                                    if (synced && pgResult != null) {
-                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                                            try {
-                                                com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
-                                                    orderId = newBooking.id,
-                                                    paymentKey = pgResult.paymentKey,
-                                                    amount = pgResult.amount,
-                                                    provider = pgResult.provider.name,
-                                                    isExtraFee = false
-                                                )
-                                            } catch (_: Exception) {}
-                                        }
-                                    }
-                                }
-                                com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
-                                    context,
-                                    "🚗 [예약 접수 완료] $bookingPetName",
-                                    "가드 배차 승낙 대기 중입니다. 가드가 승낙하기 전까지 무료 취소 가능합니다."
-                                )
-
-                                val pointToastStr = if (appliedPoints > 0) " (포인트 ${java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA).format(appliedPoints)}P 차감 결제 완료)" else ""
-                                Toast.makeText(
-                                    context,
-                                    "[$selectedSpecies] '$bookingPetName' 아이의 예약이 접수되었습니다!$pointToastStr 가드가 승낙할 때까지 무료 취소 가능합니다.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-                                usePointsAmount = 0
-                                selectedCoupon = null
-                                pendingPrefillHospital = ""
-                                pendingPrefillNote = ""
-                                pendingPrefillBanner = ""
-                                pendingPrefillWaitingPackage = 0
-                                showBookingDialog = false
-                                bookingStep = 1
-                                onNavigateToBookingTab()
-                            }
-
-                            val launchPgThenSubmit = { verifiedName: String, verifiedPhone: String ->
-                                if (finalPrice <= 0) {
-                                    processBookingSubmission(verifiedName, verifiedPhone, null)
                                 } else {
-                                    pendingTossOrderName = "발자국동행 ($bookingPetName · $finalHospital)"
-                                    pendingTossAmount = finalPrice
-                                    pendingTossCustomerName = verifiedName.ifBlank { bookingOwnerName }
-                                    pendingTossSuccessAction = { result ->
-                                        showTossSandboxDialog = false
-                                        processBookingSubmission(verifiedName, verifiedPhone, result)
+                                    val appliedPoints = bookingBreakdown.appliedPoints
+                                    val finalPrice = bookingBreakdown.finalPayableAmount
+                                    val formattedPriceStr = wonFormatter.format(finalPrice)
+                                    val activeProvider = com.baldong.app.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod)
+                                    val isActiveSandbox = com.baldong.app.ui.payment.TossPaymentsConfig.isProviderSandbox(activeProvider)
+
+                                    OutlinedButton(
+                                        onClick = { bookingStep = 2 },
+                                        modifier = Modifier
+                                            .weight(0.55f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, Color(0xFFCBD5E1))
+                                    ) {
+                                        Text("← 이전", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFF475569))
                                     }
-                                    showTossSandboxDialog = true
+                                    Button(
+                                        onClick = {
+                                            if (userAddress.trim().isBlank()) {
+                                                Toast.makeText(context, "📍 픽업 자택 도로명 주소를 먼저 검색해 주세요!", Toast.LENGTH_SHORT).show()
+                                                bookingStep = 1
+                                                showPetAddressEditor = true
+                                                showPostalCodeSearchDialog = true
+                                                return@Button
+                                            }
+                                            if (homeEntryType.contains("도어락") && (!doorlockLiabilityAgreed || doorlockSignatureDataUrl.isBlank())) {
+                                                Toast.makeText(context, "🔐 도어락 출입 보안 유의사항 동의 및 전자 서명을 완료해 주세요.", Toast.LENGTH_LONG).show()
+                                                showDoorlockAgreementDialog = true
+                                                return@Button
+                                            }
+                                            if (!proxyConsentAgreed) {
+                                                Toast.makeText(context, "📋 동물병원 대리 수속·진료 동행 위임에 체크 동의해 주세요!", Toast.LENGTH_SHORT).show()
+                                                return@Button
+                                            }
+                                            if (proxySignatureDataUrl.isBlank()) {
+                                                Toast.makeText(context, "✍️ 병원 데스크 제시용 보호자 자필 전자서명을 입력해 주세요!", Toast.LENGTH_SHORT).show()
+                                                return@Button
+                                            }
+                                            val purposeList = buildList {
+                                                if (isCareSelected) add("병원 진찰")
+                                                if (isMedicineSelected) add("처방약 수령")
+                                                if (isSurgerySelected) add("수술/마취 검사")
+                                            }
+                                            val purposeStr = if (purposeList.isNotEmpty()) purposeList.joinToString(", ") else "일반 진료"
+
+                                            val combinedDoorlockText = listOfNotNull(
+                                                lobbyPassword.trim().takeIf { it.isNotBlank() }?.let { "공동현관: $it" },
+                                                doorlockPassword.trim().takeIf { it.isNotBlank() }?.let { "도어락: $it" }
+                                            ).joinToString(" / ")
+
+                                            val entrySummary = when {
+                                                homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank() -> "출입: 도어락 비밀번호 암호화 (보안유의사항 전자서명 완료)"
+                                                homeEntryType.contains("블루투스") || homeEntryType.contains("스마트키") -> "출입: 블루투스 스마트키 ($homeEntryNote)"
+                                                homeEntryType.contains("경비실") || homeEntryType.contains("보관함") -> "출입: 경비실/보관함 ($homeEntryNote)"
+                                                else -> "출입: 보호자 직접 배웅"
+                                            }
+
+                                            val symptomStr = if (selectedSymptoms.isNotEmpty()) selectedSymptoms.joinToString(", ") else "상세상담"
+                                            val addressSummary = "📍 주소: $userAddress $userDetailAddress"
+                                            val insuranceNote = if (hasPetInsurance) " | 🐾 펫보험: $selectedInsuranceCompany (진단서/영수증 첨부 필수)" else ""
+                                            val weightNote = if (bookingBreakdown.weightSurcharge > 0) " | ⚖️ 체중구간(${com.baldong.app.domain.BookingPricingEngine.weightSurchargeLabel(activePetWeightNum)}): +${wonFormatter.format(bookingBreakdown.weightSurcharge)}원" else ""
+                                            val distNote = bookingDistanceEstimate?.let { est ->
+                                                val kmStr = String.format(java.util.Locale.US, "%.1f", est.roundTripRoadKm)
+                                                if (est.distanceSurcharge > 0) " | 📏 예상거리(왕복 ${kmStr}km): +${wonFormatter.format(est.distanceSurcharge)}원"
+                                                else " | 📏 예상거리(왕복 ${kmStr}km 무료)"
+                                            }.orEmpty()
+                                            val proxyNote = " | 📋 대리위임서명완료($vetFeeApprovalLimit)"
+                                            val pointNote = if (appliedPoints > 0) " | 💰 포인트 ${wonFormatter.format(appliedPoints)}P 차감 결제 적용 (가결제 승인액: ${formattedPriceStr}원)" else ""
+                                            val tagNote = if (selectedTagsList.isNotEmpty()) " | 🏷️ 성격: ${selectedTagsList.joinToString(",")}" else ""
+                                            val famNote = if (familyPhone.isNotBlank()) " | 👨‍👩‍👧‍👦 가족알림: $familyPhone" else ""
+                                            val combinedNote = ("$addressSummary | 목적: $purposeStr | 과목: $selectedDepartment ($symptomStr) | $entrySummary" +
+                                                (if (customSymptomNote.isNotEmpty()) " | 메모: $customSymptomNote" else "") + tagNote + famNote + insuranceNote + weightNote + distNote + proxyNote + pointNote).take(950)
+
+                                            val finalHospital = customHospitalName.trim().ifEmpty { if (isHospitalReserved) "명지24시온누리메디컬센터" else "명지 인근 24시 추천 병원" }
+                                            val currentPickupAddr = ("$userAddress $userDetailAddress").trim().ifEmpty { "보호자 자택 (픽업 주소)" }
+                                            val currentUserId = PersistentStorageManager.loadUserId(context)
+                                            val currentUserEmail = PersistentStorageManager.loadUserEmail(context)
+
+                                            val encryptedDoorlock = if (homeEntryType.contains("도어락") && combinedDoorlockText.isNotBlank()) {
+                                                com.baldong.app.security.DoorlockSecurityManager.encrypt(combinedDoorlockText)
+                                            } else null
+
+                                            val processBookingSubmission = { verifiedName: String, verifiedPhone: String, pgResult: com.baldong.app.ui.payment.TossPaymentResult? ->
+                                                val finalOwnerName = if (verifiedName.isNotBlank()) verifiedName else bookingOwnerName
+                                                val finalPhone = if (verifiedPhone.isNotBlank()) verifiedPhone else userPhone
+                                                val (aiGuardName, aiVehicleInfo) = PersistentStorageManager.determineAiBestGuard(currentPickupAddr)
+                                                val pgAuditNote = pgResult?.let { res ->
+                                                    val modeTag = if (res.isSandbox) "선예약접수" else "실결제승인"
+                                                    val detailSuffix = if (res.detailLabel.isNotBlank()) " · ${res.detailLabel}" else ""
+                                                    " | 💳 ${res.providerDisplayName}$detailSuffix $modeTag [${res.orderId}]"
+                                                }.orEmpty()
+
+                                                val newBooking = BookingItem(
+                                                    userId = currentUserId,
+                                                    userEmail = currentUserEmail,
+                                                    serviceTrim = selectedServiceTrim,
+                                                    serviceType = if (selectedServiceTrim.contains("긴급")) "🚨 긴급 응급 출동" else if (selectedServiceTrim.contains("미예약")) "🚗 당일 미예약 이동" else "📅 병원 예약 진료 동행",
+                                                    species = selectedSpecies,
+                                                    petName = bookingPetName,
+                                                    ownerName = "$finalOwnerName ($finalPhone)",
+                                                    ownerPhone = finalPhone,
+                                                    pickupAddress = currentPickupAddr,
+                                                    hospitalName = finalHospital,
+                                                    time = formattedBookingDateTime,
+                                                    status = "접수 대기 (AI 배차 추천: $aiGuardName)",
+                                                    vehicleInfo = "$aiVehicleInfo | 담당: $aiGuardName",
+                                                    dispatchStatus = "배차 대기",
+                                                    assignedGuardName = aiGuardName,
+                                                    symptomNote = (combinedNote + pgAuditNote).take(990),
+                                                    estimatedPrice = if (pgResult?.isSandbox == true) {
+                                                        "[$selectedPaymentMethod · 배차후결제] ${formattedPriceStr}원"
+                                                    } else {
+                                                        "[$selectedPaymentMethod] ${formattedPriceStr}원"
+                                                    },
+                                                    waitingPackageHours = selectedWaitingPackage,
+                                                    doorlockPhotoUri = doorlockPhotoUri?.toString(),
+                                                    encryptedDoorlock = encryptedDoorlock,
+                                                    doorlockPurged = false,
+                                                    usedPoints = appliedPoints,
+                                                    couponId = validSelectedCoupon?.id,
+                                                    multiPetDiscountAmount = bookingBreakdown.multiPetAddOn,
+                                                    vetQuestions = vetQuestionsInput.trim(),
+                                                    estimatedRoundTripKm = bookingDistanceEstimate?.roundTripRoadKm ?: 0.0,
+                                                    distanceSurcharge = bookingDistanceSurcharge,
+                                                    proxyConsentAgreed = proxyConsentAgreed,
+                                                    vetFeeApprovalLimit = vetFeeApprovalLimit,
+                                                    proxySignatureDataUrl = proxySignatureDataUrl,
+                                                    proxySignedAt = System.currentTimeMillis(),
+                                                    doorlockLiabilityAgreed = homeEntryType.contains("도어락") && doorlockLiabilityAgreed,
+                                                    doorlockSignatureDataUrl = if (homeEntryType.contains("도어락")) doorlockSignatureDataUrl else "",
+                                                    doorlockSignedAt = if (homeEntryType.contains("도어락")) doorlockSignedAt else 0L
+                                                )
+                                                Toast.makeText(context, "🤖 [AI 최단거리 스마트 배차 완료] 고객님 픽업지 최단거리 가드($aiGuardName) 배차가 완료되었습니다!", Toast.LENGTH_LONG).show()
+                                                if (appliedPoints > 0) {
+                                                    val remainingPoints = (userPoints - appliedPoints).coerceAtLeast(0)
+                                                    PersistentStorageManager.recordPointTransaction(
+                                                        context = context,
+                                                        title = "🚙 [${newBooking.serviceType}] 예약 결제 차감 ($bookingPetName / $finalHospital)",
+                                                        amount = -appliedPoints,
+                                                        isEarned = false,
+                                                        customStatusText = "예약 결제 사용 차감 완료 (잔여: ${wonFormatter.format(remainingPoints)}P)",
+                                                        userId = currentUserId
+                                                    )
+                                                    onUpdatePoints(remainingPoints)
+                                                    homePointLogRefreshKey++
+                                                }
+                                                validSelectedCoupon?.let { sel ->
+                                                    val allCoupons = PersistentStorageManager.loadCouponList(context)
+                                                    val updatedCoupons = allCoupons.map { c ->
+                                                        if (c.id == sel.id) c.copy(isUsed = true) else c
+                                                    }
+                                                    PersistentStorageManager.saveCouponList(context, updatedCoupons)
+                                                    userCoupons.removeAll { it.id == sel.id }
+                                                }
+                                                PersistentStorageManager.saveLastBookingDefaults(
+                                                    context = context,
+                                                    hospitalName = finalHospital,
+                                                    pickupAddress = userAddress,
+                                                    pickupDetailAddress = userDetailAddress
+                                                )
+                                                onAddBooking(newBooking)
+
+                                                com.baldong.app.data.firebase.FirebaseSyncManager.syncOrderToCloud(newBooking, context) { synced ->
+                                                    if (synced && pgResult != null) {
+                                                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                                            try {
+                                                                com.baldong.app.data.firebase.BaldongCloudFunctionsClient.confirmPgPayment(
+                                                                    orderId = newBooking.id,
+                                                                    paymentKey = pgResult.paymentKey,
+                                                                    amount = pgResult.amount,
+                                                                    provider = pgResult.provider.name,
+                                                                    isExtraFee = false
+                                                                )
+                                                            } catch (_: Exception) {}
+                                                        }
+                                                    }
+                                                }
+                                                com.baldong.app.service.BaldongFirebaseMessagingService.sendLocalNotification(
+                                                    context,
+                                                    "🚗 [예약 접수 완료] $bookingPetName",
+                                                    "가드 배차 승낙 대기 중입니다. 가드가 승낙하기 전까지 무료 취소 가능합니다."
+                                                )
+
+                                                val pointToastStr = if (appliedPoints > 0) " (포인트 ${wonFormatter.format(appliedPoints)}P 차감)" else ""
+                                                Toast.makeText(
+                                                    context,
+                                                    "[$selectedSpecies] '$bookingPetName' 아이의 예약이 접수되었습니다!$pointToastStr 가드 승낙 전까지 무료 취소 가능합니다.",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                                usePointsAmount = 0
+                                                selectedCoupon = null
+                                                closeBookingDialog()
+                                                onNavigateToBookingTab()
+                                            }
+
+                                            val launchPgThenSubmit = { verifiedName: String, verifiedPhone: String ->
+                                                if (finalPrice <= 0) {
+                                                    processBookingSubmission(verifiedName, verifiedPhone, null)
+                                                } else {
+                                                    pendingTossOrderName = "발자국동행 ($bookingPetName · $finalHospital)"
+                                                    pendingTossAmount = finalPrice
+                                                    pendingTossCustomerName = verifiedName.ifBlank { bookingOwnerName }
+                                                    pendingTossSuccessAction = { result ->
+                                                        showTossSandboxDialog = false
+                                                        processBookingSubmission(verifiedName, verifiedPhone, result)
+                                                    }
+                                                    showTossSandboxDialog = true
+                                                }
+                                            }
+
+                                            val isVerified = PersistentStorageManager.isUserIdentityVerified(context, currentUserId)
+                                            if (!isVerified) {
+                                                pendingVerificationAction = launchPgThenSubmit
+                                                showIdentityVerificationDialog = true
+                                            } else {
+                                                launchPgThenSubmit(bookingOwnerName, userPhone)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .weight(1.45f)
+                                            .height(46.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(activeProvider.brandColor),
+                                            contentColor = Color(activeProvider.onBrandColor)
+                                        )
+                                    ) {
+                                        Text(
+                                            text = if (isActiveSandbox)
+                                                "${activeProvider.icon} 예약 접수 (${formattedPriceStr}원)"
+                                            else
+                                                "${activeProvider.icon} ${formattedPriceStr}원 결제 확정",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-
-                            val isVerified = PersistentStorageManager.isUserIdentityVerified(context, currentUserId)
-                            if (!isVerified) {
-                                pendingVerificationAction = launchPgThenSubmit
-                                showIdentityVerificationDialog = true
-                            } else {
-                                launchPgThenSubmit(bookingOwnerName, userPhone)
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(
-                                com.baldong.app.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod).brandColor
-                            ),
-                            contentColor = Color(
-                                com.baldong.app.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod).onBrandColor
-                            )
-                        )
-                    ) {
-                        val activeProvider = com.baldong.app.ui.payment.PaymentGatewayProvider.fromSelectedMethod(selectedPaymentMethod)
-                        val isActiveSandbox = com.baldong.app.ui.payment.TossPaymentsConfig.isProviderSandbox(activeProvider)
-                        Text(
-                            if (isActiveSandbox)
-                                "${activeProvider.icon} ${activeProvider.displayName}로 안심 예약 접수 (${formattedPriceStr}원)"
-                            else
-                                "${activeProvider.icon} ${activeProvider.displayName} ${formattedPriceStr}원 결제 확정 🔒",
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
-                if (showTossSandboxDialog) {
-                    com.baldong.app.ui.payment.TossSandboxPaymentDialog(
-                        orderName = pendingTossOrderName,
-                        amount = pendingTossAmount,
-                        customerName = pendingTossCustomerName,
-                        selectedMethod = selectedPaymentMethod,
-                        onPaymentSuccess = { pgResult ->
-                            val action = pendingTossSuccessAction
-                            pendingTossSuccessAction = null
-                            action?.invoke(pgResult)
-                        },
-                        onPaymentFail = { errMsg ->
-                            showTossSandboxDialog = false
-                            pendingTossSuccessAction = null
-                            Toast.makeText(context, "결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
-                        },
-                        onDismiss = {
-                            showTossSandboxDialog = false
-                            pendingTossSuccessAction = null
                         }
-                    )
-                }
-
-                if (showIdentityVerificationDialog) {
-                    IdentityVerificationDialog(
-                        initialName = bookingOwnerName,
-                        initialPhone = userPhone,
-                        onVerified = { realName, phone ->
-                            val currentUserId = PersistentStorageManager.loadUserId(context)
-                            PersistentStorageManager.setUserIdentityVerified(context, currentUserId, realName, phone)
-                            showIdentityVerificationDialog = false
-                            pendingVerificationAction?.invoke(realName, phone)
-                            pendingVerificationAction = null
-                        },
-                        onDismiss = {
-                            showIdentityVerificationDialog = false
-                            pendingVerificationAction = null
-                        }
-                    )
-                }
-            },
-            dismissButton = {
-                if (bookingStep == 1) {
-                    TextButton(onClick = {
-                        showBookingDialog = false
-                        bookingStep = 1
-                    }) {
-                        Text("취소", color = Color.Gray)
-                    }
-                } else {
-                    OutlinedButton(onClick = { bookingStep = 1 }) {
-                        Text("← 이전 (정보 수정)", color = Color.Gray)
                     }
                 }
             }
-        )
+        }
+
+        if (showTossSandboxDialog) {
+            com.baldong.app.ui.payment.TossSandboxPaymentDialog(
+                orderName = pendingTossOrderName,
+                amount = pendingTossAmount,
+                customerName = pendingTossCustomerName,
+                selectedMethod = selectedPaymentMethod,
+                onPaymentSuccess = { pgResult ->
+                    val action = pendingTossSuccessAction
+                    pendingTossSuccessAction = null
+                    action?.invoke(pgResult)
+                },
+                onPaymentFail = { errMsg ->
+                    showTossSandboxDialog = false
+                    pendingTossSuccessAction = null
+                    Toast.makeText(context, "결제가 취소/실패되었습니다: $errMsg", Toast.LENGTH_LONG).show()
+                },
+                onDismiss = {
+                    showTossSandboxDialog = false
+                    pendingTossSuccessAction = null
+                }
+            )
+        }
+
+        if (showIdentityVerificationDialog) {
+            IdentityVerificationDialog(
+                initialName = bookingOwnerName,
+                initialPhone = userPhone,
+                onVerified = { realName, phone ->
+                    val currentUserId = PersistentStorageManager.loadUserId(context)
+                    PersistentStorageManager.setUserIdentityVerified(context, currentUserId, realName, phone)
+                    showIdentityVerificationDialog = false
+                    pendingVerificationAction?.invoke(realName, phone)
+                    pendingVerificationAction = null
+                },
+                onDismiss = {
+                    showIdentityVerificationDialog = false
+                    pendingVerificationAction = null
+                }
+            )
+        }
 
         if (showDoorlockAgreementDialog) {
             com.baldong.app.ui.components.DoorlockSecurityAgreementDialog(

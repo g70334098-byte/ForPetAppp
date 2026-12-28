@@ -888,7 +888,7 @@ struct AdminDashboardView: View {
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(BaldongTheme.textBody)
 
-            Text("💰 실지급액: \(BaldongTheme.formatWon(req.netAmount)) (총매출 \(BaldongTheme.formatWon(req.grossAmount)) · \(req.orderCount)건) · \(Self.formatAdminTimestamp(req.requestedAt))")
+            Text("💰 실지급액(80%): \(BaldongTheme.formatWon(req.netAmount)) (총매출 \(BaldongTheme.formatWon(req.grossAmount)) · \(req.orderCount)건) · \(Self.formatAdminTimestamp(req.requestedAt))")
                 .font(.system(size: 11.5, weight: .bold))
                 .foregroundColor(BaldongTheme.accentSky)
 

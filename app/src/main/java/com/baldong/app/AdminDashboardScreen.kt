@@ -925,7 +925,7 @@ fun AdminMainDashboardScreen(adminName: String = "최지훈 대표님", onLogout
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            "💰 실지급액: ${nf.format(req.netAmount)}원 (총매출 ${nf.format(req.grossAmount)}원 · ${req.orderCount}건) · ${formatAdminTimestamp(req.requestedAt)}",
+                                            "💰 실지급액(80%): ${nf.format(req.netAmount)}원 (총매출 ${nf.format(req.grossAmount)}원 · ${req.orderCount}건) · ${formatAdminTimestamp(req.requestedAt)}",
                                             fontSize = 11.5.sp,
                                             color = Color(0xFF0284C7),
                                             fontWeight = FontWeight.Bold
