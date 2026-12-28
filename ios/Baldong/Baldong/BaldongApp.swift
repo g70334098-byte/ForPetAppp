@@ -4,13 +4,22 @@ import UserNotifications
 #if canImport(FirebaseMessaging)
 import FirebaseMessaging
 #endif
+#if canImport(KakaoSDKCommon)
+import KakaoSDKCommon
+#endif
+#if canImport(KakaoSDKAuth)
+import KakaoSDKAuth
+#endif
 
-// MARK: - iOS APNs + Firebase Cloud Messaging (FCM) 원격 푸시 델리게이트
+// MARK: - iOS APNs + Firebase Cloud Messaging (FCM) 원격 푸시 & Kakao OAuth 델리게이트
 final class BaldongAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        #if canImport(KakaoSDKCommon)
+        KakaoSDK.initSDK(appKey: "a1f087e3d3c32d7724ebbcc750b89649")
+        #endif
         FirebaseSyncService.shared.configureIfAvailable()
         UNUserNotificationCenter.current().delegate = self
         #if canImport(FirebaseMessaging)
@@ -58,6 +67,19 @@ final class BaldongAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
     ) {
         completionHandler([.banner, .badge, .sound])
     }
+
+    func application(
+        _ app: UIApplication,
+        open url: URL,
+        options: [UIApplication.OpenURLOptionsKey: Any] = [:]
+    ) -> Bool {
+        #if canImport(KakaoSDKAuth)
+        if AuthApi.isKakaoTalkLoginUrl(url) {
+            return AuthController.handleOpenUrl(url: url)
+        }
+        #endif
+        return false
+    }
 }
 
 #if canImport(FirebaseMessaging)
@@ -90,6 +112,13 @@ struct BaldongApp: App {
                     } else if newPhase == .inactive || newPhase == .background {
                         store.flushPendingLocalSaves()
                     }
+                }
+                .onOpenURL { url in
+                    #if canImport(KakaoSDKAuth)
+                    if AuthApi.isKakaoTalkLoginUrl(url) {
+                        _ = AuthController.handleOpenUrl(url: url)
+                    }
+                    #endif
                 }
         }
     }

@@ -3,6 +3,9 @@ import Combine
 import SwiftUI
 import CoreLocation
 import UserNotifications
+#if canImport(KakaoSDKUser)
+import KakaoSDKUser
+#endif
 
 struct SocialAuthPrefill {
     let provider: String // "Apple" or "Kakao"
@@ -513,6 +516,9 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         FirebaseSyncService.shared.subscribeToGuardTopic(false)
         FirebaseSyncService.shared.detachAllListeners()
         FirebaseSyncService.shared.signOutAuth()
+        #if canImport(KakaoSDKUser)
+        UserApi.shared.logout { _ in }
+        #endif
         currentScreen = .login
     }
 

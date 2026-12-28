@@ -974,20 +974,102 @@ final class FirebaseSyncService {
     }
 
     // MARK: - 4. 회원 프로필 / 포인트 Cloud Firestore users 동기화 (Android 100% 동일)
-    func checkUserExists(userId: String, completion: @escaping (Bool, [String: Any]?) -> Void) {
+    func checkUserExists(
+        userId: String,
+        email: String = "",
+        onError: ((String) -> Void)? = nil,
+        completion: @escaping (Bool, [String: Any]?) -> Void
+    ) {
         #if canImport(FirebaseFirestore)
         let cleanId = userId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId) else {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard isConfigured else {
+            onError?("Firebase 서버 연결이 준비되지 않았습니다.")
+            if onError == nil { completion(false, nil) }
+            return
+        }
+        guard !cleanId.isEmpty || !cleanEmail.isEmpty else {
             completion(false, nil)
             return
         }
-        ensureAnonymousSession { _ in
-            Firestore.firestore().collection("users").document(cleanId)
-                .getDocument { snap, _ in
-                    if let snap = snap, snap.exists, let data = snap.data() {
-                        completion(true, data)
+
+        let queryByEmailField: () -> Void = {
+            guard !cleanEmail.isEmpty else {
+                completion(false, nil)
+                return
+            }
+            Firestore.firestore().collection("users")
+                .whereField("email", isEqualTo: cleanEmail)
+                .limit(to: 1)
+                .getDocuments { qs, err in
+                    if let err = err {
+                        if let onError = onError {
+                            onError(err.localizedDescription)
+                        } else {
+                            completion(false, nil)
+                        }
+                        return
+                    }
+                    if let doc = qs?.documents.first {
+                        var merged = doc.data()
+                        if (merged["userId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                            merged["userId"] = doc.documentID
+                        }
+                        completion(true, merged)
                     } else {
                         completion(false, nil)
+                    }
+                }
+        }
+
+        let targetDocId = AuthSecurityHelper.isSafeFirestoreDocumentId(cleanId)
+            ? cleanId
+            : (AuthSecurityHelper.isSafeFirestoreDocumentId(cleanEmail) ? cleanEmail : "")
+
+        ensureAnonymousSession { _ in
+            guard !targetDocId.isEmpty else {
+                queryByEmailField()
+                return
+            }
+            Firestore.firestore().collection("users").document(targetDocId)
+                .getDocument { snap, err in
+                    if let err = err {
+                        if let onError = onError {
+                            onError(err.localizedDescription)
+                        } else {
+                            completion(false, nil)
+                        }
+                        return
+                    }
+                    if let snap = snap, snap.exists, var data = snap.data() {
+                        if (data["userId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                            data["userId"] = snap.documentID
+                        }
+                        completion(true, data)
+                    } else if !cleanEmail.isEmpty,
+                              cleanEmail != targetDocId,
+                              AuthSecurityHelper.isSafeFirestoreDocumentId(cleanEmail) {
+                        Firestore.firestore().collection("users").document(cleanEmail)
+                            .getDocument { emailSnap, emailErr in
+                                if let emailErr = emailErr {
+                                    if let onError = onError {
+                                        onError(emailErr.localizedDescription)
+                                    } else {
+                                        completion(false, nil)
+                                    }
+                                    return
+                                }
+                                if let emailSnap = emailSnap, emailSnap.exists, var data = emailSnap.data() {
+                                    if (data["userId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                                        data["userId"] = emailSnap.documentID
+                                    }
+                                    completion(true, data)
+                                } else {
+                                    queryByEmailField()
+                                }
+                            }
+                    } else {
+                        queryByEmailField()
                     }
                 }
         }
