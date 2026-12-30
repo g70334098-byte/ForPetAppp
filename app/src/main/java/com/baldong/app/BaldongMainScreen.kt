@@ -1309,6 +1309,17 @@ fun BaldongMainScreen(
                                 }
                             }
                         )
+                    },
+                    onExtraFeePaid = { feeBooking, paymentKey, paidAt ->
+                        val idx = bookingList.indexOfFirst { it.id == feeBooking.id }
+                        if (idx >= 0) {
+                            bookingList[idx] = bookingList[idx].copy(
+                                extraFeePaid = true,
+                                extraFeePaymentKey = paymentKey,
+                                extraFeePaidAt = paidAt
+                            )
+                            PersistentStorageManager.saveBookingList(context, bookingList, currentUserId)
+                        }
                     }
                 )
                 2 -> MyPetDetailScreen(

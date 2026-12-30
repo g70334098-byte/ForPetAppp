@@ -483,7 +483,12 @@ object FirebaseSyncManager {
     /**
      * 1. 신규 배차/진료 예약 오더를 Cloud Firestore로 업로드 및 동기화 (오프라인 큐 보증 + 백그라운드 이미지 인코딩)
      */
-    fun syncOrderToCloud(booking: BookingItem, context: Context? = null, onComplete: ((Boolean) -> Unit)? = null) {
+    fun syncOrderToCloud(
+        booking: BookingItem,
+        context: Context? = null,
+        preserveExistingOwner: Boolean = false,
+        onComplete: ((Boolean) -> Unit)? = null
+    ) {
         val appContext = context?.applicationContext
         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         backgroundSyncExecutor.execute {
@@ -519,10 +524,8 @@ object FirebaseSyncManager {
                             com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid ?: ""
                         } catch (_: Exception) { "" }
 
-                        val orderMap = hashMapOf(
+                        val orderMap = hashMapOf<String, Any>(
                             "id" to booking.id,
-                            "authUid" to authUid,
-                            "ownerAuthUid" to authUid,
                             "userId" to booking.userId,
                             "userEmail" to booking.userEmail,
                             "serviceTrim" to booking.serviceTrim,
@@ -595,6 +598,10 @@ object FirebaseSyncManager {
                             "createdAt" to (if (booking.createdAt > 0L) booking.createdAt else System.currentTimeMillis()),
                             "updatedAt" to System.currentTimeMillis(),
                         )
+                        if (!preserveExistingOwner && authUid.isNotBlank()) {
+                            orderMap["authUid"] = authUid
+                            orderMap["ownerAuthUid"] = authUid
+                        }
 
                         firestore.collection(ORDERS_COLLECTION)
                             .document(booking.id)
@@ -3068,7 +3075,7 @@ object FirebaseSyncManager {
                     extraReceiptImageUris = uploadedExtraReceipts,
                     extraPrescriptionImageUris = uploadedExtraPrescriptions
                 )
-                syncOrderToCloud(updated, context) { ok ->
+                syncOrderToCloud(updated, context, preserveExistingOwner = true) { ok ->
                     onComplete?.invoke(updated, ok)
                 }
             }

@@ -242,6 +242,7 @@ struct GuardModeView: View {
         if s.contains("4.") || s.contains("진료 완료") || s.contains("리포트") || s.contains("영수증") { return 4 }
         if s.contains("3.") || s.contains("병원 도착") || s.contains("진료 진행") || s.contains("진료·검사") { return 3 }
         if s.contains("2.") || s.contains("픽업 완료") || s.contains("아이 탑승") || s.contains("안전 픽업") { return 2 }
+        if s.contains("배차 대기") || s.contains("접수 대기") { return 0 }
         if s.contains("1.") || s.contains("픽업 출동") || s.contains("픽업 출발") || s.contains("이동 중") { return 1 }
         return 0
     }
@@ -429,21 +430,17 @@ struct GuardModeView: View {
     }
 
     private var unsettledCompletedOrders: [BookingItem] {
-        completedOrders.filter { !$0.isSettled }
+        completedOrders.filter { !$0.isSettled && !BookingPricingEngine.isGuardTestOrder($0) }
     }
 
     private var totalGrossWon: Int {
         unsettledCompletedOrders.reduce(0) { acc, item in
-            let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
-            return acc + paidWon
+            acc + BookingPricingEngine.guardOrderGrossWon(item)
         }
     }
 
     private var netEarningsWon: Int {
-        if let overrideVal = store.loggedGuardProfile?.netEarningsOverride, overrideVal > 0 {
-            return overrideVal
-        }
-        return Int(Double(totalGrossWon) * 0.80)
+        Int(Double(totalGrossWon) * 0.80)
     }
 
     var body: some View {
@@ -653,13 +650,17 @@ struct GuardModeView: View {
                     completedOrders: unsettledCompletedOrders,
                     totalGrossWon: totalGrossWon,
                     netEarningsWon: netEarningsWon,
+                    adminManualEarningsOverride: store.loggedGuardProfile?.netEarningsOverride ?? 0,
                     onSubmitSettlement: { bankAccount in
                         let ids = unsettledCompletedOrders.map { $0.id }
                         guard !ids.isEmpty else { return }
+                        let requestedGross = totalGrossWon
                         let requestedNet = netEarningsWon
                         FirebaseSyncService.shared.submitSettlementRequest(
                             guardName: guardName,
+                            carPlate: carPlate,
                             bankAccount: bankAccount,
+                            grossAmount: requestedGross,
                             netAmount: requestedNet,
                             orderIds: ids
                         ) { ok in
@@ -2380,6 +2381,7 @@ private struct GuardEarningsSheet: View {
     let completedOrders: [BookingItem]
     let totalGrossWon: Int
     let netEarningsWon: Int
+    var adminManualEarningsOverride: Int = 0
     let onSubmitSettlement: (String) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -2405,6 +2407,9 @@ private struct GuardEarningsSheet: View {
                         statRow("플랫폼 운영 수수료 (20%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
                         Divider()
                         statRow("가드 최종 정산 예상액 (80%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
+                        if adminManualEarningsOverride > 0 {
+                            statRow("📌 관리자 수동 조정액 (참고)", BaldongTheme.formatWon(adminManualEarningsOverride), BaldongTheme.accentSky)
+                        }
                     }
                     .baldongCard(borderColor: BaldongTheme.accentAmber)
 
@@ -2450,10 +2455,11 @@ private struct GuardEarningsSheet: View {
                                 .padding(.vertical, 12)
                         } else {
                             ForEach(completedOrders) { item in
-                                let paidWon = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
-                                let gross = paidWon
+                                let gross = BookingPricingEngine.guardOrderGrossWon(item)
+                                let paidExtra = (item.extraFeeAmount > 0 && item.extraFeePaid) ? item.extraFeeAmount : 0
                                 let net = Int(Double(gross) * 0.80)
                                 let fee = max(0, gross - net)
+                                let extraHint = paidExtra > 0 ? " (추가금 +\(BaldongTheme.formatWon(paidExtra)) 포함)" : ""
                                 VStack(alignment: .leading, spacing: 3) {
                                     HStack {
                                         Text("🐾 \(item.petName) · \(item.hospitalName)")
@@ -2463,7 +2469,7 @@ private struct GuardEarningsSheet: View {
                                             .font(.caption.bold())
                                             .foregroundColor(BaldongTheme.accentGreenDark)
                                     }
-                                    Text("결제 \(BaldongTheme.formatWon(gross)) (수수료 -\(BaldongTheme.formatWon(fee))) · \(item.time)")
+                                    Text("결제 \(BaldongTheme.formatWon(gross))\(extraHint) (수수료 -\(BaldongTheme.formatWon(fee))) · \(item.time)")
                                         .font(.caption2)
                                         .foregroundColor(BaldongTheme.textSecondary)
                                 }

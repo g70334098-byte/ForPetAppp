@@ -1169,6 +1169,9 @@
                 var doneDispatch = (prev && prev !== 'CANCELLED' && prev !== 'REFUNDED' && prev !== '배차 대기') ? prev : '배차 수락';
                 return { isCompleted: true, isCancelled: false, dispatchStatus: doneDispatch };
             }
+            if (st.indexOf('배차 대기') !== -1 || st.indexOf('접수 대기') !== -1) {
+                return { isCompleted: false, isCancelled: false, dispatchStatus: '배차 대기' };
+            }
             if (
                 st.indexOf('픽업') !== -1 ||
                 st.indexOf('병원') !== -1 ||
@@ -1188,7 +1191,7 @@
                 petName: String(orderLike.pet || '반려동물').slice(0, 60),
                 species: String(orderLike.type || '🐶 강아지').slice(0, 30),
                 hospitalName: String(orderLike.hospital || '동물병원').slice(0, 120),
-                status: String(orderLike.status || '1. 배차 대기 중').slice(0, 80),
+                status: String(orderLike.status || '접수 대기 (배차 대기)').slice(0, 80),
                 dispatchStatus: String(orderLike.dispatchStatus || '배차 대기').slice(0, 40),
                 vehicleInfo: String(orderLike.vehicleInfo || '발자국동행 케어카').slice(0, 80),
                 guardName: String(orderLike.guard || '담당 가드').slice(0, 60),
@@ -1205,7 +1208,7 @@
             var preservedCreatedAt = (existingOrder && Number(existingOrder.createdAt) > 0)
                 ? Number(existingOrder.createdAt)
                 : nowTs;
-            var statusVal = document.getElementById('form-order-status').value || '1. 배차 대기 중';
+            var statusVal = document.getElementById('form-order-status').value || '접수 대기 (배차 대기)';
             var guardInput = (document.getElementById('form-order-guard').value || '').trim() || '담당 가드';
             var flags = deriveOrderSyncFlags(statusVal, existingOrder ? existingOrder.dispatchStatus : '');
 
@@ -2483,7 +2486,7 @@
                         petName: String(order.pet || '반려동물').slice(0, 60),
                         species: String(order.type || '🐶 강아지').slice(0, 30),
                         hospitalName: String(order.hospital || '동물병원').slice(0, 120),
-                        status: String(order.status || '1. 배차 대기 중').slice(0, 80),
+                        status: String(order.status || '접수 대기 (배차 대기)').slice(0, 80),
                         dispatchStatus: String(order.dispatchStatus || '배차 대기').slice(0, 40),
                         guardName: String(guard.name || '담당 가드').slice(0, 60),
                         vehicleInfo: String(carInfo || '발자국동행 케어카').slice(0, 80),

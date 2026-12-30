@@ -94,15 +94,15 @@ fun GuardMyPageTabScreen(
     }
 
     val claimableGross = remember(claimableOrders) {
-        claimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) }
+        claimableOrders.sumOf { calculateGuardOrderGrossAmount(it) }
     }
     val claimableNet = (claimableGross * 0.80).toInt()
     val claimableFee = claimableGross - claimableNet
     val filteredNetSum = remember(filteredHistoryOrders) {
-        (filteredHistoryOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
+        (filteredHistoryOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
     }
     val inProgressNetEst = remember(inProgressOrders) {
-        (inProgressOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
+        (inProgressOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
     }
 
     val wonFmt = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -367,7 +367,8 @@ fun GuardMyPageTabScreen(
             }
         } else {
             items(filteredHistoryOrders, key = { it.id }) { order ->
-                val orderPrice = parseGuardOrderWonAmount(order.estimatedPrice)
+                val orderPrice = calculateGuardOrderGrossAmount(order)
+                val paidExtra = if (order.extraFeeAmount > 0 && order.extraFeePaid) order.extraFeeAmount else 0
                 val guardEarn = (orderPrice * 0.80).toInt()
                 val feeAmt = orderPrice - guardEarn
 
@@ -408,7 +409,8 @@ fun GuardMyPageTabScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("결제 ${wonFmt.format(orderPrice)}원 (수수료 -${wonFmt.format(feeAmt)}원)", fontSize = 11.sp, color = Color.Gray)
+                            val extraHint = if (paidExtra > 0) " · 추가금 +${wonFmt.format(paidExtra)}원 포함" else ""
+                            Text("결제 ${wonFmt.format(orderPrice)}원$extraHint (수수료 -${wonFmt.format(feeAmt)}원)", fontSize = 11.sp, color = Color.Gray, modifier = Modifier.weight(1f))
                             Text("+${wonFmt.format(guardEarn)}원", fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = Color(0xFF15803D))
                         }
                     }

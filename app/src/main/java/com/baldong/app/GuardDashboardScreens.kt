@@ -104,15 +104,34 @@ import java.util.Locale
 // 🛠️ 가드 워크스페이스 공용 정산/필터/길안내/카메라/알림/스케줄 헬퍼
 // =========================================================================
 
-/** 금액 문자열에서 첫 번째 '원' 단위 금액만 안전 파싱 (포인트 문구 합산 폭증 방지) */
+/** 금액 문자열에서 첫 번째 '원' 단위 금액만 안전 파싱 (포인트 문구 합산 폭증 방지 · 0원 유지) */
 internal fun parseGuardOrderWonAmount(priceText: String): Int {
     val match = Regex("""([\d,]+)\s*원""").find(priceText)
     val parsed = match?.groupValues?.getOrNull(1)?.replace(",", "")?.toIntOrNull()
-    if (parsed != null && parsed > 0) return parsed
-    return priceText.replace("[^0-9]".toRegex(), "").take(7).toIntOrNull()?.takeIf { it > 0 } ?: 35000
+    if (parsed != null) return parsed
+    return priceText.replace("[^0-9]".toRegex(), "").take(7).toIntOrNull() ?: 35000
 }
 
-/** 가드 본인의 정산 대상 유효 콜만 필터링 (환불/취소/거절/타 가드 배정/미완료/기정산 제외 옵션 지원) */
+/** 0원·미결제 테스트 오더 판별 (정산 대상 제외) */
+internal fun isGuardTestOrder(order: BookingItem): Boolean {
+    val price = order.estimatedPrice
+    val note = order.symptomNote
+    return price.contains("미결제") ||
+        price.contains("테스트") ||
+        note.contains("미결제테스트") ||
+        note.contains("테스트 예약") ||
+        parseGuardOrderWonAmount(price) <= 0
+}
+
+/** 가드 정산 기준 총 결제액 (기본 결제액 + 결제 완료된 추가 요금) */
+internal fun calculateGuardOrderGrossAmount(order: BookingItem): Int {
+    if (isGuardTestOrder(order)) return 0
+    val base = parseGuardOrderWonAmount(order.estimatedPrice)
+    val paidExtra = if (order.extraFeeAmount > 0 && order.extraFeePaid) order.extraFeeAmount else 0
+    return base + paidExtra
+}
+
+/** 가드 본인의 정산 대상 유효 콜만 필터링 (환불/취소/거절/테스트/타 가드 배정/미완료/기정산 제외 옵션 지원) */
 internal fun filterEligibleGuardOrders(
     orders: List<BookingItem>,
     guardName: String,
@@ -122,8 +141,10 @@ internal fun filterEligibleGuardOrders(
     val cleanGuard = guardName.replace("가드", "").trim()
     return orders.filter { order ->
         val isRefundOrCancel = order.dispatchStatus.equals("CANCELLED", ignoreCase = true) ||
+            order.dispatchStatus.equals("REFUNDED", ignoreCase = true) ||
             order.status.contains("환불") || order.status.contains("취소")
         val isRejected = order.dispatchStatus == "배차 거절" || order.status.contains("거절")
+        val isTest = isGuardTestOrder(order)
         val isFinished = order.isCompleted || order.status.contains("귀가 완료") || order.status.contains("정산 완료")
         val assigned = order.assignedGuardName.trim()
         val isMineOrAccepted = when {
@@ -133,7 +154,7 @@ internal fun filterEligibleGuardOrders(
         }
         val passesCompletion = !completedOnly || isFinished
         val passesUnsettled = !unsettledOnly || !order.isSettled
-        !isRefundOrCancel && !isRejected && isMineOrAccepted && passesCompletion && passesUnsettled
+        !isRefundOrCancel && !isRejected && !isTest && isMineOrAccepted && passesCompletion && passesUnsettled
     }
 }
 
@@ -232,6 +253,7 @@ internal fun extractCurrentStepNumber(order: BookingItem): Int {
         s.contains("4.") || s.contains("진료 완료") || s.contains("리포트 전송") -> 4
         s.contains("3.") || s.contains("병원 도착") -> 3
         s.contains("2.") || s.contains("안심 픽업") || s.contains("자택 도착") -> 2
+        s.contains("배차 대기") || s.contains("접수 대기") -> 0
         s.contains("1.") || s.contains("픽업 출동") -> 1
         else -> 0
     }
@@ -838,7 +860,7 @@ fun DriverMainDashboardScreen(
         filterEligibleGuardOrders(driverOrders, activeGuardName, completedOnly = true, unsettledOnly = true)
     }
     val myClaimableNet = remember(myClaimableOrders) {
-        (myClaimableOrders.sumOf { parseGuardOrderWonAmount(it.estimatedPrice) } * 0.80).toInt()
+        (myClaimableOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
     }
     val formattedMyNet = remember(myClaimableNet) {
         NumberFormat.getNumberInstance(Locale.KOREA).format(myClaimableNet)
@@ -861,10 +883,11 @@ fun DriverMainDashboardScreen(
                 matchesMyGuardOrUnassigned(o)
         }.sortedBy { parseOrderDateTimeMillis(it) }
     }
-    val completedOrders = remember(driverOrders.toList()) {
+    val completedOrders = remember(driverOrders.toList(), activeGuardName) {
         driverOrders.filter { o ->
             !isCancelledOrder(o) &&
-                (o.isCompleted || o.status.contains("귀가 완료") || o.status.contains("정산 완료"))
+                (o.isCompleted || o.status.contains("귀가 완료") || o.status.contains("정산 완료")) &&
+                matchesMyGuardOrUnassigned(o)
         }.sortedByDescending { parseOrderDateTimeMillis(it) }
     }
     val districtMatchingOrders = remember(activeMyOrders, pendingOrders, guardServiceDistricts) {
@@ -941,19 +964,19 @@ fun DriverMainDashboardScreen(
                 val arrivedAt = if (order.hospitalArrivedAt > 0L) order.hospitalArrivedAt else System.currentTimeMillis()
                 val updatedOrder = order.copy(status = stepLabel, hospitalArrivedAt = arrivedAt)
                 updateOrderInList(updatedOrder)
-                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                 Toast.makeText(context, "🏥 병원 도착 처리 완료 · 보호자 푸시 발송 & 30분 대기 타이머 시작!", Toast.LENGTH_SHORT).show()
             }
             1 -> {
                 val updatedOrder = order.copy(status = stepLabel)
                 updateOrderInList(updatedOrder)
-                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                 Toast.makeText(context, "🚗 픽업 출동 처리 완료 · 보호자에게 출발 푸시가 발송됩니다.", Toast.LENGTH_SHORT).show()
             }
             5 -> {
                 val updatedOrder = order.copy(status = stepLabel)
                 updateOrderInList(updatedOrder)
-                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                 Toast.makeText(context, "🏠 귀가 이송 출발 완료 · 보호자에게 귀가 출발 푸시가 발송됩니다.", Toast.LENGTH_SHORT).show()
             }
         }
@@ -1761,7 +1784,7 @@ fun DriverMainDashboardScreen(
                                                                 onClick = {
                                                                     val updated = order.copy(extraWaitingMinutes = order.extraWaitingMinutes + 30)
                                                                     updateOrderInList(updated)
-                                                                    FirebaseSyncManager.syncOrderToCloud(updated)
+                                                                    FirebaseSyncManager.syncOrderToCloud(updated, preserveExistingOwner = true)
                                                                     overtimeWarnedOrderIds.remove(order.id)
                                                                     warnedWaitingOrderIds.remove(order.id)
                                                                     Toast.makeText(context, "⏱️ 병원 대기 +30분 연장이 기록되었습니다. (총 연장 ${updated.extraWaitingMinutes}분)", Toast.LENGTH_SHORT).show()
@@ -2144,7 +2167,7 @@ fun DriverMainDashboardScreen(
                                                                 onClick = {
                                                                     val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
                                                                     updateOrderInList(updatedOrder)
-                                                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                                                                    FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                                                                     unlockedDoorlockId = null
                                                                     Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
                                                                 },
@@ -2936,7 +2959,7 @@ fun DriverMainDashboardScreen(
                     pickupSafetyCheckedAt = System.currentTimeMillis()
                 )
                 updateOrderInList(updatedOrder)
-                FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                 Toast.makeText(context, "🛡️ '${order.petName}' 사전 안전점검 및 인계 완료! 탑승 사진을 남겨주세요.", Toast.LENGTH_SHORT).show()
                 selectedOrderForHandOff = null
                 selectedOrderForPickupPhoto = updatedOrder
@@ -3092,7 +3115,7 @@ fun DriverMainDashboardScreen(
                                 updateOrderInList(synced)
                             }
                         } else {
-                            FirebaseSyncManager.syncOrderToCloud(updatedOrder)
+                            FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
                         }
                         if (hadBodycam) {
                             isBodycamLiveActive = false

@@ -415,6 +415,10 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       if (s.startsWith("3.") || s.includes("병원 도착") || s.includes("진료 동행") || s.includes("진료 중") || s.includes("진료 진행")) {
         return "STAGE_3_HOSPITAL";
       }
+      // ⚠️ '배차 대기 / 접수 대기'(레거시 '1. 배차 대기 중' 포함)는 출동 전이므로 '1.' 출발 판별보다 먼저 제외
+      if (s.includes("배차 대기") || s.includes("접수 대기")) {
+        return "STATUS_UPDATE";
+      }
       // ⚠️ '1. 픽업 출동' / '픽업 장소로 이동 중'은 출발 단계(STAGE_1)이므로 '픽업 완료(STAGE_2)'보다 먼저 판별
       if (
         s.startsWith("1.") ||

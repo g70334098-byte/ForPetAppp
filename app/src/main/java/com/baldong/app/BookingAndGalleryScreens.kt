@@ -107,7 +107,8 @@ fun BookingHistoryScreen(
     onRebookTwoWeeksLater: (BookingItem) -> Unit = {},
     onOneSecondRebook: (BookingItem) -> Unit = {},
     onEditBooking: (BookingItem) -> Unit = {},
-    onDeleteBooking: (BookingItem, String) -> Unit = { _, _ -> }
+    onDeleteBooking: (BookingItem, String) -> Unit = { _, _ -> },
+    onExtraFeePaid: (BookingItem, String, Long) -> Unit = { _, _, _ -> }
 ) {
     val context = LocalContext.current
     var historyTab by remember { mutableIntStateOf(0) } // 0: 진행 중, 1: 이전 예약 내역
@@ -1476,6 +1477,8 @@ fun BookingHistoryScreen(
             customerName = feeBooking.ownerName.ifBlank { "보호자님" },
             selectedMethod = "💙 토스페이",
             onPaymentSuccess = { pgResult ->
+                val paidNow = System.currentTimeMillis()
+                onExtraFeePaid(feeBooking, pgResult.paymentKey, paidNow)
                 com.baldong.app.data.firebase.FirebaseSyncManager.markExtraFeePaidToCloud(
                     orderId = feeBooking.id,
                     paymentKey = pgResult.paymentKey,

@@ -1088,6 +1088,10 @@ struct GuardMyPageTabView: View {
     @State private var isSubmittingSettlement: Bool = false
     @State private var settlementDoneMessage: String? = nil
 
+    private var eligibleCompletedOrders: [BookingItem] {
+        myCompletedOrders.filter { !BookingPricingEngine.isGuardTestOrder($0) }
+    }
+
     private var filteredOrders: [BookingItem] {
         let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
         let sevenDaysMs: Int64 = 7 * 24 * 60 * 60 * 1000
@@ -1096,27 +1100,27 @@ struct GuardMyPageTabView: View {
 
         switch selectedPeriod {
         case .unsettled:
-            return myCompletedOrders.filter { !$0.isSettled }
+            return eligibleCompletedOrders.filter { !$0.isSettled }
         case .last7Days:
-            return myCompletedOrders.filter { nowMs - $0.updatedAt <= sevenDaysMs }
+            return eligibleCompletedOrders.filter { nowMs - $0.updatedAt <= sevenDaysMs }
         case .thisMonth:
-            return myCompletedOrders.filter {
+            return eligibleCompletedOrders.filter {
                 let d = Date(timeIntervalSince1970: Double($0.updatedAt) / 1000.0)
                 let c = cal.dateComponents([.year, .month], from: d)
                 return c.year == nowComps.year && c.month == nowComps.month
             }
         case .all:
-            return myCompletedOrders
+            return eligibleCompletedOrders
         }
     }
 
     private var claimableOrders: [BookingItem] {
-        myCompletedOrders.filter { !$0.isSettled }
+        eligibleCompletedOrders.filter { !$0.isSettled }
     }
 
     private var claimableGrossWon: Int {
         claimableOrders.reduce(0) { acc, item in
-            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
+            acc + BookingPricingEngine.guardOrderGrossWon(item)
         }
     }
 
@@ -1126,16 +1130,12 @@ struct GuardMyPageTabView: View {
 
     private var grossWon: Int {
         filteredOrders.reduce(0) { acc, item in
-            acc + BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
+            acc + BookingPricingEngine.guardOrderGrossWon(item)
         }
     }
 
     private var netWon: Int {
-        if selectedPeriod == .all,
-           let override = store.loggedGuardProfile?.netEarningsOverride, override > 0 {
-            return override
-        }
-        return Int(Double(grossWon) * 0.80)
+        Int(Double(grossWon) * 0.80)
     }
 
     private var feeWon: Int {
@@ -1219,6 +1219,17 @@ struct GuardMyPageTabView: View {
                             .font(.title3.bold())
                             .foregroundColor(BaldongTheme.accentGreen)
                     }
+                    if let manualOverride = store.loggedGuardProfile?.netEarningsOverride, manualOverride > 0 {
+                        HStack {
+                            Text("📌 관리자 수동 조정액 (참고)")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textSecondary)
+                            Spacer()
+                            Text(BaldongTheme.formatWon(manualOverride))
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentSky)
+                        }
+                    }
                 }
                 .baldongCard(borderColor: BaldongTheme.softGreenBorder)
 
@@ -1269,12 +1280,15 @@ struct GuardMyPageTabView: View {
                         Button {
                             let clean = bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines)
                             let targetIds = claimableOrders.map { $0.id }
+                            let targetGross = claimableGrossWon
                             let targetNet = claimableNetWon
                             guard !clean.isEmpty, !targetIds.isEmpty, targetNet > 0 else { return }
                             isSubmittingSettlement = true
                             FirebaseSyncService.shared.submitSettlementRequest(
                                 guardName: guardName,
+                                carPlate: carPlate,
                                 bankAccount: clean,
+                                grossAmount: targetGross,
                                 netAmount: targetNet,
                                 orderIds: targetIds
                             ) { ok in
@@ -1322,7 +1336,8 @@ struct GuardMyPageTabView: View {
                             .padding(.vertical, 12)
                     } else {
                         ForEach(filteredOrders) { item in
-                            let gross = BookingPricingEngine.parseWonAmount(from: item.estimatedPrice, fallback: 35_000)
+                            let gross = BookingPricingEngine.guardOrderGrossWon(item)
+                            let paidExtra = (item.extraFeeAmount > 0 && item.extraFeePaid) ? item.extraFeeAmount : 0
                             let net = Int(Double(gross) * 0.80)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
@@ -1349,7 +1364,7 @@ struct GuardMyPageTabView: View {
                                     Text("+\(BaldongTheme.formatWon(net))")
                                         .font(.caption.bold())
                                         .foregroundColor(BaldongTheme.accentGreen)
-                                    Text("매출 \(BaldongTheme.formatWon(gross))")
+                                    Text(paidExtra > 0 ? "매출 \(BaldongTheme.formatWon(gross)) (추가금 포함)" : "매출 \(BaldongTheme.formatWon(gross))")
                                         .font(.caption2)
                                         .foregroundColor(BaldongTheme.textSecondary)
                                 }

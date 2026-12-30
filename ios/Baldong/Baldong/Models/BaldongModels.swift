@@ -795,6 +795,25 @@ enum BookingPricingEngine {
         }
         return fallback
     }
+
+    /// 0원·미결제 테스트 오더 여부 판별 (가드 정산 대상 제외 — Android isGuardTestOrder 1:1)
+    static func isGuardTestOrder(_ order: BookingItem) -> Bool {
+        let price = order.estimatedPrice
+        let note = order.symptomNote
+        return price.contains("미결제") ||
+            price.contains("테스트") ||
+            note.contains("미결제테스트") ||
+            note.contains("테스트 예약") ||
+            parseWonAmount(from: price, fallback: 0) <= 0
+    }
+
+    /// 가드 정산 기준 총 결제액 (기본 결제액 + 결제 완료된 추가 요금 — Android calculateGuardOrderGrossAmount 1:1)
+    static func guardOrderGrossWon(_ order: BookingItem) -> Int {
+        if isGuardTestOrder(order) { return 0 }
+        let base = parseWonAmount(from: order.estimatedPrice, fallback: 0)
+        let paidExtra = (order.extraFeeAmount > 0 && order.extraFeePaid) ? order.extraFeeAmount : 0
+        return base + paidExtra
+    }
 }
 
 // MARK: - 관리자 / 가드 Salted SHA-256 인증 헬퍼 (Android AuthSecurityHelper.kt 100% 동일)

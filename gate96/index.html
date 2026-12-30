@@ -3642,7 +3642,7 @@
                             const wonMatch = String(priceStr).match(/([\d,]+)\s*원/);
                             const firstNumMatch = wonMatch || String(priceStr).match(/([\d,]+)/);
                             const numericPrice = firstNumMatch ? (parseInt(firstNumMatch[1].replace(/,/g, ''), 10) || 0) : 0;
-                            const rawStatus = d.status || "1. 배차 대기 중";
+                            const rawStatus = d.status || "접수 대기 (배차 대기)";
                             const cancelReason = (d.cancelReason || "").trim();
                             const dispatchUpper = String(d.dispatchStatus || "").toUpperCase();
                             const isCancelled = dispatchUpper === "CANCELLED" ||
@@ -3761,6 +3761,7 @@
                         localStorage.setItem('baljaguk_sales', JSON.stringify(salesData));
                         renderOrdersTable();
                         renderSalesTable();
+                        if (typeof renderGuardsManagementTable === 'function') renderGuardsManagementTable();
                         if (window._activeBodycamModalOrderId) {
                             const modalEl = document.getElementById('bodycam-modal');
                             if (modalEl && modalEl.style.display === 'flex') {
@@ -4033,6 +4034,32 @@
             }
         }
 
+        function computeLiveUnsettledGuardStats(guardObj) {
+            if (!Array.isArray(ordersData) || !guardObj) return { count: 0, gross: 0, fee: 0, net: 0 };
+            const cleanTarget = String(guardObj.name || '').replace(/가드/g, '').trim();
+            const targetId = String(guardObj.id || '').trim();
+            let count = 0;
+            let gross = 0;
+            ordersData.forEach(o => {
+                if (!o || o.isCancelled || o.isTestOrder || !o.isCompleted || o.isSettled) return;
+                const oGuardId = String(o.assignedGuardId || '').trim();
+                const oGuardName = String(o.guard || '').replace(/가드/g, '').trim();
+                const matched = (targetId && oGuardId && oGuardId === targetId) ||
+                    (cleanTarget && oGuardName && (oGuardName.includes(cleanTarget) || cleanTarget.includes(oGuardName)));
+                if (!matched) return;
+                const wonMatch = String(o.price || '').match(/([\d,]+)\s*원/);
+                const baseWon = wonMatch ? (parseInt(wonMatch[1].replace(/,/g, ''), 10) || 0) : 0;
+                const extraWon = (Number(o.extraFeeAmount) > 0 && Boolean(o.extraFeePaid)) ? Number(o.extraFeeAmount) : 0;
+                const totalWon = baseWon + extraWon;
+                if (totalWon <= 0) return;
+                count += 1;
+                gross += totalWon;
+            });
+            const net = Math.floor(gross * 0.80);
+            const fee = Math.max(0, gross - net);
+            return { count, gross, fee, net };
+        }
+
         function renderGuardsManagementTable() {
             const tbody = document.getElementById('guards-management-table-body');
             if (!tbody) return;
@@ -4040,9 +4067,19 @@
 
             guardsData.forEach((g, idx) => {
                 const tr = document.createElement('tr');
-                const formattedGross = Number(g.gross || 0).toLocaleString();
-                const formattedFee = Number(g.fee || 0).toLocaleString();
-                const formattedNet = Number(g.net || 0).toLocaleString();
+                const manualGross = Number(g.gross || 0);
+                const manualFee = Number(g.fee || 0);
+                const manualNet = Number(g.net || 0);
+                const liveStats = computeLiveUnsettledGuardStats(g);
+                const showGross = liveStats.gross > 0 ? liveStats.gross : manualGross;
+                const showFee = liveStats.gross > 0 ? liveStats.fee : manualFee;
+                const showNet = liveStats.net > 0 ? liveStats.net : manualNet;
+                const formattedGross = showGross.toLocaleString();
+                const formattedFee = showFee.toLocaleString();
+                const formattedNet = showNet.toLocaleString();
+                const liveHintHtml = liveStats.count > 0
+                    ? `<br><span style="font-size:10px;color:#0284c7;font-weight:700;">⚡ 실시간 완료·미정산 ${liveStats.count}건 자동집계${manualNet > 0 && manualNet !== liveStats.net ? ` · 수동장부 ${manualNet.toLocaleString()}원` : ''}</span>`
+                    : (manualNet > 0 ? '<br><span style="font-size:10px;color:#64748b;">수동 장부 반영액</span>' : '');
 
                 const districtsArr = Array.isArray(g.serviceDistricts) && g.serviceDistricts.length > 0
                     ? g.serviceDistricts
@@ -4062,7 +4099,7 @@
                     <td><b style="color:#0284c7;">${escapeHtml(g.bankAccount || '계좌 미등록')}</b></td>
                     <td>${formattedGross}원</td>
                     <td style="color:#dc2626;">-${formattedFee}원</td>
-                    <td style="color:#15803d; font-weight:bold; font-size:14px;">${formattedNet}원</td>
+                    <td style="color:#15803d; font-weight:bold; font-size:14px;">${formattedNet}원${liveHintHtml}</td>
                     <td>
                         <div style="display:flex; flex-wrap:wrap; gap:4px;">
                             <button class="btn-action btn-gold" onclick="openEditGuardModal(${idx})">✏️ 수정</button>
@@ -4587,7 +4624,7 @@
 
                 const phoneDisplay = item.phone || "010-3786-5394";
                 const pickupDisplay = item.pickup || (item.address ? item.address : "보호자 자택");
-                const statusStr = item.status || "1. 배차 대기 중";
+                const statusStr = item.status || "접수 대기 (배차 대기)";
                 const bucket = classifyOrderBucket(item);
                 const statusBadgeClass = bucket === 'COMPLETED' ? 'badge-active' : (bucket === 'CANCELLED' ? 'badge-red' : 'badge-pending');
                 const safeId = escapeHtml(item.id || 'ORD');

@@ -951,7 +951,9 @@ final class FirebaseSyncService {
     /// 💰 가드 주간 정산 신청 (settlement_requests 컬렉션 — firestore.rules 100% 준수)
     func submitSettlementRequest(
         guardName: String,
+        carPlate: String = "",
         bankAccount: String,
+        grossAmount: Int = 0,
         netAmount: Int,
         orderIds: [String],
         completion: @escaping (Bool) -> Void
@@ -969,7 +971,9 @@ final class FirebaseSyncService {
             let data: [String: Any] = [
                 "id": reqId,
                 "guardName": String(guardName.prefix(60)),
+                "carPlate": String(carPlate.prefix(40)),
                 "bankAccount": String(bankAccount.prefix(120)),
+                "grossAmount": max(0, grossAmount),
                 "netAmount": max(0, netAmount),
                 "orderCount": validOrderIds.count,
                 "orderIds": validOrderIds,
