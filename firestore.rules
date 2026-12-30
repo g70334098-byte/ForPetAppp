@@ -131,11 +131,13 @@ service cloud.firestore {
       // 완료된 미정산 오더의 일방향 정산 신청 마킹(isSettled: true)은 허용하되, 해제(false)는 관리자 전용
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
-        && request.resource.data.keys().size() <= 95
+        && request.resource.data.keys().size() <= 98
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'ownerAuthUid',
-          'paymentVerifiedByServer', 'paymentKey', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt'
+          'paymentVerifiedByServer', 'paymentKey', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt',
+          'extraFeeVerifiedByServer', 'doorlockPurgedBy', 'doorlockPurgedAt'
         ])
+        && (!('doorlockPurged' in resource.data) || resource.data.doorlockPurged != true || request.resource.data.doorlockPurged == true)
         && (
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSettled', 'settledRequestId'])
           || (
@@ -277,9 +279,12 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.keys().size() <= 15
         && validStr(request.resource.data.guardName, 60)
+        && validOptionalStr(request.resource.data, 'carPlate', 40)
         && validStr(request.resource.data.bankAccount, 120)
+        && (!('grossAmount' in request.resource.data) || (request.resource.data.grossAmount is number && request.resource.data.grossAmount >= 0 && request.resource.data.grossAmount <= 50000000))
         && request.resource.data.netAmount is number
         && request.resource.data.netAmount >= 0
+        && request.resource.data.netAmount <= 50000000
         && request.resource.data.status == '입금 대기'
         && (!('orderIds' in request.resource.data) || (request.resource.data.orderIds is list && request.resource.data.orderIds.size() <= 200));
       allow update, delete: if isAdmin();
@@ -289,7 +294,10 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create: if isSignedIn()
         && request.resource.data.keys().size() <= 15
-        && validStr(request.resource.data.guardName, 60);
+        && validStr(request.resource.data.guardName, 60)
+        && validOptionalStr(request.resource.data, 'carPlate', 40)
+        && validOptionalStr(request.resource.data, 'reason', 300)
+        && validOptionalStr(request.resource.data, 'status', 40);
       allow update, delete: if isAdmin();
     }
 

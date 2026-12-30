@@ -30,6 +30,7 @@ import com.baldong.app.service.GuardGpsForegroundService
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
 import com.kakao.sdk.user.UserApiClient
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
@@ -597,15 +598,38 @@ fun LoginScreen(
                                         if (task.isSuccessful) {
                                             finishGuardSignIn()
                                         } else {
-                                            if (!FirebaseSyncManager.isNetworkConnected(context)) {
-                                                Toast.makeText(
-                                                    context,
-                                                    "⚠️ 오프라인 상태입니다. 네트워크 연결 시 자동으로 클라우드와 동기화됩니다.",
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                            FirebaseSyncManager.ensureFirebaseAuthSession {
-                                                finishGuardSignIn()
+                                            // 🔐 신규 가드·PIN 변경 가드도 서버 Custom Token(guard=true 클레임)으로 정식 인증
+                                            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                                val tokenRes = com.baldong.app.data.firebase.BaldongCloudFunctionsClient
+                                                    .issueGuardCustomToken(trimmedId, trimmedPw)
+                                                val customToken = tokenRes.result?.optString("customToken").orEmpty()
+                                                mainHandler.post {
+                                                    if (tokenRes.ok && customToken.isNotBlank()) {
+                                                        com.google.firebase.auth.FirebaseAuth.getInstance()
+                                                            .signInWithCustomToken(customToken)
+                                                            .addOnCompleteListener { ctTask ->
+                                                                if (ctTask.isSuccessful) {
+                                                                    finishGuardSignIn()
+                                                                } else {
+                                                                    FirebaseSyncManager.ensureFirebaseAuthSession {
+                                                                        finishGuardSignIn()
+                                                                    }
+                                                                }
+                                                            }
+                                                    } else {
+                                                        if (!FirebaseSyncManager.isNetworkConnected(context)) {
+                                                            Toast.makeText(
+                                                                context,
+                                                                "⚠️ 오프라인 상태입니다. 네트워크 연결 시 자동으로 클라우드와 동기화됩니다.",
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                        FirebaseSyncManager.ensureFirebaseAuthSession {
+                                                            finishGuardSignIn()
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }

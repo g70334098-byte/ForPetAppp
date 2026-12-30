@@ -2359,10 +2359,16 @@ object FirebaseSyncManager {
     }
 
     /**
-     * 5. 앱 필수 최소 버전 실시간 감지 (강제 업데이트 체크)
+     * 5. 앱 필수/권장 버전 실시간 감지 (강제·권장 업데이트 + APK/스토어 다운로드 URL 지원)
      */
     fun listenToAppVersionConfig(
-        onUpdateRequired: (minVersionCode: Long, latestVersionName: String, updateMessage: String) -> Unit
+        onUpdateRequired: (
+            minVersionCode: Long,
+            latestVersionCode: Long,
+            latestVersionName: String,
+            updateMessage: String,
+            androidUpdateUrl: String
+        ) -> Unit
     ): ListenerRegistration? {
         return try {
             firestore.collection("app_config")
@@ -2372,11 +2378,19 @@ object FirebaseSyncManager {
                         return@addSnapshotListener
                     }
                     val minVersionCode = snapshot.getLong("minVersionCode") ?: 1L
+                    val latestVersionCode = snapshot.getLong("latestVersionCode") ?: minVersionCode
                     val latestVersionName = snapshot.getString("latestVersionName") ?: "최신버전"
                     val updateMessage = snapshot.getString("updateMessage")
-                        ?: "안정적인 서비스 이용과 보안 강화를 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요."
+                        ?: "안정적인 서비스 이용과 보안 강화를 위해 최신 버전 업데이트가 필요합니다."
+                    val androidUpdateUrl = snapshot.getString("androidUpdateUrl").orEmpty().trim()
 
-                    onUpdateRequired(minVersionCode, latestVersionName, updateMessage)
+                    onUpdateRequired(
+                        minVersionCode,
+                        latestVersionCode,
+                        latestVersionName,
+                        updateMessage,
+                        androidUpdateUrl
+                    )
                 }
         } catch (e: Exception) {
             Log.e(TAG, "listenToAppVersionConfig error: ${e.message}")
@@ -2401,11 +2415,13 @@ object FirebaseSyncManager {
                 if (!doc.exists() || existingCode < currentVersionCode) {
                     val initialConfig = hashMapOf(
                         "minVersionCode" to currentVersionCode,
+                        "latestVersionCode" to currentVersionCode,
                         "latestVersionName" to currentVersionName,
-                        "updateMessage" to "안정적인 서비스 이용과 보안 강화를 위해 최신 버전 업데이트가 필요합니다. 구글 플레이스토어로 이동하여 업데이트해 주세요.",
+                        "androidUpdateUrl" to "https://baldong.com/발자국동행_앱_설치파일.apk?v=$currentVersionCode",
+                        "updateMessage" to "안정적인 서비스 이용과 보안 강화를 위해 최신 버전 업데이트가 필요합니다.",
                         "updatedAt" to System.currentTimeMillis()
                     )
-                    docRef.set(initialConfig)
+                    docRef.set(initialConfig, SetOptions.merge())
                 }
             }
         } catch (_: Exception) {}
@@ -3343,7 +3359,7 @@ object FirebaseSyncManager {
     }
 
     /**
-     * ✅ 보호자 추가금 결제 완료 동기화 + 서버 PG 최종 승인 검증(confirmPgPayment) 백그라운드 호출
+     * ✅ 보호자 추가금 결제 완료 동기화 — 서버 PG 최종 승인 검증(confirmPgPayment) 우선 수행 + 오프라인 폴백
      */
     fun markExtraFeePaidToCloud(
         orderId: String,
@@ -3355,39 +3371,48 @@ object FirebaseSyncManager {
             onComplete?.invoke(false)
             return
         }
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
         ensureFirebaseAuthSession {
-            try {
-                val now = System.currentTimeMillis()
-                val safeKey = paymentKey.trim().take(160)
-                val patch = hashMapOf<String, Any>(
-                    "extraFeePaid" to true,
-                    "extraFeePaymentKey" to safeKey,
-                    "extraFeePaidAt" to now,
-                    "updatedAt" to now
-                )
-                firestore.collection(ORDERS_COLLECTION)
-                    .document(orderId)
-                    .set(patch, SetOptions.merge())
-                    .addOnSuccessListener { onComplete?.invoke(true) }
-                    .addOnFailureListener { e ->
-                        logNonFatal("markExtraFeePaidToCloud", e)
-                        onComplete?.invoke(false)
-                    }
-                // Cloud Functions 배포 시 서버 PG 승인 + payment_audit_logs 기록 자동 수행
-                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-                    try {
-                        BaldongCloudFunctionsClient.confirmPgPayment(
-                            orderId = orderId,
-                            paymentKey = safeKey,
-                            amount = amount,
-                            provider = "TOSS_PAYMENTS",
-                            isExtraFee = true
-                        )
-                    } catch (_: Exception) {}
+            val safeKey = paymentKey.trim().take(160)
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                val fnRes = try {
+                    BaldongCloudFunctionsClient.confirmPgPayment(
+                        orderId = orderId,
+                        paymentKey = safeKey,
+                        amount = amount,
+                        provider = "TOSS_PAYMENTS",
+                        isExtraFee = true
+                    )
+                } catch (_: Exception) {
+                    BaldongCloudFunctionsClient.CallableResponse(ok = false, errorMessage = "exception")
                 }
-            } catch (e: Exception) {
-                logNonFatal("markExtraFeePaidToCloud", e)
-                onComplete?.invoke(false)
+
+                if (fnRes.ok) {
+                    mainHandler.post { onComplete?.invoke(true) }
+                    return@launch
+                }
+
+                // 서버 검증 함수 미도달(오프라인/네트워크 장애) 시 안전 폴백으로 주문 문서 동기화
+                try {
+                    val now = System.currentTimeMillis()
+                    val patch = hashMapOf<String, Any>(
+                        "extraFeePaid" to true,
+                        "extraFeePaymentKey" to safeKey,
+                        "extraFeePaidAt" to now,
+                        "updatedAt" to now
+                    )
+                    firestore.collection(ORDERS_COLLECTION)
+                        .document(orderId)
+                        .set(patch, SetOptions.merge())
+                        .addOnSuccessListener { mainHandler.post { onComplete?.invoke(true) } }
+                        .addOnFailureListener { e ->
+                            logNonFatal("markExtraFeePaidToCloud", e)
+                            mainHandler.post { onComplete?.invoke(false) }
+                        }
+                } catch (e: Exception) {
+                    logNonFatal("markExtraFeePaidToCloud", e)
+                    mainHandler.post { onComplete?.invoke(false) }
+                }
             }
         }
     }

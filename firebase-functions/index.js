@@ -24,7 +24,7 @@
  * firebase functions:secrets:set DOORLOCK_KMS_KEY
  */
 
-const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
+const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
@@ -34,6 +34,19 @@ admin.initializeApp();
 const db = admin.firestore();
 
 const REGION = "asia-northeast3"; // 서울 리전
+const AUTH_SALT = "BaldongAuthSalt#2026!";
+const GUARD_COMMON_HASH = "9c737949e0aaadf077b21f76be89408f24804bbb99893b4dff9533c4614c7642";
+const ADMIN_EMAILS = ["g70334098@gmail.com", "seonha2525@gmail.com"];
+const DEFAULT_GUARD_IDS = new Set(["guard1", "guard2", "guard3", "driver"]);
+
+function sha256SaltedGuardPin(pin) {
+  const cleanPin = String(pin || "").trim();
+  if (!cleanPin) return "";
+  return crypto
+    .createHash("sha256")
+    .update(`${AUTH_SALT}|guard_common|${cleanPin}`, "utf8")
+    .digest("hex");
+}
 
 // 부산 16개 구·군 + 양산시 권역 키워드 매핑 (스마트 배차 타겟팅용)
 const DISTRICT_KEYWORDS = [
@@ -220,6 +233,62 @@ async function sendPushToCustomer({ userId, userEmail, title, body, data = {} })
 }
 
 /**
+ * 👑 관리자 단말(Android/iOS) 긴급 알림 푸시 발송 헬퍼 (SOS · 정산 신청 등)
+ */
+async function sendPushToAdmins({ title, body, data = {}, eventType = "ADMIN_ALERT" }) {
+  const tokens = new Set();
+  const candidateIds = ["k7turbo", "seonha2525", ...ADMIN_EMAILS];
+  for (const id of candidateIds) {
+    try {
+      const snap = await db.collection("users").doc(id).get();
+      if (snap.exists) {
+        const d = snap.data() || {};
+        if (typeof d.fcmToken === "string" && d.fcmToken.length > 10) tokens.add(d.fcmToken);
+        if (typeof d.iosFcmToken === "string" && d.iosFcmToken.length > 10) tokens.add(d.iosFcmToken);
+      }
+    } catch (_) {}
+  }
+  try {
+    const adminQuery = await db.collection("users").where("role", "==", "ADMIN").limit(20).get();
+    adminQuery.forEach((doc) => {
+      const d = doc.data() || {};
+      if (typeof d.fcmToken === "string" && d.fcmToken.length > 10) tokens.add(d.fcmToken);
+      if (typeof d.iosFcmToken === "string" && d.iosFcmToken.length > 10) tokens.add(d.iosFcmToken);
+    });
+  } catch (_) {}
+
+  const stringData = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, String(v ?? "")]));
+  let sentCount = 0;
+  if (tokens.size > 0) {
+    try {
+      const res = await admin.messaging().sendEachForMulticast({
+        tokens: [...tokens],
+        notification: { title, body },
+        data: stringData,
+        ...buildPlatformPushConfig("baldong_urgent_channel"),
+      });
+      sentCount = res.successCount || 0;
+    } catch (err) {
+      logger.warn("Admin FCM multicast failed", { eventType, error: String(err) });
+    }
+  }
+
+  try {
+    await db.collection("notification_logs").add({
+      channel: "ADMIN_FCM",
+      eventType,
+      title,
+      body,
+      tokenCount: tokens.size,
+      sentCount,
+      createdAt: Date.now(),
+    });
+  } catch (_) {}
+
+  return sentCount > 0;
+}
+
+/**
  * 🎯 출근 ON + 담당 권역 기반 스마트 배차 대상 가드 토큰 선별
  * - Tier 1: 출근 ON + 해당 권역(또는 '부산 전체') 일치 가드
  * - Tier 2: 출근 ON 전체 가드
@@ -375,6 +444,37 @@ exports.onOrderStatusChanged = onDocumentUpdated(
         message: extraBody,
         trackingUrl,
       });
+    }
+
+    // 2-B) 🔒 6단계 안전 귀가 완료 시 서버 측 도어락 비밀번호/사진 강제 자동 파기 안전장치
+    const isNowCompleted = after.isCompleted === true ||
+      String(after.status || "").includes("안전 귀가 완료") ||
+      String(after.status || "").includes("귀가 완료");
+    const hasResidualDoorlock = Boolean(
+      (typeof after.encryptedDoorlock === "string" && after.encryptedDoorlock.trim().length > 0) ||
+      (typeof after.doorlockPhotoUri === "string" && after.doorlockPhotoUri.trim().length > 0) ||
+      after.doorlockPurged !== true
+    );
+    if (isNowCompleted && hasResidualDoorlock) {
+      try {
+        const purgedAt = Date.now();
+        await event.data.after.ref.set({
+          encryptedDoorlock: "",
+          doorlockPhotoUri: "",
+          doorlockPurged: true,
+          doorlockPurgedAt: purgedAt,
+          doorlockPurgedBy: "SERVER_AUTO",
+        }, { merge: true });
+        await db.collection("doorlock_access_logs").add({
+          orderId,
+          action: "SERVER_AUTO_PURGE",
+          assignedGuardName: guardName,
+          accessedAt: purgedAt,
+        });
+        logger.info("Server auto-purged doorlock credentials on order completion", { orderId });
+      } catch (purgeErr) {
+        logger.error("Server doorlock auto-purge failed", { orderId, error: String(purgeErr) });
+      }
     }
 
     const statusChanged = before.status !== after.status;
@@ -700,6 +800,7 @@ exports.confirmPgPayment = onCall({ region: REGION }, async (request) => {
       extraFeePaid: true,
       extraFeePaymentKey: String(paymentKey),
       extraFeePaidAt: now,
+      extraFeeVerifiedByServer: pgVerified,
       updatedAt: now,
     }, { merge: true });
   } else {
@@ -935,7 +1036,14 @@ exports.decryptOrderDoorlock = onCall({ region: REGION }, async (request) => {
     const rawAccountId = callerEmail.endsWith("@baldong.com") ? callerEmail.split("@")[0] : "";
     const guardAccountId = rawAccountId === "driver" ? "guard1" : rawAccountId;
     if (request.auth.token.guard === true) {
-      isRegisteredGuard = true;
+      const claimGuardDocId = String(request.auth.token.guardDocId || "").trim();
+      if (claimGuardDocId) {
+        const gSnap = await db.collection("guard_accounts").doc(claimGuardDocId).get();
+        const gData = gSnap.exists ? (gSnap.data() || {}) : null;
+        isRegisteredGuard = !(gData && (gData.deleted === true || gData.isDeleted === true));
+      } else {
+        isRegisteredGuard = true;
+      }
     } else if (guardAccountId) {
       const gSnap = await db.collection("guard_accounts").doc(guardAccountId).get();
       let gData = gSnap.exists ? (gSnap.data() || {}) : null;
@@ -1004,3 +1112,193 @@ exports.decryptOrderDoorlock = onCall({ region: REGION }, async (request) => {
 
   return { plaintext };
 });
+
+/**
+ * 9. 🚨 가드 현장 응급 SOS 발생 시 관리자 즉시 긴급 알림 (guard_sos_alerts onCreate)
+ */
+exports.onGuardSosCreated = onDocumentCreated(
+  { document: "guard_sos_alerts/{alertId}", region: REGION },
+  async (event) => {
+    const alert = event.data?.data();
+    if (!alert) return;
+    const alertId = event.params.alertId;
+    const guardName = String(alert.guardName || "현장 가드");
+    const carPlate = String(alert.carPlate || "");
+    const reason = String(alert.reason || "현장 긴급 호출");
+    const lat = Number(alert.lat || 0);
+    const lng = Number(alert.lng || 0);
+    const mapUrl = (lat > 1 && lng > 1)
+      ? `https://map.naver.com/v5/search/${lat.toFixed(6)},${lng.toFixed(6)}`
+      : "https://baldong.com/gate96/";
+
+    const title = `🚨 [긴급 SOS] ${guardName} 현장 호출`;
+    const body = `${reason}${carPlate ? ` (${carPlate})` : ""} · 관리자 관제실에서 즉시 확인하세요.`;
+
+    await sendPushToAdmins({
+      title,
+      body,
+      eventType: "GUARD_SOS",
+      data: { type: "GUARD_SOS", alertId, guardName, carPlate, reason, mapUrl },
+    });
+
+    const adminAlertPhone = String(process.env.ADMIN_ALERT_PHONE || "").trim();
+    if (adminAlertPhone) {
+      await sendKakaoAlimtalk({
+        orderId: alertId,
+        toPhone: adminAlertPhone,
+        templateCode: "BALDONG_GUARD_SOS",
+        title,
+        message: body,
+        trackingUrl: mapUrl,
+      });
+    }
+  }
+);
+
+/**
+ * 10. 💸 가드 주간 정산 신청 접수 시 관리자 실시간 알림 (settlement_requests onCreate)
+ */
+exports.onSettlementRequestCreated = onDocumentCreated(
+  { document: "settlement_requests/{reqId}", region: REGION },
+  async (event) => {
+    const req = event.data?.data();
+    if (!req) return;
+    const reqId = event.params.reqId;
+    const guardName = String(req.guardName || "가드");
+    const orderCount = Number(req.orderCount || 0);
+    const netAmount = Number(req.netAmount || 0);
+    const formattedNet = netAmount.toLocaleString("ko-KR");
+
+    await sendPushToAdmins({
+      title: `💸 주간 정산 신청 접수 (${guardName})`,
+      body: `완료 ${orderCount}건 · 실지급 예상 ${formattedNet}원 | gate96 정산 승인 센터에서 확인해 주세요.`,
+      eventType: "SETTLEMENT_REQUEST",
+      data: { type: "SETTLEMENT_REQUEST", reqId, guardName, netAmount: String(netAmount), orderCount: String(orderCount) },
+    });
+  }
+);
+
+/**
+ * 11. 🔐 가드 전용 Firebase Custom Token 발급 (신규 가드 · PIN 변경 · 짧은 PIN 포함 100% guard=true 클레임 보장)
+ */
+exports.issueGuardCustomToken = onCall({ region: REGION }, async (request) => {
+  const rawLoginId = String(request.data?.loginId || "").trim();
+  const rawPin = String(request.data?.pin || "").trim();
+  if (!rawLoginId || !rawPin) {
+    throw new HttpsError("invalid-argument", "가드 아이디와 비밀번호를 입력해 주세요.");
+  }
+
+  const normalizedId = rawLoginId.toLowerCase();
+  const targetDocId = normalizedId === "driver" ? "guard1" : normalizedId;
+  const inputHash = sha256SaltedGuardPin(rawPin);
+
+  let matchedDocId = "";
+  let matchedData = null;
+
+  // 1) 문서 ID 직접 조회
+  const directSnap = await db.collection("guard_accounts").doc(targetDocId).get();
+  if (directSnap.exists) {
+    matchedDocId = directSnap.id;
+    matchedData = directSnap.data() || {};
+  }
+
+  // 2) accountId / loginId 필드 검색 (웹 관리자 신규 생성 가드 대응)
+  if (!matchedData) {
+    const allSnaps = await db.collection("guard_accounts").limit(100).get();
+    for (const doc of allSnaps.docs) {
+      const d = doc.data() || {};
+      const candidates = [
+        doc.id,
+        d.accountId,
+        d.loginId,
+        ...(Array.isArray(d.loginIds) ? d.loginIds : []),
+      ]
+        .map((v) => String(v || "").trim().toLowerCase())
+        .filter(Boolean);
+      if (candidates.includes(normalizedId)) {
+        matchedDocId = doc.id;
+        matchedData = d;
+        break;
+      }
+    }
+  }
+
+  // 3) Firestore에 아직 문서가 없는 기본 가드(guard1/guard2/guard3/driver) 폴백 허용
+  if (!matchedData && DEFAULT_GUARD_IDS.has(normalizedId)) {
+    matchedDocId = targetDocId;
+    matchedData = { guardName: targetDocId, deleted: false };
+  }
+
+  if (!matchedData || matchedData.deleted === true || matchedData.isDeleted === true) {
+    throw new HttpsError("permission-denied", "등록되지 않았거나 비활성화된 가드 계정입니다.");
+  }
+
+  const storedHash = String(matchedData.passwordHash || "").trim().toLowerCase();
+  const storedPlain = String(matchedData.customPinPlain || matchedData.guardPin || matchedData.pin || "").trim();
+
+  let verified = false;
+  if (storedHash) {
+    verified = inputHash === storedHash;
+  } else if (storedPlain) {
+    verified = rawPin === storedPlain || inputHash === sha256SaltedGuardPin(storedPlain);
+  } else {
+    verified = inputHash === GUARD_COMMON_HASH;
+  }
+
+  if (!verified) {
+    throw new HttpsError("permission-denied", "가드 아이디 또는 비밀번호가 일치하지 않습니다.");
+  }
+
+  const uid = `guard_${matchedDocId}`;
+  const guardName = String(matchedData.guardName || matchedData.name || matchedDocId);
+  const customToken = await admin.auth().createCustomToken(uid, {
+    guard: true,
+    guardDocId: matchedDocId,
+    guardName,
+  });
+
+  return {
+    ok: true,
+    customToken,
+    guardDocId: matchedDocId,
+    guardName,
+  };
+});
+
+/**
+ * 12. 🛡️ 가드 계정 삭제/비밀번호 변경 시 기존 인증 토큰 자동 회수 (guard_accounts onWrite)
+ */
+exports.onGuardAccountWritten = onDocumentWritten(
+  { document: "guard_accounts/{guardId}", region: REGION },
+  async (event) => {
+    const guardId = event.params.guardId;
+    const before = event.data?.before?.data() || null;
+    const after = event.data?.after?.data() || null;
+
+    const wasDeleted = !after || after.deleted === true || after.isDeleted === true;
+    const pinChanged = Boolean(
+      before && after &&
+      (String(before.passwordHash || "") !== String(after.passwordHash || "") ||
+       String(before.customPinPlain || "") !== String(after.customPinPlain || ""))
+    );
+
+    if (!wasDeleted && !pinChanged) return;
+
+    const customUid = `guard_${guardId}`;
+    try {
+      await admin.auth().revokeRefreshTokens(customUid);
+      logger.info("Revoked guard custom token refresh tokens", { guardId, wasDeleted, pinChanged });
+    } catch (_) {}
+
+    const rawAccountId = String(after?.accountId || before?.accountId || guardId).trim().toLowerCase();
+    if (rawAccountId) {
+      try {
+        const userRecord = await admin.auth().getUserByEmail(`${rawAccountId}@baldong.com`);
+        if (wasDeleted) {
+          await admin.auth().updateUser(userRecord.uid, { disabled: true });
+        }
+        await admin.auth().revokeRefreshTokens(userRecord.uid);
+      } catch (_) {}
+    }
+  }
+);

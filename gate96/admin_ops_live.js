@@ -1910,20 +1910,173 @@
 
     window.refreshGuardDutyBar = renderGuardDutyBar;
 
+    function isSettlementTax33Enabled() {
+        try {
+            return localStorage.getItem('baldong_settlement_apply_tax33') === 'true';
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function calcSettlementTaxBreakdown(netAmount) {
+        var net = Math.max(0, Math.round(Number(netAmount) || 0));
+        var incomeTax = Math.floor(net * 0.03);
+        var localTax = Math.floor(net * 0.003);
+        var totalTax = incomeTax + localTax;
+        var finalPayout = Math.max(0, net - totalTax);
+        return {
+            net: net,
+            incomeTax: incomeTax,
+            localTax: localTax,
+            totalTax: totalTax,
+            finalPayout: finalPayout
+        };
+    }
+
+    function parseBankAccountParts(rawAccount) {
+        var text = String(rawAccount || '').trim();
+        if (!text) return { bank: '', accountNo: '', holder: '' };
+        var tokens = text.split(/\s+/);
+        var bank = tokens[0] || '';
+        var accountNo = '';
+        var holderParts = [];
+        for (var i = 1; i < tokens.length; i++) {
+            if (!accountNo && /[0-9]{2,}[-0-9]{4,}/.test(tokens[i])) {
+                accountNo = tokens[i];
+            } else {
+                holderParts.push(tokens[i]);
+            }
+        }
+        return { bank: bank, accountNo: accountNo, holder: holderParts.join(' ') };
+    }
+
+    function escapeCsvCell(val) {
+        var s = String(val === null || val === undefined ? '' : val);
+        if (/[",\r\n]/.test(s)) {
+            return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+    }
+
+    window.toggleSettlementTax33 = function (checked) {
+        try {
+            localStorage.setItem('baldong_settlement_apply_tax33', checked ? 'true' : 'false');
+        } catch (e) {}
+        renderSettlementAndSosPanel();
+    };
+
+    window.exportSettlementCsv = function (scope) {
+        var list = settlementReqsCache || [];
+        var filtered = scope === 'PENDING'
+            ? list.filter(function (r) { return r.status === '입금 대기'; })
+            : list.slice();
+
+        if (filtered.length === 0) {
+            alert(scope === 'PENDING'
+                ? '입금 대기 중인 정산 신청 건이 없습니다.'
+                : '다운로드할 정산 신청 내역이 없습니다.');
+            return;
+        }
+
+        var applyTax33 = isSettlementTax33Enabled();
+        var header = [
+            '신청ID',
+            '가드명',
+            '차량번호',
+            '입금은행',
+            '계좌번호',
+            '예금주',
+            '입금계좌(원본)',
+            '완료건수',
+            '총매출(원)',
+            '가드정산액_80%(원)',
+            '원천징수적용',
+            '소득세_3%(원)',
+            '지방소득세_0.3%(원)',
+            '원천징수합계_3.3%(원)',
+            '최종실입금액(원)',
+            '상태',
+            '신청일시'
+        ];
+
+        var lines = [header.map(escapeCsvCell).join(',')];
+        filtered.forEach(function (req) {
+            var tax = calcSettlementTaxBreakdown(req.netAmount);
+            var bankParts = parseBankAccountParts(req.bankAccount);
+            var row = [
+                req.id || '',
+                req.guardName || '',
+                req.carPlate || '',
+                bankParts.bank,
+                bankParts.accountNo,
+                bankParts.holder || req.guardName || '',
+                req.bankAccount || '',
+                Number(req.orderCount) || 0,
+                Math.round(Number(req.grossAmount) || 0),
+                tax.net,
+                applyTax33 ? 'Y(3.3%)' : 'N',
+                applyTax33 ? tax.incomeTax : 0,
+                applyTax33 ? tax.localTax : 0,
+                applyTax33 ? tax.totalTax : 0,
+                applyTax33 ? tax.finalPayout : tax.net,
+                req.status || '입금 대기',
+                fmtTime(req.requestedAt)
+            ];
+            lines.push(row.map(escapeCsvCell).join(','));
+        });
+
+        var now = new Date();
+        var stamp = now.getFullYear() +
+            String(now.getMonth() + 1).padStart(2, '0') +
+            String(now.getDate()).padStart(2, '0') + '_' +
+            String(now.getHours()).padStart(2, '0') +
+            String(now.getMinutes()).padStart(2, '0');
+        var suffix = scope === 'PENDING' ? '입금대기' : '전체';
+        var fileName = '발자국동행_가드정산_' + suffix + '_' + (applyTax33 ? '3.3공제_' : '') + stamp + '.csv';
+
+        var csvBlob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(csvBlob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    };
+
     function renderSettlementAndSosPanel() {
         var container = ensureSettlementAndSosPanel();
         if (!container) return;
 
-        var pendingCount = settlementReqsCache.filter(function (r) { return r.status === '입금 대기'; }).length;
+        var applyTax33 = isSettlementTax33Enabled();
+        var pendingReqs = settlementReqsCache.filter(function (r) { return r.status === '입금 대기'; });
+        var pendingCount = pendingReqs.length;
+        var pendingNetSum = 0;
+        var pendingTaxSum = 0;
+        var pendingFinalSum = 0;
+        pendingReqs.forEach(function (r) {
+            var t = calcSettlementTaxBreakdown(r.netAmount);
+            pendingNetSum += t.net;
+            pendingTaxSum += t.totalTax;
+            pendingFinalSum += applyTax33 ? t.finalPayout : t.net;
+        });
 
         var rowsHtml = '';
         if (settlementReqsCache.length === 0) {
-            rowsHtml = '<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">접수된 가드 주간 정산 입금 신청이 없습니다.</td></tr>';
+            rowsHtml = '<tr><td colspan="8" style="text-align:center;color:#64748b;padding:18px;">접수된 가드 주간 정산 입금 신청이 없습니다.</td></tr>';
         } else {
             rowsHtml = settlementReqsCache.map(function (req) {
                 var isPending = req.status === '입금 대기';
                 var isDone = String(req.status || '').indexOf('완료') !== -1 || String(req.status || '').indexOf('승인') !== -1;
                 var badgeClass = isDone ? 'badge-active' : (isPending ? 'badge-pending' : 'badge-red');
+                var tax = calcSettlementTaxBreakdown(req.netAmount);
+                var payoutCellHtml = applyTax33
+                    ? '<div style="color:#059669;font-weight:800;">' + fmtMoney(tax.finalPayout) + '</div>' +
+                      '<div style="font-size:10px;color:#dc2626;">3.3% 세액 -' + fmtMoney(tax.totalTax) + '</div>'
+                    : '<div style="color:#0284c7;font-weight:800;">' + fmtMoney(tax.net) + '</div>' +
+                      '<div style="font-size:10px;color:#94a3b8;">공제 미적용</div>';
+
                 var actionBtns = isPending
                     ? '<button type="button" class="btn-action btn-green" style="padding:5px 10px;font-size:11px;" onclick="window.processWebSettlement(\'' + escHtml(req.id) + '\', \'입금 완료\')">✅ 입금 완료</button> ' +
                       '<button type="button" class="btn-action btn-danger" style="padding:5px 10px;font-size:11px;" onclick="window.processWebSettlement(\'' + escHtml(req.id) + '\', \'반려\')">❌ 반려</button>'
@@ -1935,7 +2088,8 @@
                     '<td>' + escHtml(req.bankAccount || '미입력') + '</td>' +
                     '<td>' + (Number(req.orderCount) || 0) + '건</td>' +
                     '<td>' + fmtMoney(req.grossAmount) + '</td>' +
-                    '<td style="color:#0284c7;font-weight:800;">' + fmtMoney(req.netAmount) + '</td>' +
+                    '<td style="color:#334155;font-weight:700;">' + fmtMoney(tax.net) + '</td>' +
+                    '<td>' + payoutCellHtml + '</td>' +
                     '<td><span class="badge ' + badgeClass + '">' + escHtml(req.status || '입금 대기') + '</span><br><span style="font-size:10px;color:#94a3b8;">' + fmtTime(req.requestedAt) + '</span></td>' +
                     '<td>' + actionBtns + '</td>' +
                     '</tr>';
@@ -1967,16 +2121,33 @@
             }).join('');
         }
 
+        var pendingSummaryBanner = pendingCount > 0
+            ? '<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:12px;color:#166534;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+              '  <span>💡 <b>입금 대기 합계 (' + pendingCount + '건)</b>: 80% 정산액 ' + fmtMoney(pendingNetSum) +
+              (applyTax33 ? (' · 원천징수 3.3% (-' + fmtMoney(pendingTaxSum) + ') → <b style="color:#047857;">최종 실입금 합계 ' + fmtMoney(pendingFinalSum) + '</b>') : (' → <b style="color:#047857;">실입금 합계 ' + fmtMoney(pendingFinalSum) + '</b>')) +
+              '</span>' +
+              '</div>'
+            : '';
+
         container.innerHTML =
             '<div style="background:#ffffff;border-radius:14px;padding:20px;border:1px solid #e2e8f0;box-shadow:0 4px 12px rgba(0,0,0,0.03);">' +
-            '  <div style="font-weight:800;font-size:15px;color:#0f172a;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+            '  <div style="font-weight:800;font-size:15px;color:#0f172a;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">' +
             '    <span>💸 가드 주간 정산 입금 신청 승인 센터 (Firestore 실시간 연동)</span>' +
-            '    <span class="badge ' + (pendingCount > 0 ? 'badge-pending' : 'badge-active') + '">대기 ' + pendingCount + '건 / 전체 ' + settlementReqsCache.length + '건</span>' +
+            '    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+            '      <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;color:#334155;background:#f8fafc;border:1px solid #cbd5e1;padding:5px 10px;border-radius:8px;cursor:pointer;">' +
+            '        <input type="checkbox" ' + (applyTax33 ? 'checked' : '') + ' onchange="window.toggleSettlementTax33(this.checked)">' +
+            '        <span>🧾 프리랜서 원천징수 3.3% 공제</span>' +
+            '      </label>' +
+            '      <button type="button" class="btn-action" style="background:#059669;color:#fff;padding:6px 10px;font-size:11px;" onclick="window.exportSettlementCsv(\'PENDING\')">📥 입금대기 CSV(엑셀)</button>' +
+            '      <button type="button" class="btn-action" style="background:#334155;color:#fff;padding:6px 10px;font-size:11px;" onclick="window.exportSettlementCsv(\'ALL\')">📊 전체 CSV</button>' +
+            '      <span class="badge ' + (pendingCount > 0 ? 'badge-pending' : 'badge-active') + '">대기 ' + pendingCount + '건 / 전체 ' + settlementReqsCache.length + '건</span>' +
+            '    </div>' +
             '  </div>' +
-            '  <table><thead><tr><th>가드 / 차량</th><th>입금 계좌</th><th>완료 건수</th><th>총 매출</th><th>실지급액 (80%)</th><th>신청 상태</th><th>승인 / 반려</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
+            pendingSummaryBanner +
+            '  <table><thead><tr><th>가드 / 차량</th><th>입금 계좌</th><th>완료 건수</th><th>총 매출</th><th>정산액 (80%)</th><th>최종 실입금액</th><th>신청 상태</th><th>승인 / 반려</th></tr></thead><tbody>' + rowsHtml + '</tbody></table>' +
             '</div>' +
             '<div style="background:#ffffff;border-radius:14px;padding:20px;border:1px solid #fecaca;box-shadow:0 4px 12px rgba(0,0,0,0.03);">' +
-            '  <div style="font-weight:800;font-size:15px;color:#991b1b;margin-bottom:12px;">🚨 가드 현장 응급 SOS 수신 이력</div>' +
+            '  <div style="font-weight:800;font-size:15px;color:#991b1b;margin-bottom:12px;">🚨 가드 현장 응급 SOS 수신 이력 (발생 시 관리자 앱 실시간 푸시 연동)</div>' +
             '  <table><thead><tr><th>호출 가드</th><th>긴급 사유</th><th>현장 GPS 위치</th><th>상태 / 시각</th><th>관제 조치</th></tr></thead><tbody>' + sosRowsHtml + '</tbody></table>' +
             '</div>';
     }

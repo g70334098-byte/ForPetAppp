@@ -156,7 +156,28 @@ final class FirebaseSyncService {
             if result != nil {
                 completion(true)
             } else {
-                self.ensureAnonymousSession { _ in completion(true) }
+                let lowerEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if lowerEmail.hasSuffix("@baldong.com") {
+                    let loginId = String(lowerEmail.dropLast("@baldong.com".count))
+                    self.callCloudFunction(
+                        name: "issueGuardCustomToken",
+                        data: ["loginId": loginId, "pin": password]
+                    ) { ok, payload in
+                        if ok, let token = payload?["customToken"] as? String, !token.isEmpty {
+                            Auth.auth().signIn(withCustomToken: token) { ctResult, _ in
+                                if ctResult != nil {
+                                    completion(true)
+                                } else {
+                                    self.ensureAnonymousSession { _ in completion(true) }
+                                }
+                            }
+                        } else {
+                            self.ensureAnonymousSession { _ in completion(true) }
+                        }
+                    }
+                } else {
+                    self.ensureAnonymousSession { _ in completion(true) }
+                }
             }
         }
         #else
@@ -2649,7 +2670,7 @@ final class FirebaseSyncService {
         #endif
     }
 
-    /// ✅ 보호자 추가 요금 결제 완료 기록 + 서버 PG 승인 검증 호출
+    /// ✅ 보호자 추가 요금 결제 완료 기록 — 서버 PG 승인 검증(confirmPgPayment) 우선 수행 + 오프라인 폴백
     func markExtraFeePaid(
         orderId: String,
         paymentKey: String,
@@ -2662,27 +2683,32 @@ final class FirebaseSyncService {
             return
         }
         ensureAnonymousSession { _ in
-            let now = Int64(Date().timeIntervalSince1970 * 1000)
             let safeKey = String(paymentKey.prefix(160))
-            let patch: [String: Any] = [
-                "extraFeePaid": true,
-                "extraFeePaymentKey": safeKey,
-                "extraFeePaidAt": now,
-                "updatedAt": now
-            ]
-            Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
-                completion(err == nil)
-            }
-            // 백그라운드 서버 PG 최종 승인/감사 로그 기록 (Cloud Functions 배포 시 자동 동작)
             self.callCloudFunction(
                 name: "confirmPgPayment",
                 data: [
                     "paymentKey": safeKey,
                     "orderId": orderId,
                     "amount": amount,
+                    "provider": "TOSS_PAYMENTS",
                     "isExtraFee": true
                 ]
-            ) { _, _ in }
+            ) { fnOk, _ in
+                if fnOk {
+                    completion(true)
+                    return
+                }
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                let patch: [String: Any] = [
+                    "extraFeePaid": true,
+                    "extraFeePaymentKey": safeKey,
+                    "extraFeePaidAt": now,
+                    "updatedAt": now
+                ]
+                Firestore.firestore().collection("orders").document(orderId).setData(patch, merge: true) { err in
+                    completion(err == nil)
+                }
+            }
         }
         #else
         completion(false)

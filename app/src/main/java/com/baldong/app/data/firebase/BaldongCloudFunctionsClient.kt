@@ -145,4 +145,12 @@ object BaldongCloudFunctionsClient {
         val payload = JSONObject().put("orderId", orderId)
         return invokeCallable("decryptOrderDoorlock", payload)
     }
+
+    /** 🛡️ 가드 전용 Firebase Custom Token 발급 (신규 가드·PIN 변경 포함 guard=true 클레임 보장) */
+    suspend fun issueGuardCustomToken(loginId: String, pin: String): CallableResponse {
+        val payload = JSONObject()
+            .put("loginId", loginId.trim())
+            .put("pin", pin.trim())
+        return invokeCallable("issueGuardCustomToken", payload)
+    }
 }

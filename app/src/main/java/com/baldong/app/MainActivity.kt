@@ -268,10 +268,13 @@ fun BaldongApp(
     var securityWarningMessage by remember { mutableStateOf<String?>(null) }
     var isLargeFontMode by remember { mutableStateOf(PersistentStorageManager.loadLargeFontMode(context)) }
 
-    // 🚀 필수 최신 버전 체크 및 구글 플레이 강제 업데이트 상태
+    // 🚀 필수/권장 최신 버전 체크 및 APK/플레이스토어 업데이트 상태
     var isUpdateRequired by remember { mutableStateOf(false) }
+    var isRecommendedUpdateAvailable by remember { mutableStateOf(false) }
+    var isRecommendedUpdateDismissed by remember { mutableStateOf(false) }
     var requiredLatestVersionName by remember { mutableStateOf("") }
     var updateNoticeMessage by remember { mutableStateOf("") }
+    var androidUpdateUrl by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         // 지하/엘리베이터 음영지역 오프라인 대기 큐 자동 동기화 시도
@@ -335,13 +338,19 @@ fun BaldongApp(
         } else {
             BuildConfig.VERSION_CODE.toLong()
         }
-        val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionName, updateMessage ->
+        val versionListener = FirebaseSyncManager.listenToAppVersionConfig { minVersionCode, latestVersionCode, latestVersionName, updateMessage, updateUrl ->
+            requiredLatestVersionName = latestVersionName
+            updateNoticeMessage = updateMessage
+            androidUpdateUrl = updateUrl
             if (appVerCode < minVersionCode) {
                 isUpdateRequired = true
-                requiredLatestVersionName = latestVersionName
-                updateNoticeMessage = updateMessage
+                isRecommendedUpdateAvailable = false
+            } else if (appVerCode < latestVersionCode) {
+                isUpdateRequired = false
+                isRecommendedUpdateAvailable = true
             } else {
                 isUpdateRequired = false
+                isRecommendedUpdateAvailable = false
             }
         }
         onDispose {
@@ -349,45 +358,85 @@ fun BaldongApp(
         }
     }
 
-    // 🔴 최신 버전이 아닐 경우 어플 이용을 전면 차단하고 구글 플레이스토어로 직행 유도하는 강제 모달
-    if (isUpdateRequired) {
+    fun openAppUpdateDestination() {
+        val customUrl = androidUpdateUrl.trim()
+        if (customUrl.startsWith("https://")) {
+            try {
+                val urlIntent = Intent(Intent.ACTION_VIEW, customUrl.toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                context.startActivity(urlIntent)
+                return
+            } catch (_: Exception) {}
+        }
+        val packageName = context.packageName
+        try {
+            val marketIntent = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri()).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            context.startActivity(marketIntent)
+        } catch (_: Exception) {
+            try {
+                val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri()).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+                context.startActivity(webIntent)
+            } catch (_: Exception) {
+                Toast.makeText(context, "브라우저나 스토어를 열 수 없습니다. baldong.com에서 최신 앱을 설치해 주세요.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    // 🔴 강제 업데이트 또는 🔵 권장 업데이트 모달
+    val showUpdateDialog = isUpdateRequired || (isRecommendedUpdateAvailable && !isRecommendedUpdateDismissed)
+    if (showUpdateDialog) {
+        val isApkDirect = androidUpdateUrl.lowercase().contains(".apk")
         AlertDialog(
-            onDismissRequest = { /* 닫기 불가 - 최신 버전 업데이트 필수 */ },
+            onDismissRequest = {
+                if (!isUpdateRequired) isRecommendedUpdateDismissed = true
+            },
             title = {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text("🚀", fontSize = 22.sp)
-                    Text("최신 버전 업데이트 안내", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFF0F172A))
+                    Text(
+                        if (isUpdateRequired) "필수 최신 버전 업데이트" else "새 버전 업데이트 안내",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = Color(0xFF0F172A)
+                    )
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Surface(
                         shape = RoundedCornerShape(10.dp),
-                        color = Color(0xFFFEF2F2),
-                        border = BorderStroke(1.dp, Color(0xFFFECACA)),
+                        color = if (isUpdateRequired) Color(0xFFFEF2F2) else Color(0xFFF0F9FF),
+                        border = BorderStroke(1.dp, if (isUpdateRequired) Color(0xFFFECACA) else Color(0xFFBAE6FD)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "⚠️ 발자국동행 최신 버전 필수 안내",
+                                if (isUpdateRequired) "⚠️ 발자국동행 최신 버전 필수 안내 (v$requiredLatestVersionName)"
+                                else "✨ 발자국동행 최신 버전 출시 (v$requiredLatestVersionName)",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 12.sp,
-                                color = Color(0xFFB91C1C)
+                                color = if (isUpdateRequired) Color(0xFFB91C1C) else Color(0xFF0369A1)
                             )
                             Text(
-                                "원활한 실시간 예약 및 안심 케어 서비스 이용을 위해 무조건 최신 버전으로 업데이트해야 합니다.",
+                                if (isUpdateRequired) "보안 강화 및 실시간 예약·가드 관제 연동을 위해 최신 버전 설치가 필요합니다."
+                                else "안정화 패치와 새로운 기능이 반영되었습니다. 지금 업데이트를 권장합니다.",
                                 fontSize = 11.sp,
-                                color = Color(0xFF7F1D1D)
+                                color = if (isUpdateRequired) Color(0xFF7F1D1D) else Color(0xFF0C4A6E)
                             )
                         }
                     }
 
                     Text(
                         updateNoticeMessage.ifEmpty {
-                            "새로운 기능 개선 및 서비스 안정화가 반영된 최신 버전(${requiredLatestVersionName})이 출시되었습니다.\n\n구글 플레이스토어로 이동하여 지금 바로 업데이트를 진행해 주세요."
+                            "새로운 기능 개선 및 서비스 안정화가 반영된 최신 버전(${requiredLatestVersionName})이 출시되었습니다."
                         },
                         fontSize = 13.sp,
                         color = Color(0xFF334155),
@@ -397,33 +446,25 @@ fun BaldongApp(
             },
             confirmButton = {
                 Button(
-                    onClick = {
-                        val packageName = context.packageName
-                        try {
-                            // 1. 구글 플레이스토어 앱 상세 화면으로 직접 연결
-                            val marketIntent = Intent(Intent.ACTION_VIEW, "market://details?id=$packageName".toUri()).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            }
-                            context.startActivity(marketIntent)
-                        } catch (_: Exception) {
-                            // 2. 플레이스토어 앱이 없을 경우 웹 브라우저로 구글 플레이 링크 연결
-                            try {
-                                val webIntent = Intent(Intent.ACTION_VIEW, "https://play.google.com/store/apps/details?id=$packageName".toUri()).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                                }
-                                context.startActivity(webIntent)
-                            } catch (_: Exception) {
-                                Toast.makeText(context, "스토어나 브라우저를 열 수 없습니다. Play 스토어에서 직접 업데이트해 주세요.", Toast.LENGTH_LONG).show()
-                            }
-                        }
-                    },
+                    onClick = { openAppUpdateDestination() },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7))
                 ) {
-                    Text("구글 플레이에서 지금 업데이트하기", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (isApkDirect) "최신 설치 파일 지금 다운로드" else "지금 업데이트하기",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp
+                    )
                 }
-            }
+            },
+            dismissButton = if (!isUpdateRequired) {
+                {
+                    TextButton(onClick = { isRecommendedUpdateDismissed = true }) {
+                        Text("나중에 하기", color = Color(0xFF64748B), fontWeight = FontWeight.Medium)
+                    }
+                }
+            } else null
         )
     }
 
