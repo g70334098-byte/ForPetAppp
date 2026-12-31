@@ -124,10 +124,16 @@ service cloud.firestore {
         && (!('extraFeeAmount' in request.resource.data) || (request.resource.data.extraFeeAmount is int && request.resource.data.extraFeeAmount >= 0 && request.resource.data.extraFeeAmount <= 500000))
         && (!('extraFeePaid' in request.resource.data) || request.resource.data.extraFeePaid is bool)
         && (!('isSettled' in request.resource.data) || request.resource.data.isSettled == false)
+        && !request.resource.data.keys().hasAny([
+          'paymentVerifiedByServer', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt',
+          'extraFeeVerifiedByServer', 'serverVerifiedAmount',
+          'waitingWarn5MinSent', 'waitingWarn5MinSentAt',
+          'doorlockPurgedBy', 'doorlockPurgedAt'
+        ])
         && (!('extraReceiptImageUris' in request.resource.data) || (request.resource.data.extraReceiptImageUris is list && request.resource.data.extraReceiptImageUris.size() <= 10))
         && (!('extraPrescriptionImageUris' in request.resource.data) || (request.resource.data.extraPrescriptionImageUris is list && request.resource.data.extraPrescriptionImageUris.size() <= 10));
 
-      // 관리자·가드 전체 업무 업데이트 허용 / 인증 회원은 정산·결제검증 서버 필드 제외한 안전 범위 업데이트 허용 (기기변경·재설치 호환)
+      // 관리자·가드 전체 업무 업데이트 허용 / 인증 회원은 정산·결제검증·요금 확정 서버 필드 제외한 안전 범위 업데이트 허용 (기기변경·재설치 호환)
       // 완료된 미정산 오더의 일방향 정산 신청 마킹(isSettled: true)은 허용하되, 해제(false)는 관리자 전용
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
@@ -135,7 +141,10 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'ownerAuthUid',
           'paymentVerifiedByServer', 'paymentKey', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt',
-          'extraFeeVerifiedByServer', 'doorlockPurgedBy', 'doorlockPurgedAt'
+          'extraFeeVerifiedByServer', 'serverVerifiedAmount',
+          'waitingWarn5MinSent', 'waitingWarn5MinSentAt',
+          'estimatedPrice', 'distanceSurcharge', 'estimatedRoundTripKm', 'usedPoints',
+          'doorlockPurgedBy', 'doorlockPurgedAt'
         ])
         && (!('doorlockPurged' in resource.data) || resource.data.doorlockPurged != true || request.resource.data.doorlockPurged == true)
         && (

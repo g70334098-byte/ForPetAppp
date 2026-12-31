@@ -81,7 +81,10 @@ object HospitalDistanceEngine {
         val excessKm: Double,
         val distanceSurcharge: Int,
         val estimatedOneWayMinutes: Int,
-        val isExactAddress: Boolean
+        val isExactAddress: Boolean,
+        val isRealNavi: Boolean = false,
+        val sourceLabel: String = "예상 주행거리 기준",
+        val estimatedRoundTripToll: Int = 0
     )
 
     const val FREE_ROUND_TRIP_KM = 10.0
@@ -89,7 +92,37 @@ object HospitalDistanceEngine {
     private const val ROAD_CURVATURE_FACTOR = 1.32
 
     /**
-     * 픽업지 ↔ 병원 예상 왕복 주행거리 및 10km 초과 거리요금 계산 (1km당 850원 · 50원 단위 반올림)
+     * 카카오내비 추천경로 편도 거리(km) 기반 왕복 거리 및 10km 초과 사전 확정 거리요금 계산 (1km당 850원 · 100원 단위 반올림)
+     */
+    fun calculateFareFromOneWayKm(
+        oneWayKmRaw: Double,
+        estimatedOneWayMinutes: Int,
+        isExactAddress: Boolean = true,
+        isRealNavi: Boolean = false,
+        sourceLabel: String = "예상 주행거리 기준",
+        estimatedRoundTripToll: Int = 0
+    ): RoundTripEstimate {
+        val safeOneWayRaw = oneWayKmRaw.coerceAtLeast(0.5)
+        val oneWayRoadKm = (safeOneWayRaw * 10.0).roundToInt() / 10.0
+        val roundTripRoadKm = ((oneWayRoadKm * 2.0) * 10.0).roundToInt() / 10.0
+        val excessKm = ((roundTripRoadKm - FREE_ROUND_TRIP_KM).coerceAtLeast(0.0) * 10.0).roundToInt() / 10.0
+        val rawSurcharge = excessKm * SURCHARGE_PER_KM
+        val roundedSurcharge = if (excessKm <= 0.0) 0 else ((rawSurcharge / 100.0).roundToInt() * 100).coerceAtLeast(100)
+        return RoundTripEstimate(
+            oneWayRoadKm = oneWayRoadKm,
+            roundTripRoadKm = roundTripRoadKm,
+            excessKm = excessKm,
+            distanceSurcharge = roundedSurcharge,
+            estimatedOneWayMinutes = estimatedOneWayMinutes.coerceAtLeast(2),
+            isExactAddress = isExactAddress,
+            isRealNavi = isRealNavi,
+            sourceLabel = sourceLabel,
+            estimatedRoundTripToll = estimatedRoundTripToll.coerceAtLeast(0)
+        )
+    }
+
+    /**
+     * 오프라인·폴백용 픽업지 ↔ 병원 예상 왕복 주행거리 및 10km 초과 거리요금 계산 (1km당 850원 · 100원 단위 반올림)
      */
     fun estimateRoundTripDistanceAndFare(
         pickupLat: Double,
@@ -101,18 +134,13 @@ object HospitalDistanceEngine {
         val straightKm = calculateDistanceKm(pickupLat, pickupLng, hospitalLat, hospitalLng)
         if (straightKm >= 9000.0) return null
         val oneWayRoadRaw = (straightKm * ROAD_CURVATURE_FACTOR).coerceAtLeast(0.5)
-        val oneWayRoadKm = (oneWayRoadRaw * 10.0).roundToInt() / 10.0
-        val roundTripRoadKm = ((oneWayRoadKm * 2.0) * 10.0).roundToInt() / 10.0
-        val excessKm = ((roundTripRoadKm - FREE_ROUND_TRIP_KM).coerceAtLeast(0.0) * 10.0).roundToInt() / 10.0
-        val rawSurcharge = excessKm * SURCHARGE_PER_KM
-        val roundedSurcharge = if (excessKm <= 0.0) 0 else ((rawSurcharge / 50.0).roundToInt() * 50).coerceAtLeast(50)
-        return RoundTripEstimate(
-            oneWayRoadKm = oneWayRoadKm,
-            roundTripRoadKm = roundTripRoadKm,
-            excessKm = excessKm,
-            distanceSurcharge = roundedSurcharge,
+        return calculateFareFromOneWayKm(
+            oneWayKmRaw = oneWayRoadRaw,
             estimatedOneWayMinutes = estimateDriveMinutes(straightKm),
-            isExactAddress = isExactAddress
+            isExactAddress = isExactAddress,
+            isRealNavi = false,
+            sourceLabel = "예상 주행거리 기준",
+            estimatedRoundTripToll = 0
         )
     }
 

@@ -28,7 +28,7 @@ import java.util.Locale
 
 /**
  * 🧮 2-2. 홈 화면 10초 예상 요금 계산기
- * - 출발 지역(저장 주소 또는 부산·양산 16개 권역) + 제휴 동물병원 + 트림 선택 → 왕복 예상 거리·총 예상 요금 즉시 산출
+ * - 출발 지역(저장 주소 또는 부산·양산 16개 권역) + 제휴 동물병원 + 트림 선택 → 카카오내비 추천경로 기준 왕복 거리·총 예상 요금 즉시 산출
  * - "이 조건으로 바로 예약하기" 원터치 연동 (게스트 모드에서도 자유롭게 계산 후 예약 시 로그인 안내)
  */
 @Composable
@@ -153,13 +153,13 @@ fun QuickFareEstimatorCard(
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = Color(0xFFECFDF5)
+                            color = Color(0xFF191919)
                         ) {
                             Text(
-                                "왕복 10km 무료",
+                                "🚕 카카오내비 기준",
                                 fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0F766E),
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color(0xFFFEE500),
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                 softWrap = false,
                                 maxLines = 1
@@ -167,8 +167,8 @@ fun QuickFareEstimatorCard(
                         }
                     }
                     Text(
-                        if (isExpanded) "출발 지역과 병원을 고르면 왕복 거리·총 요금을 바로 알려드려요"
-                        else "출발지·병원별 왕복 거리와 예상 요금을 미리 계산해 보세요",
+                        if (isExpanded) "카카오내비 추천경로 기준 왕복 10km 무료 · 초과 1km당 850원"
+                        else "카카오내비 기준 출발지·병원별 왕복 거리와 요금을 미리 계산해 보세요",
                         fontSize = 11.sp,
                         color = Color(0xFF64748B),
                         maxLines = 1,
@@ -178,17 +178,17 @@ fun QuickFareEstimatorCard(
                 Spacer(modifier = Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = if (isExpanded) Color(0xFFF1F5F9) else Color(0xFFF0FDFA),
+                    color = if (isExpanded) Color(0xFFF1F5F9) else Color(0xFFFFFBEB),
                     border = BorderStroke(
                         1.dp,
-                        if (isExpanded) Color(0xFFCBD5E1) else Color(0xFF99F6E4)
+                        if (isExpanded) Color(0xFFCBD5E1) else Color(0xFFF59E0B)
                     )
                 ) {
                     Text(
                         text = if (isExpanded) "접기 ▴" else "계산기 열기 ▾",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isExpanded) Color(0xFF475569) else Color(0xFF0F766E),
+                        color = if (isExpanded) Color(0xFF475569) else Color(0xFF92400E),
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                         softWrap = false,
                         maxLines = 1
@@ -394,11 +394,11 @@ fun QuickFareEstimatorCard(
                         }
                     }
 
-                    // 4) 실시간 계산 결과 요약 박스
+                    // 4) 실시간 카카오내비 계산 결과 요약 박스
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFFF0FDFA),
-                        border = BorderStroke(1.dp, Color(0xFF99F6E4)),
+                        color = Color(0xFFFFFBEB),
+                        border = BorderStroke(1.2.dp, Color(0xFFF59E0B)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -415,36 +415,44 @@ fun QuickFareEstimatorCard(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "예상 왕복 약 ${String.format(Locale.US, "%.1f", est.roundTripRoadKm)}km (편도 약 ${est.estimatedOneWayMinutes}분)",
+                                        "${if (est.isRealNavi) "🚕 카카오내비 왕복" else "예상 왕복 약"} ${String.format(Locale.US, "%.1f", est.roundTripRoadKm)}km (편도 약 ${est.estimatedOneWayMinutes}분)",
                                         fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFF0F766E)
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF78350F)
                                     )
-                                    Text(
-                                        text = if (est.distanceSurcharge > 0) "거리 +${nf.format(est.distanceSurcharge)}원" else "거리요금 무료",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (est.distanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF0F766E)
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (est.distanceSurcharge > 0) Color(0xFF191919) else Color(0xFF059669)
+                                    ) {
+                                        Text(
+                                            text = if (est.distanceSurcharge > 0) "+${nf.format(est.distanceSurcharge)}원 확정" else "거리 무료",
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (est.distanceSurcharge > 0) Color(0xFFFEE500) else Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = if (est.distanceSurcharge > 0) {
-                                        "왕복 10km 무료 초과 약 ${String.format(Locale.US, "%.1f", est.excessKm)}km × 850원 반영"
+                                        "${est.sourceLabel} · 10km 무료 초과 ${String.format(Locale.US, "%.1f", est.excessKm)}km × 850원 확정 · 통행료 0원"
                                     } else {
-                                        "왕복 10km 이내 무료 구간 (초과 시 1km당 850원)"
+                                        "${est.sourceLabel} · 왕복 10km 이내 무료 (초과 1km당 850원 · 통행료 0원)"
                                     },
                                     fontSize = 10.sp,
-                                    color = if (est.distanceSurcharge > 0) Color(0xFFC2410C) else Color(0xFF0F766E)
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (est.distanceSurcharge > 0) Color(0xFFB45309) else Color(0xFF047857)
                                 )
                             } else {
                                 Text(
-                                    "병원을 선택하시면 왕복 거리(10km 무료 · 초과 1km당 850원)까지 정확히 계산됩니다.",
+                                    "🚕 병원을 선택하시면 카카오내비 추천경로 왕복 거리(10km 무료 · 초과 1km당 850원 · 통행료 0원)로 사전 확정됩니다.",
                                     fontSize = 11.sp,
-                                    color = Color(0xFF0F766E)
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color(0xFF92400E)
                                 )
                             }
 
-                            HorizontalDivider(color = Color(0xFF99F6E4).copy(alpha = 0.7f))
+                            HorizontalDivider(color = Color(0xFFFDE68A))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),

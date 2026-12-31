@@ -12,6 +12,7 @@
  * 6) cancelPgPayment: PG 서버 환불/취소 처리 & 감사 로그 기록
  * 7) requestSmsVerification / verifySmsCode: 알리고(Aligo) 서버 SMS OTP 발송 & 5분 TTL 검증
  * 8) decryptOrderDoorlock: 배차 확정 담당 가드/관리자/본인 한정 서버 도어락 복호화 & 열람 감사 로그
+ * 9) estimateDrivingRoute: 카카오내비 추천경로(우선) + OSRM 실도로 경로(자동 백업) + 사전 확정 거리요금(왕복 10km 무료 · 초과 km당 850원)
  *
  * [운영 시크릿 설정 가이드]
  * firebase functions:secrets:set TOSS_SECRET_KEY
@@ -22,10 +23,12 @@
  * firebase functions:secrets:set KAKAO_ALIMTALK_API_KEY
  * firebase functions:secrets:set KAKAO_PFID
  * firebase functions:secrets:set DOORLOCK_KMS_KEY
+ * firebase-functions/.env -> KAKAO_REST_API_KEY=<카카오 디벨로퍼스 REST API 키>
  */
 
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { logger } = require("firebase-functions");
 const admin = require("firebase-admin");
 const crypto = require("crypto");
@@ -154,7 +157,48 @@ async function sendKakaoAlimtalk({ toPhone, templateCode, title, message, tracki
   };
 
   if (!webhookUrl) {
-    logger.info("Alimtalk dry-run (set KAKAO_ALIMTALK_WEBHOOK_URL to activate)", payload);
+    // 📱 카카오 알림톡 웹훅 미설정 시, 알리고(Aligo) SMS 키가 설정되어 있으면 실시간 추적 링크 문자 자동 폴백 발송
+    const aligoKey = process.env.ALIGO_API_KEY || "";
+    const aligoUser = process.env.ALIGO_USER_ID || "";
+    const aligoSender = process.env.ALIGO_SENDER_PHONE || "";
+    if (aligoKey && aligoUser && aligoSender) {
+      try {
+        const smsText = `[발자국동행] ${title}\n${message}`.slice(0, 900);
+        const msgByteLen = Buffer.byteLength(smsText, "utf8");
+        const form = new URLSearchParams({
+          key: aligoKey,
+          user_id: aligoUser,
+          sender: aligoSender,
+          receiver: cleanPhone,
+          msg: smsText,
+          msg_type: msgByteLen > 88 ? "LMS" : "SMS",
+          ...(msgByteLen > 88 ? { title: `[발자국동행] ${String(title || "").slice(0, 30)}` } : {}),
+        });
+        const smsRes = await fetch("https://apis.aligo.in/send/", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: form.toString(),
+        });
+        const smsJson = await smsRes.json().catch(() => ({}));
+        const ok = smsRes.ok && Number(smsJson.result_code || 0) > 0;
+        logger.info("Aligo SMS fallback dispatch result", { ok, templateCode, resultCode: smsJson.result_code });
+        await db.collection("notification_logs").add({
+          channel: "ALIGO_SMS_FALLBACK",
+          mode: "LIVE",
+          ok,
+          orderId,
+          toPhone: cleanPhone.replace(/(\d{3})\d{4}(\d{4})/, "$1-****-$2"),
+          templateCode,
+          title,
+          createdAt: Date.now(),
+        }).catch(() => {});
+        return { sent: ok, channel: "ALIGO_SMS_FALLBACK" };
+      } catch (smsErr) {
+        logger.warn("Aligo SMS fallback failed", { orderId, error: String(smsErr) });
+      }
+    }
+
+    logger.info("Alimtalk dry-run (set KAKAO_ALIMTALK_WEBHOOK_URL or ALIGO_API_KEY to activate)", payload);
     await db.collection("notification_logs").add({
       channel: "KAKAO_ALIMTALK",
       mode: "DRY_RUN",
@@ -477,6 +521,13 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       }
     }
 
+    // 2-C) ⏱️ 병원 무료 대기 종료 5분 전 보호자 사전 경고 (가드 앱 25분 도달 즉시 요청 · 트랜잭션 중복 차단)
+    const prevWarnReq = Number(before.waitingWarnRequestedAt || 0);
+    const nextWarnReq = Number(after.waitingWarnRequestedAt || 0);
+    if (nextWarnReq > 0 && nextWarnReq !== prevWarnReq && after.waitingWarn5MinSent !== true) {
+      await sendHospitalWaiting5MinWarning(event.data.after.ref, orderId, after);
+    }
+
     const statusChanged = before.status !== after.status;
     const dispatchChanged = before.dispatchStatus !== after.dispatchStatus;
     const completedChanged = before.isCompleted !== after.isCompleted;
@@ -597,7 +648,15 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       body = `${hospitalName} 진료와 영수증·처방전 등록이 완료되었습니다. 앱에서 상세 소견서를 확인해 주세요.`;
     } else if (stageCode === "STAGE_3_HOSPITAL") {
       title = `🏥 [${petName}] ${hospitalName} 도착 · 진료 동행 중`;
-      body = `${guardName} 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다.`;
+      body = `${guardName} 가드가 수의사 진료 과정을 꼼꼼히 동행하며 기록하고 있습니다. (기본 무료 대기 30분 시작)`;
+      // iOS/관리자 웹 등 어떤 경로로 병원 도착 처리되어도 서버에서 hospitalArrivedAt 보장
+      if (!(Number(after.hospitalArrivedAt || 0) > 0)) {
+        try {
+          await event.data.after.ref.set({ hospitalArrivedAt: Date.now() }, { merge: true });
+        } catch (arrErr) {
+          logger.warn("Auto-stamp hospitalArrivedAt failed", { orderId, error: String(arrErr) });
+        }
+      }
     } else if (stageCode === "STAGE_2_PICKED_UP") {
       title = `🔴 [${petName}] 픽업 완료 · 바디캠 중계 시작`;
       body = `${petName} 아이가 안전하게 탑승해 ${hospitalName}(으)로 이동합니다. 앱에서 실시간 바디캠을 바로 보실 수 있어요.`;
@@ -768,6 +827,32 @@ exports.confirmPgPayment = onCall({ region: REGION }, async (request) => {
     if (expectedExtra <= 0 || numericAmount < expectedExtra) {
       throw new HttpsError("failed-precondition", "청구된 추가 요금 금액과 결제 금액이 일치하지 않습니다.");
     }
+  } else {
+    // 🛡️ 서버 측 기본 예약 결제 금액 교차 검증 (클라이언트 금액 위변조 차단)
+    const priceStr = String(orderData.estimatedPrice || "");
+    const wonMatch = priceStr.match(/([\d,]+)\s*원/);
+    const storedOrderWon = wonMatch ? (parseInt(wonMatch[1].replace(/,/g, ""), 10) || 0) : 0;
+    if (storedOrderWon > 0 && numericAmount < storedOrderWon) {
+      logger.warn("PG confirm underpayment blocked", { orderId, numericAmount, storedOrderWon });
+      throw new HttpsError(
+        "failed-precondition",
+        `주문 확정 금액(${storedOrderWon.toLocaleString("ko-KR")}원)과 결제 요청 금액이 일치하지 않습니다.`
+      );
+    }
+    // 트림 최소 기본료 검증 (쿠폰/포인트 전액 차감이 아닌 이상 비정상 1원 결제 등 차단)
+    const usedPts = Math.max(0, Number(orderData.usedPoints || 0));
+    const serviceStr = String(orderData.serviceType || "");
+    const trimBase = serviceStr.includes("긴급") ? 59000 : (serviceStr.includes("당일") || serviceStr.includes("미예약") ? 42000 : 35000);
+    const waitPkgHours = Number(orderData.waitingPackageHours || 0);
+    const waitPkgFee = waitPkgHours >= 3 ? 35000 : (waitPkgHours >= 2 ? 20000 : 0);
+    const distFee = Math.max(0, Number(orderData.distanceSurcharge || 0));
+    // 최대 허용 할인(포인트 + 쿠폰 최대 20,000원) 감안 하한선 검증
+    const maxAllowedDiscount = usedPts + 20000;
+    const minSanityFloor = Math.max(0, (trimBase + waitPkgFee + distFee) - maxAllowedDiscount);
+    if (!isCallerAdmin(request.auth) && minSanityFloor > 0 && numericAmount < minSanityFloor) {
+      logger.warn("PG confirm below server sanity floor", { orderId, numericAmount, minSanityFloor, trimBase, waitPkgFee, distFee, usedPts });
+      throw new HttpsError("failed-precondition", "서버 요금 산정 기준과 결제 금액이 일치하지 않습니다.");
+    }
   }
 
   const keyStr = String(paymentKey);
@@ -811,6 +896,7 @@ exports.confirmPgPayment = onCall({ region: REGION }, async (request) => {
       paymentIsLive: isLiveKey,
       paymentReceiptUrl: pgReceiptUrl,
       paymentApprovedAt: now,
+      serverVerifiedAmount: numericAmount,
       updatedAt: now,
     }, { merge: true });
   }
@@ -1299,6 +1385,417 @@ exports.onGuardAccountWritten = onDocumentWritten(
         }
         await admin.auth().revokeRefreshTokens(userRecord.uid);
       } catch (_) {}
+    }
+  }
+);
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 13. 🚕 카카오내비 추천경로 거리 & 사전 확정 거리요금 계산 API (카카오내비 우선 + OSRM 자동 백업)
+// - 왕복 10.0km 무료 · 초과 1km당 850원 (100원 단위 반올림 · 사후 추가금 0원 사전 확정 정찰제)
+// ═════════════════════════════════════════════════════════════════════════════
+const FREE_ROUND_TRIP_KM = 10.0;
+const SURCHARGE_PER_KM = 850;
+const ROAD_DETOUR_FALLBACK_FACTOR = 1.32;
+const ROUTE_CACHE_TTL_MS = 30 * 60 * 1000; // 30분
+const GEOCODE_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24시간
+const MAX_CACHE_ENTRIES = 500;
+
+const routeMemoryCache = new Map();
+const geocodeMemoryCache = new Map();
+
+function pruneMemoryCache(cache, maxSize) {
+  if (cache.size <= maxSize) return;
+  const oldestKey = cache.keys().next().value;
+  if (oldestKey !== undefined) cache.delete(oldestKey);
+}
+
+function isValidKoreaLatLng(lat, lng) {
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= 33.0 && lat <= 39.0 &&
+    lng >= 124.0 && lng <= 132.0
+  );
+}
+
+function haversineDistanceKm(lat1, lng1, lat2, lng2) {
+  const R = 6371.0;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+  return R * c;
+}
+
+async function geocodeWithKakao(query, kakaoKey) {
+  const cleanQuery = String(query || "").trim();
+  if (!cleanQuery || !kakaoKey) return null;
+
+  const cached = geocodeMemoryCache.get(cleanQuery);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  const headers = { Authorization: `KakaoAK ${kakaoKey}` };
+  // 1) 도로명/지번 주소 정밀 검색
+  try {
+    const addrUrl = `https://dapi.kakao.com/v2/local/search/address.json?query=${encodeURIComponent(cleanQuery)}&size=1`;
+    const res = await fetch(addrUrl, { headers, signal: AbortSignal.timeout(3500) });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      const doc = json?.documents?.[0];
+      const lat = Number(doc?.y);
+      const lng = Number(doc?.x);
+      if (isValidKoreaLatLng(lat, lng)) {
+        const val = { lat, lng, isExactAddress: true };
+        geocodeMemoryCache.set(cleanQuery, { value: val, expiresAt: Date.now() + GEOCODE_CACHE_TTL_MS });
+        pruneMemoryCache(geocodeMemoryCache, MAX_CACHE_ENTRIES);
+        return val;
+      }
+    }
+  } catch (_) {}
+
+  // 2) 아파트명·건물명·병원명 키워드 검색 폴백
+  try {
+    const kwUrl = `https://dapi.kakao.com/v2/local/search/keyword.json?query=${encodeURIComponent(cleanQuery)}&size=1`;
+    const res = await fetch(kwUrl, { headers, signal: AbortSignal.timeout(3500) });
+    if (res.ok) {
+      const json = await res.json().catch(() => null);
+      const doc = json?.documents?.[0];
+      const lat = Number(doc?.y);
+      const lng = Number(doc?.x);
+      if (isValidKoreaLatLng(lat, lng)) {
+        const val = { lat, lng, isExactAddress: true };
+        geocodeMemoryCache.set(cleanQuery, { value: val, expiresAt: Date.now() + GEOCODE_CACHE_TTL_MS });
+        pruneMemoryCache(geocodeMemoryCache, MAX_CACHE_ENTRIES);
+        return val;
+      }
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+async function fetchKakaoDrivingRoute(pickupLat, pickupLng, hospitalLat, hospitalLng, kakaoKey) {
+  if (!kakaoKey) return null;
+  try {
+    const url =
+      `https://apis-navi.kakaomobility.com/v1/directions` +
+      `?origin=${pickupLng.toFixed(6)},${pickupLat.toFixed(6)}` +
+      `&destination=${hospitalLng.toFixed(6)},${hospitalLat.toFixed(6)}` +
+      `&priority=RECOMMEND&car_fuel=GASOLINE&car_hipass=false&alternatives=false&road_details=false`;
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `KakaoAK ${kakaoKey}`,
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) {
+      logger.warn("Kakao Mobility Directions HTTP error", { status: res.status });
+      return null;
+    }
+    const json = await res.json().catch(() => null);
+    const route = json?.routes?.[0];
+    if (!route || Number(route.result_code) !== 0 || !route.summary) {
+      logger.warn("Kakao Mobility Directions empty/failed route", { resultCode: route?.result_code });
+      return null;
+    }
+    const distanceMeters = Number(route.summary.distance || 0);
+    const durationSeconds = Number(route.summary.duration || 0);
+    const tollWon = Number(route.summary.fare?.toll || 0);
+    if (!Number.isFinite(distanceMeters) || distanceMeters <= 0) return null;
+    return {
+      oneWayMeters: distanceMeters,
+      oneWaySeconds: Math.max(120, durationSeconds),
+      oneWayTollWon: Number.isFinite(tollWon) && tollWon > 0 ? Math.round(tollWon) : 0,
+      source: "KAKAO_NAVI",
+      sourceLabel: "카카오내비 추천 경로 기준",
+      isRealNavi: true,
+    };
+  } catch (err) {
+    logger.warn("Kakao Mobility Directions exception", { message: err?.message });
+    return null;
+  }
+}
+
+async function fetchOsrmDrivingRoute(pickupLat, pickupLng, hospitalLat, hospitalLng, straightKm) {
+  try {
+    const url =
+      `https://router.project-osrm.org/route/v1/driving/` +
+      `${pickupLng.toFixed(6)},${pickupLat.toFixed(6)};` +
+      `${hospitalLng.toFixed(6)},${hospitalLat.toFixed(6)}` +
+      `?overview=false&alternatives=false`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": "BaldongPetCare/1.0 (+https://baldong.com)" },
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => null);
+    const route = json?.routes?.[0];
+    const distanceMeters = Number(route?.distance || 0);
+    const durationSeconds = Number(route?.duration || 0);
+    if (!Number.isFinite(distanceMeters) || distanceMeters <= 0) return null;
+
+    const km = distanceMeters / 1000.0;
+    // 비정상 경로 이상치 방어 (직선거리 대비 과도하게 작거나 200km 초과 시 폴백)
+    if (km > 200.0 || (straightKm >= 0.5 && km < straightKm * 0.85)) {
+      return null;
+    }
+
+    // OSRM은 자유교통 흐름 기준이므로 도심 신호·정체 보정(×1.25) 적용
+    const adjustedSeconds = Math.max(120, Math.round(durationSeconds * 1.25));
+    return {
+      oneWayMeters: distanceMeters,
+      oneWaySeconds: adjustedSeconds,
+      oneWayTollWon: 0,
+      source: "OSRM_ROAD",
+      sourceLabel: "실도로 내비 경로 기준",
+      isRealNavi: true,
+    };
+  } catch (err) {
+    logger.warn("OSRM driving route exception", { message: err?.message });
+    return null;
+  }
+}
+
+function buildRoundTripFareResult({
+  oneWayMeters,
+  oneWaySeconds,
+  oneWayTollWon,
+  source,
+  sourceLabel,
+  isRealNavi,
+  isExactAddress,
+  pickupLat,
+  pickupLng,
+  hospitalLat,
+  hospitalLng,
+}) {
+  const oneWayKmRaw = Math.max(0.5, oneWayMeters / 1000.0);
+  const oneWayRoadKm = Math.round(oneWayKmRaw * 10) / 10;
+  const roundTripRoadKm = Math.round(oneWayRoadKm * 2 * 10) / 10;
+  const excessKm = Math.round(Math.max(0, roundTripRoadKm - FREE_ROUND_TRIP_KM) * 10) / 10;
+  const rawSurcharge = excessKm * SURCHARGE_PER_KM;
+  const distanceSurcharge =
+    excessKm <= 0 ? 0 : Math.max(100, Math.round(rawSurcharge / 100) * 100);
+  const estimatedOneWayMinutes = Math.max(2, Math.round(oneWaySeconds / 60));
+  const estimatedRoundTripToll = Math.max(0, Math.round(oneWayTollWon * 2));
+
+  return {
+    ok: true,
+    oneWayRoadKm,
+    roundTripRoadKm,
+    excessKm,
+    distanceSurcharge,
+    estimatedOneWayMinutes,
+    estimatedRoundTripToll,
+    isExactAddress: Boolean(isExactAddress),
+    isRealNavi: Boolean(isRealNavi),
+    source,
+    sourceLabel,
+    pickupLat,
+    pickupLng,
+    hospitalLat,
+    hospitalLng,
+    freeRoundTripKm: FREE_ROUND_TRIP_KM,
+    surchargePerKm: SURCHARGE_PER_KM,
+  };
+}
+
+exports.estimateDrivingRoute = onCall({ region: REGION, cors: true }, async (request) => {
+  const data = request.data || {};
+  const pickupAddress = String(data.pickupAddress || "").trim().slice(0, 200);
+  const hospitalName = String(data.hospitalName || "").trim().slice(0, 120);
+  const hospitalAddress = String(data.hospitalAddress || "").trim().slice(0, 200);
+
+  let pickupLat = Number(data.pickupLat || 0);
+  let pickupLng = Number(data.pickupLng || 0);
+  let hospitalLat = Number(data.hospitalLat || 0);
+  let hospitalLng = Number(data.hospitalLng || 0);
+  let isExactAddress = Boolean(data.isExactAddress);
+
+  const kakaoKey = String(process.env.KAKAO_REST_API_KEY || "").trim();
+
+  // 1) 카카오 REST API 키가 있으면 도로명/아파트 주소를 카카오 로컬로 최우선 정밀 좌표화
+  if (kakaoKey && pickupAddress.length >= 2) {
+    const kakaoPickup = await geocodeWithKakao(pickupAddress, kakaoKey);
+    if (kakaoPickup) {
+      pickupLat = kakaoPickup.lat;
+      pickupLng = kakaoPickup.lng;
+      isExactAddress = true;
+    }
+  }
+
+  // 병원 좌표가 없거나 부산시청 기본값(35.1580, 129.0600)이면 카카오 로컬로 보정
+  const isGenericHospitalCoord =
+    !isValidKoreaLatLng(hospitalLat, hospitalLng) ||
+    (Math.abs(hospitalLat - 35.158) < 0.0005 && Math.abs(hospitalLng - 129.06) < 0.0005);
+  if (kakaoKey && isGenericHospitalCoord && (hospitalAddress || hospitalName)) {
+    const hospQuery = hospitalAddress || `부산 ${hospitalName}`;
+    const kakaoHosp = await geocodeWithKakao(hospQuery, kakaoKey);
+    if (kakaoHosp) {
+      hospitalLat = kakaoHosp.lat;
+      hospitalLng = kakaoHosp.lng;
+    }
+  }
+
+  if (!isValidKoreaLatLng(pickupLat, pickupLng) || !isValidKoreaLatLng(hospitalLat, hospitalLng)) {
+    throw new HttpsError("invalid-argument", "유효한 출발지 또는 병원 좌표가 필요합니다.");
+  }
+
+  // ~50m 그리드 캐시 키 (동일 경로 반복 조회 시 즉시 응답 & API 할당량 절약)
+  const r = (v) => Math.round(v * 2000) / 2000;
+  const cacheKey = `${kakaoKey ? "K" : "O"}:${r(pickupLat)},${r(pickupLng)}->${r(hospitalLat)},${r(hospitalLng)}`;
+  const cached = routeMemoryCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return {
+      ...cached.value,
+      isExactAddress: isExactAddress || cached.value.isExactAddress,
+    };
+  }
+
+  const straightKm = haversineDistanceKm(pickupLat, pickupLng, hospitalLat, hospitalLng);
+
+  // 2) 실주행 경로 조회: 1순위 카카오내비 추천경로 → 2순위 OSRM 실도로 → 3순위 직선×1.32 폴백
+  let routeResult = null;
+  if (kakaoKey) {
+    routeResult = await fetchKakaoDrivingRoute(pickupLat, pickupLng, hospitalLat, hospitalLng, kakaoKey);
+  }
+  if (!routeResult) {
+    routeResult = await fetchOsrmDrivingRoute(pickupLat, pickupLng, hospitalLat, hospitalLng, straightKm);
+  }
+  if (!routeResult) {
+    const fallbackMeters = Math.max(500, Math.round(straightKm * ROAD_DETOUR_FALLBACK_FACTOR * 1000));
+    const fallbackSeconds = Math.max(120, Math.round(((fallbackMeters / 1000) / 26.0) * 3600));
+    routeResult = {
+      oneWayMeters: fallbackMeters,
+      oneWaySeconds: fallbackSeconds,
+      oneWayTollWon: 0,
+      source: "FALLBACK_ESTIMATE",
+      sourceLabel: "예상 주행거리 기준",
+      isRealNavi: false,
+    };
+  }
+
+  const responsePayload = buildRoundTripFareResult({
+    ...routeResult,
+    isExactAddress,
+    pickupLat,
+    pickupLng,
+    hospitalLat,
+    hospitalLng,
+  });
+
+  routeMemoryCache.set(cacheKey, {
+    value: responsePayload,
+    expiresAt: Date.now() + ROUTE_CACHE_TTL_MS,
+  });
+  pruneMemoryCache(routeMemoryCache, MAX_CACHE_ENTRIES);
+
+  return responsePayload;
+});
+
+/**
+ * ⏱️ 병원 무료 대기 종료 5분 전 보호자 사전 알림 공용 발송기 (트랜잭션 1회 발송 보장)
+ */
+async function sendHospitalWaiting5MinWarning(orderRef, orderId, orderData) {
+  const now = Date.now();
+  let shouldSend = false;
+  try {
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(orderRef);
+      if (!snap.exists) return;
+      const d = snap.data() || {};
+      if (d.waitingWarn5MinSent === true || d.isCompleted === true) return;
+      const dStatus = String(d.dispatchStatus || "").toUpperCase();
+      const s = String(d.status || "");
+      if (dStatus === "CANCELLED" || dStatus === "REFUNDED" || s.includes("취소") || s.includes("환불")) return;
+      tx.set(orderRef, {
+        waitingWarn5MinSent: true,
+        waitingWarn5MinSentAt: now,
+      }, { merge: true });
+      shouldSend = true;
+    });
+  } catch (err) {
+    logger.warn("waitingWarn5MinSent transaction failed", { orderId, error: String(err) });
+    return false;
+  }
+  if (!shouldSend) return false;
+
+  const petName = orderData.petName || "반려동물";
+  const hospitalName = orderData.hospitalName || "동물병원";
+  const pkgHours = Number(orderData.waitingPackageHours || 0);
+  const extraMin = Number(orderData.extraWaitingMinutes || 0);
+  const allowedMin = (pkgHours > 0 ? pkgHours * 60 : 30) + extraMin;
+  const trackingToken = orderData.trackingToken || `TRK_${String(orderId).replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`;
+  const trackingUrl = `https://baldong.com/track.html?t=${encodeURIComponent(trackingToken)}`;
+
+  const warnTitle = `⏱️ [${petName}] 병원 무료 대기 종료 5분 전`;
+  const warnBody = `${hospitalName} 기본 무료 대기(${allowedMin}분)가 5분 뒤 종료됩니다. 진료 지연 시 초과 10분당 3,000원(30분당 8,000원)이 안내 후 정산됩니다.`;
+
+  await sendPushToCustomer({
+    userId: orderData.userId,
+    userEmail: orderData.userEmail,
+    title: warnTitle,
+    body: warnBody,
+    data: { type: "WAITING_WARNING_5MIN", orderId, allowedMin: String(allowedMin), trackingUrl },
+  });
+  await sendKakaoAlimtalk({
+    orderId,
+    toPhone: orderData.ownerPhone,
+    templateCode: "BALDONG_WAITING_WARN",
+    title: warnTitle,
+    message: `${warnBody}\n실시간 확인: ${trackingUrl}`,
+    trackingUrl,
+  });
+  logger.info("Sent 5-min hospital waiting warning to customer", { orderId, allowedMin });
+  return true;
+}
+
+/**
+ * 13. ⏱️ 병원 무료 대기 30분 자동 감시 스케줄러 (2분 주기 — 가드 화면 잠금 상태에서도 5분 전 보호자 자동 알림 보장)
+ */
+exports.checkHospitalWaitingWarnings = onSchedule(
+  { schedule: "every 2 minutes", region: REGION, timeZone: "Asia/Seoul" },
+  async () => {
+    const now = Date.now();
+    const snap = await db.collection("orders")
+      .where("isCompleted", "==", false)
+      .limit(60)
+      .get();
+
+    let sent = 0;
+    for (const doc of snap.docs) {
+      const d = doc.data() || {};
+      if (d.waitingWarn5MinSent === true) continue;
+      const arrivedAt = Number(d.hospitalArrivedAt || 0);
+      if (!(arrivedAt > 0)) continue;
+
+      const s = String(d.status || "");
+      const ds = String(d.dispatchStatus || "").toUpperCase();
+      if (ds === "CANCELLED" || ds === "REFUNDED" || s.includes("취소") || s.includes("환불")) continue;
+      const isStep3 = s.startsWith("3.") || s.includes("병원 도착") || s.includes("진료 동행") || s.includes("진료 중") || s.includes("진료 진행");
+      if (!isStep3) continue;
+
+      const pkgHours = Number(d.waitingPackageHours || 0);
+      const extraMin = Number(d.extraWaitingMinutes || 0);
+      const allowedMin = (pkgHours > 0 ? pkgHours * 60 : 30) + extraMin;
+      const elapsedMin = Math.floor((now - arrivedAt) / 60000);
+
+      // 무료 대기 종료 5분 전 도달(예: 25분 경과) ~ 최대 2시간 이내 활성 건 자동 발송
+      if (elapsedMin >= allowedMin - 5 && elapsedMin < allowedMin + 120) {
+        const ok = await sendHospitalWaiting5MinWarning(doc.ref, doc.id, d);
+        if (ok) sent += 1;
+      }
+    }
+    if (sent > 0) {
+      logger.info("checkHospitalWaitingWarnings dispatched", { sent });
     }
   }
 );

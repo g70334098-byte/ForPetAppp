@@ -299,6 +299,78 @@ fun BookingHistoryScreen(
                                     }
                                 }
 
+                                // ⏱️ 3단계 병원 도착 실시간 대기 카운트다운 (보호자·가드 동일 시계 동기화)
+                                val isInHospitalWaiting = !booking.isCompleted &&
+                                    booking.hospitalArrivedAt > 0L &&
+                                    (booking.status.startsWith("3.") || booking.status.contains("병원 도착") || booking.status.contains("진료 동행"))
+                                if (isInHospitalWaiting) {
+                                    val waitTickMillis by produceState(initialValue = System.currentTimeMillis(), key1 = booking.id, key2 = booking.hospitalArrivedAt) {
+                                        while (true) {
+                                            value = System.currentTimeMillis()
+                                            kotlinx.coroutines.delay(15_000L)
+                                        }
+                                    }
+                                    val allowedMin = com.baldong.app.domain.BookingPricingEngine.includedWaitingMinutes(booking.waitingPackageHours) + booking.extraWaitingMinutes
+                                    val elapsedMin = ((waitTickMillis - booking.hospitalArrivedAt).coerceAtLeast(0L) / 60_000L).toInt()
+                                    val remainMin = allowedMin - elapsedMin
+                                    val isOver = remainMin <= 0
+                                    val isNear = remainMin in 1..5
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = when {
+                                            isOver -> Color(0xFFFEF2F2)
+                                            isNear -> Color(0xFFFFFBEB)
+                                            else -> Color(0xFFEFF6FF)
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            when {
+                                                isOver -> Color(0xFFFCA5A5)
+                                                isNear -> Color(0xFFFCD34D)
+                                                else -> Color(0xFFBFDBFE)
+                                            }
+                                        )
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = when {
+                                                        isOver -> "🚨 병원 무료 대기 초과 (+${-remainMin}분)"
+                                                        isNear -> "⚠️ 무료 대기 종료 ${remainMin}분 전"
+                                                        else -> "⏱️ 병원 진료 대기 중 (경과 ${elapsedMin}분)"
+                                                    },
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    color = when {
+                                                        isOver -> Color(0xFFB91C1C)
+                                                        isNear -> Color(0xFFB45309)
+                                                        else -> Color(0xFF1D4ED8)
+                                                    }
+                                                )
+                                                Text(
+                                                    text = if (isOver) "허용 ${allowedMin}분" else "남은 무료 ${remainMin}분",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (isOver) Color(0xFFDC2626) else Color(0xFF0F766E)
+                                                )
+                                            }
+                                            Text(
+                                                text = "기본 허용 ${allowedMin}분 무료 · 종료 5분 전 알림 후 초과 시 10분당 3,000원(30분당 8,000원)",
+                                                fontSize = 10.sp,
+                                                color = Color(0xFF64748B)
+                                            )
+                                        }
+                                    }
+                                }
+
                                 HorizontalDivider()
 
                                 Column(

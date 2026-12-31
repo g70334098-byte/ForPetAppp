@@ -814,6 +814,15 @@ enum BookingPricingEngine {
         let paidExtra = (order.extraFeeAmount > 0 && order.extraFeePaid) ? order.extraFeeAmount : 0
         return base + paidExtra
     }
+
+    /// 💰 가드 최종 실수령액 (기본 80% · 10km 초과 거리요금 90% 우대 — Android calculateGuardOrderNetPayout 1:1)
+    static func guardOrderNetPayoutWon(_ order: BookingItem) -> Int {
+        let gross = guardOrderGrossWon(order)
+        if gross <= 0 { return 0 }
+        let distPart = min(gross, max(0, order.distanceSurcharge))
+        let basePart = max(0, gross - distPart)
+        return Int(Double(basePart) * 0.80) + Int(Double(distPart) * 0.90)
+    }
 }
 
 // MARK: - 관리자 / 가드 Salted SHA-256 인증 헬퍼 (Android AuthSecurityHelper.kt 100% 동일)
@@ -1000,19 +1009,39 @@ enum AuthSecurityHelper {
     }
 }
 
-// MARK: - 거리 자동 계산 & 왕복 추가 요금 엔진 (Android HospitalDistanceEngine 100% 동일)
-struct DistanceEstimate {
+// MARK: - 거리 자동 계산 & 왕복 추가 요금 엔진 (Android HospitalDistanceEngine 100% 동일 · 카카오내비 추천 경로 사전 확정 정찰제)
+struct DistanceEstimate: Equatable {
     let oneWayKm: Double
     let roundTripKm: Double
     let excessKm: Double
     let surchargeWon: Int
     let estimatedOneWayMinutes: Int
+    var isRealNavi: Bool = false
+    var sourceLabel: String = "오프라인 추정 거리"
+    var estimatedRoundTripToll: Int = 0
+}
+
+private actor DrivingRouteCache {
+    static let shared = DrivingRouteCache()
+    private var storage: [String: DistanceEstimate] = [:]
+
+    func get(_ key: String) -> DistanceEstimate? {
+        storage[key]
+    }
+
+    func set(_ key: String, value: DistanceEstimate) {
+        if storage.count > 150 {
+            storage.removeAll()
+        }
+        storage[key] = value
+    }
 }
 
 enum HospitalDistanceEngine {
     static let freeRoundTripKm: Double = 10.0
     static let extraWonPerKm: Int = 850
     private static let roadDetourFactor: Double = 1.32
+    private static let estimateEndpoint = "https://asia-northeast3-forpetapp-c603e.cloudfunctions.net/estimateDrivingRoute"
 
     /// Haversine 직선 거리 (km)
     static func straightDistanceKm(lat1: Double, lng1: Double, lat2: Double, lng2: Double) -> Double {
@@ -1027,23 +1056,110 @@ enum HospitalDistanceEngine {
         return r * c
     }
 
-    /// 실주행 보정 왕복 거리 & 10km 초과 시 km당 +850원 산정 (Android 100% 동일: 굴곡 1.32, 50원 단위 반올림)
-    static func estimateRoundTrip(fromLat: Double, fromLng: Double, toHospital: HospitalInfo) -> DistanceEstimate {
-        let straight = straightDistanceKm(lat1: fromLat, lng1: fromLng, lat2: toHospital.lat, lng2: toHospital.lng)
-        let oneWayRaw = max(0.5, straight * roadDetourFactor)
-        let oneWay = (oneWayRaw * 10.0).rounded() / 10.0
+    /// 편도 실주행 거리(km)로 왕복 거리·10km 초과분·사전 확정 추가요금(850원/km · 100원 단위 반올림) 산정
+    static func calculateFareFromOneWayKm(
+        oneWayKmRaw: Double,
+        estimatedOneWayMinutes: Int,
+        isRealNavi: Bool = true,
+        sourceLabel: String = "카카오내비 추천 경로 기준",
+        estimatedRoundTripToll: Int = 0
+    ) -> DistanceEstimate {
+        let oneWay = (max(0.5, oneWayKmRaw) * 10.0).rounded() / 10.0
         let roundTrip = (oneWay * 2.0 * 10.0).rounded() / 10.0
         let excess = (max(0.0, roundTrip - freeRoundTripKm) * 10.0).rounded() / 10.0
         let rawSurcharge = excess * Double(extraWonPerKm)
-        let surcharge = excess <= 0.0 ? 0 : max(50, Int((rawSurcharge / 50.0).rounded()) * 50)
-        let oneWayMinutes = max(2, Int(((straight * roadDetourFactor) / 26.0 * 60.0).rounded()))
+        let surcharge = excess <= 0.0 ? 0 : max(100, Int((rawSurcharge / 100.0).rounded()) * 100)
         return DistanceEstimate(
             oneWayKm: oneWay,
             roundTripKm: roundTrip,
             excessKm: excess,
             surchargeWon: surcharge,
-            estimatedOneWayMinutes: oneWayMinutes
+            estimatedOneWayMinutes: max(2, estimatedOneWayMinutes),
+            isRealNavi: isRealNavi,
+            sourceLabel: sourceLabel,
+            estimatedRoundTripToll: max(0, estimatedRoundTripToll)
         )
+    }
+
+    /// 오프라인/즉시 미리보기용 보정 왕복 거리 & 10km 초과 시 km당 +850원 산정 (Android 100% 동일: 굴곡 1.32, 100원 단위 반올림)
+    static func estimateRoundTrip(fromLat: Double, fromLng: Double, toHospital: HospitalInfo) -> DistanceEstimate {
+        let straight = straightDistanceKm(lat1: fromLat, lng1: fromLng, lat2: toHospital.lat, lng2: toHospital.lng)
+        let oneWayRaw = max(0.5, straight * roadDetourFactor)
+        let oneWayMinutes = max(2, Int((oneWayRaw / 26.0 * 60.0).rounded()))
+        return calculateFareFromOneWayKm(
+            oneWayKmRaw: oneWayRaw,
+            estimatedOneWayMinutes: oneWayMinutes,
+            isRealNavi: false,
+            sourceLabel: "오프라인 추정 거리",
+            estimatedRoundTripToll: 0
+        )
+    }
+
+    /// 🧭 Cloud Functions 실주행 내비 경로 조회 (카카오내비 추천 경로 우선 → OSRM 실도로 자동 백업 → 오프라인 폴백)
+    static func fetchRealDrivingEstimate(
+        pickupAddress: String,
+        pickupLat: Double,
+        pickupLng: Double,
+        toHospital hospital: HospitalInfo,
+        isExactAddress: Bool = true
+    ) async -> DistanceEstimate {
+        let fallback = estimateRoundTrip(fromLat: pickupLat, fromLng: pickupLng, toHospital: hospital)
+        let cleanAddr = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let keyLat = String(format: "%.4f", pickupLat)
+        let keyLng = String(format: "%.4f", pickupLng)
+        let cacheKey = "\(cleanAddr)|\(keyLat),\(keyLng)->\(hospital.name)|\(hospital.lat),\(hospital.lng)"
+
+        if let cached = await DrivingRouteCache.shared.get(cacheKey) {
+            return cached
+        }
+        guard let url = URL(string: estimateEndpoint) else { return fallback }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 5.5
+        request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+
+        let body: [String: Any] = [
+            "data": [
+                "pickupAddress": cleanAddr,
+                "pickupLat": pickupLat,
+                "pickupLng": pickupLng,
+                "hospitalName": hospital.name,
+                "hospitalAddress": hospital.address,
+                "hospitalLat": hospital.lat,
+                "hospitalLng": hospital.lng,
+                "isExactAddress": isExactAddress
+            ]
+        ]
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: body) else { return fallback }
+        request.httpBody = jsonData
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let r = (root["result"] as? [String: Any]) ?? (root["data"] as? [String: Any]) else {
+                return fallback
+            }
+            if let oneWayKm = (r["oneWayRoadKm"] as? NSNumber)?.doubleValue, oneWayKm > 0.0 {
+                let mins = (r["estimatedOneWayMinutes"] as? NSNumber)?.intValue ?? fallback.estimatedOneWayMinutes
+                let isReal = (r["isRealNavi"] as? Bool) ?? true
+                let label = (r["sourceLabel"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                let toll = (r["estimatedRoundTripToll"] as? NSNumber)?.intValue ?? 0
+                let est = calculateFareFromOneWayKm(
+                    oneWayKmRaw: oneWayKm,
+                    estimatedOneWayMinutes: mins,
+                    isRealNavi: isReal,
+                    sourceLabel: (label?.isEmpty == false ? label! : "카카오내비 추천 경로 기준"),
+                    estimatedRoundTripToll: toll
+                )
+                await DrivingRouteCache.shared.set(cacheKey, value: est)
+                return est
+            }
+        } catch {
+            // 네트워크 일시 오류 시 즉시 오프라인 추정값 반환
+        }
+        return fallback
     }
 }
 

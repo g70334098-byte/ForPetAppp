@@ -77,8 +77,9 @@ fun HomeFaqDialog(
                                 Text("• 🚨 긴급출동 (운영시간 내): 59,000원 (09:00~19:00 운영시간 내 최우선 즉시 배차)", fontSize = 11.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
                                 Text("• 🚗 미예약 당일 이동: 42,000원 (당일 즉시 픽업 & 현장 수속)", fontSize = 11.sp, color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                                 Text("• 📅 예약 진료 (예약 O): 35,000원 (지정 일시 1:1 수석가드 안심 동행)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                                Text("• 📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)", fontSize = 10.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.Medium)
-                                Text("• ⏱️ 병원 대기: 기본 30분 무료 포함 · 초과 시 10분당 3,000원 / 30분당 8,000원", fontSize = 10.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
+                                Text("• 🚕 이동 거리: 왕복 총 10km 무료 (초과 1km당 850원 · 카카오내비 추천경로 사전 확정)", fontSize = 10.5.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
+                                Text("• 🛣️ 유료도로 통행료: 부산·양산 터널/대교 전액 무료 (회사 부담 · 시외 특수구간 사전 협의)", fontSize = 10.5.sp, color = Color(0xFF059669), fontWeight = FontWeight.Bold)
+                                Text("• ⏱️ 병원 대기: 기본 30분 무료 포함 (종료 5분 전 푸시 안내 · 초과 10분당 3,000원)", fontSize = 10.5.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
                             }
                             HorizontalDivider()
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -119,8 +120,8 @@ fun HomeFaqDialog(
 
                 item {
                     FaqItem(
-                        question = "Q3. 예약 취소 및 환불 규정이 궁금합니다.",
-                        answer = "담당 가드 출동 전 취소 시 100% 즉시 환불되며, 가드 출동 이후 취소 시 케어 준비에 따른 소정의 취소 수수료가 발생할 수 있습니다."
+                        question = "Q3. 예약 취소·환불 및 통행료 규정이 궁금합니다.",
+                        answer = "• 취소 규정: 가드 출동 개시 전 100% 무료 환불(포인트·쿠폰 복원) / 출동 개시 후 취소 시 기본료 30% 공제 / 현장 도착 후 취소·15분 이상 노쇼 시 기본료 50% 공제\n• 거리 요금: 카카오내비(Kakao Navi) 추천경로 기준 왕복 10km 무료, 초과 1km당 850원 사전 확정(체증·우회 사후 추가금 0원)\n• 통행료: 부산·양산 관내 터널·대교 통행료는 전액 발자국동행이 부담합니다. (거가대교·타 시·도 고속도로만 사전 협의)"
                     )
                 }
 
@@ -372,7 +373,7 @@ fun HomePricingDetailDialog(
                 Text("🏷️", fontSize = 22.sp)
                 Column {
                     Text("발자국동행 투명 안심 요금표", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = Color(0xFF0F172A))
-                    Text("정찰제 운임 및 병원 대기시간 안내", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Medium)
+                    Text("카카오내비 추천경로 기준 사전 확정 정찰제", fontSize = 11.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -383,6 +384,86 @@ fun HomePricingDetailDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // 0. 🚕 발자국동행 공식 거리 측정 기준 배너 (카카오내비 시그니처 다크/옐로우 카드)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF191919),
+                    border = BorderStroke(1.5.dp, Color(0xFFFEE500))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            "🚕 발자국동행 공식 거리 측정 기준",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFFEE500)
+                        )
+                        Text(
+                            "카카오내비 추천 경로 기준",
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color.White
+                        )
+                        Text(
+                            "예약 시 카카오내비(Kakao Navi) 실시간 추천 경로 왕복 거리로 요금이 사전 확정됩니다. 운행 중 교통체증·우회 및 부산·양산 시내 유료도로 통행료는 사후 추가 청구되지 않습니다.",
+                            fontSize = 10.5.sp,
+                            color = Color(0xFFE2E8F0),
+                            lineHeight = 15.sp
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF292524),
+                                border = BorderStroke(1.dp, Color(0xFFFEE500).copy(alpha = 0.45f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("왕복 무료", fontSize = 9.5.sp, color = Color(0xFFCBD5E1))
+                                    Text("10.0 km", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFEE500))
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF292524),
+                                border = BorderStroke(1.dp, Color(0xFFFEE500).copy(alpha = 0.45f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("초과 1km당", fontSize = 9.5.sp, color = Color(0xFFCBD5E1))
+                                    Text("850원", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFEE500))
+                                }
+                            }
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFF292524),
+                                border = BorderStroke(1.dp, Color(0xFF34D399).copy(alpha = 0.5f))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text("시내 통행료", fontSize = 9.5.sp, color = Color(0xFFCBD5E1))
+                                    Text("0원 (회사부담)", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF34D399), maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. ⏱️ 병원 대기시간 요금 규정 (기본 30분 무료 · 초과 시 10분당 3,000원 / 30분당 8,000원)
                 Surface(
                     shape = RoundedCornerShape(12.dp),
@@ -477,8 +558,8 @@ fun HomePricingDetailDialog(
                         }
 
                         HorizontalDivider()
-                        Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)", fontSize = 11.sp, color = Color(0xFF0284C7), fontWeight = FontWeight.Bold)
-                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 850원 추가", fontSize = 10.sp, color = Color(0xFF0369A1), lineHeight = 14.sp)
+                        Text("🚕 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)", fontSize = 11.sp, color = Color(0xFF92400E), fontWeight = FontWeight.Bold)
+                        Text("※ 픽업지→병원→픽업지 카카오내비 추천경로 기준 사전 확정 · 10km 초과 시 1km당 850원 (100원 반올림 · 운행 중 추가금 0원)", fontSize = 10.sp, color = Color(0xFFB45309), lineHeight = 14.sp)
                         Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리", fontSize = 11.sp, color = Color(0xFF334155))
                         Text("⏱️ 대기시간 패키지: 총 2시간 +20,000원 / 총 3시간 +35,000원 (기본 30분 포함 · 선결제)", fontSize = 11.sp, color = Color(0xFF334155))
                     }
@@ -515,8 +596,11 @@ fun HomePricingDetailDialog(
                     ) {
                         Text("✨ 전 요금 기본 포함 안심 케어", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
                         Text("• 1:1 수석 가드 전담 안심 동행 (보호자 부재 케어 가능)", fontSize = 11.sp, color = Color(0xFF15803D))
+                        Text("• 부산·양산 유료도로 통행료 100% 회사 부담 (고객 추가금 0원)", fontSize = 11.sp, color = Color(0xFF15803D), fontWeight = FontWeight.Bold)
                         Text("• 실시간 안심 바디캠 모니터링 시청", fontSize = 11.sp, color = Color(0xFF15803D))
                         Text("• 수의사 진료 소견 리포트 & 영수증/처방전 사진 전송", fontSize = 11.sp, color = Color(0xFF15803D))
+                        HorizontalDivider(color = Color(0xFFBBF7D0))
+                        Text("📋 취소·환불 기준: 출동 전 100% 무료 · 출동 후 기본료 30% · 현장도착/노쇼 50% 공제", fontSize = 10.sp, color = Color(0xFF166534), lineHeight = 14.sp)
                     }
                 }
             }
@@ -524,10 +608,10 @@ fun HomePricingDetailDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF191919)),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("확인 닫기", fontWeight = FontWeight.Bold)
+                Text("확인 닫기", fontWeight = FontWeight.Bold, color = Color(0xFFFEE500))
             }
         }
     )

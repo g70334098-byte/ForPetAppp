@@ -58,8 +58,12 @@ val VET_FEE_APPROVAL_OPTIONS = listOf(
     "💳 30만원 이내 바로 진행"
 )
 
+private val drivingRouteEstimateCache = java.util.concurrent.ConcurrentHashMap<String, HospitalDistanceEngine.RoundTripEstimate>()
+
 /**
- * 📍 픽업 자택 주소 ↔ 선택 동물병원 예상 왕복 주행거리 및 10km 초과 거리요금 비동기 계산
+ * 📍 픽업 자택 주소 ↔ 선택 동물병원 카카오내비 추천경로 왕복 거리 & 10km 초과 사전 확정 거리요금 비동기 계산
+ * - 1순위: 서버 Cloud Functions `estimateDrivingRoute` (카카오내비 추천경로 API → OSRM 실도로 자동 백업)
+ * - 2순위: 오프라인/타임아웃 시 로컬 Geocoder + Haversine(×1.32) 안전 폴백
  */
 suspend fun resolvePickupToHospitalEstimate(
     context: Context,
@@ -69,7 +73,11 @@ suspend fun resolvePickupToHospitalEstimate(
 ): HospitalDistanceEngine.RoundTripEstimate? = withContext(Dispatchers.IO) {
     val cleanPickup = pickupAddress.trim()
     val cleanHospital = hospitalName.trim()
+    val cleanHospitalAddr = hospitalAddress.trim()
     if (cleanPickup.isBlank() || cleanHospital.isBlank()) return@withContext null
+
+    val cacheKey = "$cleanPickup|$cleanHospital|$cleanHospitalAddr"
+    drivingRouteEstimateCache[cacheKey]?.let { return@withContext it }
 
     var pickupLatLng: Pair<Double, Double>? = null
     var isExactAddress = false
@@ -91,17 +99,16 @@ suspend fun resolvePickupToHospitalEstimate(
     if (pickupLatLng == null) {
         pickupLatLng = HospitalDistanceEngine.resolveAddressFallbackLatLng(cleanPickup)
     }
-    val resolvedPickup = pickupLatLng ?: return@withContext null
 
-    // 3) 병원 좌표 조회 (114개 제휴병원 + 커스텀 핀 우선, 미등록 병원은 Geocoder/권역 폴백)
-    var hospitalLatLng = PersistentStorageManager.getHospitalLatLng(cleanHospital, hospitalAddress)
+    // 3) 병원 좌표 조회 (186개 제휴병원 + 커스텀 핀 우선, 미등록 병원은 Geocoder/권역 폴백)
+    var hospitalLatLng = PersistentStorageManager.getHospitalLatLng(cleanHospital, cleanHospitalAddr)
     val isGenericDefault =
         kotlin.math.abs(hospitalLatLng.first - 35.1580) < 0.0005 &&
             kotlin.math.abs(hospitalLatLng.second - 129.0600) < 0.0005
     if (isGenericDefault) {
         try {
             if (Geocoder.isPresent()) {
-                val query = if (hospitalAddress.isNotBlank()) hospitalAddress else "부산 $cleanHospital"
+                val query = if (cleanHospitalAddr.isNotBlank()) cleanHospitalAddr else "부산 $cleanHospital"
                 @Suppress("DEPRECATION")
                 val hRes = Geocoder(context, Locale.KOREA).getFromLocationName(query, 1)
                 val firstH = hRes?.firstOrNull()
@@ -113,12 +120,47 @@ suspend fun resolvePickupToHospitalEstimate(
         if (kotlin.math.abs(hospitalLatLng.first - 35.1580) < 0.0005 &&
             kotlin.math.abs(hospitalLatLng.second - 129.0600) < 0.0005
         ) {
-            HospitalDistanceEngine.resolveAddressFallbackLatLng("$cleanHospital $hospitalAddress")?.let {
+            HospitalDistanceEngine.resolveAddressFallbackLatLng("$cleanHospital $cleanHospitalAddr")?.let {
                 hospitalLatLng = it
             }
         }
     }
 
+    // 4) 🚕 Cloud Functions 카카오내비 추천경로 조회 (카카오모빌리티 우선 → OSRM 실도로 자동 백업)
+    val serverResp = try {
+        com.baldong.app.data.firebase.BaldongCloudFunctionsClient.estimateDrivingRoute(
+            pickupAddress = cleanPickup,
+            pickupLat = pickupLatLng?.first ?: 0.0,
+            pickupLng = pickupLatLng?.second ?: 0.0,
+            hospitalName = cleanHospital,
+            hospitalAddress = cleanHospitalAddr,
+            hospitalLat = hospitalLatLng.first,
+            hospitalLng = hospitalLatLng.second,
+            isExactAddress = isExactAddress
+        )
+    } catch (_: Exception) {
+        null
+    }
+
+    if (serverResp != null && serverResp.ok && serverResp.result != null) {
+        val r = serverResp.result
+        val oneWayKm = r.optDouble("oneWayRoadKm", -1.0)
+        if (oneWayKm > 0.0) {
+            val est = HospitalDistanceEngine.calculateFareFromOneWayKm(
+                oneWayKmRaw = oneWayKm,
+                estimatedOneWayMinutes = r.optInt("estimatedOneWayMinutes", 10),
+                isExactAddress = r.optBoolean("isExactAddress", isExactAddress),
+                isRealNavi = r.optBoolean("isRealNavi", true),
+                sourceLabel = r.optString("sourceLabel", "카카오내비 추천 경로 기준").ifBlank { "카카오내비 추천 경로 기준" },
+                estimatedRoundTripToll = r.optInt("estimatedRoundTripToll", 0)
+            )
+            if (drivingRouteEstimateCache.size > 150) drivingRouteEstimateCache.clear()
+            drivingRouteEstimateCache[cacheKey] = est
+            return@withContext est
+        }
+    }
+
+    val resolvedPickup = pickupLatLng ?: return@withContext null
     HospitalDistanceEngine.estimateRoundTripDistanceAndFare(
         pickupLat = resolvedPickup.first,
         pickupLng = resolvedPickup.second,
@@ -129,7 +171,7 @@ suspend fun resolvePickupToHospitalEstimate(
 }
 
 /**
- * 📏 예약 전 예상 이동거리 & 10km 초과 거리요금 실시간 미리보기 카드
+ * 🚕 예약 전 카카오내비 실도로 이동거리 & 10km 초과 사전 확정 거리요금 실시간 미리보기 카드
  */
 @Composable
 fun DistanceFarePreviewCard(
@@ -140,19 +182,20 @@ fun DistanceFarePreviewCard(
 ) {
     val nf = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
     val hasPickup = pickupAddress.trim().isNotBlank()
+    val hasSurcharge = estimate != null && estimate.distanceSurcharge > 0
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = if (estimate != null && estimate.distanceSurcharge > 0) Color(0xFFFFF7ED) else Color(0xFFF0F9FF),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFFFFFBEB),
         border = BorderStroke(
-            1.dp,
-            if (estimate != null && estimate.distanceSurcharge > 0) Color(0xFFFDBA74) else Color(0xFFBAE6FD)
+            1.3.dp,
+            if (hasSurcharge) Color(0xFFF59E0B) else Color(0xFFFCD34D)
         )
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -161,27 +204,28 @@ fun DistanceFarePreviewCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text("📏", fontSize = 15.sp)
+                    Text("🚕", fontSize = 15.sp)
                     Text(
-                        "예상 이동거리 · 거리요금 자동 계산",
-                        fontWeight = FontWeight.Bold,
+                        if (estimate?.isRealNavi == true) "카카오내비 실도로 · 사전 확정" else "카카오내비 거리요금 자동 계산",
+                        fontWeight = FontWeight.ExtraBold,
                         fontSize = 12.5.sp,
-                        color = if (estimate != null && estimate.distanceSurcharge > 0) Color(0xFF9A3412) else Color(0xFF0369A1)
+                        color = Color(0xFF78350F)
                     )
                 }
                 if (estimate != null) {
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = if (estimate.distanceSurcharge > 0) Color(0xFFEA580C) else Color(0xFF059669)
+                        color = if (hasSurcharge) Color(0xFF191919) else Color(0xFF059669)
                     ) {
                         Text(
-                            text = if (estimate.distanceSurcharge > 0) "+${nf.format(estimate.distanceSurcharge)}원" else "거리 무료",
+                            text = if (hasSurcharge) "+${nf.format(estimate.distanceSurcharge)}원 확정" else "거리 무료",
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            color = if (hasSurcharge) Color(0xFFFEE500) else Color.White,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                         )
                     }
                 }
@@ -189,63 +233,92 @@ fun DistanceFarePreviewCard(
 
             if (!hasPickup) {
                 Text(
-                    "픽업 도로명 주소를 입력하시면 선택 병원(${hospitalName.ifBlank { "동물병원" }})까지의 예상 왕복 거리와 추가 거리요금이 자동으로 계산됩니다.",
+                    "픽업 도로명 주소를 입력하시면 선택 병원(${hospitalName.ifBlank { "동물병원" }})까지의 카카오내비 추천경로 왕복 거리와 사전 확정 거리요금이 자동으로 계산됩니다.",
                     fontSize = 11.sp,
-                    color = Color(0xFF0369A1),
-                    lineHeight = 15.sp
+                    color = Color(0xFF92400E),
+                    lineHeight = 15.5.sp
                 )
             } else if (estimate == null) {
                 Text(
-                    "📍 픽업지 ↔ ${hospitalName.ifBlank { "선택 병원" }} 예상 거리를 계산 중입니다...",
+                    "🚕 픽업지 ↔ ${hospitalName.ifBlank { "선택 병원" }} 카카오내비 추천경로 거리를 조회 중입니다...",
                     fontSize = 11.sp,
-                    color = Color(0xFF0369A1)
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFF92400E)
                 )
             } else {
-                HorizontalDivider(
-                    color = if (estimate.distanceSurcharge > 0) Color(0xFFFED7AA) else Color(0xFFBAE6FD)
-                )
+                HorizontalDivider(color = Color(0xFFFDE68A))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "편도 약 ${String.format(Locale.US, "%.1f", estimate.oneWayRoadKm)}km (약 ${estimate.estimatedOneWayMinutes}분)",
+                        "편도 ${String.format(Locale.US, "%.1f", estimate.oneWayRoadKm)}km (약 ${estimate.estimatedOneWayMinutes}분)",
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFF334155)
                     )
                     Text(
-                        "왕복 총 약 ${String.format(Locale.US, "%.1f", estimate.roundTripRoadKm)}km",
-                        fontSize = 11.5.sp,
+                        "왕복 총 ${String.format(Locale.US, "%.1f", estimate.roundTripRoadKm)}km",
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF0F172A)
+                        color = Color(0xFF191919)
                     )
                 }
-                if (estimate.distanceSurcharge > 0) {
+                if (hasSurcharge) {
                     Text(
-                        "• 기본 왕복 10.0km 무료 초과분 약 ${String.format(Locale.US, "%.1f", estimate.excessKm)}km × 850원 = 예상 +${nf.format(estimate.distanceSurcharge)}원 반영",
-                        fontSize = 10.8.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFC2410C),
-                        lineHeight = 15.sp
+                        "• 왕복 10.0km 무료 초과 ${String.format(Locale.US, "%.1f", estimate.excessKm)}km × 850원 = +${nf.format(estimate.distanceSurcharge)}원 사전 확정",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFFB45309),
+                        lineHeight = 15.5.sp
                     )
                 } else {
                     Text(
                         "• 왕복 총 10.0km 이내 무료 구간으로 추가 거리요금이 발생하지 않습니다.",
-                        fontSize = 10.8.sp,
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF047857),
-                        lineHeight = 15.sp
+                        lineHeight = 15.5.sp
                     )
                 }
+
+                // 안심 확정 2대 보장 화이트 박스 (교통체증/우회 추가금 0원 · 시내 통행료 0원)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(9.dp),
+                    color = Color.White,
+                    border = BorderStroke(1.dp, Color(0xFFFDE68A))
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            "✓ 운행 중 교통체증·우회 추가 거리요금 0원",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF047857)
+                        )
+                        Text(
+                            "✓ 부산·양산 유료도로 통행료 0원 (회사 부담)",
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF047857)
+                        )
+                    }
+                }
+
                 Text(
-                    if (estimate.isExactAddress) {
-                        "※ 도로명 주소 기준 예상 주행거리이며, 실제 당일 내비 추천 경로 실측 기준으로 최종 정산됩니다."
+                    if (estimate.isRealNavi) {
+                        "※ ${estimate.sourceLabel} 예약 시 사전 확정 (운행 중 교통체증·우회 발생 시 추가 청구 없음)"
+                    } else if (estimate.isExactAddress) {
+                        "※ 오프라인 도로명 주소 추정 거리이며, 온라인 연결 시 카카오내비 추천경로로 자동 확정됩니다."
                     } else {
-                        "※ 지역 권역 기준 예상 주행거리이며, 실제 당일 내비 추천 경로 실측 기준으로 최종 정산됩니다."
+                        "※ 오프라인 지역 권역 추정 거리이며, 온라인 연결 시 카카오내비 추천경로로 자동 확정됩니다."
                     },
                     fontSize = 9.8.sp,
-                    color = Color(0xFF64748B),
+                    color = Color(0xFF78350F).copy(alpha = 0.8f),
                     lineHeight = 13.5.sp
                 )
             }
@@ -1101,4 +1174,3 @@ fun DoorlockSecurityAgreementDialog(
         }
     }
 }
-

@@ -1125,7 +1125,9 @@ struct GuardMyPageTabView: View {
     }
 
     private var claimableNetWon: Int {
-        Int(Double(claimableGrossWon) * 0.80)
+        claimableOrders.reduce(0) { acc, item in
+            acc + BookingPricingEngine.guardOrderNetPayoutWon(item)
+        }
     }
 
     private var grossWon: Int {
@@ -1135,7 +1137,9 @@ struct GuardMyPageTabView: View {
     }
 
     private var netWon: Int {
-        Int(Double(grossWon) * 0.80)
+        filteredOrders.reduce(0) { acc, item in
+            acc + BookingPricingEngine.guardOrderNetPayoutWon(item)
+        }
     }
 
     private var feeWon: Int {
@@ -1201,7 +1205,7 @@ struct GuardMyPageTabView: View {
                             .font(.caption.bold())
                     }
                     HStack {
-                        Text("플랫폼 운영 수수료 (20%)")
+                        Text("플랫폼 운영 수수료 (기본 20% · 거리 10%)")
                             .font(.caption)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Spacer()
@@ -1211,7 +1215,7 @@ struct GuardMyPageTabView: View {
                     }
                     Divider()
                     HStack {
-                        Text("예상 실수령액 (80%)")
+                        Text("예상 실수령액 (기본 80% · 거리 90%)")
                             .font(.subheadline.bold())
                             .foregroundColor(BaldongTheme.textPrimary)
                         Spacer()
@@ -1338,7 +1342,7 @@ struct GuardMyPageTabView: View {
                         ForEach(filteredOrders) { item in
                             let gross = BookingPricingEngine.guardOrderGrossWon(item)
                             let paidExtra = (item.extraFeeAmount > 0 && item.extraFeePaid) ? item.extraFeeAmount : 0
-                            let net = Int(Double(gross) * 0.80)
+                            let net = BookingPricingEngine.guardOrderNetPayoutWon(item)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 4) {

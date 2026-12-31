@@ -96,13 +96,15 @@ fun GuardMyPageTabScreen(
     val claimableGross = remember(claimableOrders) {
         claimableOrders.sumOf { calculateGuardOrderGrossAmount(it) }
     }
-    val claimableNet = (claimableGross * 0.80).toInt()
-    val claimableFee = claimableGross - claimableNet
+    val claimableNet = remember(claimableOrders) {
+        claimableOrders.sumOf { calculateGuardOrderNetPayout(it) }
+    }
+    val claimableFee = (claimableGross - claimableNet).coerceAtLeast(0)
     val filteredNetSum = remember(filteredHistoryOrders) {
-        (filteredHistoryOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
+        filteredHistoryOrders.sumOf { calculateGuardOrderNetPayout(it) }
     }
     val inProgressNetEst = remember(inProgressOrders) {
-        (inProgressOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
+        inProgressOrders.sumOf { calculateGuardOrderNetPayout(it) }
     }
 
     val wonFmt = remember { NumberFormat.getNumberInstance(Locale.KOREA) }
@@ -212,7 +214,7 @@ fun GuardMyPageTabScreen(
                         Text("${wonFmt.format(claimableGross)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("회사 수수료 (20% 차감):", fontSize = 12.sp, color = Color(0xFFDC2626))
+                        Text("회사 수수료 (기본 20% · 거리 10% 차감):", fontSize = 12.sp, color = Color(0xFFDC2626))
                         Text("-${wonFmt.format(claimableFee)}원", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                     }
                     if (inProgressOrders.isNotEmpty()) {
@@ -369,8 +371,8 @@ fun GuardMyPageTabScreen(
             items(filteredHistoryOrders, key = { it.id }) { order ->
                 val orderPrice = calculateGuardOrderGrossAmount(order)
                 val paidExtra = if (order.extraFeeAmount > 0 && order.extraFeePaid) order.extraFeeAmount else 0
-                val guardEarn = (orderPrice * 0.80).toInt()
-                val feeAmt = orderPrice - guardEarn
+                val guardEarn = calculateGuardOrderNetPayout(order)
+                val feeAmt = (orderPrice - guardEarn).coerceAtLeast(0)
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -393,7 +395,7 @@ fun GuardMyPageTabScreen(
                                 color = if (order.isSettled) Color(0xFFE2E8F0) else Color(0xFFDCFCE7)
                             ) {
                                 Text(
-                                    if (order.isSettled) "✓ 정산 신청됨" else "미정산 · 80%",
+                                    if (order.isSettled) "✓ 정산 신청됨" else if (order.distanceSurcharge > 0) "미정산 · 거리90%" else "미정산 · 80%",
                                     fontSize = 10.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = if (order.isSettled) Color(0xFF475569) else Color(0xFF15803D),

@@ -440,7 +440,9 @@ struct GuardModeView: View {
     }
 
     private var netEarningsWon: Int {
-        Int(Double(totalGrossWon) * 0.80)
+        unsettledCompletedOrders.reduce(0) { acc, item in
+            acc + BookingPricingEngine.guardOrderNetPayoutWon(item)
+        }
     }
 
     var body: some View {
@@ -1495,6 +1497,37 @@ struct GuardModeView: View {
                 .font(.caption)
                 .foregroundColor(BaldongTheme.textSecondary)
 
+            let estNet = BookingPricingEngine.guardOrderNetPayoutWon(order)
+            if order.estimatedRoundTripKm > 0 || estNet > 0 {
+                let isLongTrip = order.distanceSurcharge > 0
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack {
+                        Text(order.estimatedRoundTripKm > 0
+                             ? (isLongTrip
+                                ? String(format: "🚕 카카오내비 왕복 %.1fkm (거리 +%@)", order.estimatedRoundTripKm, BaldongTheme.formatWon(order.distanceSurcharge))
+                                : String(format: "🚕 카카오내비 왕복 %.1fkm (10km 이내)", order.estimatedRoundTripKm))
+                             : "🚕 카카오내비 기준 가드 예상 수입")
+                            .font(.system(size: 11, weight: .heavy))
+                            .foregroundColor(Color(hex: 0x92400E))
+                        Spacer()
+                        if estNet > 0 {
+                            Text("예상 실수령 +\(BaldongTheme.formatWon(estNet))")
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0x15803D))
+                        }
+                    }
+                    Text(isLongTrip
+                         ? "✨ 기본 80% + 거리요금 90% 우대 정산 · 부산·양산 시내 통행료 회사 부담"
+                         : "✨ 기본 80% 정산 적용 · 부산·양산 시내 유료도로 통행료 회사 부담")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundColor(Color(hex: 0xB45309))
+                }
+                .padding(9)
+                .background(Color(hex: 0xFFFBEB))
+                .cornerRadius(9)
+                .overlay(RoundedRectangle(cornerRadius: 9).stroke(isLongTrip ? Color(hex: 0xF59E0B) : Color(hex: 0xFCD34D), lineWidth: 1.2))
+            }
+
             if !order.symptomNote.isEmpty {
                 Text("📝 메모: \(order.symptomNote)")
                     .font(.caption)
@@ -1762,12 +1795,13 @@ struct GuardModeView: View {
         let nextStepNum = min(6, max(1, currentStep + 1))
         let nextStep = progressionSteps.first(where: { $0.stepNum == nextStepNum }) ?? progressionSteps[0]
 
+        let isNavAction = !(currentStep == 3 || currentStep == 4)
         let stageShortcutTitle: String = {
             switch currentStep {
-            case 0, 1: return "🧭 픽업지"
-            case 2: return "🏥 병원길"
-            case 3, 4: return "🩺 리포트"
-            default: return "🧭 귀가길"
+            case 0, 1: return "🚕 카카오내비 픽업"
+            case 2: return "🚕 카카오내비 병원"
+            case 3, 4: return "🩺 리포트 작성"
+            default: return "🚕 카카오내비 귀가"
             }
         }()
 
@@ -1787,10 +1821,10 @@ struct GuardModeView: View {
                         .font(.caption.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 10)
-                        .background(BaldongTheme.softSkyBg)
-                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .background(isNavAction ? Color(hex: 0xFEE500) : BaldongTheme.softSkyBg)
+                        .foregroundColor(isNavAction ? Color(hex: 0x191919) : BaldongTheme.accentSkyDark)
                         .cornerRadius(10)
-                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(isNavAction ? Color(hex: 0xD97706) : BaldongTheme.softSkyBorder, lineWidth: 1.2))
                 }
 
                 Button {
@@ -2006,10 +2040,11 @@ struct GuardModeView: View {
         if let h = store.findHospital(named: hospitalName) {
             let encName = h.name.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "Hospital"
             let candidates = [
+                "kakaonavi://navigate?name=\(encName)&x=\(h.lng)&y=\(h.lat)&coord_type=wgs84",
                 "kakaomap://route?ep=\(h.lat),\(h.lng)&by=CAR",
                 "tmap://route?goalname=\(encName)&goalx=\(h.lng)&goaly=\(h.lat)",
                 "nmap://route/car?dlat=\(h.lat)&dlng=\(h.lng)&dname=\(encName)&appname=com.baldong.app",
-                "https://maps.apple.com/?daddr=\(h.lat),\(h.lng)&dirflg=d"
+                "https://map.kakao.com/link/to/\(encName),\(h.lat),\(h.lng)"
             ]
             for urlStr in candidates {
                 if let url = URL(string: urlStr), UIApplication.shared.canOpenURL(url) {
@@ -2038,7 +2073,7 @@ struct GuardModeView: View {
             "kakaomap://search?q=\(enc)",
             "tmap://search?name=\(enc)",
             "nmap://search?query=\(enc)&appname=com.baldong.app",
-            "https://maps.apple.com/?daddr=\(enc)&dirflg=d"
+            "https://map.kakao.com/link/search/\(enc)"
         ]
         for urlStr in candidates {
             if let url = URL(string: urlStr), UIApplication.shared.canOpenURL(url) {
@@ -2046,7 +2081,7 @@ struct GuardModeView: View {
                 return
             }
         }
-        if let fallback = URL(string: "https://maps.apple.com/?daddr=\(enc)&dirflg=d") {
+        if let fallback = URL(string: "https://map.kakao.com/link/search/\(enc)") {
             UIApplication.shared.open(fallback)
         }
     }
@@ -2404,9 +2439,9 @@ private struct GuardEarningsSheet: View {
 
                         statRow("완료 동행 건수", "\(completedOrders.count)건", BaldongTheme.textPrimary)
                         statRow("완료 미정산 결제액 (100%)", BaldongTheme.formatWon(totalGrossWon), BaldongTheme.textBody)
-                        statRow("플랫폼 운영 수수료 (20%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
+                        statRow("플랫폼 운영 수수료 (기본 20% · 거리 10%)", "-\(BaldongTheme.formatWon(max(0, totalGrossWon - netEarningsWon)))", BaldongTheme.accentRed)
                         Divider()
-                        statRow("가드 최종 정산 예상액 (80%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
+                        statRow("가드 최종 정산 예상액 (기본 80% · 거리 90%)", BaldongTheme.formatWon(netEarningsWon), BaldongTheme.accentAmber)
                         if adminManualEarningsOverride > 0 {
                             statRow("📌 관리자 수동 조정액 (참고)", BaldongTheme.formatWon(adminManualEarningsOverride), BaldongTheme.accentSky)
                         }
@@ -2457,7 +2492,7 @@ private struct GuardEarningsSheet: View {
                             ForEach(completedOrders) { item in
                                 let gross = BookingPricingEngine.guardOrderGrossWon(item)
                                 let paidExtra = (item.extraFeeAmount > 0 && item.extraFeePaid) ? item.extraFeeAmount : 0
-                                let net = Int(Double(gross) * 0.80)
+                                let net = BookingPricingEngine.guardOrderNetPayoutWon(item)
                                 let fee = max(0, gross - net)
                                 let extraHint = paidExtra > 0 ? " (추가금 +\(BaldongTheme.formatWon(paidExtra)) 포함)" : ""
                                 VStack(alignment: .leading, spacing: 3) {

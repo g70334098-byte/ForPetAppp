@@ -134,9 +134,9 @@ fun GuardEarningsDialog(
     }
 
     val totalGrossRevenue = claimableOrders.sumOf { calculateGuardOrderGrossAmount(it) }
-    val guardNetEarnings = (totalGrossRevenue * 0.80).toInt()
-    val companyFeeTotal = totalGrossRevenue - guardNetEarnings
-    val inProgressEstimatedNet = (inProgressOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
+    val guardNetEarnings = claimableOrders.sumOf { calculateGuardOrderNetPayout(it) }
+    val companyFeeTotal = (totalGrossRevenue - guardNetEarnings).coerceAtLeast(0)
+    val inProgressEstimatedNet = inProgressOrders.sumOf { calculateGuardOrderNetPayout(it) }
 
     val wonFmt = remember { java.text.NumberFormat.getNumberInstance(java.util.Locale.KOREA) }
     val formattedGross = wonFmt.format(totalGrossRevenue)
@@ -190,7 +190,7 @@ fun GuardEarningsDialog(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("💵 정산 가능 실수령액 (완료·미정산 ${claimableOrders.size}건 · 80%)", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color(0xFF166534))
+                        Text("💵 정산 가능 실수령액 (완료·미정산 ${claimableOrders.size}건 · 기본 80% / 거리 90%)", fontWeight = FontWeight.Bold, fontSize = 11.5.sp, color = Color(0xFF166534))
                         Text(
                             text = "${formattedNet}원",
                             fontWeight = FontWeight.ExtraBold,
@@ -203,7 +203,7 @@ fun GuardEarningsDialog(
                             Text("${formattedGross}원", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("회사 플랫폼 수수료 (20%):", fontSize = 11.sp, color = Color(0xFFDC2626))
+                            Text("회사 플랫폼 수수료 (기본 20% · 거리 10%):", fontSize = 11.sp, color = Color(0xFFDC2626))
                             Text("-${formattedFee}원", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFFDC2626))
                         }
                         if (inProgressOrders.isNotEmpty()) {
@@ -258,8 +258,8 @@ fun GuardEarningsDialog(
                             val order = claimableOrders[idx]
                             val orderPrice = calculateGuardOrderGrossAmount(order)
                             val paidExtra = if (order.extraFeeAmount > 0 && order.extraFeePaid) order.extraFeeAmount else 0
-                            val guardEarn = (orderPrice * 0.80).toInt()
-                            val feeAmt = orderPrice - guardEarn
+                            val guardEarn = calculateGuardOrderNetPayout(order)
+                            val feeAmt = (orderPrice - guardEarn).coerceAtLeast(0)
 
                             Card(
                                 modifier = Modifier.fillMaxWidth(),

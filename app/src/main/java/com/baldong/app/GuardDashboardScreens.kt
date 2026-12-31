@@ -131,6 +131,19 @@ internal fun calculateGuardOrderGrossAmount(order: BookingItem): Int {
     return base + paidExtra
 }
 
+/**
+ * 💰 가드 최종 실수령액 산출 (장거리 우대 정산 정책)
+ * - 기본 동행·대기·체중 요금: 가드 80% / 회사 수수료 20%
+ * - 10km 초과 장거리 거리요금(distanceSurcharge): 가드 90% 우대 / 회사 수수료 10%
+ */
+internal fun calculateGuardOrderNetPayout(order: BookingItem): Int {
+    val gross = calculateGuardOrderGrossAmount(order)
+    if (gross <= 0) return 0
+    val distPart = order.distanceSurcharge.coerceIn(0, gross)
+    val basePart = (gross - distPart).coerceAtLeast(0)
+    return (basePart * 0.80).toInt() + (distPart * 0.90).toInt()
+}
+
 /** 가드 본인의 정산 대상 유효 콜만 필터링 (환불/취소/거절/테스트/타 가드 배정/미완료/기정산 제외 옵션 지원) */
 internal fun filterEligibleGuardOrders(
     orders: List<BookingItem>,
@@ -338,20 +351,37 @@ internal fun launchExternalNavApp(context: Context, provider: String, destinatio
         return
     }
     val encoded = Uri.encode(query)
+    val resolvedHospitalLatLng = PersistentStorageManager.getHospitalLatLng(query, "")
+    val hasExactCoords =
+        !(kotlin.math.abs(resolvedHospitalLatLng.first - 35.1580) < 0.0005 &&
+            kotlin.math.abs(resolvedHospitalLatLng.second - 129.0600) < 0.0005)
     val uriCandidates = when (provider) {
-        "tmap" -> listOf(
-            "tmap://search?name=$encoded",
-            "https://map.naver.com/p/search/$encoded"
-        )
-        "kakao" -> listOf(
+        "kakao", "kakaonavi" -> buildList {
+            if (hasExactCoords) {
+                add("kakaonavi://navigate?name=$encoded&x=${resolvedHospitalLatLng.second}&y=${resolvedHospitalLatLng.first}&coord_type=wgs84")
+                add("kakaomap://route?ep=${resolvedHospitalLatLng.first},${resolvedHospitalLatLng.second}&by=CAR")
+            }
+            add("kakaomap://search?q=$encoded")
+            add("https://map.kakao.com/link/search/$encoded")
+        }
+        "tmap" -> buildList {
+            if (hasExactCoords) {
+                add("tmap://route?goalname=$encoded&goalx=${resolvedHospitalLatLng.second}&goaly=${resolvedHospitalLatLng.first}")
+            }
+            add("tmap://search?name=$encoded")
+            add("https://map.kakao.com/link/search/$encoded")
+        }
+        "naver" -> buildList {
+            if (hasExactCoords) {
+                add("nmap://route/car?dlat=${resolvedHospitalLatLng.first}&dlng=${resolvedHospitalLatLng.second}&dname=$encoded&appname=com.baldong.app")
+            }
+            add("nmap://search?query=$encoded&appname=com.baldong.app")
+            add("https://map.naver.com/p/search/$encoded")
+        }
+        else -> listOf(
             "kakaomap://search?q=$encoded",
             "https://map.kakao.com/link/search/$encoded"
         )
-        "naver" -> listOf(
-            "nmap://search?query=$encoded&appname=com.baldong.app",
-            "https://map.naver.com/p/search/$encoded"
-        )
-        else -> listOf("https://map.naver.com/p/search/$encoded")
     }
     for (u in uriCandidates) {
         try {
@@ -825,7 +855,13 @@ fun DriverMainDashboardScreen(
                     if (remaining in 1..5 && o.id !in warnedWaitingOrderIds) {
                         warnedWaitingOrderIds.add(o.id)
                         playGuardAlertFeedback(context, strong = false)
-                        Toast.makeText(context, "⚠️ [${o.petName}] 기본 대기시간 만료 ${remaining}분 전입니다!", Toast.LENGTH_LONG).show()
+                        try {
+                            com.google.firebase.firestore.FirebaseFirestore.getInstance()
+                                .collection("orders")
+                                .document(o.id)
+                                .set(mapOf("waitingWarnRequestedAt" to System.currentTimeMillis()), com.google.firebase.firestore.SetOptions.merge())
+                        } catch (_: Exception) {}
+                        Toast.makeText(context, "⚠️ [${o.petName}] 기본 대기시간 만료 ${remaining}분 전! (보호자 사전 푸시 자동 발송)", Toast.LENGTH_LONG).show()
                     } else if (remaining <= 0 && o.id !in overtimeWarnedOrderIds) {
                         overtimeWarnedOrderIds.add(o.id)
                         playGuardAlertFeedback(context, strong = true)
@@ -860,7 +896,7 @@ fun DriverMainDashboardScreen(
         filterEligibleGuardOrders(driverOrders, activeGuardName, completedOnly = true, unsettledOnly = true)
     }
     val myClaimableNet = remember(myClaimableOrders) {
-        (myClaimableOrders.sumOf { calculateGuardOrderGrossAmount(it) } * 0.80).toInt()
+        myClaimableOrders.sumOf { calculateGuardOrderNetPayout(it) }
     }
     val formattedMyNet = remember(myClaimableNet) {
         NumberFormat.getNumberInstance(Locale.KOREA).format(myClaimableNet)
@@ -1623,13 +1659,59 @@ fun DriverMainDashboardScreen(
                                                 )
                                             }
                                         }
-                                        if (order.estimatedRoundTripKm > 0.0) {
-                                            val distText = if (order.distanceSurcharge > 0) {
-                                                "📏 예상 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (추가 거리요금 +${String.format(Locale.US, "%,d", order.distanceSurcharge)}원)"
-                                            } else {
-                                                "📏 예상 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (무료 10km 이내)"
+                                        val cardEstNet = calculateGuardOrderNetPayout(order)
+                                        if (order.estimatedRoundTripKm > 0.0 || cardEstNet > 0) {
+                                            val isLongTrip = order.distanceSurcharge > 0
+                                            Surface(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = Color(0xFFFFFBEB),
+                                                border = BorderStroke(1.2.dp, if (isLongTrip) Color(0xFFF59E0B) else Color(0xFFFCD34D))
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = if (order.estimatedRoundTripKm > 0.0) {
+                                                                if (isLongTrip) {
+                                                                    "🚕 카카오내비 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (거리 +${String.format(Locale.US, "%,d", order.distanceSurcharge)}원)"
+                                                                } else {
+                                                                    "🚕 카카오내비 왕복 ${String.format(Locale.US, "%.1f", order.estimatedRoundTripKm)}km (10km 이내)"
+                                                                }
+                                                            } else {
+                                                                "🚕 카카오내비 기준 가드 예상 수입"
+                                                            },
+                                                            fontSize = 11.sp,
+                                                            color = Color(0xFF92400E),
+                                                            fontWeight = FontWeight.ExtraBold
+                                                        )
+                                                        if (cardEstNet > 0) {
+                                                            Text(
+                                                                "예상 실수령 +${String.format(Locale.US, "%,d", cardEstNet)}원",
+                                                                fontSize = 11.5.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = Color(0xFF15803D)
+                                                            )
+                                                        }
+                                                    }
+                                                    Text(
+                                                        text = if (isLongTrip) {
+                                                            "✨ 기본 80% + 거리요금 90% 우대 정산 · 부산·양산 시내 통행료 회사 부담"
+                                                        } else {
+                                                            "✨ 기본 80% 정산 적용 · 부산·양산 시내 유료도로 통행료 회사 부담"
+                                                        },
+                                                        fontSize = 9.8.sp,
+                                                        color = Color(0xFFB45309),
+                                                        fontWeight = FontWeight.Medium
+                                                    )
+                                                }
                                             }
-                                            Text(distText, fontSize = 11.sp, color = Color(0xFF0F766E), fontWeight = FontWeight.SemiBold)
                                         }
                                         if (order.proxyConsentAgreed || order.vetFeeApprovalLimit.isNotBlank() || order.proxySignatureDataUrl.isNotBlank()) {
                                             Surface(
@@ -1832,10 +1914,10 @@ fun DriverMainDashboardScreen(
                                     // 🎯 [한 손 포커스 바] 현재 단계에 딱 맞는 핵심 액션 + 대형 [다음 단계 ▶] 원버튼
                                     if (!isOrderCancelled && isMyAcceptedOrder) {
                                         val focusNavLabel = when (currentStep) {
-                                            0, 1 -> "🧭 픽업지 길안내"
-                                            2 -> "🏥 병원 길안내"
+                                            0, 1 -> "🚕 카카오내비 픽업 길안내"
+                                            2 -> "🚕 카카오내비 병원 길안내"
                                             3 -> "🧾 소견·영수증 등록"
-                                            else -> "🏠 귀가지 길안내"
+                                            else -> "🚕 카카오내비 귀가 길안내"
                                         }
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
@@ -1899,21 +1981,34 @@ fun DriverMainDashboardScreen(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                                     ) {
-                                                        OutlinedButton(
-                                                            onClick = {
-                                                                when (currentStep) {
-                                                                    0, 1 -> navChooserTarget = "📍 픽업 자택 길안내" to pickupAddrText.ifBlank { order.hospitalName }
-                                                                    2 -> navChooserTarget = "🏥 목적지 병원 길안내" to order.hospitalName
-                                                                    3 -> selectedOrderForReport = order
-                                                                    else -> navChooserTarget = "🏠 귀가 자택 길안내" to pickupAddrText.ifBlank { order.hospitalName }
-                                                                }
-                                                            },
-                                                            modifier = Modifier.weight(1f).height(40.dp),
-                                                            shape = RoundedCornerShape(9.dp),
-                                                            border = BorderStroke(1.2.dp, Color(0xFF0284C7)),
-                                                            contentPadding = PaddingValues(horizontal = 6.dp)
-                                                        ) {
-                                                            Text(focusNavLabel, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0284C7), maxLines = 1)
+                                                        if (currentStep == 3) {
+                                                            OutlinedButton(
+                                                                onClick = { selectedOrderForReport = order },
+                                                                modifier = Modifier.weight(1f).height(40.dp),
+                                                                shape = RoundedCornerShape(9.dp),
+                                                                border = BorderStroke(1.2.dp, Color(0xFF0284C7)),
+                                                                contentPadding = PaddingValues(horizontal = 6.dp)
+                                                            ) {
+                                                                Text(focusNavLabel, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF0284C7), maxLines = 1)
+                                                            }
+                                                        } else {
+                                                            Button(
+                                                                onClick = {
+                                                                    val dest = when (currentStep) {
+                                                                        0, 1 -> pickupAddrText.ifBlank { order.hospitalName }
+                                                                        2 -> order.hospitalName
+                                                                        else -> pickupAddrText.ifBlank { order.hospitalName }
+                                                                    }
+                                                                    launchExternalNavApp(context, "kakaonavi", dest)
+                                                                },
+                                                                modifier = Modifier.weight(1f).height(40.dp),
+                                                                shape = RoundedCornerShape(9.dp),
+                                                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFEE500)),
+                                                                border = BorderStroke(1.2.dp, Color(0xFFD97706)),
+                                                                contentPadding = PaddingValues(horizontal = 6.dp)
+                                                            ) {
+                                                                Text(focusNavLabel, fontSize = 11.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF191919), maxLines = 1)
+                                                            }
                                                         }
                                                         if (currentStep in 2..5) {
                                                             Button(
@@ -2385,6 +2480,18 @@ fun DriverMainDashboardScreen(
                     Text("목적지: $cleanDestQuery", fontSize = 12.5.sp, color = Color(0xFF0369A1), fontWeight = FontWeight.SemiBold)
                     Button(
                         onClick = {
+                            launchExternalNavApp(context, "kakaonavi", cleanDestQuery)
+                            navChooserTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFEE500)),
+                        border = BorderStroke(1.2.dp, Color(0xFFD97706)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("🚕 카카오내비 바로 길안내 (공식 기준)", fontWeight = FontWeight.ExtraBold, color = Color(0xFF191919))
+                    }
+                    Button(
+                        onClick = {
                             launchExternalNavApp(context, "tmap", cleanDestQuery)
                             navChooserTarget = null
                         },
@@ -2392,18 +2499,7 @@ fun DriverMainDashboardScreen(
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("🚙 T-Map (티맵) 바로 길안내", fontWeight = FontWeight.Bold, color = Color.White)
-                    }
-                    Button(
-                        onClick = {
-                            launchExternalNavApp(context, "kakao", cleanDestQuery)
-                            navChooserTarget = null
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFACC15)),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("🚕 카카오맵 / 카카오내비 길안내", fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
+                        Text("🚙 T-Map (티맵) 길안내", fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Button(
                         onClick = {

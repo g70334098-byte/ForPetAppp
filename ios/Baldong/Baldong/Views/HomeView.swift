@@ -501,9 +501,9 @@ struct HomeView: View {
                             Text("기본 대기 30분 무료 · 초과 10분 3,000원 / 30분 8,000원")
                                 .font(.system(size: 11, weight: .bold))
                                 .foregroundColor(BaldongTheme.textPrimary)
-                            Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 850원")
-                                .font(.system(size: 10))
-                                .foregroundColor(BaldongTheme.accentTealDark)
+                            Text("🚕 카카오내비 기준 왕복 10km 무료 · 초과 1km당 850원 (시내 통행료 0원)")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundColor(Color(hex: 0x92400E))
                         }
                         Spacer(minLength: 4)
                         Text("상세보기 ›")
@@ -1028,6 +1028,74 @@ struct PricingDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    // 🚕 공식 거리 측정 기준 배너 (카카오내비 추천 경로 · 다크 차콜 + 카카오 옐로우)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 6) {
+                            Text("🚕 발자국동행 공식 거리 측정 기준")
+                                .font(.system(size: 11, weight: .heavy))
+                                .foregroundColor(Color(hex: 0xFEE500))
+                            Spacer()
+                            Text("사전 확정 정찰제")
+                                .font(.system(size: 9.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0x191919))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(Color(hex: 0xFEE500))
+                                .clipShape(Capsule())
+                        }
+                        Text("카카오내비 추천 경로 기준")
+                            .font(.system(size: 15.5, weight: .heavy))
+                            .foregroundColor(.white)
+                        Text("예약 시점 카카오모빌리티 실도로 경로로 왕복 거리를 사전 확정하며, 운행 중 교통체증·우회로 인한 추가 거리요금은 0원입니다.")
+                            .font(.system(size: 11))
+                            .foregroundColor(Color(hex: 0xE2E8F0))
+                            .lineSpacing(2)
+                        HStack(spacing: 6) {
+                            VStack(spacing: 2) {
+                                Text("왕복 기본 무료")
+                                    .font(.system(size: 9.5))
+                                    .foregroundColor(Color(hex: 0xCBD5E1))
+                                Text("10.0 km")
+                                    .font(.system(size: 12.5, weight: .heavy))
+                                    .foregroundColor(Color(hex: 0xFEE500))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(8)
+
+                            VStack(spacing: 2) {
+                                Text("초과 1km당")
+                                    .font(.system(size: 9.5))
+                                    .foregroundColor(Color(hex: 0xCBD5E1))
+                                Text("850원")
+                                    .font(.system(size: 12.5, weight: .heavy))
+                                    .foregroundColor(Color(hex: 0xFEE500))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(8)
+
+                            VStack(spacing: 2) {
+                                Text("시내 통행료")
+                                    .font(.system(size: 9.5))
+                                    .foregroundColor(Color(hex: 0xCBD5E1))
+                                Text("0원 (회사부담)")
+                                    .font(.system(size: 11.5, weight: .heavy))
+                                    .foregroundColor(Color(hex: 0x4ADE80))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 7)
+                            .background(Color.white.opacity(0.08))
+                            .cornerRadius(8)
+                        }
+                    }
+                    .padding(13)
+                    .background(Color(hex: 0x191919))
+                    .cornerRadius(13)
+                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color(hex: 0xFEE500).opacity(0.7), lineWidth: 1.2))
+
                     VStack(alignment: .leading, spacing: 6) {
                         Text("⏱️ 병원 진료 대기시간 요금 규정")
                             .font(.subheadline.bold())
@@ -1066,7 +1134,7 @@ struct PricingDetailSheet: View {
                         Text("📏 이동 거리 요금: 왕복 총 10km 무료 (편도 약 5km 이내)")
                             .font(.caption.bold())
                             .foregroundColor(BaldongTheme.accentSky)
-                        Text("※ 픽업지→병원→픽업지 왕복 내비 추천 경로 기준 · 10km 초과 시 1km당 850원 추가")
+                        Text("※ 픽업지→병원→픽업지 왕복 카카오내비 추천경로 기준 사전 확정 · 10km 초과 시 1km당 850원 추가 (운행 중 추가요금·시내 통행료 0원)")
                             .font(.caption2)
                             .foregroundColor(BaldongTheme.textSecondary)
                         Text("🐾 다둥이 동행 추가: 일반 +15,000원/마리 · 긴급 +25,000원/마리").font(.caption)
@@ -1096,8 +1164,13 @@ struct PricingDetailSheet: View {
                             .font(.subheadline.bold())
                             .foregroundColor(Color(hex: 0x166534))
                         Text("• 1:1 수석 가드 전담 안심 동행 (보호자 부재 케어 가능)").font(.caption)
+                        Text("• 부산·양산 유료도로 통행료 100% 회사 부담 (고객 추가금 0원)").font(.caption.bold()).foregroundColor(Color(hex: 0x15803D))
                         Text("• 실시간 안심 바디캠 모니터링 시청").font(.caption)
                         Text("• 수의사 진료 소견 리포트 & 영수증/처방전 사진 전송").font(.caption)
+                        Divider()
+                        Text("📋 취소·환불 기준: 출동 전 100% 무료 · 출동 후 기본료 30% · 현장도착/노쇼 50% 공제")
+                            .font(.caption2)
+                            .foregroundColor(Color(hex: 0x166534))
                     }
                     .padding(12)
                     .background(BaldongTheme.softGreenBg)
@@ -1134,8 +1207,8 @@ struct FaqGuideSheet: View {
          "예약 접수 시 선택하신 케어 서비스 트림 정찰 요금이 가결제되며, 진료 동행 완료 후 선택 옵션에 맞춰 투명하게 정산됩니다."),
         ("Q2. 실시간 바디캠 라이브 스트리밍은 무료인가요?",
          "네! 발자국동행의 모든 안심 이동 케어 및 진료 동행 서비스에는 아이의 안전을 위한 실시간 바디캠 모니터링이 기본(무료)으로 제공됩니다."),
-        ("Q3. 예약 취소 및 환불 규정이 궁금합니다.",
-         "담당 가드 배차 수락 및 출동 전 취소 시 100% 즉시 무료 환불되며 사용하신 포인트도 전액 자동 복원됩니다."),
+        ("Q3. 예약 취소·환불 및 통행료 규정이 궁금합니다.",
+         "• 취소 기준: 가드 출동 개시 전 100% 무료 환불(포인트·쿠폰 복원) / 출동 개시 후 취소 시 기본료 30% 공제 / 현장 도착 후 취소·15분 이상 노쇼 시 기본료 50% 공제\n• 통행료: 부산·양산 관내 터널·대교 통행료는 전액 발자국동행이 부담합니다. (거가대교·타 시·도 고속도로만 사전 협의)"),
         ("Q4. 보호자가 동승하지 않아도 되나요?",
          "네! 전문 케어 가드가 보호자 대신 아이를 동반하여 진료를 받고 상세 진료 리포트와 영수증/처방전을 전달해 드립니다.")
     ]
@@ -1152,8 +1225,9 @@ struct FaqGuideSheet: View {
                         Text("• 🚨 긴급출동 (운영시간 내): 59,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentRed)
                         Text("• 🚗 미예약 당일 이동: 42,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentAmber)
                         Text("• 📅 예약 진료 (예약 O): 35,000원").font(.caption.bold()).foregroundColor(BaldongTheme.accentSky)
-                        Text("• 📏 이동 거리: 왕복 총 10km 무료 (초과 1km당 850원)").font(.caption).foregroundColor(BaldongTheme.textBody)
-                        Text("• ⏳ 병원 대기: 기본 30분 무료 (초과 10분당 3,000원 · 30분당 8,000원)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                        Text("• 🚕 이동 거리: 왕복 총 10km 무료 (초과 1km당 850원 · 카카오내비 추천경로 사전 확정)").font(.caption).foregroundColor(BaldongTheme.textBody)
+                        Text("• 🛣️ 유료도로 통행료: 부산·양산 터널/대교 전액 무료 (회사 부담)").font(.caption.bold()).foregroundColor(Color(hex: 0x15803D))
+                        Text("• ⏳ 병원 대기: 기본 30분 무료 (종료 5분 전 푸시 안내 · 초과 10분당 3,000원)").font(.caption).foregroundColor(BaldongTheme.textBody)
                     }
                     .padding(14)
                     .background(BaldongTheme.softSkyBg)
@@ -1434,6 +1508,8 @@ private struct HomeQuickFareEstimatorCard: View {
     @State private var showHospitalPicker: Bool = false
     @State private var hospitalQuery: String = ""
     @State private var didInitDefaults: Bool = false
+    @State private var realDistanceEstimate: DistanceEstimate? = nil
+    @State private var realDistanceKey: String = ""
 
     private var originCoords: (Double, Double) {
         if selectedOriginKey == "__SAVED__" {
@@ -1449,8 +1525,16 @@ private struct HomeQuickFareEstimatorCard: View {
         return (35.1631, 129.1636)
     }
 
+    private var currentRouteKey: String {
+        guard let h = selectedHospital else { return "" }
+        return "\(selectedOriginKey)|\(store.profile.pickupAddress)|\(h.id)"
+    }
+
     private var distanceEstimate: DistanceEstimate? {
         guard let h = selectedHospital else { return nil }
+        if let real = realDistanceEstimate, realDistanceKey == currentRouteKey {
+            return real
+        }
         let coords = originCoords
         return HospitalDistanceEngine.estimateRoundTrip(fromLat: coords.0, fromLng: coords.1, toHospital: h)
     }
@@ -1489,17 +1573,17 @@ private struct HomeQuickFareEstimatorCard: View {
                             Text("10초 예상 요금 계산기")
                                 .font(.system(size: 14.5, weight: .heavy))
                                 .foregroundColor(BaldongTheme.textPrimary)
-                            Text("왕복 10km 무료")
-                                .font(.system(size: 9.5, weight: .bold))
-                                .foregroundColor(BaldongTheme.accentTealDark)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Color(hex: 0xECFDF5))
+                            Text("🚕 카카오내비 기준")
+                                .font(.system(size: 9.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0xFEE500))
+                                .padding(.horizontal, 7)
+                                .padding(.vertical, 2.5)
+                                .background(Color(hex: 0x191919))
                                 .cornerRadius(6)
                         }
                         Text(isExpanded
-                             ? "출발 지역과 병원을 고르면 왕복 거리·총 요금을 바로 알려드려요"
-                             : "출발지·병원별 왕복 거리와 예상 요금을 미리 계산해 보세요")
+                             ? "카카오내비 추천경로 기준 왕복 10km 무료 · 초과 1km당 850원"
+                             : "카카오내비 기준 출발지·병원별 왕복 거리와 요금을 미리 계산해 보세요")
                             .font(.system(size: 11))
                             .foregroundColor(BaldongTheme.textSecondary)
                             .lineLimit(1)
@@ -1507,14 +1591,14 @@ private struct HomeQuickFareEstimatorCard: View {
                     Spacer(minLength: 4)
                     Text(isExpanded ? "접기 ▴" : "계산기 열기 ▾")
                         .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(isExpanded ? BaldongTheme.textSecondary : BaldongTheme.accentTealDark)
+                        .foregroundColor(isExpanded ? BaldongTheme.textSecondary : Color(hex: 0x92400E))
                         .padding(.horizontal, 9)
                         .padding(.vertical, 6)
-                        .background(isExpanded ? Color(hex: 0xF1F5F9) : Color(hex: 0xF0FDFA))
+                        .background(isExpanded ? Color(hex: 0xF1F5F9) : Color(hex: 0xFFFBEB))
                         .cornerRadius(8)
                         .overlay(
                             RoundedRectangle(cornerRadius: 8)
-                                .stroke(isExpanded ? Color(hex: 0xCBD5E1) : Color(hex: 0x99F6E4), lineWidth: 1)
+                                .stroke(isExpanded ? Color(hex: 0xCBD5E1) : Color(hex: 0xF59E0B), lineWidth: 1)
                         )
                         .fixedSize()
                 }
@@ -1622,23 +1706,27 @@ private struct HomeQuickFareEstimatorCard: View {
                 VStack(alignment: .leading, spacing: 7) {
                     if let est = distanceEstimate, selectedHospital != nil {
                         HStack {
-                            Text(String(format: "예상 왕복 약 %.1fkm (편도 약 %d분)", est.roundTripKm, est.estimatedOneWayMinutes))
-                                .font(.system(size: 11.5, weight: .semibold))
-                                .foregroundColor(BaldongTheme.accentTealDark)
+                            Text(String(format: "%@ 왕복 약 %.1fkm (편도 약 %d분)", est.isRealNavi ? "🚕 카카오내비" : "📏 예상", est.roundTripKm, est.estimatedOneWayMinutes))
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0x92400E) : BaldongTheme.accentTealDark)
                             Spacer()
-                            Text(est.surchargeWon > 0 ? "거리 +\(BaldongTheme.formatWon(est.surchargeWon))" : "거리요금 무료")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0xC2410C) : BaldongTheme.accentTealDark)
+                            Text(est.surchargeWon > 0 ? "거리 +\(BaldongTheme.formatWon(est.surchargeWon)) 확정" : "거리요금 무료")
+                                .font(.system(size: 10.5, weight: .heavy))
+                                .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0xFEE500) : BaldongTheme.accentTealDark)
+                                .padding(.horizontal, est.surchargeWon > 0 ? 7 : 0)
+                                .padding(.vertical, est.surchargeWon > 0 ? 2.5 : 0)
+                                .background(est.surchargeWon > 0 ? Color(hex: 0x191919) : Color.clear)
+                                .clipShape(Capsule())
                         }
                         Text(est.surchargeWon > 0
-                             ? String(format: "왕복 10km 무료 초과 약 %.1fkm × 850원 반영", est.excessKm)
-                             : "왕복 10km 이내 무료 구간 (초과 시 1km당 850원)")
+                             ? String(format: "왕복 10km 무료 초과 %.1fkm × 850원 사전 확정 · 추가금·시내 통행료 0원", est.excessKm)
+                             : "왕복 10km 이내 무료 구간 (초과 시 1km당 850원 · 카카오내비 기준 · 통행료 0원)")
                             .font(.system(size: 10))
-                            .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0xC2410C) : BaldongTheme.accentTealDark)
+                            .foregroundColor(est.surchargeWon > 0 ? Color(hex: 0x92400E) : BaldongTheme.accentTealDark)
                     } else {
-                        Text("병원을 선택하시면 왕복 거리(10km 무료 · 초과 1km당 850원)까지 정확히 계산됩니다.")
+                        Text("병원을 선택하시면 카카오내비 기준 왕복 거리(10km 무료 · 초과 1km당 850원 · 통행료 0원)까지 정확히 계산됩니다.")
                             .font(.system(size: 11))
-                            .foregroundColor(BaldongTheme.accentTealDark)
+                            .foregroundColor(Color(hex: 0x92400E))
                     }
 
                     Divider()
@@ -1697,9 +1785,9 @@ private struct HomeQuickFareEstimatorCard: View {
                     .buttonStyle(.plain)
                 }
                 .padding(12)
-                .background(Color(hex: 0xF0FDFA))
+                .background(Color(hex: 0xFFFBEB))
                 .cornerRadius(12)
-                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0x99F6E4), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(hex: 0xF59E0B), lineWidth: 1.2))
             }
         }
         .baldongCard(borderColor: BaldongTheme.warmBrown, cornerRadius: 16, padding: 14)
@@ -1713,6 +1801,24 @@ private struct HomeQuickFareEstimatorCard: View {
             if !preferredHosp.isEmpty {
                 selectedHospital = store.hospitals.first(where: { $0.name.localizedCaseInsensitiveContains(preferredHosp) })
             }
+        }
+        .task(id: "\(isExpanded)|\(currentRouteKey)") {
+            guard isExpanded, let h = selectedHospital else { return }
+            let key = currentRouteKey
+            let coords = originCoords
+            let addr = selectedOriginKey == "__SAVED__"
+                ? store.profile.pickupAddress
+                : (selectedOriginKey.contains("양산") ? "경남 \(selectedOriginKey)" : "부산 \(selectedOriginKey)")
+            let est = await HospitalDistanceEngine.fetchRealDrivingEstimate(
+                pickupAddress: addr,
+                pickupLat: coords.0,
+                pickupLng: coords.1,
+                toHospital: h,
+                isExactAddress: selectedOriginKey == "__SAVED__" && !store.profile.pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            )
+            guard !Task.isCancelled, currentRouteKey == key else { return }
+            realDistanceEstimate = est
+            realDistanceKey = key
         }
         .sheet(isPresented: $showHospitalPicker) {
             NavigationStack {

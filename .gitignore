@@ -22,6 +22,9 @@ keystore.properties
 *.apk
 *.aab
 firebase-functions/node_modules/
+firebase-functions/.env
+firebase-functions/.env.*
+!firebase-functions/.env.example
 firebase-debug*.log
 .firebase/
 xcuserdata/

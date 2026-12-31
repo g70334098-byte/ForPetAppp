@@ -195,13 +195,46 @@ private final class BookingFormModel: ObservableObject {
         return max(1, selectedPetIds.count)
     }
 
+    @Published var realDistanceEstimate: DistanceEstimate? = nil
+    @Published var realDistanceEstimateKey: String = ""
+
+    var distanceQueryKey: String {
+        guard let h = selectedHospital else { return "" }
+        let cleanAddr = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(cleanAddr)|\(String(format: "%.4f", pickupLat)),\(String(format: "%.4f", pickupLng))|\(h.id)"
+    }
+
     var distanceEstimate: DistanceEstimate? {
         guard let h = selectedHospital else { return nil }
+        if let real = realDistanceEstimate, realDistanceEstimateKey == distanceQueryKey {
+            return real
+        }
         return HospitalDistanceEngine.estimateRoundTrip(
             fromLat: pickupLat,
             fromLng: pickupLng,
             toHospital: h
         )
+    }
+
+    @MainActor
+    func refreshRealDrivingDistance() async {
+        guard let h = selectedHospital else {
+            realDistanceEstimate = nil
+            realDistanceEstimateKey = ""
+            return
+        }
+        let queryKey = distanceQueryKey
+        let cleanAddr = pickupAddress.trimmingCharacters(in: .whitespacesAndNewlines)
+        let est = await HospitalDistanceEngine.fetchRealDrivingEstimate(
+            pickupAddress: cleanAddr,
+            pickupLat: pickupLat,
+            pickupLng: pickupLng,
+            toHospital: h,
+            isExactAddress: !cleanAddr.isEmpty
+        )
+        guard !Task.isCancelled, self.distanceQueryKey == queryKey else { return }
+        self.realDistanceEstimate = est
+        self.realDistanceEstimateKey = queryKey
     }
 
     func validSelectedCoupon(from coupons: [CouponItem]) -> CouponItem? {
@@ -811,6 +844,9 @@ struct BookingView: View {
             }
             .background(BaldongTheme.background.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .task(id: form.distanceQueryKey) {
+                await form.refreshRealDrivingDistance()
+            }
             .sheet(isPresented: $form.showHospitalPicker) {
                 HospitalPickerSheet(
                     hospitals: store.hospitals,
@@ -1541,45 +1577,61 @@ private struct BookingStep1HospitalDistanceCardView: View {
             }
             .buttonStyle(.plain)
 
-            // 왕복 거리 & 거리 추가금 실시간 배너 (≤10km 민트 무료 / >10km 오렌지 강조 + 산식)
+            // 왕복 거리 & 거리 추가금 실시간 배너 (≤10km 민트 무료 / >10km 카카오내비 웜 앰버 강조 + 사전 확정 정찰제)
             if let est = est {
                 let kmStr = String(format: "%.1f", est.roundTripKm)
                 let excessKm = max(0.0, est.roundTripKm - 10.0)
+                let badgeText = est.isRealNavi ? "🚕 카카오내비 실도로 · 사전 확정" : "📏 오프라인 추정 · 예약 시 확정"
                 if est.surchargeWon > 0 {
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 7) {
                         HStack(spacing: 6) {
-                            Text("📏 왕복 약 \(kmStr)km (편도 \(String(format: "%.1f", est.oneWayKm))km)")
-                                .font(.system(size: 12, weight: .heavy))
-                                .foregroundColor(Color(hex: 0x9A3412))
-                            Spacer()
-                            Text("거리 +\(BaldongTheme.formatWon(est.surchargeWon))")
-                                .font(.system(size: 11.5, weight: .heavy))
-                                .foregroundColor(.white)
+                            Text(badgeText)
+                                .font(.system(size: 10, weight: .heavy))
+                                .foregroundColor(Color(hex: 0xFEE500))
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 3.5)
-                                .background(Color(hex: 0xEA580C))
+                                .background(Color(hex: 0x191919))
                                 .clipShape(Capsule())
+                            Spacer()
+                            Text("거리 +\(BaldongTheme.formatWon(est.surchargeWon)) 확정")
+                                .font(.system(size: 11.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0x92400E))
                         }
-                        Text("기본 10km 무료 · 초과분 \(String(format: "%.1f", excessKm))km × 850원 = +\(BaldongTheme.formatWon(est.surchargeWon))")
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("왕복 \(kmStr)km (편도 \(String(format: "%.1f", est.oneWayKm))km · 약 \(est.estimatedOneWayMinutes)분)")
+                                .font(.system(size: 12.5, weight: .heavy))
+                                .foregroundColor(Color(hex: 0x78350F))
+                            Spacer()
+                        }
+                        Text("기본 10.0km 무료 · 초과 \(String(format: "%.1f", excessKm))km × 850원 = +\(BaldongTheme.formatWon(est.surchargeWon))")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(Color(hex: 0xC2410C))
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.white.opacity(0.85))
-                            .cornerRadius(8)
+                            .foregroundColor(Color(hex: 0xB45309))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("✓ 운행 중 교통체증·우회 추가 거리요금 0원")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(Color(hex: 0x166534))
+                            Text("✓ 부산·양산 유료도로 통행료 0원 (회사 부담)")
+                                .font(.system(size: 10.5, weight: .semibold))
+                                .foregroundColor(Color(hex: 0x166534))
+                        }
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white)
+                        .cornerRadius(8)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color(hex: 0xFDE68A), lineWidth: 1))
                     }
-                    .padding(10)
-                    .background(Color(hex: 0xFFEDD5).opacity(0.65))
-                    .cornerRadius(10)
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color(hex: 0xFB923C), lineWidth: 1.2))
+                    .padding(11)
+                    .background(Color(hex: 0xFFFBEB))
+                    .cornerRadius(11)
+                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color(hex: 0xF59E0B), lineWidth: 1.3))
                 } else {
                     HStack(spacing: 6) {
-                        Text("📏 왕복 약 \(kmStr)km · 무료")
+                        Text("\(est.isRealNavi ? "🚕 카카오내비" : "📏 예상") 왕복 약 \(kmStr)km · 무료")
                             .font(.system(size: 12, weight: .heavy))
                             .foregroundColor(Color(hex: 0x047857))
                         Spacer()
-                        Text("10km 이내 추가금 0원")
+                        Text("10km 이내 · 통행료 0원")
                             .font(.system(size: 10.5, weight: .bold))
                             .foregroundColor(Color(hex: 0x059669))
                     }
@@ -1759,27 +1811,27 @@ private struct BookingStep2OptionsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // 왕복 10km 초과 시 Step 2 상단 오렌지 거리 요약 스트립
+            // 왕복 10km 초과 시 Step 2 상단 카카오내비 웜 앰버 거리 요약 스트립
             if let est = form.distanceEstimate, est.surchargeWon > 0 {
                 let kmStr = String(format: "%.1f", est.roundTripKm)
                 let excessKm = String(format: "%.1f", max(0.0, est.roundTripKm - 10.0))
                 HStack(spacing: 8) {
-                    Text("📏")
+                    Text("🚕")
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("왕복 \(kmStr)km · 거리 초과금 +\(BaldongTheme.formatWon(est.surchargeWon)) 반영 중")
+                        Text("카카오내비 왕복 \(kmStr)km · 거리 초과금 +\(BaldongTheme.formatWon(est.surchargeWon)) 사전 확정")
                             .font(.system(size: 11.5, weight: .heavy))
-                            .foregroundColor(Color(hex: 0x9A3412))
-                        Text("기본 10km 무료 · 초과 \(excessKm)km × 850원")
+                            .foregroundColor(Color(hex: 0x92400E))
+                        Text("기본 10km 무료 · 초과 \(excessKm)km × 850원 (추가 거리요금·시내 통행료 0원)")
                             .font(.system(size: 10.5, weight: .medium))
-                            .foregroundColor(Color(hex: 0xC2410C))
+                            .foregroundColor(Color(hex: 0xB45309))
                     }
                     Spacer()
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color(hex: 0xFFF7ED))
+                .background(Color(hex: 0xFFFBEB))
                 .cornerRadius(11)
-                .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color(hex: 0xFB923C), lineWidth: 1.2))
+                .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color(hex: 0xF59E0B), lineWidth: 1.2))
             }
 
             BookingStep2EntryCardView(form: form)
@@ -2404,23 +2456,23 @@ private struct BookingStep2PriceCardView: View {
                     let excessKm = String(format: "%.1f", max(0.0, est.roundTripKm - 10.0))
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
-                            Text("📏 거리 초과 추가금 (왕복 약 \(String(format: "%.1f", est.roundTripKm))km)")
+                            Text("\(est.isRealNavi ? "🚕" : "📏") 거리 초과 추가금 (카카오내비 왕복 약 \(String(format: "%.1f", est.roundTripKm))km)")
                                 .font(.system(size: 12, weight: .heavy))
-                                .foregroundColor(Color(hex: 0x9A3412))
+                                .foregroundColor(Color(hex: 0x92400E))
                             Spacer()
                             Text("+\(BaldongTheme.formatWon(est.surchargeWon))")
                                 .font(.system(size: 12.5, weight: .heavy))
-                                .foregroundColor(Color(hex: 0xEA580C))
+                                .foregroundColor(Color(hex: 0xB45309))
                         }
-                        Text("기본 10km 무료 · 초과분 \(excessKm)km × 850원")
+                        Text("기본 10km 무료 · 초과분 \(excessKm)km × 850원 (\(est.isRealNavi ? "카카오내비 추천경로 사전 확정" : "사전 확정") · 추가 거리요금·통행료 0원)")
                             .font(.system(size: 10.5, weight: .semibold))
-                            .foregroundColor(Color(hex: 0xC2410C))
+                            .foregroundColor(Color(hex: 0xB45309))
                     }
                     .padding(.horizontal, 10)
                     .padding(.vertical, 8)
-                    .background(Color(hex: 0xFFF7ED))
+                    .background(Color(hex: 0xFFFBEB))
                     .cornerRadius(9)
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0xFB923C), lineWidth: 1.2))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color(hex: 0xF59E0B), lineWidth: 1.2))
                 } else {
                     priceRow("📏 예상 이동거리 (왕복 약 \(String(format: "%.1f", est.roundTripKm))km)", value: "무료 (10km 이내)", color: BaldongTheme.accentGreenDark, bold: true)
                 }
@@ -2529,7 +2581,7 @@ private struct BookingStep2PriceCardView: View {
                 }
             }
 
-            Text("📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)")
+            Text("🚕 이동 거리: 카카오내비 기준 왕복 총 10km 무료 (초과 1km당 850원 사전 확정 · 운행 중 추가 거리요금·시내 통행료 0원)")
                 .font(.system(size: 10))
                 .foregroundColor(BaldongTheme.accentAmberDark)
                 .lineSpacing(2)

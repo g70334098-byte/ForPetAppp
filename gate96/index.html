@@ -1154,7 +1154,7 @@
                 <!-- 🚀 실시간 앱 버전 제어 배지 및 원클릭 강제 업데이트 버튼 -->
                 <div id="version-control-badge" style="background:#ffffff; border:1px solid #bae6fd; padding:8px 14px; border-radius:12px; font-size:12px; color:#0369a1; box-shadow:0 4px 10px rgba(0,0,0,0.03); display:flex; align-items:center; gap:8px;">
                     <span>📱 앱 버전 제어:</span>
-                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.311 (필수 311)</span>
+                    <span id="current-min-version" style="font-weight:bold; color:#0284c7;">v1.0.313 (필수 313)</span>
                     <button onclick="openVersionControlModal()" style="background:#0284c7; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚙️ 강제/권장 업데이트</button>
                     <button type="button" onclick="if(window.openFcmBroadcastModal) window.openFcmBroadcastModal()" style="background:#7c3aed; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">📣 전체 푸시 공지</button>
                     <button onclick="resetAllAdminCacheData()" style="background:#d97706; color:#ffffff; border:none; padding:4px 8px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">⚡ DB&캐시 초기화 복구</button>
@@ -1412,7 +1412,7 @@
                             <th>담당 케어카 차량번호</th>
                             <th>어플 등록 입금 계좌번호</th>
                             <th>7일간 총 매출 (100%)</th>
-                            <th>회사 수수료 (20%)</th>
+                            <th>회사 수수료 (기본 20% · 거리 10%)</th>
                             <th>가드 현재 적립금 (80%)</th>
                             <th>관리자 금액 수정 & 입금</th>
                         </tr>
@@ -1953,8 +1953,8 @@
             </div>
 
             <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
-                <button type="button" class="btn-action" style="background:#0284c7; color:#fff; padding:6px 10px; font-size:11px;" onclick="applyVersionPreset(false)">⚡ 최신(v1.0.311) 권장 세팅</button>
-                <button type="button" class="btn-action" style="background:#dc2626; color:#fff; padding:6px 10px; font-size:11px;" onclick="applyVersionPreset(true)">🔒 최신(v1.0.311) 강제 세팅</button>
+                <button type="button" class="btn-action" style="background:#0284c7; color:#fff; padding:6px 10px; font-size:11px;" onclick="applyVersionPreset(false)">⚡ 최신(v1.0.313) 권장 세팅</button>
+                <button type="button" class="btn-action" style="background:#dc2626; color:#fff; padding:6px 10px; font-size:11px;" onclick="applyVersionPreset(true)">🔒 최신(v1.0.313) 강제 세팅</button>
             </div>
 
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
@@ -1964,18 +1964,18 @@
                 </div>
                 <div class="form-group">
                     <label>최신 권장 버전코드 (권장 안내)</label>
-                    <input type="number" id="vc-latest-code" min="1" placeholder="예: 311">
+                    <input type="number" id="vc-latest-code" min="1" placeholder="예: 313">
                 </div>
             </div>
 
             <div class="form-group">
                 <label>표시 버전명 (latestVersionName)</label>
-                <input type="text" id="vc-version-name" placeholder="예: 1.0.311">
+                <input type="text" id="vc-version-name" placeholder="예: 1.0.313">
             </div>
 
             <div class="form-group">
                 <label>안드로이드 다운로드 URL (APK 직링크 또는 Play Store URL)</label>
-                <input type="url" id="vc-android-url" placeholder="https://baldong.com/발자국동행_앱_설치파일.apk?v=311">
+                <input type="url" id="vc-android-url" placeholder="https://baldong.com/발자국동행_앱_설치파일.apk?v=313">
             </div>
 
             <div class="form-group">
@@ -3837,9 +3837,9 @@
                 if (!doc.exists) {
                     db.collection("app_config").doc("version_control").set({
                         minVersionCode: 310,
-                        latestVersionCode: 311,
-                        latestVersionName: "1.0.311",
-                        androidUpdateUrl: "https://baldong.com/발자국동행_앱_설치파일.apk?v=311",
+                        latestVersionCode: 313,
+                        latestVersionName: "1.0.313",
+                        androidUpdateUrl: "https://baldong.com/발자국동행_앱_설치파일.apk?v=313",
                         iosAppStoreUrl: "https://baldong.com",
                         updateMessage: "보안 강화 및 실시간 연동 개선이 반영된 최신 버전으로 업데이트해 주세요.",
                         updatedAt: Date.now()
@@ -3919,7 +3919,7 @@
                             window.currentAppVersionConfig = data;
                             const minCode = Number(data.minVersionCode || 310);
                             const latestCode = Number(data.latestVersionCode || minCode);
-                            const verName = data.latestVersionName || "1.0.311";
+                            const verName = data.latestVersionName || "1.0.313";
                             const badgeText = document.getElementById('current-min-version');
                             if (badgeText) {
                                 badgeText.innerText = latestCode > minCode
@@ -4103,6 +4103,7 @@
             const targetId = String(guardObj.id || '').trim();
             let count = 0;
             let gross = 0;
+            let net = 0;
             ordersData.forEach(o => {
                 if (!o || o.isCancelled || o.isTestOrder || !o.isCompleted || o.isSettled) return;
                 const oGuardId = String(o.assignedGuardId || '').trim();
@@ -4115,10 +4116,14 @@
                 const extraWon = (Number(o.extraFeeAmount) > 0 && Boolean(o.extraFeePaid)) ? Number(o.extraFeeAmount) : 0;
                 const totalWon = baseWon + extraWon;
                 if (totalWon <= 0) return;
+                // 장거리 우대 정산: 기본/대기/체중 80% + 10km 초과 거리요금 90% 가드 지급 (Android/iOS 1:1)
+                const distPart = Math.min(totalWon, Math.max(0, Number(o.distanceSurcharge) || 0));
+                const basePart = Math.max(0, totalWon - distPart);
+                const orderNet = Math.floor(basePart * 0.80) + Math.floor(distPart * 0.90);
                 count += 1;
                 gross += totalWon;
+                net += orderNet;
             });
-            const net = Math.floor(gross * 0.80);
             const fee = Math.max(0, gross - net);
             return { count, gross, fee, net };
         }
@@ -4394,9 +4399,9 @@
         function openVersionControlModal() {
             const cfg = window.currentAppVersionConfig || {};
             const minCode = Number(cfg.minVersionCode || 310);
-            const latestCode = Number(cfg.latestVersionCode || Math.max(minCode, 311));
-            const verName = cfg.latestVersionName || "1.0.311";
-            const androidUrl = cfg.androidUpdateUrl || "https://baldong.com/발자국동행_앱_설치파일.apk?v=311";
+            const latestCode = Number(cfg.latestVersionCode || Math.max(minCode, 313));
+            const verName = cfg.latestVersionName || "1.0.313";
+            const androidUrl = cfg.androidUpdateUrl || "https://baldong.com/발자국동행_앱_설치파일.apk?v=313";
             const iosUrl = cfg.iosAppStoreUrl || "https://baldong.com";
             const msg = cfg.updateMessage || "보안 강화 및 실시간 연동 개선이 반영된 최신 버전으로 업데이트해 주세요.";
 
@@ -4423,14 +4428,14 @@
             const nameEl = document.getElementById('vc-version-name');
             const androidEl = document.getElementById('vc-android-url');
             const msgEl = document.getElementById('vc-message');
-            if (minEl && forceAll) minEl.value = "311";
-            if (latestEl) latestEl.value = "311";
-            if (nameEl) nameEl.value = "1.0.311";
-            if (androidEl) androidEl.value = "https://baldong.com/발자국동행_앱_설치파일.apk?v=311";
+            if (minEl && forceAll) minEl.value = "313";
+            if (latestEl) latestEl.value = "313";
+            if (nameEl) nameEl.value = "1.0.313";
+            if (androidEl) androidEl.value = "https://baldong.com/발자국동행_앱_설치파일.apk?v=313";
             if (msgEl) {
                 msgEl.value = forceAll
-                    ? "보안 강화 및 가드·정산 연동 개선이 반영된 최신 버전(v1.0.311) 설치가 필수입니다. 지금 바로 업데이트해 주세요."
-                    : "최신 기능과 안정화 패치가 적용된 v1.0.311 버전이 출시되었습니다. 업데이트를 권장합니다.";
+                    ? "실도로 내비 사전 확정 요금, 병원 대기 알림 및 장거리 정산이 반영된 최신 버전(v1.0.313) 설치가 필수입니다."
+                    : "실도로 내비 사전 확정 요금, 병원 대기 5분 전 알림 및 보안 강화가 적용된 v1.0.313 버전이 출시되었습니다.";
             }
         }
 

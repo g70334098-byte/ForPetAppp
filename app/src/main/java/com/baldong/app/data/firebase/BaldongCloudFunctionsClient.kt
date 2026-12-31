@@ -153,4 +153,28 @@ object BaldongCloudFunctionsClient {
             .put("pin", pin.trim())
         return invokeCallable("issueGuardCustomToken", payload)
     }
+
+    /** 🧭 실주행 내비 거리 & 사전 확정 거리요금 서버 조회 (카카오모빌리티 우선 + OSRM 자동 백업) */
+    suspend fun estimateDrivingRoute(
+        pickupAddress: String,
+        pickupLat: Double,
+        pickupLng: Double,
+        hospitalName: String,
+        hospitalAddress: String,
+        hospitalLat: Double,
+        hospitalLng: Double,
+        isExactAddress: Boolean
+    ): CallableResponse {
+        val payload = JSONObject().apply {
+            put("pickupAddress", pickupAddress.trim())
+            put("pickupLat", pickupLat)
+            put("pickupLng", pickupLng)
+            put("hospitalName", hospitalName.trim())
+            put("hospitalAddress", hospitalAddress.trim())
+            put("hospitalLat", hospitalLat)
+            put("hospitalLng", hospitalLng)
+            put("isExactAddress", isExactAddress)
+        }
+        return invokeCallable("estimateDrivingRoute", payload, timeoutMs = 5500)
+    }
 }

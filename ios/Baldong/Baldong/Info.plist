@@ -49,8 +49,9 @@
 	<true/>
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
-		<string>tmap</string>
+		<string>kakaonavi</string>
 		<string>kakaomap</string>
+		<string>tmap</string>
 		<string>nmap</string>
 		<string>tel</string>
 		<string>supertoss</string>

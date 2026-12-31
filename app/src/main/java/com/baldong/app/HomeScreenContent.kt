@@ -973,7 +973,7 @@ fun HomeScreenContent(
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text("기본 대기 30분 무료 · 초과 10분 3,000원 / 30분 8,000원", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
-                                    Text("왕복 10km 무료 (편도 약 5km) · 초과 1km당 850원", fontSize = 10.sp, color = Color(0xFF0F766E))
+                                    Text("🚕 카카오내비 기준 왕복 10km 무료 · 초과 1km당 850원 (시내 통행료 0원)", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF92400E))
                                 }
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Surface(
@@ -2726,7 +2726,7 @@ fun HomeScreenContent(
                                                         }
                                                         Text(
                                                             text = selectedHospitalObj?.let { "📍 ${it.region} · ${it.address}" }
-                                                                ?: "왕복 10km 무료 · 초과 1km당 850원 자동 반영",
+                                                                ?: "카카오내비 기준 왕복 10km 무료 · 초과 1km당 850원 사전 확정",
                                                             fontSize = 11.sp,
                                                             color = Color(0xFF64748B),
                                                             maxLines = 1,
@@ -2747,26 +2747,27 @@ fun HomeScreenContent(
                                             }
                                         }
 
-                                        // 10km 초과 시 거리요금 산정 공식 안내 박스 (오렌지 강조)
+                                        // 10km 초과 시 거리요금 산정 공식 안내 박스 (카카오내비 웜 앰버 강조)
                                         if (isOver10Km && bookingDistanceEstimate != null) {
                                             Surface(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 shape = RoundedCornerShape(9.dp),
-                                                color = Color(0xFFFFEDD5),
-                                                border = BorderStroke(1.dp, Color(0xFFFB923C))
+                                                color = Color(0xFFFFFBEB),
+                                                border = BorderStroke(1.2.dp, Color(0xFFF59E0B))
                                             ) {
+                                                val routeTag = bookingDistanceEstimate?.sourceLabel ?: "카카오내비 추천 경로 기준"
                                                 Text(
-                                                    text = "📏 왕복 약 ${String.format(java.util.Locale.US, "%.1f", estKm)}km · 무료 10.0km 초과분 ${String.format(java.util.Locale.US, "%.1f", excessKm)}km × 850원 = +${wonFormatter.format(bookingDistanceSurcharge)}원 자동 합산",
+                                                    text = "🚕 $routeTag · 왕복 ${String.format(java.util.Locale.US, "%.1f", estKm)}km · 초과 ${String.format(java.util.Locale.US, "%.1f", excessKm)}km × 850원 = +${wonFormatter.format(bookingDistanceSurcharge)}원 사전 확정 (운행 중 추가요금·시내 통행료 0원)",
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color(0xFF9A3412),
+                                                    color = Color(0xFF92400E),
                                                     lineHeight = 14.5.sp,
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                                                 )
                                             }
                                         } else {
                                             Text(
-                                                text = "💡 왕복 10km 무료 포함 · 초과 시 1km당 850원 자동 계산",
+                                                text = "🚕 카카오내비 기준 왕복 10km 무료 포함 · 초과 시 1km당 850원 사전 확정 (시내 통행료 0원 · 회사 부담)",
                                                 fontSize = 10.5.sp,
                                                 color = Color(0xFF059669)
                                             )
@@ -5003,7 +5004,7 @@ fun HomeScreenContent(
                                     }
                                 }
                                 Text(
-                                    text = "📏 이동 거리: 왕복 총 10km 무료 (편도 약 5km 이내 · 초과 시 1km당 850원, 내비 추천 경로 기준)",
+                                    text = "🚕 이동 거리: 카카오내비 기준 왕복 총 10km 무료 · 초과 1km당 850원 (사전 확정 · 시내 통행료 0원)",
                                     fontSize = 10.sp,
                                     color = Color(0xFF9F1239),
                                     lineHeight = 14.sp

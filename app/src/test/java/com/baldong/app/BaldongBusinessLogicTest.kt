@@ -2,6 +2,7 @@ package com.baldong.app
 
 import com.baldong.app.data.PetHealthExtrasStore
 import com.baldong.app.data.firebase.AdminOpsSyncManager
+import com.baldong.app.data.model.BookingItem
 import com.baldong.app.data.model.HospitalInfo
 import com.baldong.app.domain.BookingPricingEngine
 import com.baldong.app.domain.HospitalDistanceEngine
@@ -308,9 +309,43 @@ class BaldongBusinessLogicTest {
     }
 
     @Test
+    fun guardNetPayout_applies80PercentBaseAnd90PercentDistanceSurcharge() {
+        val shortOrder = BookingItem(
+            id = "o_short",
+            petName = "초코",
+            species = "강아지",
+            ownerName = "홍길동",
+            hospitalName = "연제동물병원",
+            serviceType = "📅 예약 진료",
+            time = "2026-12-31 10:00",
+            status = "6. 안전 귀가 완료",
+            symptomNote = "정기 검진",
+            estimatedPrice = "[토스페이] 35,000원",
+            distanceSurcharge = 0
+        )
+        assertEquals(28_000, calculateGuardOrderNetPayout(shortOrder))
+
+        val longOrder = BookingItem(
+            id = "o_long",
+            petName = "보리",
+            species = "강아지",
+            ownerName = "김영희",
+            hospitalName = "해운대동물병원",
+            serviceType = "📅 예약 진료",
+            time = "2026-12-31 11:00",
+            status = "6. 안전 귀가 완료",
+            symptomNote = "예방접종",
+            estimatedPrice = "[토스페이] 82,200원",
+            distanceSurcharge = 47_200
+        )
+        // 기본 35,000 * 80% = 28,000 + 거리 47,200 * 90% = 42,480 -> 총 70,480원
+        assertEquals(70_480, calculateGuardOrderNetPayout(longOrder))
+    }
+
+    @Test
     fun distanceSurcharge_uses850WonPerExcessKmOver10Km() {
         assertEquals(850, HospitalDistanceEngine.SURCHARGE_PER_KM)
-        // 부산시청(35.1796, 129.0756) ~ 해운대(35.1631, 129.1636) 왕복 약 21.6km -> 초과 약 11.6km * 850 = 약 9,850원
+        // 부산시청(35.1796, 129.0756) ~ 해운대(35.1631, 129.1636) 왕복 약 21.6km -> 초과 약 11.6km * 850 = 9,860 -> 9,900원
         val est = HospitalDistanceEngine.estimateRoundTripDistanceAndFare(
             pickupLat = 35.1796,
             pickupLng = 129.0756,
@@ -320,7 +355,20 @@ class BaldongBusinessLogicTest {
         assertNotNull(est)
         assertTrue(est!!.excessKm > 10.0)
         assertTrue(est.distanceSurcharge >= 8_500)
-        assertEquals(0, est.distanceSurcharge % 50)
+        assertEquals(0, est.distanceSurcharge % 100)
+
+        // 카카오내비 추천경로 편도 6.2km -> 왕복 12.4km -> 초과 2.4km * 850원 = 2,040원 -> 100원 반올림 2,000원 사전 확정
+        val realEst = HospitalDistanceEngine.calculateFareFromOneWayKm(
+            oneWayKmRaw = 6.2,
+            estimatedOneWayMinutes = 18,
+            isExactAddress = true,
+            isRealNavi = true,
+            sourceLabel = "카카오내비 추천 경로 기준"
+        )
+        assertEquals(12.4, realEst.roundTripRoadKm, 0.01)
+        assertEquals(2.4, realEst.excessKm, 0.01)
+        assertEquals(2_000, realEst.distanceSurcharge)
+        assertTrue(realEst.isRealNavi)
     }
 
     @Test
