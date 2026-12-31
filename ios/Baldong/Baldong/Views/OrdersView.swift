@@ -1427,7 +1427,7 @@ struct DigitalReceiptSheet: View {
                 CareAlbumShareSheet(order: order)
             }
             .sheet(isPresented: $showTransparentReceipt) {
-                TransparentSettlementReceiptSheet(booking: order)
+                TransparentSettlementReceiptSheet(order: order)
             }
         }
     }
