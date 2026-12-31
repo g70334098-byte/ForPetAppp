@@ -123,6 +123,7 @@ fun BookingHistoryScreen(
     var showChatForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showAlbumForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showReceiptForBooking by remember { mutableStateOf<BookingItem?>(null) }
+    var showTransparentReceiptForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var showProxyCertForBooking by remember { mutableStateOf<BookingItem?>(null) }
     var extraFeePaymentBooking by remember { mutableStateOf<BookingItem?>(null) }
     var previewImageBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
@@ -1349,6 +1350,19 @@ fun BookingHistoryScreen(
                     item {
                         Button(
                             onClick = {
+                                showTransparentReceiptForBooking = report
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF191919))
+                        ) {
+                            Text("🧾 카카오내비 투명 정산 영수증 (항목별 상세)", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFEE500))
+                        }
+                    }
+
+                    item {
+                        Button(
+                            onClick = {
                                 showInsuranceClaimForBooking = report
                             },
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -1532,6 +1546,13 @@ fun BookingHistoryScreen(
 
     showReceiptForBooking?.let { booking ->
         DigitalReceiptDialog(booking = booking, onDismiss = { showReceiptForBooking = null })
+    }
+
+    showTransparentReceiptForBooking?.let { booking ->
+        com.baldong.app.ui.components.TransparentSettlementReceiptDialog(
+            booking = booking,
+            onDismiss = { showTransparentReceiptForBooking = null }
+        )
     }
 
     showProxyCertForBooking?.let { booking ->

@@ -1284,6 +1284,7 @@ struct DigitalReceiptSheet: View {
     let order: BookingItem
     @State private var showInsuranceSheet = false
     @State private var showAlbumSheet = false
+    @State private var showTransparentReceipt = false
 
     var body: some View {
         NavigationStack {
@@ -1367,6 +1368,18 @@ struct DigitalReceiptSheet: View {
                         .baldongCard(borderColor: BaldongTheme.softGreenBorder)
                     }
 
+                    Button {
+                        showTransparentReceipt = true
+                    } label: {
+                        Text("🧾 카카오내비 투명 정산 영수증 (항목별 상세)")
+                            .font(.caption.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(Color(red: 0.098, green: 0.098, blue: 0.098))
+                            .foregroundColor(Color(red: 0.996, green: 0.898, blue: 0.0))
+                            .cornerRadius(10)
+                    }
+
                     HStack(spacing: 8) {
                         Button {
                             showInsuranceSheet = true
@@ -1412,6 +1425,9 @@ struct DigitalReceiptSheet: View {
             }
             .sheet(isPresented: $showAlbumSheet) {
                 CareAlbumShareSheet(order: order)
+            }
+            .sheet(isPresented: $showTransparentReceipt) {
+                TransparentSettlementReceiptSheet(booking: order)
             }
         }
     }

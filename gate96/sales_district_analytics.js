@@ -961,12 +961,22 @@
         downloadCsv('발자국동행_지역별매출집계' + scopeTag + periodTag + '.csv', headers, rows);
     };
 
+    function loadRemoteHospitalManagerScript() {
+        if (window.__baldongHospitalRemoteManagerLoaded) return;
+        if (document.querySelector('script[src*="hospital_remote_manager.js"]')) return;
+        var s = document.createElement('script');
+        s.src = 'hospital_remote_manager.js?v=1';
+        s.async = false;
+        document.body.appendChild(s);
+    }
+
     function bootstrapSalesDistrictAnalytics() {
         injectStyles();
         ensureSalesPanelDom();
         window.renderSalesTable = renderSalesTableWithDistricts;
         window.renderSalesTable.__baldongMobileWrapped = true;
         window.renderSalesTable();
+        loadRemoteHospitalManagerScript();
 
         window.addEventListener('baldong:orders-synced', function () {
             window.renderSalesTable();

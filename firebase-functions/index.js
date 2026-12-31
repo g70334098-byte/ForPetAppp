@@ -385,6 +385,116 @@ async function resolveSmartDispatchGuardTokens(order) {
 }
 
 /**
+ * 👨‍👩‍👧‍👦 가족용 실시간 추적 스냅샷(public_tracking) 자동 보강 헬퍼 (개인정보 제로)
+ * - 병원 목적지 좌표(hospitalLat/hospitalLng) + 카카오내비 기준 왕복 거리/거리요금 자동 동기화
+ */
+async function resolveHospitalCoordsForTracking(hospitalName, order) {
+  const oLat = Number(order?.hospitalLat || 0);
+  const oLng = Number(order?.hospitalLng || 0);
+  if (oLat >= 33.0 && oLat <= 39.0 && oLng >= 124.0 && oLng <= 132.0) {
+    return { lat: oLat, lng: oLng };
+  }
+  const cleanName = String(hospitalName || "").trim();
+  if (!cleanName) return null;
+
+  try {
+    // 1) Firestore 원격 hospitals 컬렉션 조회
+    const hSnap = await db.collection("hospitals").where("name", "==", cleanName).limit(1).get();
+    if (!hSnap.empty) {
+      const hd = hSnap.docs[0].data() || {};
+      const lat = Number(hd.lat || 0);
+      const lng = Number(hd.lng || 0);
+      if (lat >= 33.0 && lat <= 39.0 && lng >= 124.0 && lng <= 132.0) {
+        return { lat, lng };
+      }
+    }
+  } catch (e) {
+    logger.warn("hospitals lookup for tracking failed", { cleanName, error: String(e) });
+  }
+
+  try {
+    // 2) hospital_pin_coords 캐시 컬렉션 조회
+    const pinDoc = await db.collection("hospital_pin_coords").doc(cleanName).get();
+    if (pinDoc.exists) {
+      const pd = pinDoc.data() || {};
+      const lat = Number(pd.lat || 0);
+      const lng = Number(pd.lng || 0);
+      if (lat >= 33.0 && lat <= 39.0 && lng >= 124.0 && lng <= 132.0) {
+        return { lat, lng };
+      }
+    }
+  } catch (e) {
+    logger.warn("hospital_pin_coords lookup failed", { cleanName, error: String(e) });
+  }
+
+  try {
+    // 3) 카카오 로컬 / Nominatim 지오코딩 폴백 (성공 시 hospital_pin_coords에 캐시)
+    const kakaoKey = String(process.env.KAKAO_REST_API_KEY || "").trim();
+    const query = cleanName.includes("부산") || cleanName.includes("양산") ? cleanName : `부산 ${cleanName}`;
+    let geo = null;
+    if (kakaoKey && typeof geocodeWithKakao === "function") {
+      geo = await geocodeWithKakao(query, kakaoKey);
+    }
+    if (!geo && typeof geocodeWithNominatim === "function") {
+      geo = await geocodeWithNominatim(query);
+    }
+    if (geo && geo.lat >= 33.0 && geo.lat <= 39.0 && geo.lng >= 124.0 && geo.lng <= 132.0) {
+      db.collection("hospital_pin_coords").doc(cleanName).set(
+        { lat: geo.lat, lng: geo.lng, hospitalName: cleanName, updatedAt: Date.now() },
+        { merge: true }
+      ).catch(() => {});
+      return { lat: geo.lat, lng: geo.lng };
+    }
+  } catch (e) {
+    logger.warn("hospital geocode fallback failed", { cleanName, error: String(e) });
+  }
+  return null;
+}
+
+async function syncEnrichedPublicTrackingSnapshot(orderId, order) {
+  try {
+    if (!orderId || !order) return;
+    const trackingToken = String(
+      order.trackingToken || `TRK_${String(orderId).replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`
+    ).trim();
+    if (trackingToken.length < 12) return;
+
+    const hospitalName = String(order.hospitalName || "동물병원").slice(0, 120);
+    const roundTripKm = Number(order.estimatedRoundTripKm || 0);
+    const distSurcharge = Number(order.distanceSurcharge || 0);
+    const payload = {
+      orderId: String(orderId),
+      petName: String(order.petName || "반려동물").slice(0, 60),
+      species: String(order.species || "반려동물").slice(0, 40),
+      hospitalName,
+      status: String(order.status || "배차 확인 중").slice(0, 120),
+      dispatchStatus: String(order.dispatchStatus || "PENDING").slice(0, 40),
+      vehicleInfo: String(order.vehicleInfo || "발동 안심 케어카").slice(0, 100),
+      guardName: String(order.assignedGuardName || "담당 안심 가드").slice(0, 60),
+      isCompleted: Boolean(order.isCompleted),
+      tollFreeNote: "카카오내비 추천 경로 · 시내 통행료 0원 (회사 부담)",
+      updatedAt: Date.now(),
+    };
+    if (Number.isFinite(roundTripKm) && roundTripKm > 0 && roundTripKm <= 500) {
+      payload.estimatedRoundTripKm = Math.round(roundTripKm * 10) / 10;
+    }
+    if (Number.isFinite(distSurcharge) && distSurcharge >= 0 && distSurcharge <= 500000) {
+      payload.distanceSurcharge = Math.round(distSurcharge);
+    }
+
+    const coords = await resolveHospitalCoordsForTracking(hospitalName, order);
+    if (coords) {
+      payload.hospitalLat = coords.lat;
+      payload.hospitalLng = coords.lng;
+    }
+
+    await db.collection("public_tracking").doc(trackingToken).set(payload, { merge: true });
+  } catch (err) {
+    logger.warn("syncEnrichedPublicTrackingSnapshot failed", { orderId, error: String(err) });
+  }
+}
+
+/**
  * 1. 신규 예약 접수 트리거 (orders/{orderId} onCreate)
  */
 exports.onOrderCreated = onDocumentCreated(
@@ -398,6 +508,9 @@ exports.onOrderCreated = onDocumentCreated(
     const hospitalName = order.hospitalName || "지정 병원";
     const trackingToken = order.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`;
     const trackingUrl = `https://baldong.com/track.html?t=${encodeURIComponent(trackingToken)}`;
+
+    // 0) 가족 실시간 추적 스냅샷(public_tracking) 병원 좌표·카카오내비 거리 자동 보강
+    await syncEnrichedPublicTrackingSnapshot(orderId, order);
 
     // 1) 출근 ON + 권역 우선 스마트 배차 푸시 발송
     try {
@@ -464,6 +577,9 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     const guardName = after.assignedGuardName || "담당 가드";
     const trackingToken = after.trackingToken || `TRK_${orderId.replace(/[^a-zA-Z0-9]/g, "")}_BALDONG`;
     const trackingUrl = `https://baldong.com/track.html?t=${encodeURIComponent(trackingToken)}`;
+
+    // 2-0) 가족 실시간 추적 스냅샷(public_tracking) 최신 상태·병원 좌표·거리 자동 동기화
+    await syncEnrichedPublicTrackingSnapshot(orderId, after);
 
     // 2-A) 추가 요금(초과 대기 / 초과 거리) 정산 요청 발생 시 즉시 보호자 푸시
     const prevExtra = Number(before.extraFeeAmount || 0);

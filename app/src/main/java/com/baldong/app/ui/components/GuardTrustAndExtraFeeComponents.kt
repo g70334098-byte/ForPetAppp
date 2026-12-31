@@ -37,6 +37,7 @@ private fun formatWon(amount: Int): String =
 /**
  * 👨‍✈️ 담당 케어가드 신뢰 프로필 카드 (보호자 예약 내역 / 상세 화면 노출)
  * - 가드 실명·직급·차량번호, 동물운송업/응급처치/바디캠 인증 뱃지, 누적 완료 건수·평균 평점, 직통 전화 제공
+ * - 카카오내비 공식 기준 투명 정산 영수증 (PNG 저장·공유) 원터치 열람 지원
  */
 @Composable
 fun GuardTrustProfileCard(
@@ -48,6 +49,8 @@ fun GuardTrustProfileCard(
     val cleanAssigned = booking.assignedGuardName.trim()
     val hasGuard = cleanAssigned.isNotEmpty() || booking.dispatchStatus.contains("수락") || booking.dispatchStatus.equals("ACCEPTED", ignoreCase = true)
     if (!hasGuard) return
+
+    var showTransparentReceipt by remember(booking.id) { mutableStateOf(false) }
 
     val profile = remember(booking.assignedGuardName, booking.vehicleInfo) {
         AuthSecurityHelper.resolveGuardForBooking(booking.assignedGuardName, booking.vehicleInfo)
@@ -184,7 +187,36 @@ fun GuardTrustProfileCard(
                     }
                 }
             }
+
+            OutlinedButton(
+                onClick = { showTransparentReceipt = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, Color(0xFF0284C7)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF0369A1)
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    "🧾 투명 정산 영수증 · 카카오내비 거리/통행료 0원 (PNG 공유·저장)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
+    }
+
+    if (showTransparentReceipt) {
+        TransparentSettlementReceiptDialog(
+            booking = booking,
+            onDismiss = { showTransparentReceipt = false }
+        )
     }
 }
 
@@ -601,6 +633,8 @@ fun HomeOneSecondRebookBanner(
     onRebookClick: (BookingItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showSettlementReceipt by remember(recentBooking.id) { mutableStateOf(false) }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -609,67 +643,101 @@ fun HomeOneSecondRebookBanner(
         color = Color(0xFFFFFBEB),
         border = BorderStroke(1.2.dp, Color(0xFFFCD34D))
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = Color(0xFFF59E0B)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color(0xFFF59E0B)
+                        ) {
+                            Text(
+                                "🔁 1초 재예약",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                         Text(
-                            "🔁 1초 재예약",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            "최근 이용 동행 바로 부르기",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFB45309)
                         )
                     }
                     Text(
-                        "최근 이용 동행 바로 부르기",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFFB45309)
+                        "${recentBooking.petName} · ${recentBooking.hospitalName}",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF1F2937),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "${recentBooking.serviceTrim} · 주소/병원 자동 입력",
+                        fontSize = 11.sp,
+                        color = Color(0xFF92400E),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                Text(
-                    "${recentBooking.petName} · ${recentBooking.hospitalName}",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color(0xFF1F2937),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${recentBooking.serviceTrim} · 주소/병원 자동 입력",
-                    fontSize = 11.sp,
-                    color = Color(0xFF92400E),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { onRebookClick(recentBooking) },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
+                    modifier = Modifier.height(38.dp)
+                ) {
+                    Text("재예약", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = { onRebookClick(recentBooking) },
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706)),
-                modifier = Modifier.height(38.dp)
+
+            OutlinedButton(
+                onClick = { showSettlementReceipt = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp),
+                shape = RoundedCornerShape(9.dp),
+                border = BorderStroke(1.dp, Color(0xFFD97706)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFFB45309)
+                ),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
             ) {
-                Text("재예약", fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                Text(
+                    "🧾 지난 동행 투명 정산 영수증 (PNG 공유·저장)",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
+    }
+
+    if (showSettlementReceipt) {
+        TransparentSettlementReceiptDialog(
+            booking = recentBooking,
+            onDismiss = { showSettlementReceipt = false }
+        )
     }
 }
 

@@ -121,6 +121,10 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'extraFeeReason', 200)
         && validOptionalStr(request.resource.data, 'extraFeePaymentKey', 160)
         && (!('ownerAuthUid' in request.resource.data) || (request.resource.data.ownerAuthUid is string && request.resource.data.ownerAuthUid == request.auth.uid))
+        && (!('estimatedRoundTripKm' in request.resource.data) || (request.resource.data.estimatedRoundTripKm is number && request.resource.data.estimatedRoundTripKm >= 0 && request.resource.data.estimatedRoundTripKm <= 500))
+        && (!('distanceSurcharge' in request.resource.data) || (request.resource.data.distanceSurcharge is int && request.resource.data.distanceSurcharge >= 0 && request.resource.data.distanceSurcharge <= 500000))
+        && (!('waitingPackageHours' in request.resource.data) || (request.resource.data.waitingPackageHours is int && request.resource.data.waitingPackageHours >= 0 && request.resource.data.waitingPackageHours <= 24))
+        && (!('petCount' in request.resource.data) || (request.resource.data.petCount is int && request.resource.data.petCount >= 1 && request.resource.data.petCount <= 10))
         && (!('extraFeeAmount' in request.resource.data) || (request.resource.data.extraFeeAmount is int && request.resource.data.extraFeeAmount >= 0 && request.resource.data.extraFeeAmount <= 500000))
         && (!('extraFeePaid' in request.resource.data) || request.resource.data.extraFeePaid is bool)
         && (!('isSettled' in request.resource.data) || request.resource.data.isSettled == false)
@@ -188,7 +192,7 @@ service cloud.firestore {
       }
     }
 
-    // ===== 3. 앱 미설치 가족용 실시간 추적 스냅샷 (public_tracking) =====
+    // ===== 3. 앱 미설치 가족용 실시간 추적 스냅샷 (public_tracking — 개인정보 제로 보장) =====
     match /public_tracking/{trackingToken} {
       allow get: if trackingToken.size() >= 12;
       allow list: if false;
@@ -197,22 +201,26 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
           'orderId', 'petName', 'species', 'hospitalName', 'status',
           'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
-          'updatedAt', 'isCompleted', 'ownerAuthUid'
-        ])
-        && validOptionalStr(request.resource.data, 'petName', 60)
-        && validOptionalStr(request.resource.data, 'hospitalName', 120)
-        && validOptionalStr(request.resource.data, 'status', 120);
-      allow update: if isSignedIn()
-        && trackingToken.size() >= 12
-        && request.resource.data.keys().hasOnly([
-          'orderId', 'petName', 'species', 'hospitalName', 'status',
-          'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
+          'hospitalLat', 'hospitalLng', 'estimatedRoundTripKm', 'distanceSurcharge', 'tollFreeNote',
           'updatedAt', 'isCompleted', 'ownerAuthUid'
         ])
         && validOptionalStr(request.resource.data, 'petName', 60)
         && validOptionalStr(request.resource.data, 'hospitalName', 120)
         && validOptionalStr(request.resource.data, 'status', 120)
-        && validOptionalStr(request.resource.data, 'dispatchStatus', 40);
+        && validOptionalStr(request.resource.data, 'tollFreeNote', 160);
+      allow update: if isSignedIn()
+        && trackingToken.size() >= 12
+        && request.resource.data.keys().hasOnly([
+          'orderId', 'petName', 'species', 'hospitalName', 'status',
+          'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
+          'hospitalLat', 'hospitalLng', 'estimatedRoundTripKm', 'distanceSurcharge', 'tollFreeNote',
+          'updatedAt', 'isCompleted', 'ownerAuthUid'
+        ])
+        && validOptionalStr(request.resource.data, 'petName', 60)
+        && validOptionalStr(request.resource.data, 'hospitalName', 120)
+        && validOptionalStr(request.resource.data, 'status', 120)
+        && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
+        && validOptionalStr(request.resource.data, 'tollFreeNote', 160);
       allow delete: if isAdmin();
     }
 
@@ -223,6 +231,8 @@ service cloud.firestore {
       allow create, update: if isSignedIn()
         && request.resource.data.lat is number
         && request.resource.data.lng is number
+        && request.resource.data.lat >= 33.0 && request.resource.data.lat <= 39.0
+        && request.resource.data.lng >= 124.0 && request.resource.data.lng <= 132.0
         && validOptionalStr(request.resource.data, 'guardName', 60)
         && validOptionalStr(request.resource.data, 'carPlate', 40);
       allow delete: if isAdmin();
@@ -260,7 +270,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ===== 6. 앱 버전 설정 & 병원 좌표 (app_config, hospital_pin_coords) =====
+    // ===== 6. 앱 버전 설정, 병원 좌표 & 제휴 동물병원 원격 DB (app_config, hospital_pin_coords, hospitals) =====
     match /app_config/{docId} {
       allow read: if true;
       allow write: if isAdmin();
@@ -269,6 +279,18 @@ service cloud.firestore {
     match /hospital_pin_coords/{pinId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    match /hospitals/{hospitalId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().size() <= 25
+        && validOptionalStr(request.resource.data, 'name', 120)
+        && validOptionalStr(request.resource.data, 'region', 60)
+        && validOptionalStr(request.resource.data, 'type', 60)
+        && validOptionalStr(request.resource.data, 'address', 240)
+        && validOptionalStr(request.resource.data, 'phone', 40);
+      allow delete: if isAdmin();
     }
 
     // ===== 7. 이벤트 응모 내역 (event_submissions) =====

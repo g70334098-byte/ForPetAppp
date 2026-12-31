@@ -113,6 +113,16 @@ struct BaldongApp: App {
                 .tint(BaldongTheme.accentSky)
                 .preferredColorScheme(.light)
                 .dynamicTypeSize(store.isLargeFontMode ? .xLarge : .medium)
+                .onAppear {
+                    // 🏥 186개 번들 병원 + Firestore 원격 병원 오프라인 캐시 즉시 적용 & 실시간 구독
+                    let cachedHospitals = HospitalRepository.loadBundledWithCachedRemoteOverrides()
+                    if !cachedHospitals.isEmpty {
+                        store.hospitals = cachedHospitals
+                    }
+                    RemoteHospitalSyncService.shared.startListening { merged in
+                        store.hospitals = merged
+                    }
+                }
                 .onChange(of: scenePhase) { newPhase in
                     if newPhase == .active,
                        (store.currentScreen == .main || store.currentScreen == .driver || store.currentScreen == .admin) {
@@ -235,6 +245,7 @@ struct MainShellView: View {
     @State private var liveCardBodycamOrder: BookingItem? = nil
     @State private var liveCardGpsOrder: BookingItem? = nil
     @State private var liveCardChatOrder: BookingItem? = nil
+    @State private var liveCardReceiptOrder: BookingItem? = nil
     @State private var dismissedExtraFeeRequestKey: String = ""
     @State private var globalExtraFeePaymentOrder: BookingItem? = nil
 
@@ -379,6 +390,9 @@ struct MainShellView: View {
                 isDriver: false,
                 senderName: store.profile.ownerName.isEmpty ? "보호자님" : store.profile.ownerName
             )
+        }
+        .sheet(item: $liveCardReceiptOrder) { order in
+            TransparentSettlementReceiptSheet(order: store.liveOrder(for: order.id) ?? order)
         }
         .sheet(item: $globalExtraFeePaymentOrder) { order in
             PaymentGatewaySheet(
@@ -536,16 +550,24 @@ struct MainShellView: View {
                     .lineLimit(1)
             }
 
-            // 중단: 가드·차량 정보
+            // 중단: 가드·차량 정보 + 투명 정산 영수증 원터치
             HStack {
                 Text("\(guardProfile.name) · \(order.vehicleInfo.isEmpty ? "발자국 안심케어카" : order.vehicleInfo)")
                     .font(.system(size: 11))
                     .foregroundColor(Color(hex: 0xCBD5E1))
                     .lineLimit(1)
                 Spacer()
-                Text("실시간 케어 연동 중")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundColor(Color(hex: 0x34D399))
+                Button(action: { liveCardReceiptOrder = order }) {
+                    Text("🧾 투명 영수증")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(Color(hex: 0xFEF08A))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Color(hex: 0x1E293B))
+                        .cornerRadius(6)
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(hex: 0xFACC15).opacity(0.55), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
             }
 
             // 5단계 미니 진행 바
@@ -727,6 +749,7 @@ struct DisplaySettingsSheet: View {
 struct NotificationCenterSheet: View {
     @EnvironmentObject private var store: BaldongAppStore
     @Environment(\.dismiss) private var dismiss
+    @State private var receiptTargetOrder: BookingItem? = nil
 
     var body: some View {
         NavigationStack {
@@ -762,8 +785,41 @@ struct NotificationCenterSheet: View {
                             Text("예약 시각: \(active.time)")
                                 .font(.caption2)
                                 .foregroundColor(BaldongTheme.textSecondary)
+                            Button {
+                                receiptTargetOrder = active
+                            } label: {
+                                Text("🧾 투명 정산 영수증 보기 (PNG 공유·저장)")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(BaldongTheme.accentSky)
+                                    .cornerRadius(8)
+                            }
+                            .padding(.top, 4)
                         }
                         .baldongCard(borderColor: BaldongTheme.accentSky)
+                    } else if let latestCompleted = store.orders.first(where: { $0.isCompleted && !$0.isCancelled }) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("🧾 최근 완료 동행 투명 정산 영수증")
+                                .font(.subheadline.bold())
+                                .foregroundColor(BaldongTheme.accentTealDark)
+                            Text("\(latestCompleted.petName) · \(latestCompleted.hospitalName) (\(latestCompleted.estimatedPrice))")
+                                .font(.caption.bold())
+                            Button {
+                                receiptTargetOrder = latestCompleted
+                            } label: {
+                                Text("🧾 투명 정산 영수증 (카카오내비 · PNG 저장/공유)")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(BaldongTheme.accentTeal)
+                                    .cornerRadius(8)
+                            }
+                            .padding(.top, 4)
+                        }
+                        .baldongCard(borderColor: BaldongTheme.softGreenBorder)
                     }
                 }
                 .padding(16)
@@ -775,6 +831,9 @@ struct NotificationCenterSheet: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("닫기") { dismiss() }
                 }
+            }
+            .sheet(item: $receiptTargetOrder) { order in
+                TransparentSettlementReceiptSheet(order: order)
             }
         }
     }

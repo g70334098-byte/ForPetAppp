@@ -160,6 +160,11 @@ class MainActivity : ComponentActivity() {
             }
         } catch (_: Exception) {}
 
+        // 🏥 186개 제휴 병원 원격 Firestore 실시간 동기화 시작 (오프라인 캐시 우선 + 실시간 패치)
+        try {
+            com.baldong.app.data.firebase.RemoteHospitalSyncManager.startListening(this)
+        } catch (_: Exception) {}
+
         // 🔔 FCM 원격 푸시 토큰 취득 및 사용자 알림 ON/OFF 설정에 맞춘 토픽 구독 동기화
         try {
             val pushEnabled = getSharedPreferences("BaljagukAppDiskPrefs", MODE_PRIVATE)

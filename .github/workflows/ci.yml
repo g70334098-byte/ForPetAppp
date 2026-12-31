@@ -1,0 +1,66 @@
+name: Baldong CI (Android · Cloud Functions · iOS)
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: baldong-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-and-backend:
+    name: Android Unit Tests & Backend Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate Cloud Functions & Admin Web JS syntax
+        run: |
+          node -c firebase-functions/index.js
+          node -c gate96/hospital_remote_manager.js
+          node -c gate96/sales_district_analytics.js
+          node -c gate96/admin_ops_live.js
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Android Debug Unit Tests
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
+
+  ios-simulator-build:
+    name: iOS Xcode Simulator Build Check
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode & Show Version
+        run: xcodebuild -version
+
+      - name: Build Baldong iOS App for Simulator (No Signing)
+        run: |
+          xcodebuild \
+            -project ios/Baldong/Baldong.xcodeproj \
+            -target Baldong \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            ONLY_ACTIVE_ARCH=NO \
+            build
