@@ -264,7 +264,8 @@ fun PreDispatchBookingEditDialog(
         map.values.toList()
     }
 
-    val allHospitals = remember { PersistentStorageManager.loadHospitalList(context) }
+    val remoteHospitalsVersion by com.baldong.app.data.firebase.RemoteHospitalSyncManager.hospitalsVersion.collectAsState()
+    val allHospitals = remember(remoteHospitalsVersion) { PersistentStorageManager.loadHospitalList(context) }
     val selectedHospitalObj = remember(editedHospital, allHospitals) {
         val q = editedHospital.trim()
         if (q.isBlank()) null
@@ -534,7 +535,8 @@ fun NearbyHospitalsDistanceDialog(
     onSelectForBooking: (HospitalInfo) -> Unit,
 ) {
     val context = LocalContext.current
-    val allHospitals = remember { PersistentStorageManager.loadHospitalList(context) }
+    val remoteHospitalsVersion by com.baldong.app.data.firebase.RemoteHospitalSyncManager.hospitalsVersion.collectAsState()
+    val allHospitals = remember(remoteHospitalsVersion) { PersistentStorageManager.loadHospitalList(context) }
 
     val userCoords = remember { resolveBestUserLatLng(context) }
     val userLat = userCoords.first

@@ -365,22 +365,33 @@
         hospitalMarker.setIcon(hIcon);
       }
 
-      const pts = [[latestLat, latestLng], [hospitalLat, hospitalLng]];
-      if (!routePolyline) {
-        routePolyline = L.polyline(pts, {
-          color: "#0284c7",
-          weight: 4,
-          opacity: 0.85,
-          dashArray: "8, 8"
-        }).addTo(map);
-      } else {
-        routePolyline.setLatLngs(pts);
-      }
+      const s = String(statusStr || "");
+      const isReturningHome = s.includes("귀가") && !isCompleted && !isCancelled;
 
-      if (fitBtn) fitBtn.style.display = "inline-block";
-      if (!hasFittedRouteOnce) {
-        hasFittedRouteOnce = true;
-        fitRouteBounds();
+      if (isReturningHome) {
+        if (routePolyline) {
+          try { map.removeLayer(routePolyline); } catch (e) {}
+          routePolyline = null;
+        }
+        if (fitBtn) fitBtn.style.display = "none";
+      } else {
+        const pts = [[latestLat, latestLng], [hospitalLat, hospitalLng]];
+        if (!routePolyline) {
+          routePolyline = L.polyline(pts, {
+            color: "#0284c7",
+            weight: 4,
+            opacity: 0.85,
+            dashArray: "8, 8"
+          }).addTo(map);
+        } else {
+          routePolyline.setLatLngs(pts);
+        }
+
+        if (fitBtn) fitBtn.style.display = "inline-block";
+        if (!hasFittedRouteOnce) {
+          hasFittedRouteOnce = true;
+          fitRouteBounds();
+        }
       }
 
       if (isCancelled || isCompleted) {
@@ -391,16 +402,15 @@
       const straightKm = haversineKm(latestLat, latestLng, hospitalLat, hospitalLng);
       const roadKm = Math.max(0.1, Math.round(straightKm * 1.32 * 10) / 10);
       const etaMin = Math.max(1, Math.round((roadKm / 26.0) * 60));
-      const s = String(statusStr || "");
 
       if (banner && mainText && subText) {
         banner.style.display = "flex";
-        if (s.includes("병원 도착") || s.includes("진료")) {
+        if (isReturningHome) {
+          mainText.textContent = `🏠 병원 출발 · 집으로 안전 귀가 중`;
+          subText.textContent = `실시간 위치 추적 (병원 출발 약 ${roadKm.toFixed(1)}km)`;
+        } else if (s.includes("병원 도착") || s.includes("진료")) {
           mainText.textContent = `🏥 ${hospitalNameCurrent || "동물병원"} 도착 · 진료 동행 진행 중`;
           subText.textContent = "무료 대기 30분 포함";
-        } else if (s.includes("귀가")) {
-          mainText.textContent = `🏠 진료 완료 · 자택으로 안전 귀가 이동 중`;
-          subText.textContent = `병원에서 약 ${roadKm.toFixed(1)}km 이동`;
         } else if (roadKm <= 0.25) {
           mainText.textContent = `🏥 병원 바로 근처 도착 (약 1분 이내)`;
           subText.textContent = "안전 하차 준비 중";
@@ -494,15 +504,27 @@
       const clean = String(hospitalName || "").trim();
       if (!clean || hospitalPinFetchedName === clean) return;
       hospitalPinFetchedName = clean;
-      db.collection("hospital_pin_coords").doc(clean).get().then((snap) => {
-        if (snap.exists) {
-          const pd = snap.data() || {};
-          if (typeof pd.lat === "number" && typeof pd.lng === "number" && pd.lat > 33) {
-            hospitalLat = pd.lat;
-            hospitalLng = pd.lng;
-            updateRouteAndEta(lastStatusStr, lastIsCompleted, lastIsCancelled);
-          }
+      const applyPin = (pd) => {
+        if (pd && typeof pd.lat === "number" && typeof pd.lng === "number" && pd.lat >= 33 && pd.lat <= 39) {
+          hospitalLat = pd.lat;
+          hospitalLng = pd.lng;
+          updateRouteAndEta(lastStatusStr, lastIsCompleted, lastIsCancelled);
+          return true;
         }
+        return false;
+      };
+      const lookupByDoc = clean.includes("/")
+        ? Promise.resolve({ exists: false })
+        : db.collection("hospital_pin_coords").doc(clean).get();
+      lookupByDoc.then((snap) => {
+        if (snap.exists && applyPin(snap.data())) return null;
+        return db.collection("hospital_pin_coords").where("name", "==", clean).limit(1).get();
+      }).then((qSnap) => {
+        if (!qSnap) return null;
+        if (!qSnap.empty && applyPin(qSnap.docs[0].data())) return null;
+        return db.collection("hospitals").where("name", "==", clean).limit(1).get();
+      }).then((hSnap) => {
+        if (hSnap && !hSnap.empty) applyPin(hSnap.docs[0].data());
       }).catch(() => {});
     }
 

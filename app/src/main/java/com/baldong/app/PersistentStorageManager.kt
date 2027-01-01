@@ -901,6 +901,7 @@ object PersistentStorageManager {
     }
 
     fun getHospitalLatLng(name: String, address: String): Pair<Double, Double> {
+        com.baldong.app.data.firebase.RemoteHospitalSyncManager.findRemoteLatLng(name)?.let { return it }
         customPinCoordsMap[name]?.let { return it }
         for ((k, v) in customPinCoordsMap) {
             if (k.length > 2 && (name.contains(k) || k.contains(name))) return v
@@ -1086,8 +1087,11 @@ object PersistentStorageManager {
         getPrefs(context).edit(commit = true) { putString("busan_hospitals_json", jsonArray.toString()) }
     }
 
-    fun loadHospitalList(context: android.content.Context): MutableList<HospitalInfo> {
-        val jsonStr = getPrefs(context).getString("busan_hospitals_json", null)
+    fun loadHospitalList(
+        context: android.content.Context,
+        ignoreSavedCache: Boolean = false
+    ): MutableList<HospitalInfo> {
+        val jsonStr = if (ignoreSavedCache) null else getPrefs(context).getString("busan_hospitals_json", null)
         val defaultList = mutableListOf(
             HospitalInfo(
                 name = "부산 24시 동행동물의료센터",
@@ -2710,11 +2714,21 @@ object PersistentStorageManager {
             }
         } catch (_: Exception) {}
 
-        // 최신 병원 데이터 동기화 (공백 무시 정확 매칭으로 '24시 ...' 등 신규 병원 충돌 방지 + 전화/진료시간/주차 자동 마이그레이션)
+        // 최신 병원 데이터 동기화 (공백 무시 정확 매칭 + 원격 숨김(폐업) 병원은 재추가 차단)
+        val deletedRemoteKeys = com.baldong.app.data.firebase.RemoteHospitalSyncManager.getCachedDeletedKeys(context)
         var listModified = false
+        if (deletedRemoteKeys.isNotEmpty()) {
+            val removed = list.removeAll {
+                com.baldong.app.data.firebase.RemoteHospitalSyncManager.normalizeHospitalKey(it.name) in deletedRemoteKeys
+            }
+            if (removed) listModified = true
+        }
         defaultList.forEach { defaultHosp ->
-            val normalizedDefault = defaultHosp.name.replace(" ", "")
-            val existingIdx = list.indexOfFirst { it.name.replace(" ", "") == normalizedDefault }
+            val normalizedKey = com.baldong.app.data.firebase.RemoteHospitalSyncManager.normalizeHospitalKey(defaultHosp.name)
+            if (normalizedKey in deletedRemoteKeys) return@forEach
+            val existingIdx = list.indexOfFirst {
+                com.baldong.app.data.firebase.RemoteHospitalSyncManager.normalizeHospitalKey(it.name) == normalizedKey
+            }
             if (existingIdx != -1) {
                 val existing = list[existingIdx]
                 if (existing.phone.isBlank() || existing.businessHours.isEmpty() || existing.parkingInfo.isEmpty()) {

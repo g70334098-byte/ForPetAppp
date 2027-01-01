@@ -18,7 +18,7 @@
         function switchPanel(panelName) {
             try {
                 console.log("▶ switchPanel called:", panelName);
-                var panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses'];
+                var panels = ['orders', 'guard', 'guards', 'users', 'points', 'sales', 'expenses', 'hospitals'];
                 for (var i = 0; i < panels.length; i++) {
                     var p = panels[i];
                     var el = document.getElementById('panel-' + p);
@@ -51,6 +51,7 @@
                 if (panelName === 'sales' && typeof renderSalesTable === 'function') renderSalesTable();
                 if (panelName === 'users' && typeof renderUsersTable === 'function') renderUsersTable();
                 if (panelName === 'orders' && typeof renderOrdersTable === 'function') renderOrdersTable();
+                if (panelName === 'hospitals' && typeof window.renderRemoteHospitalsTable === 'function') window.renderRemoteHospitalsTable();
                 if (panelName === 'guard') {
                     setTimeout(function() {
                         if (typeof initGoogleMapEngine === 'function') initGoogleMapEngine();
@@ -2386,6 +2387,17 @@
                 var payload = { key: key, lat: lat, lng: lng, updatedAt: Date.now() };
                 if (name) payload.name = name;
                 firebase.firestore().collection("hospital_pin_coords").doc(key).set(payload, { merge: true }).catch(function(e) { console.warn("Pin sync error:", e); });
+                var cleanName = String(name || "").trim();
+                if (cleanName && cleanName !== key && cleanName.indexOf("/") === -1) {
+                    firebase.firestore().collection("hospital_pin_coords").doc(cleanName).set({
+                        key: key,
+                        hospitalName: cleanName,
+                        name: cleanName,
+                        lat: lat,
+                        lng: lng,
+                        updatedAt: Date.now()
+                    }, { merge: true }).catch(function(e) { console.warn("Pin name sync error:", e); });
+                }
             }
         }
 
@@ -3181,6 +3193,7 @@
             { key: "hosp185", name: "라온동물병원", is24h: false, lat: 35.1097943, lng: 128.9658060, badge: "일반/종합 진료", addr: "부산 사하구 하단동 505-8", phone: "051-291-7900" },
             { key: "hosp186", name: "참조은 동물병원", is24h: false, lat: 35.1000120, lng: 128.9847395, badge: "일반/종합 진료", addr: "부산 사하구 괴정동 1284", phone: "051-292-0141" }
         ];
+        window.ALL_ADMIN_HOSPITALS = ALL_ADMIN_HOSPITALS;
 
         var adminHospitalMarkers = [];
         var currentAdminFilterMode = 'all';

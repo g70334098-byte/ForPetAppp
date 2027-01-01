@@ -118,9 +118,19 @@ object TransparentReceiptFormatter {
 
         if (booking.multiPetDiscountAmount > 0) {
             lines += SettlementReceiptLine(
-                "다견·다묘 동반 할인",
-                "-${fmtWon(booking.multiPetDiscountAmount)}",
-                highlightColorHex = "#0369A1"
+                "다견·다묘 동반 추가",
+                "+${fmtWon(booking.multiPetDiscountAmount)}",
+                highlightColorHex = "#7C3AED"
+            )
+        }
+        val weightSurchargeMatch = Regex("""체중구간\(([^)]*)\):\s*\+([\d,]+)원""").find(booking.symptomNote)
+        if (weightSurchargeMatch != null) {
+            val weightLabel = weightSurchargeMatch.groupValues[1].trim()
+            val weightFeeStr = weightSurchargeMatch.groupValues[2].trim()
+            lines += SettlementReceiptLine(
+                "체중 구간 추가 ($weightLabel)",
+                "+${weightFeeStr}원",
+                highlightColorHex = "#D97706"
             )
         }
         if (booking.usedPoints > 0) {
@@ -128,6 +138,13 @@ object TransparentReceiptFormatter {
             lines += SettlementReceiptLine(
                 "적립 포인트 사용",
                 "-${nf.format(booking.usedPoints)}P",
+                highlightColorHex = "#0369A1"
+            )
+        }
+        if (!booking.couponId.isNullOrBlank()) {
+            lines += SettlementReceiptLine(
+                "이벤트 할인 쿠폰",
+                "쿠폰 할인 적용됨",
                 highlightColorHex = "#0369A1"
             )
         }

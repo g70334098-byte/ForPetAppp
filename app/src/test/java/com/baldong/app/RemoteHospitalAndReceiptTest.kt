@@ -75,17 +75,22 @@ class RemoteHospitalAndReceiptTest {
             ownerName = "홍보호자",
             hospitalName = "부산 24시 동행동물의료센터",
             time = "2026.12.31 14:00",
-            symptomNote = "정기 검진",
-            estimatedPrice = "43,500원 (결제 완료)",
+            symptomNote = "정기 검진 | 체중구간(8.1~12kg 중형견): +5,000원",
+            estimatedPrice = "62,500원 (결제 완료)",
             estimatedRoundTripKm = 20.0,
             distanceSurcharge = 8500,
             waitingPackageHours = 0,
-            usedPoints = 1000
+            multiPetDiscountAmount = 15000,
+            usedPoints = 1000,
+            couponId = "WELCOME_2026"
         )
 
         val lines = TransparentReceiptFormatter.buildBreakdownLines(booking)
         assertTrue(lines.any { it.label.contains("카카오내비") && it.value == "+8,500원" })
         assertTrue(lines.any { it.label.contains("통행료") && it.value.contains("0원 (회사 부담)") })
+        assertTrue(lines.any { it.label.contains("다견·다묘 동반 추가") && it.value == "+15,000원" })
+        assertTrue(lines.any { it.label.contains("체중 구간 추가") && it.value == "+5,000원" })
         assertTrue(lines.any { it.label.contains("포인트") && it.value == "-1,000P" })
+        assertTrue(lines.any { it.label.contains("쿠폰") && it.value.contains("적용됨") })
     }
 }

@@ -17,10 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '22'
 
@@ -50,10 +50,24 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Select Xcode & Show Version
-        run: xcodebuild -version
+      - name: Select Latest Xcode & Verify Swift Toolchain
+        run: |
+          ls -d /Applications/Xcode*.app || true
+          LATEST_XCODE=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          fi
+          xcodebuild -version
+          swift --version
+          SWIFT_VER=$(swift --version | grep -oE 'Swift version [0-9]+\.[0-9]+' | awk '{print $3}' || true)
+          echo "Detected Swift version: $SWIFT_VER"
+          if [[ "$SWIFT_VER" == 6.0* || "$SWIFT_VER" == 6.1* || "$SWIFT_VER" == 5.* ]]; then
+            echo "Runner Swift ($SWIFT_VER) < 6.2; clearing Package.resolved for CI resolution"
+            rm -f ios/Baldong/Baldong.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          fi
 
       - name: Build Baldong iOS App for Simulator (No Signing)
         run: |
@@ -66,5 +80,8 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            CODE_SIGN_ENTITLEMENTS="" \
             build

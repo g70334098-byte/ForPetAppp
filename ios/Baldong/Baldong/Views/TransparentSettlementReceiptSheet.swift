@@ -176,7 +176,6 @@ final class RemoteHospitalSyncService {
                         isDeleted: (d["isDeleted"] as? Bool) ?? false
                     )
                 }
-                guard !records.isEmpty else { return }
                 HospitalRepository.saveRemoteOverridesCache(records)
                 let merged = HospitalRepository.mergeRemoteHospitals(
                     baseList: HospitalRepository.loadBundledHospitals(),
@@ -288,9 +287,28 @@ struct TransparentSettlementReceiptSheet: View {
         if order.multiPetDiscountAmount > 0 {
             rows.append(
                 SettlementReceiptLineItem(
-                    label: "다견·다묘 동반 할인",
-                    value: "-\(BaldongTheme.formatWon(order.multiPetDiscountAmount))",
-                    valueColor: BaldongTheme.accentSkyDark,
+                    label: "다견·다묘 동반 추가",
+                    value: "+\(BaldongTheme.formatWon(order.multiPetDiscountAmount))",
+                    valueColor: Color(red: 0.486, green: 0.227, blue: 0.929),
+                    isSubtle: false
+                )
+            )
+        }
+
+        if let regex = try? NSRegularExpression(pattern: "체중구간\\(([^)]*)\\):\\s*\\+([\\d,]+)원"),
+           let match = regex.firstMatch(
+               in: order.symptomNote,
+               range: NSRange(order.symptomNote.startIndex..., in: order.symptomNote)
+           ),
+           let labelRange = Range(match.range(at: 1), in: order.symptomNote),
+           let feeRange = Range(match.range(at: 2), in: order.symptomNote) {
+            let weightLabel = String(order.symptomNote[labelRange]).trimmingCharacters(in: .whitespaces)
+            let weightFee = String(order.symptomNote[feeRange]).trimmingCharacters(in: .whitespaces)
+            rows.append(
+                SettlementReceiptLineItem(
+                    label: "체중 구간 추가 (\(weightLabel))",
+                    value: "+\(weightFee)원",
+                    valueColor: BaldongTheme.accentAmber,
                     isSubtle: false
                 )
             )
@@ -301,6 +319,17 @@ struct TransparentSettlementReceiptSheet: View {
                 SettlementReceiptLineItem(
                     label: "적립 포인트 사용",
                     value: "-\(BaldongTheme.formatPoints(order.usedPoints))",
+                    valueColor: BaldongTheme.accentSkyDark,
+                    isSubtle: false
+                )
+            )
+        }
+
+        if !order.couponId.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            rows.append(
+                SettlementReceiptLineItem(
+                    label: "이벤트 할인 쿠폰",
+                    value: "쿠폰 할인 적용됨",
                     valueColor: BaldongTheme.accentSkyDark,
                     isSubtle: false
                 )

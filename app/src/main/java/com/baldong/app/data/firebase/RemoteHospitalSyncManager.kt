@@ -38,6 +38,7 @@ object RemoteHospitalSyncManager {
     private const val TAG = "RemoteHospitalSync"
     private const val PREF_NAME = "baldong_remote_hospitals_cache"
     private const val KEY_DELETED_NAMES = "deleted_normalized_names"
+    private const val KEY_REMOTE_COORDS = "remote_coords_by_name_json"
 
     private var listenerRegistration: ListenerRegistration? = null
     private val _hospitalsVersion = MutableStateFlow(0)
@@ -47,6 +48,50 @@ object RemoteHospitalSyncManager {
 
     fun normalizeHospitalKey(name: String): String =
         name.trim().lowercase().replace(Regex("\\s+"), "")
+
+    fun findRemoteLatLng(name: String): Pair<Double, Double>? {
+        val key = normalizeHospitalKey(name)
+        if (key.isEmpty()) return null
+        remoteCoordsByName[key]?.let { return it }
+        return remoteCoordsByName.entries.firstOrNull { (k, _) ->
+            k.length >= 3 && (key.contains(k) || k.contains(key))
+        }?.value
+    }
+
+    private fun loadCachedCoords(context: Context) {
+        try {
+            val raw = context.applicationContext
+                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_REMOTE_COORDS, null) ?: return
+            val obj = org.json.JSONObject(raw)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = obj.optJSONArray(k) ?: continue
+                if (arr.length() >= 2) {
+                    val lat = arr.optDouble(0, 0.0)
+                    val lng = arr.optDouble(1, 0.0)
+                    if (lat in 33.0..39.0 && lng in 124.0..132.0) {
+                        remoteCoordsByName[k] = Pair(lat, lng)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveCachedCoords(context: Context) {
+        try {
+            val obj = org.json.JSONObject()
+            remoteCoordsByName.forEach { (k, pair) ->
+                obj.put(k, JSONArray().put(pair.first).put(pair.second))
+            }
+            context.applicationContext
+                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_REMOTE_COORDS, obj.toString())
+                .apply()
+        } catch (_: Exception) {}
+    }
 
     /**
      * 순수 병합 로직 (단위 테스트 가능)
@@ -131,6 +176,7 @@ object RemoteHospitalSyncManager {
     fun startListening(context: Context) {
         if (listenerRegistration != null) return
         val appCtx = context.applicationContext
+        loadCachedCoords(appCtx)
         try {
             listenerRegistration = FirebaseFirestore.getInstance()
                 .collection("hospitals")
@@ -142,13 +188,15 @@ object RemoteHospitalSyncManager {
                         return@addSnapshotListener
                     }
 
+                    val nextCoords = HashMap<String, Pair<Double, Double>>()
                     val records = snapshot.documents.mapNotNull { doc ->
                         val name = (doc.getString("name") ?: "").trim()
                         if (name.isBlank()) return@mapNotNull null
+                        val isDeleted = doc.getBoolean("isDeleted") == true
                         val lat = (doc.get("lat") as? Number)?.toDouble() ?: 0.0
                         val lng = (doc.get("lng") as? Number)?.toDouble() ?: 0.0
-                        if (lat in 33.0..39.0 && lng in 124.0..132.0) {
-                            remoteCoordsByName[normalizeHospitalKey(name)] = Pair(lat, lng)
+                        if (!isDeleted && lat in 33.0..39.0 && lng in 124.0..132.0) {
+                            nextCoords[normalizeHospitalKey(name)] = Pair(lat, lng)
                         }
                         RemoteHospitalRecord(
                             id = doc.id,
@@ -164,27 +212,30 @@ object RemoteHospitalSyncManager {
                             parkingInfo = (doc.getString("parkingInfo") ?: "").trim(),
                             lat = lat,
                             lng = lng,
-                            isDeleted = doc.getBoolean("isDeleted") == true
+                            isDeleted = isDeleted
                         )
                     }
 
-                    if (records.isNotEmpty()) {
-                        try {
-                            val deletedArr = JSONArray()
-                            records.filter { it.isDeleted }.forEach { deletedArr.put(normalizeHospitalKey(it.name)) }
-                            appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                                .edit()
-                                .putString(KEY_DELETED_NAMES, deletedArr.toString())
-                                .apply()
+                    try {
+                        remoteCoordsByName.clear()
+                        remoteCoordsByName.putAll(nextCoords)
+                        saveCachedCoords(appCtx)
 
-                            val current = PersistentStorageManager.loadHospitalList(appCtx)
-                            val merged = mergeRemoteHospitals(current, records)
-                            PersistentStorageManager.saveHospitalList(appCtx, merged)
-                            _hospitalsVersion.value = _hospitalsVersion.value + 1
-                            Log.d(TAG, "Synced ${records.size} remote hospital overrides (total=${merged.size})")
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Failed merging remote hospitals: ${e.message}")
-                        }
+                        val deletedArr = JSONArray()
+                        records.filter { it.isDeleted }.forEach { deletedArr.put(normalizeHospitalKey(it.name)) }
+                        appCtx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString(KEY_DELETED_NAMES, deletedArr.toString())
+                            .apply()
+
+                        // 항상 순수 186개 번들 원본을 기준으로 병합 (숨김→복구 시 원본 메타데이터 100% 보존)
+                        val bundledBase = PersistentStorageManager.loadHospitalList(appCtx, ignoreSavedCache = true)
+                        val merged = mergeRemoteHospitals(bundledBase, records)
+                        PersistentStorageManager.saveHospitalList(appCtx, merged)
+                        _hospitalsVersion.value = _hospitalsVersion.value + 1
+                        Log.d(TAG, "Synced ${records.size} remote hospital overrides (total=${merged.size})")
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Failed merging remote hospitals: ${e.message}")
                     }
                 }
         } catch (e: Exception) {

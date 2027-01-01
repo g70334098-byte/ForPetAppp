@@ -96,7 +96,7 @@ service cloud.firestore {
             (request.resource.data.points is int &&
              request.resource.data.points >= 0 &&
              request.resource.data.points <= 500000 &&
-             request.resource.data.points <= (('points' in resource.data && resource.data.points is int) ? resource.data.points : 1000) + 60000))
+             request.resource.data.points <= (('points' in resource.data && resource.data.points is int) ? resource.data.points : 1000) + 10000))
       );
 
       // 회원 탈퇴: 관리자 또는 소유자(소유권 동기화 직후 포함) 삭제 허용
@@ -208,7 +208,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'hospitalName', 120)
         && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'tollFreeNote', 160);
-      allow update: if isSignedIn()
+      allow update: if (isGuard() || isDocOwner(resource.data))
         && trackingToken.size() >= 12
         && request.resource.data.keys().hasOnly([
           'orderId', 'petName', 'species', 'hospitalName', 'status',
@@ -228,7 +228,7 @@ service cloud.firestore {
     match /guard_live/{carDocId} {
       allow get: if true;
       allow list: if isSignedIn();
-      allow create, update: if isSignedIn()
+      allow create, update: if isGuard()
         && request.resource.data.lat is number
         && request.resource.data.lng is number
         && request.resource.data.lat >= 33.0 && request.resource.data.lat <= 39.0
@@ -242,7 +242,7 @@ service cloud.firestore {
     match /guard_accounts/{guardId} {
       allow read: if isSignedIn();
       allow create: if isAdmin() || (
-        isSignedIn()
+        isGuard()
         && request.resource.data.keys().size() <= 35
         && validOptionalStr(request.resource.data, 'guardName', 60)
         && validOptionalStr(request.resource.data, 'carPlate', 40)
@@ -255,7 +255,8 @@ service cloud.firestore {
         && !request.resource.data.keys().hasAny(['netEarnings', 'companyFee', 'grossRevenue', 'deleted', 'deletedAt', 'passwordHash', 'password', 'pin', 'guardPin', 'customPinPlain'])
       );
       allow update: if isAdmin() || (
-        isSignedIn()
+        isGuard()
+        && (!('guardDocId' in request.auth.token) || request.auth.token.guardDocId == guardId)
         && request.resource.data.keys().size() <= 35
         && validOptionalStr(request.resource.data, 'guardName', 60)
         && validOptionalStr(request.resource.data, 'carPlate', 40)
@@ -306,8 +307,8 @@ service cloud.firestore {
 
     // ===== 8. 가드 주간 정산 신청 & 현장 응급 SOS =====
     match /settlement_requests/{reqId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
+      allow read: if isGuard();
+      allow create: if isGuard()
         && request.resource.data.keys().size() <= 15
         && validStr(request.resource.data.guardName, 60)
         && validOptionalStr(request.resource.data, 'carPlate', 40)
@@ -322,8 +323,8 @@ service cloud.firestore {
     }
 
     match /guard_sos_alerts/{alertId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn()
+      allow read: if isGuard();
+      allow create: if isGuard()
         && request.resource.data.keys().size() <= 15
         && validStr(request.resource.data.guardName, 60)
         && validOptionalStr(request.resource.data, 'carPlate', 40)

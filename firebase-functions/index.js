@@ -413,10 +413,22 @@ async function resolveHospitalCoordsForTracking(hospitalName, order) {
   }
 
   try {
-    // 2) hospital_pin_coords 캐시 컬렉션 조회
-    const pinDoc = await db.collection("hospital_pin_coords").doc(cleanName).get();
-    if (pinDoc.exists) {
-      const pd = pinDoc.data() || {};
+    // 2) hospital_pin_coords 캐시 컬렉션 조회 (병원명 docId + 관리자 핀 key(hosp1 등) name 필드 양쪽 호환)
+    let pd = null;
+    if (!cleanName.includes("/")) {
+      const pinDoc = await db.collection("hospital_pin_coords").doc(cleanName).get();
+      if (pinDoc.exists) pd = pinDoc.data() || {};
+    }
+    if (!pd) {
+      const byNameSnap = await db.collection("hospital_pin_coords")
+        .where("name", "==", cleanName)
+        .limit(1)
+        .get();
+      if (!byNameSnap.empty) {
+        pd = byNameSnap.docs[0].data() || {};
+      }
+    }
+    if (pd) {
       const lat = Number(pd.lat || 0);
       const lng = Number(pd.lng || 0);
       if (lat >= 33.0 && lat <= 39.0 && lng >= 124.0 && lng <= 132.0) {
@@ -1881,14 +1893,17 @@ exports.checkHospitalWaitingWarnings = onSchedule(
   { schedule: "every 2 minutes", region: REGION, timeZone: "Asia/Seoul" },
   async () => {
     const now = Date.now();
+    // 최근 24시간 내 실제 병원 도착 기록이 있는 활성 오더만 조회 (단일 필드 인덱스, 오래된 취소건으로 인한 limit 누락 방지)
+    const recentArrivalCutoff = now - (24 * 60 * 60 * 1000);
     const snap = await db.collection("orders")
-      .where("isCompleted", "==", false)
-      .limit(60)
+      .where("hospitalArrivedAt", ">", recentArrivalCutoff)
+      .limit(120)
       .get();
 
     let sent = 0;
     for (const doc of snap.docs) {
       const d = doc.data() || {};
+      if (d.isCompleted === true) continue;
       if (d.waitingWarn5MinSent === true) continue;
       const arrivedAt = Number(d.hospitalArrivedAt || 0);
       if (!(arrivedAt > 0)) continue;

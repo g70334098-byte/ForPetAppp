@@ -1754,7 +1754,8 @@ fun MyPetDetailScreen(
 
     var showDatePickerDialog by remember { mutableStateOf(false) }
     var showHospitalPickerDialog by remember { mutableStateOf(false) }
-    val hospitalList = remember { PersistentStorageManager.loadHospitalList(context) }
+    val remoteHospitalsVersion by com.baldong.app.data.firebase.RemoteHospitalSyncManager.hospitalsVersion.collectAsState()
+    val hospitalList = remember(remoteHospitalsVersion) { PersistentStorageManager.loadHospitalList(context) }
 
     var showAddPetModal by remember { mutableStateOf(false) }
     var showDeletePetConfirmDialog by remember { mutableStateOf(false) }

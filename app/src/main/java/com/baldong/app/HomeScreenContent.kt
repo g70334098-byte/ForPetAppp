@@ -343,9 +343,17 @@ fun HomeScreenContent(
         }
     }
 
+    val remoteHospitalsVersion by com.baldong.app.data.firebase.RemoteHospitalSyncManager.hospitalsVersion.collectAsState()
     val hospitals = remember {
         mutableStateListOf<HospitalInfo>().apply {
             addAll(PersistentStorageManager.loadHospitalList(context))
+        }
+    }
+    LaunchedEffect(remoteHospitalsVersion) {
+        if (remoteHospitalsVersion > 0) {
+            val refreshed = PersistentStorageManager.loadHospitalList(context)
+            hospitals.clear()
+            hospitals.addAll(refreshed)
         }
     }
 

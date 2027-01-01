@@ -479,6 +479,7 @@
         }).join('');
     }
 
+    window.renderRemoteHospitalsTable = renderHospitalsTable;
     window.__editRemoteHospital = function (idx) {
         var list = window.__baldongMergedHospitalsCache || [];
         if (list[idx]) openHospitalModal(list[idx]);
