@@ -112,6 +112,7 @@ fun GuardEarningsDialog(
     guardDocId: String = "",
     adminNetOverride: Int? = null,
     cloudBankAccount: String = "",
+    onOrdersSettledLocally: (List<String>, String) -> Unit = { _, _ -> },
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -308,6 +309,7 @@ fun GuardEarningsDialog(
                         Toast.makeText(context, "먼저 [마이페이지]에서 입금 계좌번호를 등록해 주세요.", Toast.LENGTH_LONG).show()
                         return@Button
                     }
+                    val targetIds = claimableOrders.map { it.id }
                     isSubmitting = true
                     FirebaseSyncManager.submitGuardSettlementRequest(
                         guardName = guardName,
@@ -316,9 +318,12 @@ fun GuardEarningsDialog(
                         grossAmount = totalGrossRevenue,
                         netAmount = guardNetEarnings,
                         orderCount = claimableOrders.size,
-                        orderIds = claimableOrders.map { it.id }
+                        orderIds = targetIds
                     ) { ok, msg ->
                         isSubmitting = false
+                        if (ok) {
+                            onOrdersSettledLocally(targetIds, "settle_done")
+                        }
                         Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         if (ok) onDismiss()
                     }

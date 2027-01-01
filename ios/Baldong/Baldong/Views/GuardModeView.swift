@@ -14,6 +14,7 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
 
     private let manager = CLLocationManager()
     private var currentSlot: GuardSlot = .guard1
+    private var guardDocId: String = "guard1"
     private var guardName: String = "박찬헌 가드"
     private var carPlate: String = "발동 케어카 1호 (부산 38가 5394)"
     private var activeTokens: [String] = []
@@ -40,12 +41,15 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
         self.activeTokens = tokens
     }
 
-    func switchSlot(_ slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String]) {
+    func switchSlot(_ slot: GuardSlot, guardDocId: String? = nil, guardName: String, carPlate: String, activeTokens: [String]) {
+        let trimmedDoc = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedDoc = trimmedDoc.isEmpty ? slot.rawValue : trimmedDoc
         let wasBroadcasting = isBroadcasting
-        if wasBroadcasting && currentSlot != slot {
+        if wasBroadcasting && (currentSlot != slot || self.guardDocId != resolvedDoc) {
             publishNow(lat: lastLat, lng: lastLng, isOnline: false)
         }
         self.currentSlot = slot
+        self.guardDocId = resolvedDoc
         self.guardName = guardName
         self.carPlate = carPlate
         self.activeTokens = activeTokens
@@ -56,8 +60,10 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
     }
 
     @discardableResult
-    func start(slot: GuardSlot, guardName: String, carPlate: String, activeTokens: [String] = []) -> Bool {
+    func start(slot: GuardSlot, guardDocId: String? = nil, guardName: String, carPlate: String, activeTokens: [String] = []) -> Bool {
+        let trimmedDoc = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.currentSlot = slot
+        self.guardDocId = trimmedDoc.isEmpty ? slot.rawValue : trimmedDoc
         self.guardName = guardName
         self.carPlate = carPlate
         self.activeTokens = activeTokens
@@ -96,6 +102,7 @@ final class GuardLocationBroadcaster: NSObject, ObservableObject, CLLocationMana
         lastUpdatedText = isOnline ? "송출 중 (\(BaldongDateFormatters.timeHMS()))" : "운행 종료"
         FirebaseSyncService.shared.publishGuardGps(
             slot: currentSlot,
+            guardDocId: guardDocId,
             guardName: guardName,
             carPlate: carPlate,
             lat: lat,
@@ -247,6 +254,11 @@ struct GuardModeView: View {
         return 0
     }
 
+    private var activeGuardDocId: String {
+        let gid = store.loggedGuardProfile?.id.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return gid.isEmpty ? selectedSlot.rawValue : gid
+    }
+
     private var todayVehicleCheckKey: String {
         let df = DateFormatter()
         df.locale = Locale(identifier: "en_US_POSIX")
@@ -391,7 +403,8 @@ struct GuardModeView: View {
                 warned5MinOrderIds.insert(o.id)
                 AudioServicesPlaySystemSound(1007)
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                store.showToast("⏰ [\(o.petName)] 병원 대기 종료 5분 전입니다.")
+                FirebaseSyncService.shared.requestHospitalWaiting5MinWarning(orderId: o.id)
+                store.showToast("⏰ [\(o.petName)] 병원 대기 종료 5분 전! (보호자 사전 알림 자동 발송)")
             }
         }
     }
@@ -610,6 +623,7 @@ struct GuardModeView: View {
                             watchUrl: "",
                             isLive: false,
                             slot: selectedSlot,
+                            guardDocId: activeGuardDocId,
                             guardName: guardName,
                             carPlate: carPlate,
                             lat: broadcaster.lastLat,
@@ -653,9 +667,12 @@ struct GuardModeView: View {
                     totalGrossWon: totalGrossWon,
                     netEarningsWon: netEarningsWon,
                     adminManualEarningsOverride: store.loggedGuardProfile?.netEarningsOverride ?? 0,
-                    onSubmitSettlement: { bankAccount in
+                    onSubmitSettlement: { bankAccount, done in
                         let ids = unsettledCompletedOrders.map { $0.id }
-                        guard !ids.isEmpty else { return }
+                        guard !ids.isEmpty else {
+                            done(false)
+                            return
+                        }
                         let requestedGross = totalGrossWon
                         let requestedNet = netEarningsWon
                         FirebaseSyncService.shared.submitSettlementRequest(
@@ -673,8 +690,9 @@ struct GuardModeView: View {
                                 store.showToast(
                                     ok
                                         ? "💰 주간 정산 신청(\(BaldongTheme.formatWon(requestedNet)))이 관리자 페이지에 접수되었습니다!"
-                                        : "💰 정산 신청이 기록되었습니다 (클라우드 연결을 확인해 주세요)."
+                                        : "⚠️ 정산 신청 전송에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요."
                                 )
+                                done(ok)
                             }
                         }
                     }
@@ -691,7 +709,7 @@ struct GuardModeView: View {
                             order: target,
                             amount: amount,
                             reason: reason,
-                            extraWaitingMinutes: extraFeeOvertimeMinutes > 0 ? extraFeeOvertimeMinutes : nil
+                            extraWaitingMinutes: nil
                         )
                         extraFeeOrderTarget = nil
                     },
@@ -703,6 +721,7 @@ struct GuardModeView: View {
             .fullScreenCover(isPresented: $showBodycamBroadcaster) {
                 GuardBodycamBroadcasterView(
                     slot: selectedSlot,
+                    guardDocId: activeGuardDocId,
                     guardName: guardName,
                     carPlate: carPlate,
                     liveLat: broadcaster.lastLat,
@@ -743,7 +762,15 @@ struct GuardModeView: View {
             .alert("가드 모드 로그아웃", isPresented: $showLogoutConfirm) {
                 Button("취소", role: .cancel) {}
                 Button("로그아웃", role: .destructive) {
+                    isOnDuty = false
                     broadcaster.stop()
+                    store.updateGuardDispatchPreferences(
+                        slot: selectedSlot,
+                        guardName: guardName,
+                        carPlate: carPlate,
+                        isOnDuty: false,
+                        districts: store.guardServiceDistricts
+                    )
                     FirebaseSyncService.shared.detachGuardChatBadgeListeners()
                     store.logout()
                 }
@@ -780,6 +807,7 @@ struct GuardModeView: View {
         if isOnDuty && !broadcaster.isBroadcasting {
             isOnDuty = broadcaster.start(
                 slot: selectedSlot,
+                guardDocId: activeGuardDocId,
                 guardName: guardName,
                 carPlate: carPlate,
                 activeTokens: myActiveTrackingTokens
@@ -1055,7 +1083,7 @@ struct GuardModeView: View {
                             districts: store.guardServiceDistricts
                         )
                     } else {
-                        let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        let started = broadcaster.start(slot: selectedSlot, guardDocId: activeGuardDocId, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                         isOnDuty = started
                         store.updateGuardDispatchPreferences(
                             slot: selectedSlot,
@@ -1252,7 +1280,7 @@ struct GuardModeView: View {
                         )
                         store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                     } else {
-                        let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        let started = broadcaster.start(slot: selectedSlot, guardDocId: activeGuardDocId, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                         isOnDuty = started
                         store.updateGuardDispatchPreferences(
                             slot: selectedSlot,
@@ -1342,26 +1370,39 @@ struct GuardModeView: View {
                     .cornerRadius(10)
             }
 
-            HStack(spacing: 6) {
-                ForEach(GuardSlot.allCases) { slot in
-                    let sel = (selectedSlot == slot)
-                    Button {
-                        selectedSlot = slot
-                        if store.loggedGuardProfile == nil {
+            if store.loggedGuardProfile != nil {
+                HStack(spacing: 6) {
+                    Text("🛡️ 연결 계정: \(activeGuardDocId.uppercased()) · \(carPlate)")
+                        .font(.caption.bold())
+                        .foregroundColor(BaldongTheme.accentSkyDark)
+                        .lineLimit(1)
+                    Spacer()
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(BaldongTheme.softSkyBg)
+                .cornerRadius(8)
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softSkyBorder, lineWidth: 1))
+            } else {
+                HStack(spacing: 6) {
+                    ForEach(GuardSlot.allCases) { slot in
+                        let sel = (selectedSlot == slot)
+                        Button {
+                            selectedSlot = slot
                             guardName = slot.defaultGuardName
                             carPlate = slot.defaultCarPlate
+                            broadcaster.switchSlot(slot, guardDocId: slot.rawValue, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                        } label: {
+                            Text(slot.rawValue.uppercased())
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .background(sel ? BaldongTheme.accentTeal : BaldongTheme.softSlateBg)
+                                .foregroundColor(sel ? .white : BaldongTheme.textBody)
+                                .cornerRadius(8)
                         }
-                        broadcaster.switchSlot(slot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
-                    } label: {
-                        Text(slot.rawValue.uppercased())
-                            .font(.caption.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(sel ? BaldongTheme.accentTeal : BaldongTheme.softSlateBg)
-                            .foregroundColor(sel ? .white : BaldongTheme.textBody)
-                            .cornerRadius(8)
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
             }
 
@@ -1406,7 +1447,7 @@ struct GuardModeView: View {
                     )
                     store.showToast("⏸️ GPS 위치 송출이 종료되고 휴식/퇴근 상태로 전환되었습니다.")
                 } else {
-                    let started = broadcaster.start(slot: selectedSlot, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
+                    let started = broadcaster.start(slot: selectedSlot, guardDocId: activeGuardDocId, guardName: guardName, carPlate: carPlate, activeTokens: myActiveTrackingTokens)
                     isOnDuty = started
                     store.updateGuardDispatchPreferences(
                         slot: selectedSlot,
@@ -1767,18 +1808,30 @@ struct GuardModeView: View {
                 }
 
                 Button {
-                    extraFeeOvertimeMinutes = overtimeMinutes
-                    extraFeeAmountText = String(isOvertime ? autoOvertimeWon : 8000)
-                    extraFeeReasonText = isOvertime
-                        ? "병원 대기 초과 (+\(overtimeMinutes)분 · 10분 3,000원 / 30분 8,000원)"
-                        : "병원 대기 30분 초과 (+30분 연장)"
-                    extraFeeOrderTarget = order
+                    if order.extraFeePaid {
+                        store.showToast("✅ 이미 보호자 추가금 결제가 완료된 오더입니다.")
+                    } else {
+                        extraFeeOvertimeMinutes = overtimeMinutes
+                        extraFeeAmountText = String(isOvertime ? autoOvertimeWon : 8000)
+                        extraFeeReasonText = isOvertime
+                            ? "병원 대기 초과 (+\(overtimeMinutes)분 · 10분 3,000원 / 30분 8,000원)"
+                            : "병원 대기 30분 초과 (+30분 연장)"
+                        extraFeeOrderTarget = order
+                    }
                 } label: {
-                    Text(isOvertime ? "💳 +\(BaldongTheme.formatWon(autoOvertimeWon)) 청구" : "💳 초과금 청구")
+                    Text(
+                        order.extraFeePaid
+                            ? "✅ 추가금 완료"
+                            : (isOvertime ? "💳 +\(BaldongTheme.formatWon(autoOvertimeWon)) 청구" : "💳 초과금 청구")
+                    )
                         .font(.caption2.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(isOvertime ? BaldongTheme.accentRed : BaldongTheme.accentAmber)
+                        .background(
+                            order.extraFeePaid
+                                ? BaldongTheme.accentGreen
+                                : (isOvertime ? BaldongTheme.accentRed : BaldongTheme.accentAmber)
+                        )
                         .foregroundColor(.white)
                         .cornerRadius(8)
                 }
@@ -1906,19 +1959,23 @@ struct GuardModeView: View {
 
             HStack(spacing: 6) {
                 Button {
-                    extraFeeOvertimeMinutes = 0
-                    extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "8000"
-                    extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
-                    extraFeeOrderTarget = order
+                    if order.extraFeePaid {
+                        store.showToast("✅ 이미 보호자 추가금 결제가 완료된 오더입니다.")
+                    } else {
+                        extraFeeOvertimeMinutes = 0
+                        extraFeeAmountText = order.extraFeeAmount > 0 ? String(order.extraFeeAmount) : "8000"
+                        extraFeeReasonText = order.extraFeeReason.isEmpty ? "병원 대기 30분 초과 (+30분 연장)" : order.extraFeeReason
+                        extraFeeOrderTarget = order
+                    }
                 } label: {
-                    Text("💳 추가 요금")
+                    Text(order.extraFeePaid ? "✅ 추가금 완료" : "💳 추가 요금")
                         .font(.caption2.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
-                        .background(BaldongTheme.softAmberBg)
-                        .foregroundColor(BaldongTheme.accentAmberDark)
+                        .background(order.extraFeePaid ? BaldongTheme.softGreenBg : BaldongTheme.softAmberBg)
+                        .foregroundColor(order.extraFeePaid ? BaldongTheme.accentGreenDark : BaldongTheme.accentAmberDark)
                         .cornerRadius(8)
-                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(order.extraFeePaid ? BaldongTheme.softGreenBorder : BaldongTheme.softAmberBorder, lineWidth: 1))
                 }
 
                 if hasDoorlockContext {
@@ -2417,10 +2474,11 @@ private struct GuardEarningsSheet: View {
     let totalGrossWon: Int
     let netEarningsWon: Int
     var adminManualEarningsOverride: Int = 0
-    let onSubmitSettlement: (String) -> Void
+    let onSubmitSettlement: (String, @escaping (Bool) -> Void) -> Void
     @Environment(\.dismiss) private var dismiss
 
     @State private var bankAccountInput: String = ""
+    @State private var isSubmitting: Bool = false
     @State private var settlementSubmitted: Bool = false
 
     var body: some View {
@@ -2462,19 +2520,28 @@ private struct GuardEarningsSheet: View {
 
                         Button {
                             let cleanBank = bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !cleanBank.isEmpty else { return }
-                            settlementSubmitted = true
-                            onSubmitSettlement(cleanBank)
+                            guard !cleanBank.isEmpty, !isSubmitting, !settlementSubmitted else { return }
+                            isSubmitting = true
+                            onSubmitSettlement(cleanBank) { ok in
+                                isSubmitting = false
+                                if ok {
+                                    settlementSubmitted = true
+                                }
+                            }
                         } label: {
-                            Text(settlementSubmitted ? "✅ 주간 정산 신청 완료" : "💰 \(BaldongTheme.formatWon(netEarningsWon)) 주간 정산 신청")
+                            Text(
+                                isSubmitting
+                                    ? "⏳ 정산 신청 전송 중..."
+                                    : (settlementSubmitted ? "✅ 주간 정산 신청 완료" : "💰 \(BaldongTheme.formatWon(netEarningsWon)) 주간 정산 신청")
+                            )
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
-                                .background((settlementSubmitted || netEarningsWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ? Color.gray : BaldongTheme.accentAmber)
+                                .background((isSubmitting || settlementSubmitted || netEarningsWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) ? Color.gray : BaldongTheme.accentAmber)
                                 .foregroundColor(.white)
                                 .cornerRadius(10)
                         }
-                        .disabled(settlementSubmitted || netEarningsWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(isSubmitting || settlementSubmitted || netEarningsWon <= 0 || bankAccountInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                     .baldongCard()
 
@@ -2583,6 +2650,19 @@ private struct GuardExtraFeeRequestSheet: View {
                     .font(.caption)
                     .foregroundColor(BaldongTheme.textSecondary)
 
+                if order.extraFeePaid {
+                    HStack {
+                        Text("✅ 이미 보호자 추가 요금(\(BaldongTheme.formatWon(order.extraFeeAmount))) 결제가 완료된 오더입니다. 중복 청구할 수 없습니다.")
+                            .font(.caption.bold())
+                            .foregroundColor(BaldongTheme.accentGreenDark)
+                        Spacer()
+                    }
+                    .padding(10)
+                    .background(BaldongTheme.softGreenBg)
+                    .cornerRadius(9)
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softGreenBorder, lineWidth: 1))
+                }
+
                 if overtimeMinutes > 0 {
                     let suggested = BookingPricingEngine.calculateExtraWaitingFee(overtimeMinutes: overtimeMinutes)
                     HStack {
@@ -2613,6 +2693,7 @@ private struct GuardExtraFeeRequestSheet: View {
                                 .cornerRadius(9)
                                 .overlay(RoundedRectangle(cornerRadius: 9).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
                         }
+                        .disabled(order.extraFeePaid)
                     }
                 }
 
@@ -2622,6 +2703,7 @@ private struct GuardExtraFeeRequestSheet: View {
                         .foregroundColor(BaldongTheme.textSecondary)
                     TextField("예: 8000", text: $amountText)
                         .keyboardType(.numberPad)
+                        .disabled(order.extraFeePaid)
                         .padding(10)
                         .background(Color.white)
                         .cornerRadius(9)
@@ -2633,6 +2715,7 @@ private struct GuardExtraFeeRequestSheet: View {
                         .font(.caption.bold())
                         .foregroundColor(BaldongTheme.textSecondary)
                     TextField("예: 병원 검사 지연으로 +30분 연장", text: $reasonText)
+                        .disabled(order.extraFeePaid)
                         .padding(10)
                         .background(Color.white)
                         .cornerRadius(9)
@@ -2642,6 +2725,7 @@ private struct GuardExtraFeeRequestSheet: View {
                 Spacer()
 
                 Button {
+                    guard !order.extraFeePaid else { return }
                     let parsed = Int(amountText.filter { $0.isNumber }) ?? 0
                     guard parsed >= 1000 else {
                         onInvalidAmount()
@@ -2650,14 +2734,15 @@ private struct GuardExtraFeeRequestSheet: View {
                     let cleanReason = reasonText.trimmingCharacters(in: .whitespacesAndNewlines)
                     onSubmit(parsed, cleanReason.isEmpty ? "현장 초과 대기/거리 추가 정산" : cleanReason)
                 } label: {
-                    Text("💳 보호자에게 추가금 청구 발송")
+                    Text(order.extraFeePaid ? "✅ 이미 추가금 결제 완료됨" : "💳 보호자에게 추가금 청구 발송")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(BaldongTheme.accentAmber)
+                        .background(order.extraFeePaid ? Color.gray : BaldongTheme.accentAmber)
                         .foregroundColor(.white)
                         .cornerRadius(12)
                 }
+                .disabled(order.extraFeePaid)
             }
             .padding(16)
             .background(BaldongTheme.background.ignoresSafeArea())
@@ -2839,6 +2924,21 @@ private struct GuardStep6CompleteSheet: View {
                     Text("[\(order.petName) · \(order.hospitalName)] 안전 귀가 인계를 최종 확정합니다.")
                         .font(.subheadline.bold())
                         .foregroundColor(BaldongTheme.textPrimary)
+
+                    if order.extraFeeAmount > 0 && !order.extraFeePaid {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("⚠️ 미결제 추가 요금 안내 (\(BaldongTheme.formatWon(order.extraFeeAmount)))")
+                                .font(.caption.bold())
+                                .foregroundColor(BaldongTheme.accentAmberDark)
+                            Text("보호자 추가금 결제가 아직 완료되지 않았습니다. 보호자가 결제를 마쳐야 가드 정산 금액에 자동 반영됩니다.")
+                                .font(.caption2)
+                                .foregroundColor(BaldongTheme.textPrimary)
+                        }
+                        .padding(10)
+                        .background(BaldongTheme.softAmberBg)
+                        .cornerRadius(10)
+                        .overlay(RoundedRectangle(cornerRadius: 10).stroke(BaldongTheme.softAmberBorder, lineWidth: 1))
+                    }
 
                     if hasActiveBodycam {
                         VStack(alignment: .leading, spacing: 4) {

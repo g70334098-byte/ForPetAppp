@@ -424,12 +424,18 @@ struct GuardBodycamBroadcasterView: View {
     @StateObject private var controller = GuardRTMPSBroadcasterController()
 
     let slot: GuardSlot
+    var guardDocId: String? = nil
     let guardName: String
     let carPlate: String
     let liveLat: Double
     let liveLng: Double
     let activeOrders: [BookingItem]
     let onSyncedWatchUrl: ([String], String) -> Void
+
+    private var resolvedGuardDocId: String {
+        let g = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return g.isEmpty ? slot.rawValue : g
+    }
 
     @State private var ingestUrl: String = YouTubeStreamHelper.defaultIngestURL
     @State private var streamKey: String = ""
@@ -520,7 +526,7 @@ struct GuardBodycamBroadcasterView: View {
             }
         }
         .onAppear {
-            let saved = YouTubeStreamHelper.loadGuardConfig(accountId: slot.rawValue)
+            let saved = YouTubeStreamHelper.loadGuardConfig(accountId: resolvedGuardDocId)
             ingestUrl = saved.ingestUrl
             streamKey = saved.streamKey
             watchUrl = saved.watchUrl
@@ -827,7 +833,7 @@ struct GuardBodycamBroadcasterView: View {
 
     private func saveCurrentConfig() {
         YouTubeStreamHelper.saveGuardConfig(
-            accountId: slot.rawValue,
+            accountId: resolvedGuardDocId,
             config: YouTubeStreamHelper.GuardStreamConfig(
                 ingestUrl: ingestUrl,
                 streamKey: streamKey,
@@ -843,6 +849,7 @@ struct GuardBodycamBroadcasterView: View {
             watchUrl: trimmedWatch,
             isLive: isLive,
             slot: slot,
+            guardDocId: resolvedGuardDocId,
             guardName: guardName,
             carPlate: carPlate,
             lat: liveLat,

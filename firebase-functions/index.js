@@ -594,9 +594,16 @@ exports.onOrderStatusChanged = onDocumentUpdated(
     await syncEnrichedPublicTrackingSnapshot(orderId, after);
 
     // 2-A) 추가 요금(초과 대기 / 초과 거리) 정산 요청 발생 시 즉시 보호자 푸시
+    // 동일 금액 재청구(extraFeeRequestedAt 변경) 시에도 미결제 상태라면 재알림 발송
     const prevExtra = Number(before.extraFeeAmount || 0);
     const nextExtra = Number(after.extraFeeAmount || 0);
-    if (nextExtra > 0 && nextExtra !== prevExtra && after.extraFeePaid !== true) {
+    const prevExtraReqAt = Number(before.extraFeeRequestedAt || 0);
+    const nextExtraReqAt = Number(after.extraFeeRequestedAt || 0);
+    const isExtraFeeTriggered = nextExtra > 0 && after.extraFeePaid !== true && (
+      nextExtra !== prevExtra ||
+      (nextExtraReqAt > 0 && nextExtraReqAt !== prevExtraReqAt)
+    );
+    if (isExtraFeeTriggered) {
       const formattedWon = nextExtra.toLocaleString("ko-KR");
       const reason = after.extraFeeReason || "병원 진료 대기 연장 / 추가 운행 정산";
       const extraTitle = `💳 추가 요금 결제 요청 (${formattedWon}원)`;
@@ -624,6 +631,7 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       String(after.status || "").includes("귀가 완료");
     const hasResidualDoorlock = Boolean(
       (typeof after.encryptedDoorlock === "string" && after.encryptedDoorlock.trim().length > 0) ||
+      (typeof after.doorlockPassword === "string" && after.doorlockPassword.trim().length > 0) ||
       (typeof after.doorlockPhotoUri === "string" && after.doorlockPhotoUri.trim().length > 0) ||
       after.doorlockPurged !== true
     );
@@ -631,8 +639,9 @@ exports.onOrderStatusChanged = onDocumentUpdated(
       try {
         const purgedAt = Date.now();
         await event.data.after.ref.set({
-          encryptedDoorlock: "",
-          doorlockPhotoUri: "",
+          encryptedDoorlock: admin.firestore.FieldValue.delete(),
+          doorlockPassword: admin.firestore.FieldValue.delete(),
+          doorlockPhotoUri: admin.firestore.FieldValue.delete(),
           doorlockPurged: true,
           doorlockPurgedAt: purgedAt,
           doorlockPurgedBy: "SERVER_AUTO",

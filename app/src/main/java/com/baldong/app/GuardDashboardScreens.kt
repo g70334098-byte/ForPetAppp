@@ -837,9 +837,9 @@ fun DriverMainDashboardScreen(
         chatReadRevision.intValue += 1
     }
 
-    // ⏱️ 3단계 병원 대기 타이머 1초 틱 (만료 5분 전 1회 소프트 경고 + 30분 초과 시점 1회 강력 진동·알림음 경고)
+    // ⏱️ 3단계 병원 대기 타이머 1초 틱 (내 수락 오더 한정: 만료 5분 전 1회 소프트 경고 + 초과 시점 1회 강력 진동·알림음 경고)
     val hasWaitingTimerActive = driverOrders.any { o ->
-        !o.isCompleted && !isCancelledOrder(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L
+        !o.isCompleted && !isCancelledOrder(o) && isOrderAccepted(o) && matchesMyGuardOrUnassigned(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L
     }
     var timerNowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val warnedWaitingOrderIds = remember { mutableStateListOf<String>() }
@@ -848,7 +848,7 @@ fun DriverMainDashboardScreen(
         while (hasWaitingTimerActive) {
             timerNowMillis = System.currentTimeMillis()
             driverOrders.forEach { o ->
-                if (!o.isCompleted && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L) {
+                if (!o.isCompleted && !isCancelledOrder(o) && isOrderAccepted(o) && matchesMyGuardOrUnassigned(o) && extractCurrentStepNumber(o) == 3 && o.hospitalArrivedAt > 0L) {
                     val allowedMinutes = com.baldong.app.domain.BookingPricingEngine.includedWaitingMinutes(o.waitingPackageHours) + o.extraWaitingMinutes
                     val elapsedMinutes = ((timerNowMillis - o.hospitalArrivedAt) / 60_000L).toInt()
                     val remaining = allowedMinutes - elapsedMinutes
@@ -1877,19 +1877,30 @@ fun DriverMainDashboardScreen(
                                                             }
                                                             Button(
                                                                 onClick = {
-                                                                    extraFeeOvertimeMinutes = overtimeMin
-                                                                    selectedOrderForExtraFee = order
+                                                                    if (order.extraFeePaid) {
+                                                                        Toast.makeText(context, "✅ 이미 보호자 추가금 결제가 완료된 오더입니다.", Toast.LENGTH_SHORT).show()
+                                                                    } else {
+                                                                        extraFeeOvertimeMinutes = overtimeMin
+                                                                        selectedOrderForExtraFee = order
+                                                                    }
                                                                 },
                                                                 shape = RoundedCornerShape(7.dp),
                                                                 colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = if (isOvertime) Color(0xFFDC2626) else Color(0xFFD97706)
+                                                                    containerColor = when {
+                                                                        order.extraFeePaid -> Color(0xFF047857)
+                                                                        isOvertime -> Color(0xFFDC2626)
+                                                                        else -> Color(0xFFD97706)
+                                                                    }
                                                                 ),
                                                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                                                 modifier = Modifier.height(28.dp)
                                                             ) {
                                                                 Text(
-                                                                    if (autoOvertimeFee > 0) "💳 +${NumberFormat.getNumberInstance(Locale.KOREA).format(autoOvertimeFee)}원 청구"
-                                                                    else "💳 추가금 청구",
+                                                                    when {
+                                                                        order.extraFeePaid -> "✅ 추가금 완료"
+                                                                        autoOvertimeFee > 0 -> "💳 +${NumberFormat.getNumberInstance(Locale.KOREA).format(autoOvertimeFee)}원 청구"
+                                                                        else -> "💳 추가금 청구"
+                                                                    },
                                                                     fontSize = 10.5.sp,
                                                                     fontWeight = FontWeight.ExtraBold,
                                                                     color = Color.White
@@ -1898,14 +1909,47 @@ fun DriverMainDashboardScreen(
                                                         }
                                                     }
                                                 }
-                                                if (order.extraFeeAmount > 0) {
-                                                    Text(
-                                                        if (order.extraFeePaid) "✅ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 보호자 결제 완료"
-                                                        else "⏳ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 청구됨 (결제 대기 중)",
-                                                        fontSize = 10.5.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (order.extraFeePaid) Color(0xFF047857) else Color(0xFFB45309)
-                                                    )
+                                            }
+                                        }
+                                    }
+
+                                    // 💳 추가 요금 청구/결제 상태 배지 (3단계 이후·귀가 완료 시에도 항상 유지 노출)
+                                    if (!isOrderCancelled && order.extraFeeAmount > 0) {
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (order.extraFeePaid) Color(0xFFECFDF5) else Color(0xFFFFFBEB),
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (order.extraFeePaid) Color(0xFF6EE7B7) else Color(0xFFFCD34D)
+                                            )
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    if (order.extraFeePaid) "✅ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 보호자 결제 완료"
+                                                    else "⏳ 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 청구됨 (결제 대기 중)",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (order.extraFeePaid) Color(0xFF047857) else Color(0xFFB45309),
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                if (!order.extraFeePaid && !order.isCompleted && isMyAcceptedOrder) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            extraFeeOvertimeMinutes = 0
+                                                            selectedOrderForExtraFee = order
+                                                        },
+                                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                                        modifier = Modifier.height(26.dp)
+                                                    ) {
+                                                        Text("재청구", fontSize = 10.5.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFD97706))
+                                                    }
                                                 }
                                             }
                                         }
@@ -2263,6 +2307,7 @@ fun DriverMainDashboardScreen(
                                                                     val updatedOrder = order.copy(encryptedDoorlock = null, doorlockPhotoUri = null, doorlockPurged = true)
                                                                     updateOrderInList(updatedOrder)
                                                                     FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
+                                                                    FirebaseSyncManager.purgeDoorlockFromCloud(order.id)
                                                                     unlockedDoorlockId = null
                                                                     Toast.makeText(context, "🗑️ 도어락 정보가 즉시 영구 파기되었습니다.", Toast.LENGTH_SHORT).show()
                                                                 },
@@ -2346,6 +2391,38 @@ fun DriverMainDashboardScreen(
                                                     Text("🧾 영수증·소견", fontWeight = FontWeight.Bold, fontSize = 11.sp, color = Color.White, maxLines = 1)
                                                 }
                                             }
+
+                                            // 💳 추가 요금 청구 (4~5단계 초과 거리/대기 정산 지원)
+                                            if (!order.isCompleted && !isOrderCancelled && isMyAcceptedOrder) {
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (order.extraFeePaid) {
+                                                            Toast.makeText(context, "✅ 이미 보호자 추가금 결제가 완료된 오더입니다.", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            extraFeeOvertimeMinutes = 0
+                                                            selectedOrderForExtraFee = order
+                                                        }
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(
+                                                        1.dp,
+                                                        if (order.extraFeePaid) Color(0xFF047857) else Color(0xFFD97706)
+                                                    ),
+                                                    contentPadding = PaddingValues(vertical = 7.dp)
+                                                ) {
+                                                    Text(
+                                                        when {
+                                                            order.extraFeePaid -> "✅ 추가 요금 결제 완료 (${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원)"
+                                                            order.extraFeeAmount > 0 -> "💳 추가 요금 수정·재청구 (${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원 미결제)"
+                                                            else -> "💳 추가 요금 청구 (초과 대기 · 거리)"
+                                                        },
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.5.sp,
+                                                        color = if (order.extraFeePaid) Color(0xFF047857) else Color(0xFFB45309)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2388,7 +2465,20 @@ fun DriverMainDashboardScreen(
                             }
                             PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
                         },
-                        onLogout = onLogout
+                        onLogout = {
+                            isOnDuty = false
+                            guardPrefs.edit { putBoolean("guard_is_on_duty", false) }
+                            startOrStopGuardGpsService(context, false)
+                            FirebaseSyncManager.updateGuardDutyStatus(
+                                guardName = activeGuardName,
+                                carPlate = activeRawPlate,
+                                isOnline = false,
+                                lat = liveLat,
+                                lng = liveLng,
+                                guardDocId = activeGuardId
+                            )
+                            onLogout()
+                        }
                     )
                 }
             }
@@ -3169,6 +3259,22 @@ fun DriverMainDashboardScreen(
                             )
                         }
                     }
+                    if (step6Order.extraFeeAmount > 0 && !step6Order.extraFeePaid) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(0xFFFFFBEB),
+                            border = BorderStroke(1.dp, Color(0xFFF59E0B))
+                        ) {
+                            Text(
+                                "⚠️ 미결제 추가 요금 ${NumberFormat.getNumberInstance(Locale.KOREA).format(step6Order.extraFeeAmount)}원이 남아 있습니다. 보호자가 결제를 완료해야 가드 정산 금액에 포함됩니다.",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFB45309),
+                                modifier = Modifier.padding(8.dp)
+                            )
+                        }
+                    }
                     if (!step6Order.bodycamLiveUrl.isNullOrBlank() || isBodycamLiveActive) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -3209,9 +3315,11 @@ fun DriverMainDashboardScreen(
                         if (returnPhotoUri != null) {
                             FirebaseSyncManager.uploadMedicalAssetsToStorageAndSync(context, updatedOrder) { synced, _ ->
                                 updateOrderInList(synced)
+                                FirebaseSyncManager.purgeDoorlockFromCloud(step6Order.id)
                             }
                         } else {
                             FirebaseSyncManager.syncOrderToCloud(updatedOrder, preserveExistingOwner = true)
+                            FirebaseSyncManager.purgeDoorlockFromCloud(step6Order.id)
                         }
                         if (hadBodycam) {
                             isBodycamLiveActive = false
@@ -3330,6 +3438,15 @@ fun DriverMainDashboardScreen(
             guardDocId = activeGuardId,
             adminNetOverride = activeGuardProfile.netEarningsOverride,
             cloudBankAccount = activeGuardProfile.bankAccount,
+            onOrdersSettledLocally = { settledIds, reqId ->
+                settledIds.forEach { oid ->
+                    val idx = driverOrders.indexOfFirst { it.id == oid }
+                    if (idx != -1) {
+                        driverOrders[idx] = driverOrders[idx].copy(isSettled = true, settledRequestId = reqId)
+                    }
+                }
+                PersistentStorageManager.saveBookingList(context, driverOrders, "DRIVER_ALL")
+            },
             onDismiss = { showGuardEarningsDialog = false }
         )
     }
@@ -3343,6 +3460,12 @@ fun DriverMainDashboardScreen(
                 selectedOrderForExtraFee = null
             },
             onSubmit = { amount, reason ->
+                if (targetOrder.extraFeePaid) {
+                    Toast.makeText(context, "✅ 이미 보호자 추가금 결제가 완료된 오더입니다.", Toast.LENGTH_SHORT).show()
+                    extraFeeOvertimeMinutes = 0
+                    selectedOrderForExtraFee = null
+                    return@GuardExtraFeeRequestDialog
+                }
                 val updated = targetOrder.copy(
                     extraFeeAmount = amount,
                     extraFeeReason = reason,

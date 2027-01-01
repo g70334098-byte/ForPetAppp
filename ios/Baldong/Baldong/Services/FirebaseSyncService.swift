@@ -572,7 +572,9 @@ final class FirebaseSyncService {
             if shouldPurgeDoorlock {
                 orderPatch["encryptedDoorlock"] = FieldValue.delete()
                 orderPatch["doorlockPassword"] = FieldValue.delete()
+                orderPatch["doorlockPhotoUri"] = FieldValue.delete()
                 orderPatch["doorlockPurged"] = true
+                orderPatch["doorlockPurgedAt"] = now
             }
             if isCompleted || clearBodycamLive {
                 orderPatch["bodycamLiveUrl"] = ""
@@ -901,13 +903,16 @@ final class FirebaseSyncService {
     /// 🏦 가드 정산 계좌번호 Firestore(guard_accounts) 저장 (firestore.rules 준수)
     func updateGuardBankAccount(
         slot: GuardSlot,
+        guardDocId: String? = nil,
         guardName: String,
         carPlate: String,
         bankAccount: String,
         completion: @escaping (Bool) -> Void
     ) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) else {
+        let trimmedDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedDocId = trimmedDocId.isEmpty ? slot.rawValue : trimmedDocId
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(resolvedDocId) else {
             completion(false)
             return
         }
@@ -920,7 +925,7 @@ final class FirebaseSyncService {
                 "platform": "iOS",
                 "updatedAt": now
             ]
-            Firestore.firestore().collection("guard_accounts").document(slot.rawValue).setData(payload, merge: true) { err in
+            Firestore.firestore().collection("guard_accounts").document(resolvedDocId).setData(payload, merge: true) { err in
                 completion(err == nil)
             }
         }
@@ -947,12 +952,14 @@ final class FirebaseSyncService {
             let orderPatch: [String: Any] = [
                 "status": "배차 조정 중 (재배차 대기)",
                 "dispatchStatus": "REJECTED",
+                "assignedGuardName": "",
                 "dispatchRejectReason": reason,
                 "updatedAt": now
             ]
             let trackPatch: [String: Any] = [
                 "status": "배차 조정 중 (재배차 대기)",
                 "dispatchStatus": "REJECTED",
+                "guardName": "",
                 "updatedAt": now
             ]
             let batch = db.batch()
@@ -1670,6 +1677,7 @@ final class FirebaseSyncService {
     // MARK: - 7. 다중 가드 실시간 GPS 송출 & 수신 (guard_live + public_tracking 동기화)
     func publishGuardGps(
         slot: GuardSlot,
+        guardDocId: String? = nil,
         guardName: String,
         carPlate: String,
         lat: Double,
@@ -1679,13 +1687,17 @@ final class FirebaseSyncService {
     ) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
+        let trimmedDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedDocId = (trimmedDocId.isEmpty || !AuthSecurityHelper.isSafeFirestoreDocumentId(trimmedDocId))
+            ? slot.rawValue
+            : trimmedDocId
         ensureAnonymousSession { _ in
             let db = Firestore.firestore()
             let now = Int64(Date().timeIntervalSince1970 * 1000)
             let safeGuardName = String(guardName.prefix(60))
             let safeCarPlate = String(carPlate.prefix(40))
             let payload: [String: Any] = [
-                "guardId": slot.rawValue,
+                "guardId": resolvedDocId,
                 "guardName": safeGuardName,
                 "carPlate": safeCarPlate,
                 "lat": lat,
@@ -1696,14 +1708,14 @@ final class FirebaseSyncService {
             ]
             // guard_live 배치를 독립 커밋하여 public_tracking 개별 토큰 오류가 GPS 송출을 중단시키지 않도록 보호
             let guardBatch = db.batch()
-            guardBatch.setData(payload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
+            guardBatch.setData(payload, forDocument: db.collection("guard_live").document(resolvedDocId), merge: true)
             let sanitized = safeGuardName.trimmingCharacters(in: .whitespacesAndNewlines)
                 .replacingOccurrences(of: "/", with: "_")
                 .replacingOccurrences(of: " ", with: "_")
             if !sanitized.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId("guard_\(sanitized)") {
                 guardBatch.setData(payload, forDocument: db.collection("guard_live").document("guard_\(sanitized)"), merge: true)
             }
-            if slot == .guard1 {
+            if resolvedDocId == "guard1" {
                 guardBatch.setData(payload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
             }
             guardBatch.commit(completion: nil)
@@ -1728,6 +1740,7 @@ final class FirebaseSyncService {
         watchUrl: String,
         isLive: Bool,
         slot: GuardSlot,
+        guardDocId: String? = nil,
         guardName: String,
         carPlate: String,
         lat: Double,
@@ -1739,6 +1752,10 @@ final class FirebaseSyncService {
             completion?(false)
             return
         }
+        let trimmedDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedDocId = (trimmedDocId.isEmpty || !AuthSecurityHelper.isSafeFirestoreDocumentId(trimmedDocId))
+            ? slot.rawValue
+            : trimmedDocId
         ensureAnonymousSession { _ in
             let db = Firestore.firestore()
             let now = Int64(Date().timeIntervalSince1970 * 1000)
@@ -1760,7 +1777,7 @@ final class FirebaseSyncService {
             }
 
             var livePayload: [String: Any] = [
-                "guardId": slot.rawValue,
+                "guardId": resolvedDocId,
                 "guardName": safeGuardName.isEmpty ? "박찬헌 가드" : safeGuardName,
                 "carPlate": safeCarPlate.isEmpty ? "발동 케어카" : safeCarPlate,
                 "lat": lat,
@@ -1774,15 +1791,15 @@ final class FirebaseSyncService {
             }
 
             let guardBatch = db.batch()
-            guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(slot.rawValue), merge: true)
+            guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(resolvedDocId), merge: true)
             let sanitized = safeGuardName
                 .replacingOccurrences(of: " ", with: "_")
                 .replacingOccurrences(of: "/", with: "_")
-            let guardDocId = "guard_\(sanitized)"
-            if !sanitized.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId(guardDocId) {
-                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(guardDocId), merge: true)
+            let namedGuardDocId = "guard_\(sanitized)"
+            if !sanitized.isEmpty && AuthSecurityHelper.isSafeFirestoreDocumentId(namedGuardDocId) {
+                guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document(namedGuardDocId), merge: true)
             }
-            if slot == .guard1 {
+            if resolvedDocId == "guard1" {
                 guardBatch.setData(livePayload, forDocument: db.collection("guard_live").document("ray_care_car"), merge: true)
             }
             guardBatch.commit { err in
@@ -1790,7 +1807,7 @@ final class FirebaseSyncService {
             }
 
             if !safeUrl.isEmpty {
-                db.collection("guard_accounts").document(slot.rawValue).setData([
+                db.collection("guard_accounts").document(resolvedDocId).setData([
                     "guardName": safeGuardName.isEmpty ? "박찬헌 가드" : safeGuardName,
                     "carPlate": safeCarPlate.isEmpty ? "발동 케어카" : safeCarPlate,
                     "bodycamLiveUrl": safeUrl,
@@ -2586,18 +2603,26 @@ final class FirebaseSyncService {
     private(set) var cachedIosFcmToken: String = UserDefaults.standard.string(forKey: "baldong_ios_cached_fcm_token") ?? ""
     private var lastSyncedUserId: String?
     private var lastSyncedGuardSlot: GuardSlot?
+    private var lastSyncedGuardDocId: String?
 
     func cacheAndSyncIosFcmToken(_ token: String) {
         let clean = token.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         cachedIosFcmToken = clean
         UserDefaults.standard.set(clean, forKey: Self.cachedFcmTokenKey)
-        syncCurrentIosFcmToken(userId: lastSyncedUserId, guardSlot: lastSyncedGuardSlot)
+        syncCurrentIosFcmToken(
+            userId: lastSyncedUserId,
+            guardSlot: lastSyncedGuardSlot,
+            guardDocId: lastSyncedGuardDocId
+        )
     }
 
-    func syncCurrentIosFcmToken(userId: String? = nil, guardSlot: GuardSlot? = nil) {
+    func syncCurrentIosFcmToken(userId: String? = nil, guardSlot: GuardSlot? = nil, guardDocId: String? = nil) {
         if let userId = userId, !userId.isEmpty { lastSyncedUserId = userId }
         if let guardSlot = guardSlot { lastSyncedGuardSlot = guardSlot }
+        if let guardDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines), !guardDocId.isEmpty {
+            lastSyncedGuardDocId = guardDocId
+        }
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
         let token = cachedIosFcmToken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2613,8 +2638,9 @@ final class FirebaseSyncService {
                     "updatedAt": now
                 ], merge: true)
             }
-            if let slot = self.lastSyncedGuardSlot, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) {
-                db.collection("guard_accounts").document(slot.rawValue).setData([
+            let targetGuardDoc = self.lastSyncedGuardDocId ?? self.lastSyncedGuardSlot?.rawValue
+            if let guardDoc = targetGuardDoc, AuthSecurityHelper.isSafeFirestoreDocumentId(guardDoc) {
+                db.collection("guard_accounts").document(guardDoc).setData([
                     "iosFcmToken": token,
                     "fcmToken": token,
                     "platform": "iOS",
@@ -2632,6 +2658,20 @@ final class FirebaseSyncService {
             Messaging.messaging().subscribe(toTopic: "guards") { _ in }
         } else {
             Messaging.messaging().unsubscribe(fromTopic: "guards") { _ in }
+        }
+        #endif
+    }
+
+    /// ⏱️ 3단계 병원 기본 대기 종료 5분 전 보호자 사전 경고 푸시·알림톡 즉시 트리거 (Android 1:1)
+    func requestHospitalWaiting5MinWarning(orderId: String) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(orderId) else { return }
+        ensureAnonymousSession { _ in
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            Firestore.firestore().collection("orders").document(orderId).setData([
+                "waitingWarnRequestedAt": now,
+                "updatedAt": now
+            ], merge: true)
         }
         #endif
     }
@@ -2718,6 +2758,7 @@ final class FirebaseSyncService {
     /// 📍 가드 출근 상태(isOnDuty) + 담당 권역(serviceDistricts) 동기화 (스마트 배차 알림용)
     func syncGuardDispatchPreference(
         slot: GuardSlot,
+        guardDocId: String? = nil,
         guardName: String,
         carPlate: String,
         isOnDuty: Bool,
@@ -2725,7 +2766,9 @@ final class FirebaseSyncService {
         completion: ((Bool) -> Void)? = nil
     ) {
         #if canImport(FirebaseFirestore)
-        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(slot.rawValue) else {
+        let trimmedDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let resolvedDocId = trimmedDocId.isEmpty ? slot.rawValue : trimmedDocId
+        guard isConfigured, AuthSecurityHelper.isSafeFirestoreDocumentId(resolvedDocId) else {
             completion?(false)
             return
         }
@@ -2744,7 +2787,7 @@ final class FirebaseSyncService {
                 payload["iosFcmToken"] = self.cachedIosFcmToken
                 payload["fcmToken"] = self.cachedIosFcmToken
             }
-            Firestore.firestore().collection("guard_accounts").document(slot.rawValue)
+            Firestore.firestore().collection("guard_accounts").document(resolvedDocId)
                 .setData(payload, merge: true) { err in
                     completion?(err == nil)
                 }

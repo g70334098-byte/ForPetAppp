@@ -1256,6 +1256,7 @@ struct GuardMyPageTabView: View {
                             isSavingBank = true
                             FirebaseSyncService.shared.updateGuardBankAccount(
                                 slot: guardSlot,
+                                guardDocId: store.loggedGuardProfile?.id,
                                 guardName: guardName,
                                 carPlate: carPlate,
                                 bankAccount: clean

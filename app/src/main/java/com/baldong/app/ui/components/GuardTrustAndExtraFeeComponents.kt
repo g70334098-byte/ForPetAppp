@@ -547,6 +547,23 @@ fun GuardExtraFeeRequestDialog(
                     color = Color(0xFF475569)
                 )
 
+                if (order.extraFeePaid) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color(0xFFECFDF5),
+                        border = BorderStroke(1.dp, Color(0xFF6EE7B7))
+                    ) {
+                        Text(
+                            "✅ 이미 보호자 추가 요금(${NumberFormat.getNumberInstance(Locale.KOREA).format(order.extraFeeAmount)}원) 결제가 완료된 오더입니다. 중복 청구할 수 없습니다.",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF047857),
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
+                }
+
                 // 빠른 프리셋 선택
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -566,6 +583,7 @@ fun GuardExtraFeeRequestDialog(
                                     else -> "병원 대기 초과 (+60분 연장)"
                                 }
                             },
+                            enabled = !order.extraFeePaid,
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(vertical = 6.dp, horizontal = 4.dp)
@@ -579,6 +597,7 @@ fun GuardExtraFeeRequestDialog(
                     value = amountText,
                     onValueChange = { input -> amountText = input.filter { it.isDigit() }.take(6) },
                     label = { Text("청구 금액 (원)") },
+                    enabled = !order.extraFeePaid,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
@@ -589,6 +608,7 @@ fun GuardExtraFeeRequestDialog(
                     onValueChange = { reasonText = it.take(150) },
                     label = { Text("청구 사유 (보호자 노출)") },
                     placeholder = { Text("예: 병원 검사 지연으로 +30분 대기 연장") },
+                    enabled = !order.extraFeePaid,
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -602,21 +622,26 @@ fun GuardExtraFeeRequestDialog(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("취소")
+                        Text(if (order.extraFeePaid) "닫기" else "취소")
                     }
                     Button(
                         onClick = {
+                            if (order.extraFeePaid) return@Button
                             val parsed = amountText.toIntOrNull() ?: 0
                             if (parsed >= 1000) {
                                 onSubmit(parsed, reasonText.ifBlank { "현장 초과 대기/거리 추가금" })
                             }
                         },
-                        enabled = (amountText.toIntOrNull() ?: 0) >= 1000,
+                        enabled = !order.extraFeePaid && (amountText.toIntOrNull() ?: 0) >= 1000,
                         modifier = Modifier.weight(1.4f),
                         shape = RoundedCornerShape(10.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD97706))
                     ) {
-                        Text("청구 알림 발송", fontWeight = FontWeight.Bold, color = Color.White)
+                        Text(
+                            if (order.extraFeePaid) "결제 완료됨" else "청구 알림 발송",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
                     }
                 }
             }

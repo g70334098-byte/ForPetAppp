@@ -438,7 +438,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         startCloudListeners()
         let slot = GuardSlot(rawValue: guardProfile.id.lowercased()) ?? .guard1
         FirebaseSyncService.shared.subscribeToGuardTopic(true)
-        FirebaseSyncService.shared.syncCurrentIosFcmToken(userId: nil, guardSlot: slot)
+        FirebaseSyncService.shared.syncCurrentIosFcmToken(userId: nil, guardSlot: slot, guardDocId: guardProfile.id)
         currentScreen = .driver
     }
 
@@ -1074,6 +1074,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             if isCompleted || clearBodycamLive {
                 orders[idx].bodycamLiveUrl = ""
             }
+            if isCompleted {
+                orders[idx].encryptedDoorlock = ""
+                orders[idx].doorlockPhotoUri = ""
+                orders[idx].doorlockPurged = true
+            }
             orders[idx].updatedAt = now
             saveLocalOrders()
         }
@@ -1236,6 +1241,11 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         extraWaitingMinutes: Int? = nil
     ) {
         guard amount > 0 else { return }
+        let localPaid = orders.first(where: { $0.id == order.id })?.extraFeePaid ?? false
+        if order.extraFeePaid || localPaid {
+            showToast("✅ 이미 보호자 추가금 결제가 완료된 오더입니다.")
+            return
+        }
         let now = Int64(Date().timeIntervalSince1970 * 1000)
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
             orders[idx].extraFeeAmount = amount
@@ -1297,6 +1307,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         guardServiceDistricts = safeDistricts
         FirebaseSyncService.shared.syncGuardDispatchPreference(
             slot: slot,
+            guardDocId: loggedGuardProfile?.id,
             guardName: guardName,
             carPlate: carPlate,
             isOnDuty: isOnDuty,
@@ -1335,6 +1346,7 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         if let idx = orders.firstIndex(where: { $0.id == order.id }) {
             orders[idx].status = "배차 조정 중 (재배차 대기)"
             orders[idx].dispatchStatus = "REJECTED"
+            orders[idx].assignedGuardName = ""
             orders[idx].dispatchRejectReason = reason
             orders[idx].updatedAt = now
             saveLocalOrders()
