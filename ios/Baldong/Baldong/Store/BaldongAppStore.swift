@@ -1076,7 +1076,6 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
             }
             if isCompleted {
                 orders[idx].encryptedDoorlock = ""
-                orders[idx].doorlockPhotoUri = ""
                 orders[idx].doorlockPurged = true
             }
             orders[idx].updatedAt = now
