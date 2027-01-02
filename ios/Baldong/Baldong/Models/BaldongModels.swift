@@ -734,15 +734,25 @@ enum BookingPricingEngine {
         )
     }
 
-    static func isFreeCancellationAllowed(order: BookingItem) -> Bool {
-        if order.isCompleted || order.isCancelled { return false }
-        let up = order.dispatchStatus.uppercased()
-        if up == "ACCEPTED" || up == "CANCELLED" || order.dispatchStatus.contains("수락") || order.dispatchStatus.contains("취소") {
+    static func isFreeCancellationAllowed(status: String, isCompleted: Bool, dispatchStatus: String) -> Bool {
+        if isCompleted { return false }
+        let up = dispatchStatus.uppercased()
+        if up == "ACCEPTED" || up == "CANCELLED" || up == "REFUNDED"
+            || dispatchStatus.contains("수락") || dispatchStatus.contains("취소") || dispatchStatus.contains("환불") {
             return false
         }
-        let started = ["출발", "픽업", "도착", "진료", "이동", "귀가", "수락", "배차 확정"]
-        if started.contains(where: { order.status.contains($0) }) { return false }
-        return order.status.contains("대기") || order.status.contains("접수") || order.status == "예약 확정 (배차 완료)"
+        let started = ["출발", "픽업", "도착", "진료", "이동", "귀가", "수락", "배차 확정", "취소", "환불"]
+        if started.contains(where: { status.contains($0) }) { return false }
+        return status.contains("대기") || status.contains("접수") || status == "예약 확정 (배차 완료)"
+    }
+
+    static func isFreeCancellationAllowed(order: BookingItem) -> Bool {
+        if order.isCancelled { return false }
+        return isFreeCancellationAllowed(
+            status: order.status,
+            isCompleted: order.isCompleted,
+            dispatchStatus: order.dispatchStatus
+        )
     }
 
     private static let refundPointsRegex = try? NSRegularExpression(pattern: #"포인트\s*([\d,]+)\s*P"#)

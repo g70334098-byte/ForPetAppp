@@ -1002,49 +1002,68 @@ final class BaldongAppStore: NSObject, ObservableObject, CLLocationManagerDelega
         let liveIdx = orders.firstIndex(where: { $0.id == order.id })
         let liveOrder = liveIdx.map { orders[$0] } ?? order
         guard !liveOrder.isCancelled else { return }
-        if !isAdminUser && !BookingPricingEngine.isFreeCancellationAllowed(order: liveOrder) {
+        let isAdmin = isAdminUser
+        if !isAdmin && !BookingPricingEngine.isFreeCancellationAllowed(order: liveOrder) {
             showToast("⚠️ 이미 가드가 배차를 수락하여 직접 취소할 수 없습니다. 고객센터로 문의해 주세요.")
             return
         }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
-        if let idx = liveIdx {
-            orders[idx].status = "예약 취소 ❌"
-            orders[idx].dispatchStatus = "CANCELLED"
-            orders[idx].cancelReason = reason
-            orders[idx].isCompleted = true
-            orders[idx].updatedAt = now
-            saveLocalOrders()
-        }
-        let isOwnOrder = isOrderOwnedByCurrentUser(liveOrder)
-        if !liveOrder.couponId.isEmpty && !isAdminUser && isOwnOrder {
-            restoreCoupon(liveOrder.couponId)
-        }
-        if liveOrder.usedPoints > 0 {
-            if !isAdminUser && isOwnOrder {
-                let restored = profile.points + liveOrder.usedPoints
-                updatePoints(
-                    newPoints: restored,
-                    logTitle: "🔄 [예약 취소 환불] \(liveOrder.petName) 사용 포인트 전액 환원",
-                    delta: liveOrder.usedPoints,
-                    isEarned: true
-                )
-            } else if isAdminUser {
-                let targetUid = !liveOrder.userId.isEmpty ? liveOrder.userId : liveOrder.userEmail
-                FirebaseSyncService.shared.refundUserPoints(userId: targetUid, refundDelta: liveOrder.usedPoints)
-            }
-        }
-        FirebaseSyncService.shared.updateOrderStatus(
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanReason = trimmedReason.isEmpty ? "보호자 직접 무료 취소" : trimmedReason
+        let statusText = "❌ 예약 취소 (\(cleanReason.prefix(36)))"
+
+        FirebaseSyncService.shared.cancelOrderWithReasonAtomically(
             order: liveOrder,
-            newStatus: "예약 취소 ❌",
-            dispatchStatus: "CANCELLED",
-            isCompleted: true,
-            cancelReason: reason
-        ) { _ in }
-        FirebaseSyncService.shared.cancelOrderPgPayment(
-            orderId: liveOrder.id,
-            cancelReason: reason
-        )
-        showToast("🗑️ [\(liveOrder.petName)] 예약이 취소되었습니다.")
+            reason: cleanReason,
+            isAdmin: isAdmin
+        ) { [weak self] ok, message, alreadyPointsRefunded in
+            guard let self = self else { return }
+            guard ok else {
+                self.showToast("⚠️ \(message)")
+                return
+            }
+
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            if let idx = self.orders.firstIndex(where: { $0.id == liveOrder.id }) {
+                self.orders[idx].status = statusText
+                self.orders[idx].dispatchStatus = "CANCELLED"
+                self.orders[idx].cancelReason = cleanReason
+                self.orders[idx].isCompleted = true
+                self.orders[idx].encryptedDoorlock = ""
+                self.orders[idx].doorlockPurged = true
+                self.orders[idx].updatedAt = now
+                self.saveLocalOrders()
+            }
+
+            let isOwnOrder = self.isOrderOwnedByCurrentUser(liveOrder)
+            if !liveOrder.couponId.isEmpty && !isAdmin && isOwnOrder {
+                self.restoreCoupon(liveOrder.couponId)
+            }
+
+            let refundPoints = BookingPricingEngine.calculateRefundPoints(
+                usedPoints: liveOrder.usedPoints,
+                symptomNote: liveOrder.symptomNote
+            )
+            if refundPoints > 0 && !alreadyPointsRefunded {
+                if !isAdmin && isOwnOrder {
+                    let restored = self.profile.points + refundPoints
+                    self.updatePoints(
+                        newPoints: restored,
+                        logTitle: "🔄 [예약 취소 환불] \(liveOrder.petName) 사용 포인트 전액 환원",
+                        delta: refundPoints,
+                        isEarned: true
+                    )
+                } else if isAdmin {
+                    let targetUid = !liveOrder.userId.isEmpty ? liveOrder.userId : liveOrder.userEmail
+                    FirebaseSyncService.shared.refundUserPoints(userId: targetUid, refundDelta: refundPoints)
+                }
+            }
+
+            FirebaseSyncService.shared.cancelOrderPgPayment(
+                orderId: liveOrder.id,
+                cancelReason: cleanReason
+            )
+            self.showToast("🗑️ [\(liveOrder.petName)] 예약이 취소되었습니다.")
+        }
     }
 
     func updateOrderAsGuard(

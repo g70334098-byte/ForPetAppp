@@ -183,11 +183,15 @@ class GuardGpsForegroundService : Service() {
 
                 if (!shouldUpload) return@LocationListener
 
+                val lat = location.latitude
+                val lng = location.longitude
+                if (!lat.isFinite() || !lng.isFinite() || lat !in 33.0..39.0 || lng !in 124.0..132.0) {
+                    return@LocationListener
+                }
+
                 lastUploadedLocation = Location(location)
                 lastUploadedAtMs = now
 
-                val lat = location.latitude
-                val lng = location.longitude
                 pref.edit {
                     putString("guard_last_lat", lat.toString())
                     putString("guard_last_lng", lng.toString())
@@ -203,12 +207,13 @@ class GuardGpsForegroundService : Service() {
                     ?.takeIf { it.isNotBlank() }
                     ?: com.baldong.app.util.AuthSecurityHelper.resolveGuardByIdOrName(guardDocId, guardName).plateNumber
                 try {
-                    com.baldong.app.data.firebase.FirebaseSyncManager.updateGuardDutyStatus(
+                    // guard_live만 갱신하여 주행 중 8초마다 guard_accounts 트리거(onGuardAccountWritten) 폭주 방지
+                    com.baldong.app.data.firebase.FirebaseSyncManager.updateGuardLiveGps(
+                        lat = lat,
+                        lng = lng,
                         guardName = guardName,
                         carPlate = carPlate,
                         isOnline = true,
-                        lat = lat,
-                        lng = lng,
                         guardDocId = guardDocId
                     )
                 } catch (_: Exception) {}

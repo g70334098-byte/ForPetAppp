@@ -35,9 +35,17 @@ class BaldongFirebaseMessagingService : FirebaseMessagingService() {
             if (uid.isNotBlank()) {
                 com.baldong.app.data.firebase.FirebaseSyncManager.saveUserFcmToken(uid, token)
             }
+            val isGuardAuthorized = prefs.getBoolean("is_guard_authorized_device", false)
+            val guardDocId = prefs.getString("logged_guard_id", null).orEmpty()
             val guardName = prefs.getString("last_logged_guard_name", null)
-            if (!guardName.isNullOrBlank()) {
-                com.baldong.app.data.firebase.FirebaseSyncManager.saveGuardFcmToken(guardName, token)
+                ?.takeIf { it.isNotBlank() }
+                ?: prefs.getString("logged_guard_name", null).orEmpty()
+            if (isGuardAuthorized && guardName.isNotBlank()) {
+                com.baldong.app.data.firebase.FirebaseSyncManager.saveGuardFcmToken(
+                    guardName = guardName,
+                    token = token,
+                    guardDocId = guardDocId
+                )
             }
         } catch (_: Exception) {}
     }

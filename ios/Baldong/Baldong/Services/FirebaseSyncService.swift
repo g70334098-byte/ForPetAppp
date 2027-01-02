@@ -143,6 +143,7 @@ final class FirebaseSyncService {
         myUserProfileListenerDocId = nil
         settlementRequestsListener?.remove()
         settlementRequestsListener = nil
+        detachGuardChatBadgeListeners()
         #endif
     }
 
@@ -606,6 +607,135 @@ final class FirebaseSyncService {
         }
         #else
         completion(false)
+        #endif
+    }
+
+    /// 🔒 보호자·관리자 예약 취소 Firestore Transaction (firestore.rules 준수 + 배차 수락 경합 차단 + 도어락 즉시 파기 · Android 1:1)
+    func cancelOrderWithReasonAtomically(
+        order: BookingItem,
+        reason: String,
+        isAdmin: Bool,
+        completion: @escaping (_ success: Bool, _ message: String, _ alreadyPointsRefunded: Bool) -> Void
+    ) {
+        #if canImport(FirebaseFirestore)
+        guard isConfigured else {
+            DispatchQueue.main.async {
+                completion(true, "예약이 취소되었습니다.", false)
+            }
+            return
+        }
+        guard AuthSecurityHelper.isSafeFirestoreDocumentId(order.id) else {
+            DispatchQueue.main.async {
+                completion(false, "유효하지 않은 예약 번호입니다.", false)
+            }
+            return
+        }
+        let trimmedReason = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanReason = String((trimmedReason.isEmpty ? "보호자 직접 무료 취소" : trimmedReason).prefix(120))
+        let statusText = String("❌ 예약 취소 (\(cleanReason.prefix(36)))".prefix(120))
+        let token = order.resolvedTrackingToken
+
+        ensureAnonymousSession { _ in
+            let db = Firestore.firestore()
+            let orderRef = db.collection("orders").document(order.id)
+
+            db.runTransaction({ (transaction, errorPointer) -> Any? in
+                let snapshot: DocumentSnapshot
+                do {
+                    snapshot = try transaction.getDocument(orderRef)
+                } catch let fetchError as NSError {
+                    errorPointer?.pointee = fetchError
+                    return nil
+                }
+
+                let existingData = snapshot.data() ?? [:]
+                let existingStatus = (existingData["status"] as? String) ?? ""
+                let existingDispatch = (existingData["dispatchStatus"] as? String) ?? ""
+                let existingCompleted = (existingData["isCompleted"] as? Bool) ?? false
+                let existingPointsRefunded = (existingData["pointsRefunded"] as? Bool) ?? false
+
+                let upperDispatch = existingDispatch.uppercased()
+                let alreadyCancelled = upperDispatch == "CANCELLED"
+                    || upperDispatch == "REFUNDED"
+                    || existingStatus.contains("취소")
+                    || existingStatus.contains("환불")
+                if alreadyCancelled {
+                    errorPointer?.pointee = NSError(
+                        domain: "BaldongCancel",
+                        code: 4091,
+                        userInfo: [NSLocalizedDescriptionKey: "이미 취소 또는 환불 처리된 예약입니다."]
+                    )
+                    return nil
+                }
+
+                if !isAdmin && snapshot.exists {
+                    let canCancel = BookingPricingEngine.isFreeCancellationAllowed(
+                        status: existingStatus,
+                        isCompleted: existingCompleted,
+                        dispatchStatus: existingDispatch
+                    )
+                    if !canCancel {
+                        errorPointer?.pointee = NSError(
+                            domain: "BaldongCancel",
+                            code: 4092,
+                            userInfo: [NSLocalizedDescriptionKey: "이미 담당 가드가 배차를 수락하여 직접 취소할 수 없습니다. 고객센터(010-3786-5394)로 문의해 주세요."]
+                        )
+                        return nil
+                    }
+                }
+
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                // 일반 보호자 권한에서도 firestore.rules 통과하도록 제한 필드(doorlockPurgedAt/bodycamLive*) 제외
+                var orderPatch: [String: Any] = [
+                    "status": statusText,
+                    "dispatchStatus": "CANCELLED",
+                    "cancelReason": cleanReason,
+                    "cancelledAt": now,
+                    "isCompleted": true,
+                    "pointsRefunded": true,
+                    "encryptedDoorlock": FieldValue.delete(),
+                    "doorlockPassword": FieldValue.delete(),
+                    "doorlockPhotoUri": FieldValue.delete(),
+                    "doorlockPurged": true,
+                    "updatedAt": now
+                ]
+                if isAdmin {
+                    orderPatch["doorlockPurgedAt"] = now
+                    orderPatch["bodycamLiveUrl"] = ""
+                    orderPatch["bodycamLiveActive"] = false
+                    orderPatch["bodycamUpdatedAt"] = now
+                }
+                transaction.setData(orderPatch, forDocument: orderRef, merge: true)
+
+                if token.count >= 12 && AuthSecurityHelper.isSafeFirestoreDocumentId(token) {
+                    let trackRef = db.collection("public_tracking").document(token)
+                    transaction.setData([
+                        "status": statusText,
+                        "dispatchStatus": "CANCELLED",
+                        "isCompleted": true,
+                        "updatedAt": now
+                    ], forDocument: trackRef, merge: true)
+                }
+                return NSNumber(value: existingPointsRefunded)
+            }) { result, err in
+                DispatchQueue.main.async {
+                    if let err = err as NSError? {
+                        if err.domain == "BaldongCancel" {
+                            completion(false, err.localizedDescription, false)
+                        } else {
+                            completion(false, "네트워크 또는 서버 권한 오류로 취소에 실패했습니다. 잠시 후 다시 시도해 주세요.", false)
+                        }
+                    } else {
+                        let alreadyRefunded = (result as? Bool) ?? (result as? NSNumber)?.boolValue ?? false
+                        completion(true, "예약이 정상 취소되었습니다.", alreadyRefunded)
+                    }
+                }
+            }
+        }
+        #else
+        DispatchQueue.main.async {
+            completion(true, "예약이 취소되었습니다.", false)
+        }
         #endif
     }
 
@@ -1687,6 +1817,9 @@ final class FirebaseSyncService {
     ) {
         #if canImport(FirebaseFirestore)
         guard isConfigured else { return }
+        guard lat.isFinite, lng.isFinite,
+              (33.0...39.0).contains(lat),
+              (124.0...132.0).contains(lng) else { return }
         let trimmedDocId = guardDocId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let resolvedDocId = (trimmedDocId.isEmpty || !AuthSecurityHelper.isSafeFirestoreDocumentId(trimmedDocId))
             ? slot.rawValue

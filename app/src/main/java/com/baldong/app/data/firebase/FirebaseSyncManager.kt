@@ -693,6 +693,10 @@ object FirebaseSyncManager {
                     "cancelledAt" to now,
                     "isCompleted" to true,
                     "pointsRefunded" to true,
+                    "encryptedDoorlock" to FieldValue.delete(),
+                    "doorlockPassword" to FieldValue.delete(),
+                    "doorlockPhotoUri" to FieldValue.delete(),
+                    "doorlockPurged" to true,
                     "updatedAt" to now
                 )
                 firestore.runTransaction { tx ->
@@ -870,6 +874,10 @@ object FirebaseSyncManager {
         isOnline: Boolean = true,
         guardDocId: String = ""
     ) {
+        if (!lat.isFinite() || !lng.isFinite() || lat !in 33.0..39.0 || lng !in 124.0..132.0) {
+            Log.w(TAG, "Skipping out-of-bounds guard GPS upload: lat=$lat, lng=$lng")
+            return
+        }
         ensureFirebaseAuthSession {
             try {
                 val now = System.currentTimeMillis()

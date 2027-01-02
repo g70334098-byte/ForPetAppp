@@ -693,6 +693,7 @@ object PersistentStorageManager {
                 put("doctorNote", item.doctorNote)
                 put("prescription", item.prescription)
                 put("receiptImageUri", item.receiptImageUri ?: "")
+                put("clinicalNoteImageUri", item.clinicalNoteImageUri ?: "")
                 put("prescriptionImageUri", item.prescriptionImageUri ?: "")
                 put("bodycamPhotoUri", item.bodycamPhotoUri ?: "")
                 put("bodycamLiveUrl", item.bodycamLiveUrl ?: "")
@@ -710,6 +711,12 @@ object PersistentStorageManager {
                 put("doorlockPurged", item.doorlockPurged)
                 put("usedPoints", item.usedPoints)
                 put("couponId", item.couponId ?: "")
+                put("multiPetDiscountAmount", item.multiPetDiscountAmount)
+                put("selectedPetList", item.selectedPetList ?: "")
+                put("familyPhone", item.familyPhone)
+                put("petTags", item.petTags)
+                put("vetQuestions", item.vetQuestions)
+                put("vetAnswers", item.vetAnswers)
                 put("dispatchStatus", item.dispatchStatus)
                 put("assignedGuardName", item.assignedGuardName)
                 put("dispatchRejectReason", item.dispatchRejectReason)
@@ -786,6 +793,7 @@ object PersistentStorageManager {
                         doctorNote = obj.optString("doctorNote"),
                         prescription = obj.optString("prescription"),
                         receiptImageUri = obj.optString("receiptImageUri").ifEmpty { null },
+                        clinicalNoteImageUri = obj.optString("clinicalNoteImageUri").ifEmpty { null },
                         prescriptionImageUri = obj.optString("prescriptionImageUri").ifEmpty { null },
                         bodycamPhotoUri = obj.optString("bodycamPhotoUri").ifEmpty { null },
                         bodycamLiveUrl = obj.optString("bodycamLiveUrl").ifEmpty { null },
@@ -803,6 +811,12 @@ object PersistentStorageManager {
                         doorlockPurged = obj.optBoolean("doorlockPurged", false),
                         usedPoints = obj.optInt("usedPoints", 0),
                         couponId = obj.optString("couponId").ifEmpty { null },
+                        multiPetDiscountAmount = obj.optInt("multiPetDiscountAmount", 0),
+                        selectedPetList = obj.optString("selectedPetList").ifEmpty { null },
+                        familyPhone = obj.optString("familyPhone", ""),
+                        petTags = obj.optString("petTags", ""),
+                        vetQuestions = obj.optString("vetQuestions", ""),
+                        vetAnswers = obj.optString("vetAnswers", ""),
                         dispatchStatus = obj.optString("dispatchStatus", "배차 대기"),
                         assignedGuardName = obj.optString("assignedGuardName", ""),
                         dispatchRejectReason = obj.optString("dispatchRejectReason", ""),

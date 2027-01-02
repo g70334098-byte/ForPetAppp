@@ -139,7 +139,7 @@ service cloud.firestore {
         && (!('extraReceiptImageUris' in request.resource.data) || (request.resource.data.extraReceiptImageUris is list && request.resource.data.extraReceiptImageUris.size() <= 10))
         && (!('extraPrescriptionImageUris' in request.resource.data) || (request.resource.data.extraPrescriptionImageUris is list && request.resource.data.extraPrescriptionImageUris.size() <= 10));
 
-      // 관리자·가드 전체 업무 업데이트 허용 / 일반 회원은 가드·관리자·서버 전용 필드 제외한 본인 예약 수정·취소·리뷰만 허용 (기기변경·재설치 호환)
+      // 관리자·가드 전체 업무 업데이트 허용 / 일반 회원은 가드·관리자·서버 전용 필드 제외한 본인 예약 수정·취소·리뷰 또는 탈퇴 익명화만 허용 (기기변경·재설치 호환)
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
         && request.resource.data.keys().size() <= 98
@@ -170,6 +170,24 @@ service cloud.firestore {
         && (!('extraFeePaid' in request.resource.data) || request.resource.data.extraFeePaid is bool)
         && (!('extraReceiptImageUris' in request.resource.data) || (request.resource.data.extraReceiptImageUris is list && request.resource.data.extraReceiptImageUris.size() <= 10))
         && (!('extraPrescriptionImageUris' in request.resource.data) || (request.resource.data.extraPrescriptionImageUris is list && request.resource.data.extraPrescriptionImageUris.size() <= 10))
+      ) || (
+        // 회원 탈퇴 시 본인 주문의 개인정보·도어락 영구 익명화/파기 전용 허용 (다른 필드 변조 차단)
+        isSignedIn()
+        && isDocOwner(resource.data)
+        && request.resource.data.userWithdrawn == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'ownerName', 'ownerPhone', 'userEmail', 'pickupAddress',
+          'encryptedDoorlock', 'doorlockPassword', 'doorlockPhotoUri',
+          'doorlockPurged', 'userWithdrawn', 'updatedAt'
+        ])
+        && request.resource.data.ownerName == '탈퇴회원'
+        && request.resource.data.ownerPhone == ''
+        && request.resource.data.userEmail == ''
+        && request.resource.data.pickupAddress == '(회원탈퇴 파기)'
+        && request.resource.data.doorlockPurged == true
+        && !('encryptedDoorlock' in request.resource.data)
+        && !('doorlockPassword' in request.resource.data)
+        && !('doorlockPhotoUri' in request.resource.data)
       );
 
       // 오더 영구 삭제는 관리자 전용 (일반 회원은 취소 상태 업데이트만 수행)
