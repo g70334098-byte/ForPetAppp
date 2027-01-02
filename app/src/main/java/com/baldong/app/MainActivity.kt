@@ -603,7 +603,33 @@ fun BaldongApp(
                         val savedPlate = guardPrefs.getString("logged_guard_plate", null) ?: ""
                         val lastLat = guardPrefs.getString("guard_last_lat", null)?.toDoubleOrNull() ?: 35.0957
                         val lastLng = guardPrefs.getString("guard_last_lng", null)?.toDoubleOrNull() ?: 128.9182
+                        val logoutCompleted = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val finishGuardLogout: () -> Unit = {
+                            if (logoutCompleted.compareAndSet(false, true)) {
+                                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                    guardPrefs.edit {
+                                        putBoolean("is_guard_authorized_device", false)
+                                        putBoolean("guard_is_on_duty", false)
+                                        remove("logged_guard_id")
+                                        remove("last_logged_guard_name")
+                                        remove("logged_guard_name")
+                                        remove("logged_guard_plate")
+                                    }
+                                    try {
+                                        context.stopService(Intent(context, com.baldong.app.service.GuardGpsForegroundService::class.java))
+                                    } catch (_: Exception) {}
+                                    signOutExternalAuthSessions(context)
+                                    onResetWidgetBookingLaunch()
+                                    currentScreen = ScreenState.LOGIN
+                                }
+                            }
+                        }
                         if (savedGuardName.isNotBlank()) {
+                            // 가드 오프라인·isOnDuty=false 동기화가 가드 세션 권한으로 완료된 뒤 FirebaseAuth 로그아웃 (최대 1.5초 타임아웃 보장)
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                                { finishGuardLogout() },
+                                1500L
+                            )
                             com.baldong.app.data.firebase.FirebaseSyncManager.updateGuardDutyStatus(
                                 guardName = savedGuardName,
                                 carPlate = savedPlate,
@@ -611,22 +637,12 @@ fun BaldongApp(
                                 lat = lastLat,
                                 lng = lastLng,
                                 guardDocId = savedGuardId
-                            )
+                            ) { _ ->
+                                finishGuardLogout()
+                            }
+                        } else {
+                            finishGuardLogout()
                         }
-                        guardPrefs.edit {
-                            putBoolean("is_guard_authorized_device", false)
-                            putBoolean("guard_is_on_duty", false)
-                            remove("logged_guard_id")
-                            remove("last_logged_guard_name")
-                            remove("logged_guard_name")
-                            remove("logged_guard_plate")
-                        }
-                        try {
-                            context.stopService(Intent(context, com.baldong.app.service.GuardGpsForegroundService::class.java))
-                        } catch (_: Exception) {}
-                        signOutExternalAuthSessions(context)
-                        onResetWidgetBookingLaunch()
-                        currentScreen = ScreenState.LOGIN
                     }
                 )
                 ScreenState.ADMIN -> AdminMainDashboardScreen(

@@ -369,7 +369,9 @@
         firebase.firestore().collection('hospitals').doc(docId).set(payload, { merge: true })
             .then(function () {
                 if (payload.lat && payload.lng) {
-                    firebase.firestore().collection('hospital_pin_coords').doc(name).set({
+                    var safePinDocId = String(name).replace(/[\/\\#?\[\]]+/g, '_').trim() || docId;
+                    firebase.firestore().collection('hospital_pin_coords').doc(safePinDocId).set({
+                        name: name,
                         hospitalName: name,
                         lat: payload.lat,
                         lng: payload.lng,

@@ -210,7 +210,10 @@ object ReportShareHelper {
      */
     fun shareFamilyLiveTrackingLink(context: Context, booking: BookingItem) {
         try {
-            com.baldong.app.data.firebase.FirebaseSyncManager.syncPublicTrackingSnapshot(booking)
+            com.baldong.app.data.firebase.FirebaseSyncManager.syncPublicTrackingSnapshot(
+                booking = booking,
+                preserveExistingOwner = true
+            )
             val trackingUrl = com.baldong.app.data.firebase.FirebaseSyncManager.getFamilyTrackingUrl(booking)
             val guardLabel = booking.assignedGuardName.ifBlank { extractAssignedGuardName(booking.vehicleInfo) }
             val shareText = """

@@ -856,15 +856,25 @@ exports.onChatMessageCreated = onDocumentCreated(
       let sentDirect = false;
       if (assignedName) {
         const gSnaps = await db.collection("guard_accounts").get();
-        const targetTokens = [];
+        const exactTokens = [];
+        const fallbackTokens = [];
         for (const d of gSnaps.docs) {
           const g = d.data() || {};
+          if (g.deleted === true || g.isDeleted === true) continue;
           const gName = String(g.guardName || g.name || "").replace("가드", "").trim();
-          if (gName && (gName === assignedName || gName.includes(assignedName) || assignedName.includes(gName))) {
-            if (typeof g.fcmToken === "string" && g.fcmToken.length > 10) targetTokens.push(g.fcmToken);
-            if (typeof g.iosFcmToken === "string" && g.iosFcmToken.length > 10) targetTokens.push(g.iosFcmToken);
+          if (!gName) continue;
+          const tokensForGuard = [];
+          if (typeof g.fcmToken === "string" && g.fcmToken.length > 10) tokensForGuard.push(g.fcmToken);
+          if (typeof g.iosFcmToken === "string" && g.iosFcmToken.length > 10) tokensForGuard.push(g.iosFcmToken);
+          if (tokensForGuard.length === 0) continue;
+
+          if (gName === assignedName) {
+            exactTokens.push(...tokensForGuard);
+          } else if (assignedName.length >= 2 && (gName.includes(assignedName) || assignedName.includes(gName))) {
+            fallbackTokens.push(...tokensForGuard);
           }
         }
+        const targetTokens = exactTokens.length > 0 ? exactTokens : fallbackTokens;
         if (targetTokens.length > 0) {
           try {
             const multicastRes = await admin.messaging().sendEachForMulticast({

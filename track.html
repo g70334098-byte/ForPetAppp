@@ -489,7 +489,34 @@
 
     function buildGuardLiveDocId(guardName) {
       const sanitized = String(guardName || "").trim().replace(/[^a-zA-Z0-9_가-힣]/g, "_");
-      return sanitized ? ("guard_" + sanitized) : "ray_care_car";
+      return sanitized ? ("guard_" + sanitized) : "";
+    }
+
+    function isGuardActuallyAssigned(d, statusStr, dispatchStr) {
+      const rawGuard = String(d.guardName || "").trim();
+      if (!rawGuard || rawGuard === "배정 대기 중" || rawGuard === "전담 안심 가드" || rawGuard === "미배정") {
+        return false;
+      }
+      if (dispatchStr === "PENDING" || dispatchStr === "배차 대기" || dispatchStr === "재배차 대기" || dispatchStr === "배차 거절" || dispatchStr === "REJECTED") {
+        return false;
+      }
+      if (statusStr.includes("접수 대기") || statusStr.includes("배차 대기") || statusStr.includes("재배차 대기")) {
+        return false;
+      }
+      return true;
+    }
+
+    function isPrimaryGuardName(guardName) {
+      const g = String(guardName || "").trim();
+      return g.includes("박찬헌") || g === "guard1";
+    }
+
+    function stopGuardLiveGps() {
+      if (currentGuardLiveUnsub) {
+        try { currentGuardLiveUnsub(); } catch (e) {}
+        currentGuardLiveUnsub = null;
+      }
+      currentGuardDocId = null;
     }
 
     let currentGuardLiveUnsub = null;
@@ -513,15 +540,20 @@
         }
         return false;
       };
-      const lookupByDoc = clean.includes("/")
-        ? Promise.resolve({ exists: false })
-        : db.collection("hospital_pin_coords").doc(clean).get();
+      const safeDocId = clean.replace(/[\/\\#?\[\]]+/g, "_").trim();
+      const lookupByDoc = safeDocId
+        ? db.collection("hospital_pin_coords").doc(safeDocId).get()
+        : Promise.resolve({ exists: false });
       lookupByDoc.then((snap) => {
         if (snap.exists && applyPin(snap.data())) return null;
         return db.collection("hospital_pin_coords").where("name", "==", clean).limit(1).get();
       }).then((qSnap) => {
         if (!qSnap) return null;
         if (!qSnap.empty && applyPin(qSnap.docs[0].data())) return null;
+        return db.collection("hospital_pin_coords").where("hospitalName", "==", clean).limit(1).get();
+      }).then((qSnap2) => {
+        if (!qSnap2) return null;
+        if (!qSnap2.empty && applyPin(qSnap2.docs[0].data())) return null;
         return db.collection("hospitals").where("name", "==", clean).limit(1).get();
       }).then((hSnap) => {
         if (hSnap && !hSnap.empty) applyPin(hSnap.docs[0].data());
@@ -530,11 +562,12 @@
 
     function subscribeGuardLiveGps(guardName) {
       const targetDocId = buildGuardLiveDocId(guardName);
-      if (currentGuardDocId === targetDocId && currentGuardLiveUnsub) return;
-      if (currentGuardLiveUnsub) {
-        try { currentGuardLiveUnsub(); } catch (e) {}
-        currentGuardLiveUnsub = null;
+      if (!targetDocId) {
+        stopGuardLiveGps();
+        return;
       }
+      if (currentGuardDocId === targetDocId && currentGuardLiveUnsub) return;
+      stopGuardLiveGps();
       currentGuardDocId = targetDocId;
 
       const handleLiveSnap = (snap) => {
@@ -554,8 +587,8 @@
       currentGuardLiveUnsub = db.collection("guard_live").doc(targetDocId).onSnapshot((snap) => {
         if (snap.exists) {
           handleLiveSnap(snap);
-        } else if (targetDocId !== "ray_care_car") {
-          // 아직 가드 개별 문서가 생성되지 않은 경우 1회 호환 문서 fallback 조회
+        } else if (isPrimaryGuardName(guardName)) {
+          // 1호차 호환 문서 fallback 조회 (타 호차 오표시 방지)
           db.collection("guard_live").doc("ray_care_car").get().then(handleLiveSnap).catch(() => {});
         }
       });
@@ -583,6 +616,7 @@
           const dispatchStr = String(d.dispatchStatus || "").toUpperCase();
           const isCancelled = dispatchStr === "CANCELLED" || dispatchStr === "REFUNDED" || statusStr.includes("취소") || statusStr.includes("환불");
           const isCompleted = !!d.isCompleted && !isCancelled;
+          const guardAssigned = isGuardActuallyAssigned(d, statusStr, dispatchStr);
           isOrderFinishedOrCancelled = isCancelled || isCompleted;
           lastStatusStr = statusStr;
           lastIsCompleted = isCompleted;
@@ -598,7 +632,7 @@
 
           document.getElementById("error-view").style.display = "none";
           document.getElementById("tracking-view").style.display = "flex";
-          document.getElementById("live-label").textContent = isCancelled ? "예약 취소됨" : (isCompleted ? "동행 완료" : "실시간 추적 중");
+          document.getElementById("live-label").textContent = isCancelled ? "예약 취소됨" : (isCompleted ? "동행 완료" : (guardAssigned ? "실시간 추적 중" : "배차 확인 중"));
 
           const speciesStr = String(d.species || "반려동물");
           document.getElementById("pet-title").textContent = `${d.petName || "아이"} (${speciesStr})`;
@@ -612,7 +646,7 @@
           pill.className = "status-pill" + (isCancelled ? " cancelled" : (isCompleted ? " done" : ""));
 
           document.getElementById("hospital-val").textContent = d.hospitalName || "-";
-          document.getElementById("guard-val").textContent = d.guardName || "전담 안심 가드";
+          document.getElementById("guard-val").textContent = guardAssigned ? d.guardName : "배정 대기 중";
           document.getElementById("vehicle-val").textContent = d.vehicleInfo || "발동 케어카";
           document.getElementById("updated-val").textContent = formatTime(d.updatedAt);
 
@@ -630,21 +664,26 @@
 
           renderSteps(computeStepIndex(statusStr, isCompleted), isCompleted, isCancelled);
 
-          if (typeof d.guardLat === "number" && typeof d.guardLng === "number" && d.guardLat > 1) {
+          if (typeof d.guardLat === "number" && typeof d.guardLng === "number" && d.guardLat > 1 && guardAssigned) {
             latestLat = d.guardLat;
             latestLng = d.guardLng;
             initMap(latestLat, latestLng, d.guardName || "발동 케어카");
             document.getElementById("gps-text").textContent = `위도 ${latestLat.toFixed(4)}, 경도 ${latestLng.toFixed(4)}`;
           } else if (!map) {
-            initMap(latestLat, latestLng, d.guardName || "발동 케어카");
+            initMap(latestLat, latestLng, guardAssigned ? (d.guardName || "발동 케어카") : "배차 대기 중");
           } else {
             updateRouteAndEta(statusStr, isCompleted, isCancelled);
           }
 
-          if (!isOrderFinishedOrCancelled) {
+          if (!isOrderFinishedOrCancelled && guardAssigned) {
             subscribeGuardLiveGps(d.guardName || "");
-          } else if (isCancelled) {
-            document.getElementById("gps-text").textContent = "취소된 예약으로 실시간 위치 추적이 종료되었습니다.";
+          } else {
+            stopGuardLiveGps();
+            if (isCancelled) {
+              document.getElementById("gps-text").textContent = "취소된 예약으로 실시간 위치 추적이 종료되었습니다.";
+            } else if (!guardAssigned && !isCompleted) {
+              document.getElementById("gps-text").textContent = "담당 가드 배정 후 실시간 케어카 위치가 표시됩니다.";
+            }
           }
         },
         (err) => {

@@ -342,9 +342,9 @@ object AdminOpsSyncManager {
             val resolvedSurcharge = newDistanceSurcharge ?: booking.distanceSurcharge
             val updatedBooking = booking.copy(
                 time = newTime.trim(),
-                hospitalName = newHospitalName.trim(),
-                pickupAddress = newPickupAddress.trim(),
-                symptomNote = newSymptomNote.trim(),
+                hospitalName = newHospitalName.trim().take(120),
+                pickupAddress = newPickupAddress.trim().take(240),
+                symptomNote = newSymptomNote.trim().take(1000),
                 estimatedRoundTripKm = resolvedKm,
                 distanceSurcharge = resolvedSurcharge
             )
@@ -353,8 +353,6 @@ object AdminOpsSyncManager {
                 "hospitalName" to updatedBooking.hospitalName,
                 "pickupAddress" to updatedBooking.pickupAddress,
                 "symptomNote" to updatedBooking.symptomNote,
-                "estimatedRoundTripKm" to updatedBooking.estimatedRoundTripKm,
-                "distanceSurcharge" to updatedBooking.distanceSurcharge,
                 "updatedAt" to now
             )
             FirebaseSyncManager.ensureFirebaseAuthSession {
@@ -362,7 +360,10 @@ object AdminOpsSyncManager {
                     .document(booking.id)
                     .set(updates, SetOptions.merge())
                     .addOnSuccessListener {
-                        FirebaseSyncManager.syncPublicTrackingSnapshot(updatedBooking)
+                        FirebaseSyncManager.syncPublicTrackingSnapshot(
+                            booking = updatedBooking,
+                            preserveExistingOwner = true
+                        )
                         try {
                             com.baldong.app.widget.BaldongAppWidgetProvider.updateAllWidgets(context)
                         } catch (_: Exception) {}

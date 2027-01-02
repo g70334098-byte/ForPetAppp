@@ -493,7 +493,7 @@ final class FirebaseSyncService {
                 "status": safeStatus,
                 "dispatchStatus": safeDispatchStatus,
                 "vehicleInfo": order.vehicleInfo,
-                "guardName": order.assignedGuardName.isEmpty ? "배정 대기 중" : order.assignedGuardName,
+                "guardName": order.assignedGuardName,
                 "isCompleted": order.isCompleted,
                 "updatedAt": now
             ]

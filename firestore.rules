@@ -75,7 +75,7 @@ service cloud.firestore {
         && (!('points' in request.resource.data) || (request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 1000))
       );
 
-      // 프로필·확장 데이터 수정: 인증 세션 검증 + 권한 상승 및 포인트 임의 증액 차단 (앱 재설치·기기변경 익명 UID 변경 호환)
+      // 프로필·확장 데이터 수정: 인증 세션 검증 + 권한 상승 및 비소유자 포인트/신원 변조 차단 (기기변경·재설치 호환)
       allow update: if isAdmin() || (
         isSignedIn()
         && request.resource.data.keys().size() <= 70
@@ -90,12 +90,14 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'referralCode', 30)
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerAuthUid']) ||
             (request.resource.data.ownerAuthUid is string && request.resource.data.ownerAuthUid == request.auth.uid))
+        && (isDocOwner(resource.data) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['points', 'userId', 'email', 'phone']))
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin'])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']) || request.resource.data.role == 'USER')
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['points']) ||
-            (request.resource.data.points is int &&
+            (isDocOwner(resource.data) &&
+             request.resource.data.points is int &&
              request.resource.data.points >= 0 &&
-             request.resource.data.points <= 500000 &&
+             request.resource.data.points <= 200000 &&
              request.resource.data.points <= (('points' in resource.data && resource.data.points is int) ? resource.data.points : 1000) + 10000))
       );
 
@@ -137,29 +139,25 @@ service cloud.firestore {
         && (!('extraReceiptImageUris' in request.resource.data) || (request.resource.data.extraReceiptImageUris is list && request.resource.data.extraReceiptImageUris.size() <= 10))
         && (!('extraPrescriptionImageUris' in request.resource.data) || (request.resource.data.extraPrescriptionImageUris is list && request.resource.data.extraPrescriptionImageUris.size() <= 10));
 
-      // 관리자·가드 전체 업무 업데이트 허용 / 인증 회원은 정산·결제검증·요금 확정 서버 필드 제외한 안전 범위 업데이트 허용 (기기변경·재설치 호환)
-      // 완료된 미정산 오더의 일방향 정산 신청 마킹(isSettled: true)은 허용하되, 해제(false)는 관리자 전용
+      // 관리자·가드 전체 업무 업데이트 허용 / 일반 회원은 가드·관리자·서버 전용 필드 제외한 본인 예약 수정·취소·리뷰만 허용 (기기변경·재설치 호환)
       allow update: if isAdmin() || isGuard() || (
         isSignedIn()
         && request.resource.data.keys().size() <= 98
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'ownerAuthUid',
+          'ownerAuthUid', 'userId', 'userEmail', 'ownerPhone', 'ownerName',
           'paymentVerifiedByServer', 'paymentKey', 'paymentIsLive', 'paymentReceiptUrl', 'paymentApprovedAt',
           'extraFeeVerifiedByServer', 'serverVerifiedAmount',
           'waitingWarn5MinSent', 'waitingWarn5MinSentAt',
           'estimatedPrice', 'distanceSurcharge', 'estimatedRoundTripKm', 'usedPoints',
-          'doorlockPurgedBy', 'doorlockPurgedAt'
+          'doorlockPurgedBy', 'doorlockPurgedAt',
+          'isSettled', 'settledRequestId',
+          'assignedGuardName', 'vehicleInfo',
+          'doctorNote', 'prescription', 'receiptImageUri', 'clinicalNoteImageUri', 'prescriptionImageUri',
+          'bodycamLiveUrl', 'bodycamLiveActive', 'hospitalArrivedAt',
+          'extraFeeAmount', 'extraFeeReason', 'extraFeeRequestedAt',
+          'pickupSafetyChecklist', 'pickupSafetyNote', 'pickupSafetyCheckedAt'
         ])
         && (!('doorlockPurged' in resource.data) || resource.data.doorlockPurged != true || request.resource.data.doorlockPurged == true)
-        && (
-          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isSettled', 'settledRequestId'])
-          || (
-            resource.data.isCompleted == true
-            && (!('isSettled' in resource.data) || resource.data.isSettled == false)
-            && request.resource.data.isSettled == true
-            && validOptionalStr(request.resource.data, 'settledRequestId', 80)
-          )
-        )
         && validOptionalStr(request.resource.data, 'status', 120)
         && validOptionalStr(request.resource.data, 'dispatchStatus', 40)
         && validOptionalStr(request.resource.data, 'cancelReason', 200)
@@ -210,6 +208,7 @@ service cloud.firestore {
         && validOptionalStr(request.resource.data, 'tollFreeNote', 160);
       allow update: if (isGuard() || isDocOwner(resource.data))
         && trackingToken.size() >= 12
+        && (isAdmin() || !('ownerAuthUid' in resource.data) || resource.data.ownerAuthUid == '' || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerAuthUid']))
         && request.resource.data.keys().hasOnly([
           'orderId', 'petName', 'species', 'hospitalName', 'status',
           'dispatchStatus', 'vehicleInfo', 'guardName', 'guardLat', 'guardLng',
